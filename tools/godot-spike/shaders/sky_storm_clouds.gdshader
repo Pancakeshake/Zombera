@@ -50,22 +50,27 @@ void sky() {
 	vec2 uv_high = EYEDIR.xz / (up + 0.28);
 	float low = fbm(uv_low * 1.7 + vec2(TIME * 0.016, 0.0));
 	float high = fbm(uv_high * 2.3 + vec2(TIME * 0.010, 0.0));
+	// Broad low-frequency overhead density so the upper frame rolls between slate and pewter, not one flat value.
+	float broad = fbm(uv_high * 0.8 + vec2(TIME * 0.006, 4.0));
 
-	// Clouds read immediately above the horizon.
-	float vis = smoothstep(0.003, 0.045, up);
+	// Clouds ramp in smoothly above the ridgeline: up=0.0..0.04 stays horizon_color, zero pale stripe.
+	float vis = smoothstep(0.03, 0.13, up);
 	// Diagonal storm front: darkens one side, drives silver breaks on the other.
 	float front = 0.5 + 0.5 * (EYEDIR.x * 0.7 + EYEDIR.z * 0.3);
 
-	// Heavy thunderhead belly deck and punchy silver break shafts.
+	// Heavy thunderhead belly deck, punchy silver break shafts, and broad overhead billows.
 	float belly = smoothstep(coverage, coverage + 0.30, low) * (0.5 + 0.5 * front);
 	float breaks = smoothstep(0.56, 0.92, high) * front;
+	float billow = smoothstep(0.30, 0.80, broad);
 
 	vec3 sky_grad = mix(horizon_color, top_color, smoothstep(0.0, 0.55, up));
-	// Bruised base -> storm slate -> silver break.
+	// Bruised indigo-slate base -> storm slate -> bright silver-pewter break.
 	vec3 cloud = mix(cloud_base, cloud_mid, smoothstep(0.25, 0.60, low));
-	cloud = mix(cloud, cloud_edge, breaks);
+	cloud = mix(cloud, cloud_edge, max(breaks, billow * 0.5));
 
-	vec3 col = mix(sky_grad, cloud, belly * vis);
+	// Broad billows keep the overhead deck covered; bellies drive the heavy lower thunderheads.
+	float deck = max(belly, billow * 0.7) * vis;
+	vec3 col = mix(sky_grad, cloud, deck);
 	col = mix(col, cloud_edge, breaks * vis * 0.55);
 
 	// Rain-curtain virga hanging below the densest thunderheads on the -x side.

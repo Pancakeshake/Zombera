@@ -121,15 +121,19 @@ void fragment() {
 		nWorld = normalize(mix(vec3(0.0, 1.0, 0.0), bumpN, isAsphalt));
 
 		if (rain_wetness > 0.1) {
-			float puddle = smoothstep(0.36, 0.64, pfbm(w * 0.25 + vec2(11.0, 7.0), 64.0)) * rain_wetness;
-			asph *= mix(1.0, 0.54, rain_wetness);
+			// Base sheet wetness: darken asphalt, drop roughness, lift specular so the whole arterial mirrors sky & storefronts.
+			asph *= mix(1.0, 0.48, rain_wetness);
+			r = mix(r, 0.14, rain_wetness);
+			s = mix(0.30, 0.85, rain_wetness);
 			float fres = pow(1.0 - max(dot(NORMAL, VIEW), 0.0), 3.0);
+			// Broad organic shallow puddles: mirror-glossy with a cool overcast-sky reflection tint and flat specular glints.
+			float puddle = rain_wetness * smoothstep(0.46, 0.64, pfbm(w * 0.25 + vec2(11.0, 7.0), 64.0));
 			vec3 skyGlint = vec3(0.34, 0.38, 0.44) * fres * puddle * 0.92;
 			asph += skyGlint;
-			r = mix(r, mix(0.28, 0.07, puddle), rain_wetness);
-			s = mix(s, 0.95, rain_wetness);
-			metal = 0.24 * puddle * rain_wetness;
-			nWorld = normalize(mix(nWorld, vec3(0.0, 1.0, 0.0), puddle * 0.85));
+			r = mix(r, 0.03, puddle);
+			s = mix(s, 0.95, puddle);
+			metal = 0.24 * puddle;
+			nWorld = normalize(mix(nWorld, vec3(0.0, 1.0, 0.0), puddle * 0.9));
 		}
 
 		col = mix(col, asph, isAsphalt);
