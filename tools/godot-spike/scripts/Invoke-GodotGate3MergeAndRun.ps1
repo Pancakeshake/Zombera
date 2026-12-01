@@ -273,14 +273,14 @@ try {
     $tuneMs = [int]$stepSw.ElapsedMilliseconds
     $mergeSw.Stop()
     Write-Host "[GATE3_MERGE_TIME] mergeMs=$($mergeSw.ElapsedMilliseconds) checkoutMs=$checkoutMs mergeCmdMs=$mergeCmdMs resolveMs=$resolveMs tuneMs=$tuneMs"
-    # EXP-049: Pre-flight hard abort on fatal crash-level static invariants ([SIGN_ATLAS_BOUNDS] / [SIGN_ATLAS_GLYPHS]) BEFORE build or GPU!
+    # EXP-049/059: Pre-flight hard abort on fatal static invariants ([SIGN_ATLAS_*] / [SHADER_NO_RETURN_IN_PROCESSOR]) BEFORE build or GPU!
     $invScript = Join-Path $PSScriptRoot 'Verify-GodotVisualInvariants.ps1'
     if (Test-Path -LiteralPath $invScript -PathType Leaf) {
         $invRaw = (& $invScript -Worktree $wt | Out-String)
         $invIdx = $invRaw.IndexOf('{')
         $invObj = if ($invIdx -ge 0) { try { $invRaw.Substring($invIdx) | ConvertFrom-Json } catch { $null } } else { $null }
         if ($null -ne $invObj -and $null -ne $invObj.failures) {
-            $fatalInv = @($invObj.failures | Where-Object { [string]$_ -match '^\[(SIGN_ATLAS_BOUNDS|SIGN_ATLAS_GLYPHS)\]' })
+            $fatalInv = @($invObj.failures | Where-Object { [string]$_ -match '^\[(SIGN_ATLAS_BOUNDS|SIGN_ATLAS_GLYPHS|SHADER_NO_RETURN_IN_PROCESSOR)\]' })
             if ($fatalInv.Count -gt 0) {
                 $fMsg = "[GATE3_PREFLIGHT_ABORT] Fatal crash-level static invariant(s) detected before build/GPU ($($fatalInv.Count)): $($fatalInv -join ' | ')"
                 Write-Host $fMsg

@@ -104,13 +104,20 @@ if (Test-Path -LiteralPath $runnerFull) {
             '                _host.Subsystems.WorldBuilder.SetBuildingRoofCutaway(shot.CutawayBuilding, int.MaxValue);'
         ) -join "`n"
         $sidecarMethod = @'
-        // EXP-057: Atomic per-shot telemetry sidecar written BEFORE CaptureViewportPng so streamed Codex
-        // workers receive live avgFps, onePctLowFps, gpuP99Ms, vfxSpikeMs, drawCalls & zombies immediately.
+        // EXP-057/059b: Atomic per-shot telemetry sidecar written BEFORE CaptureViewportPng so streamed Codex
+        // workers receive live avgFps, onePctLowFps, gpuP99Ms, vfxSpikeMs, drawCalls, zombies & host GPU throttle context.
         private void WriteShotTelemetrySidecar(in ShotStats st)
         {
             try
             {
                 var size = _host.GetViewport().GetVisibleRect().Size;
+                var start = Math.Max(0, _sampleCount - _measureFrames);
+                var end = Math.Min(_gpuMs.Length, start + _measureFrames);
+                var gpuBoostMin = _lastSettleMinGpu > 0.0 ? _lastSettleMinGpu : double.MaxValue;
+                for (var gi = start; gi < end; gi++)
+                    if (_gpuMs[gi] > 0.0 && _gpuMs[gi] < gpuBoostMin) gpuBoostMin = _gpuMs[gi];
+                if (gpuBoostMin >= double.MaxValue) gpuBoostMin = 0.0;
+                var gpuOsc = st.GpuP99Ms > 20.0 && gpuBoostMin > 0.0 && gpuBoostMin < 11.0;
                 var sidecar = new
                 {
                     schema = "zombera-godot-shot-telemetry/1",
@@ -118,6 +125,10 @@ if (Test-Path -LiteralPath $runnerFull) {
                     resolution = $"{(int)size.X}x{(int)size.Y}",
                     adapter = RenderingServer.GetVideoAdapterName(),
                     driver = RenderingServer.GetCurrentRenderingDriverName(),
+                    backgroundGpuApps = _bgApps,
+                    settleOk = _lastSettleStable,
+                    gpuBoostMinMs = Math.Round(gpuBoostMin, 2),
+                    gpuOscillationDetected = gpuOsc,
                     avgFps = st.AvgFps, avgFrameMs = st.AvgFrameMs, p99FrameMs = st.P99FrameMs,
                     onePctLowFps = st.OnePctLowFps, maxFrameMs = st.MaxFrameMs, p95SimStepMs = st.P95SimStepMs,
                     gpuP99Ms = st.GpuP99Ms, vfxSpikeMs = st.VfxSpikeMs,
