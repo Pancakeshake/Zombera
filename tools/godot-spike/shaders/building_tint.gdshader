@@ -39,9 +39,9 @@ void fragment() {
 	float roof = smoothstep(0.55, 0.8, v_up) * (1.0 - glass);
 	float wet = rain_wetness * roof;
 	albedo *= mix(1.0, 0.55, wet);
-	rough = mix(rough, mix(0.28, 0.15, hash31(floor(v_wpos / 2.3))), wet);
+	rough = mix(rough, mix(0.28, 0.15, hash31(floor(mod(v_wpos, 256.0) / 2.3))), wet);
 	ALBEDO = albedo;
 	ROUGHNESS = rough;
 	METALLIC = metal;
-	float wh = hash31(floor(v_wpos / 1.6)); float em = wh < 0.40 ? 0.0 : (wh < 0.75 ? 0.30 : 1.0); em *= 0.55 + 0.45 * step(0.5, fract(v_wpos.y * 1.1)); EMISSION = vec3(1.0, 0.78, 0.48) * glass * night_windows * em * 0.9;
+	float wh = hash31(floor(mod(v_wpos, 256.0) / 1.6)); float em = wh < 0.40 ? 0.0 : (wh < 0.75 ? 0.30 : 1.0); em *= 0.55 + 0.45 * step(0.5, fract(v_wpos.y * 1.1)); EMISSION = vec3(1.0, 0.78, 0.48) * glass * night_windows * em * 0.9;
 }

@@ -45,9 +45,9 @@ void vertex() {
 
 void fragment() {
 	if (far_ground && texture(near_cells, (v_world_pos.xz - near_bounds.xy) * near_bounds.zw).r > 0.5) discard;
-	float macro = fbm(v_world_pos.xz * 0.018);
-	float mid = fbm(v_world_pos.xz * 0.11);
-	float micro = noise2(v_world_pos.xz * 1.4);
+	float macro = fbm(mod(v_world_pos.xz, 256.0) * 0.018);
+	float mid = fbm(mod(v_world_pos.xz, 256.0) * 0.11);
+	float micro = noise2(mod(v_world_pos.xz, 256.0) * 1.4);
 
 	float slope = 1.0 - clamp(v_world_norm.y, 0.0, 1.0);
 	float rock_mask = smoothstep(0.30, 0.52, slope + (mid - 0.5) * 0.08);
@@ -67,7 +67,7 @@ void fragment() {
 	float wet_sand = sand_mask * smoothstep(0.2, 1.0, shore);
 	float wet = max(wetness * 0.65, wet_sand * 0.45);
 	// Rain puddles collect in flat low-frequency hollows.
-	float hollow = smoothstep(0.52, 0.62, fbm(v_world_pos.xz * 0.045 + 7.3)) * (1.0 - smoothstep(0.015, 0.05, slope));
+	float hollow = smoothstep(0.52, 0.62, fbm(mod(v_world_pos.xz, 256.0) * 0.045 + 7.3)) * (1.0 - smoothstep(0.015, 0.05, slope));
 	float puddle = wetness * hollow * (1.0 - rock_mask);
 	col *= mix(1.0, 0.62, wet);
 	col = mix(col, col * 0.45 + vec3(0.02, 0.025, 0.03), puddle);

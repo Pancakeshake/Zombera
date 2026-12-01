@@ -40,7 +40,7 @@ namespace Zombera.GodotSpike
                 if (near == null) continue;
                 var road = near.Value;
                 float rdx = road.X - b.X, rdz = road.Z - b.Z;
-                float u0 = Mathf.Cos(b.YawRad), u1 = Mathf.Sin(b.YawRad);
+                float u0 = Mathf.Cos(b.YawRad), u1 = -Mathf.Sin(b.YawRad);
                 float v0 = -u1, v1 = u0;
                 // four walls (outward normal, distance to that wall, wall width). The sign band wraps
                 // all four so one always faces the camera; the door + step go on the road-facing wall.
@@ -68,8 +68,8 @@ namespace Zombera.GodotSpike
                     if (w.wide < 3f) continue;
                     float nx = w.nx, nz = w.nz;
                     float cx = b.X + nx * w.half, cz = b.Z + nz * w.half;
-                    float gy = _ground.Sample(cx, cz);
-                    Vector3 wRight = new Vector3(-nz, 0f, nx), wOut = new Vector3(nx, 0f, nz);
+                    float centerGround = _ground.Sample(b.X, b.Z); float gy = Mathf.Min(b.Y != 0f ? b.Y : centerGround, centerGround + 0.62f);
+                    Vector3 wRight = new Vector3(nz, 0f, -nx), wOut = new Vector3(nx, 0f, nz);
                     Transform3D Box(float width, float tall, float deep, float yCenter, float outAmt)
                     {
                         var basis = new Basis(wRight * width, Vector3.Up * tall, wOut * deep);
@@ -78,11 +78,11 @@ namespace Zombera.GodotSpike
                     }
                     if (w.wide >= bigWide - 0.5f)
                     {
-                        float signW = w.wide * 0.72f; float signY = Mathf.Clamp(b.Height - 0.65f, 3.35f, 4.45f);
-                        trim.Add(Box(signW * 0.65f, 0.26f, 0.06f, signY, 0.37f));
-                        plaque.Add(Box(signW, 0.92f, 0.16f, signY, 0.28f));
+                        float signW = w.wide * 0.72f; float signY = Mathf.Min(Mathf.Clamp(b.Height - 0.65f, 2.95f, 4.10f), Mathf.Max(2.75f, b.Height - 0.55f));
+                        plaque.Add(Box(signW, 0.95f, 0.22f, signY, 0.13f));
+                        trim.Add(Box(signW * 0.78f, 0.34f, 0.05f, signY, 0.26f)); // cream lettering bar
                         plaqueCol.Add(col);
-                        awning.Add(Box(signW + 0.2f, 0.13f, awnDepth, 2.85f, 0.85f));
+                        awning.Add(Box(signW + 0.2f, 0.13f, awnDepth, Mathf.Min(2.75f, signY - 0.65f), 0.5f * awnDepth));
                         awningCol.Add(awnCol);
                     }
                     if (i != door) continue;
@@ -93,6 +93,7 @@ namespace Zombera.GodotSpike
                 AddRoofDetails(roof, b);
             }
 
+            GD.Print($"[SHOPFRONTS] placedSigns={plaque.Count} awnings={awning.Count} roofs={roof.Count}");
             if (plaque.Count == 0) return;
             AddColoredPool("ShopSigns", plaque, plaqueCol);
             AddBoxPool("ShopSignTrim", trim, new Color(0.86f, 0.86f, 0.82f), 0.6f, 0f, null, 0f);
@@ -106,8 +107,8 @@ namespace Zombera.GodotSpike
         // Batch a few flat-roof details per commercial building so adjacent box silhouettes break up.
         private void AddRoofDetails(List<Transform3D> roof, WorldSimBuildingMeta b)
         {
-            float roofY = _ground.Sample(b.X, b.Z) + b.Height;
-            float u0 = Mathf.Cos(b.YawRad), u1 = Mathf.Sin(b.YawRad);
+            float cg = _ground.Sample(b.X, b.Z); float roofY = Mathf.Min(b.Y != 0f ? b.Y : cg, cg + 0.62f) + b.Height;
+            float u0 = Mathf.Cos(b.YawRad), u1 = -Mathf.Sin(b.YawRad);
             float v0 = -u1, v1 = u0;
             float hu = 0.3f * b.Width, hv = 0.3f * b.Depth; // keep details inset from the roof edge
             Transform3D RoofBox(float du, float dv, float sx, float sy, float sz)
@@ -126,7 +127,7 @@ namespace Zombera.GodotSpike
         {
             if (string.IsNullOrEmpty(use)) return false;
             use = use.ToLowerInvariant();
-            return use.Contains("commerc") || use.Contains("retail") || use.Contains("shop") || use.Contains("store") || use.Contains("office") || use.Contains("supermarket") || use.Contains("pharmacy") || use.Contains("hardware") || use.Contains("pub") || use.Contains("clinic") || use.Contains("post") || use.Contains("servo");
+            return !use.Contains("house") && !use.Contains("park") && !use.Contains("water tower") && !use.Contains("substation");
         }
 
         private void AddBoxPool(string name, List<Transform3D> xforms, Color albedo, float rough, float metal, Color? emission, float emissionE)
