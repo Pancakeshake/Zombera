@@ -178,12 +178,14 @@ function Get-GodotAutonomyGuardsReport([string]$ScriptsDir, [object]$FastLoop) {
     $cycleScriptPath = Join-Path $ScriptsDir 'Run-GodotMarathonCycle.ps1'
     $triagePath     = Join-Path $ScriptsDir 'Triage-UserRedPenInbox.ps1'
     $fleetGate3Path = Join-Path $ScriptsDir 'Run-GodotFleetAndGate3.ps1'
+    $playtestPath   = Join-Path $ScriptsDir 'Verify-GodotLivePlaytest.ps1'
 
     $mergeScriptTxt = if (Test-Path -LiteralPath $mergeScriptPath) { [System.IO.File]::ReadAllText($mergeScriptPath) } else { '' }
     $criticParTxt   = if (Test-Path -LiteralPath $criticParPath)   { [System.IO.File]::ReadAllText($criticParPath) }   else { '' }
     $cycleScriptTxt = if (Test-Path -LiteralPath $cycleScriptPath) { [System.IO.File]::ReadAllText($cycleScriptPath) } else { '' }
     $triageTxt      = if (Test-Path -LiteralPath $triagePath)      { [System.IO.File]::ReadAllText($triagePath) }      else { '' }
     $qaTuneTxt      = if (Test-Path -LiteralPath $qaTunePath)      { [System.IO.File]::ReadAllText($qaTunePath) }      else { '' }
+    $playtestTxt    = if (Test-Path -LiteralPath $playtestPath)    { [System.IO.File]::ReadAllText($playtestPath) }    else { '' }
 
     $laneADispatchGuard = [ordered]@{
         maxMinutes = $guardMaxMin; idleBashLimitMinutes = $guardIdleMin
@@ -220,6 +222,7 @@ function Get-GodotAutonomyGuardsReport([string]$ScriptsDir, [object]$FastLoop) {
         fleetAutoMergerReady = (Test-Path -LiteralPath (Join-Path $ScriptsDir 'Merge-GodotMarathonFleet.ps1') -PathType Leaf)
         godotCrashFailFastReady = ($cycleScriptTxt -match 'Wait-GodotQaWithCrashFailFast') -and ($mergeScriptTxt -match 'GATE3_PREFLIGHT_ABORT')
         oneCommandFleetGate3Ready = (Test-Path -LiteralPath $fleetGate3Path -PathType Leaf) -and ([System.IO.File]::ReadAllText($fleetGate3Path) -match 'Merge-GodotMarathonFleet\.ps1')
+        liveParityHealthVerified = ($playtestTxt -match '/parity/health') -and ($playtestTxt -match 'audioClipsTotal') -and ($playtestTxt -match 'parityHealth\s*=')
     }
     return [pscustomobject]@{ LaneADispatchGuard = $laneADispatchGuard; AutonomyGuards = $autonomyGuards }
 }

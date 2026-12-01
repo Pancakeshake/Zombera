@@ -40,6 +40,7 @@ $state = @{
     actionsTotal = 19
     audioBusesReady = $false
     audioStatus = $null
+    parityHealth = $null
     worldVisuals = $null
     driveStep = $null
     saveReloadVerified = $false
@@ -207,6 +208,41 @@ $verifyAction = {
             enginePitchScale = [double]$audio.enginePitchScale
         }
 
+        # Verify live G1-G60 parity subsystems via GET /parity/health (EXP-051)
+        $ph = Invoke-RestMethod -Uri "$base/parity/health" -Method Get -TimeoutSec 5
+        $phOk = ($null -ne $ph -and [bool]$ph.ok -and [string]$ph.engine -eq 'godot-4.7.2' `
+            -and $null -ne $ph.stealthAudio -and [int]$ph.stealthAudio.audioClipsTotal -ge 10000 -and [int]$ph.stealthAudio.audioCuesPlayed -ge 19 `
+            -and $null -ne $ph.mobility -and [bool]$ph.mobility.drivingVehicle `
+            -and $null -ne $ph.squadAndThreats -and [bool]$ph.squadAndThreats.rtsMarkerActive `
+            -and $null -ne $ph.assetsAndParity -and [int]$ph.assetsAndParity.boughtGlbs -ge 30 `
+            -and [int]$ph.assetsAndParity.urbanPackGlbs -ge 60 -and [int]$ph.assetsAndParity.propPackGlbs -ge 60 `
+            -and [int]$ph.assetsAndParity.shadersLoaded -ge 5 -and [int]$ph.assetsAndParity.warFxTextures -ge 30 `
+            -and [int]$ph.assetsAndParity.dojoPresets -ge 5 -and [bool]$ph.assetsAndParity.fireVefectsBound -and [bool]$ph.assetsAndParity.ballisticsWarFxBound)
+        if (-not $phOk) {
+            throw "GET /parity/health G1-G60 invariant check failed: $($ph | ConvertTo-Json -Depth 4 -Compress)"
+        }
+        $state.parityHealth = [ordered]@{
+            ok = [bool]$ph.ok
+            engine = [string]$ph.engine
+            fps = [double]$ph.fps
+            drivingVehicle = [bool]$ph.mobility.drivingVehicle
+            stance = [string]$ph.stealthAudio.stance
+            audioClipsTotal = [int]$ph.stealthAudio.audioClipsTotal
+            audioCuesPlayed = [int]$ph.stealthAudio.audioCuesPlayed
+            powerGridActive = [bool]$ph.worldUtilities.powerGridActive
+            waterGridActive = [bool]$ph.worldUtilities.waterGridActive
+            squadSize = [int]$ph.squadAndThreats.squadSize
+            rtsMarkerActive = [bool]$ph.squadAndThreats.rtsMarkerActive
+            boughtGlbs = [int]$ph.assetsAndParity.boughtGlbs
+            urbanPackGlbs = [int]$ph.assetsAndParity.urbanPackGlbs
+            propPackGlbs = [int]$ph.assetsAndParity.propPackGlbs
+            shadersLoaded = [int]$ph.assetsAndParity.shadersLoaded
+            warFxTextures = [int]$ph.assetsAndParity.warFxTextures
+            fireVefectsBound = [bool]$ph.assetsAndParity.fireVefectsBound
+            ballisticsWarFxBound = [bool]$ph.assetsAndParity.ballisticsWarFxBound
+            dojoPresets = [int]$ph.assetsAndParity.dojoPresets
+        }
+
         # Verify 3D world visuals + RTS ground marker + restored Character Creator rig + driven vehicle
         $vis = Invoke-RestMethod -Uri "$base/playtest/world-visuals" -Method Get -TimeoutSec 5
         if ($null -eq $vis -or -not $vis.ok) { throw "GET /playtest/world-visuals failed" }
@@ -313,6 +349,7 @@ $outObj = [ordered]@{
     actionsTotal = $state.actionsTotal
     audioBusesReady = $state.audioBusesReady
     audioStatus = $state.audioStatus
+    parityHealth = $state.parityHealth
     saveReloadVerified = $state.saveReloadVerified
     driveStep = $state.driveStep
     worldVisuals = $state.worldVisuals
