@@ -366,6 +366,14 @@ $hasSelfTuningOrder = (Test-Path -LiteralPath $qaTunePath) -and ([System.IO.File
 $hasStreetDiskCache = (Test-Path -LiteralPath $streetCacheCs) -and (Test-Path -LiteralPath $streetCachePs)
 $hasParTerrainKit = (Test-Path -LiteralPath $kitCacheCs) -and (Test-Path -LiteralPath $terrainFastCs) -and (Test-Path -LiteralPath $terrainFastPs)
 $hasRoadDiskCache = (Test-Path -LiteralPath $roadCacheCs) -and (Test-Path -LiteralPath $roadCachePs)
+$triagePath = Join-Path $PSScriptRoot 'Triage-UserRedPenInbox.ps1'
+$triageTxt = if (Test-Path -LiteralPath $triagePath) { [System.IO.File]::ReadAllText($triagePath) } else { '' }
+$hasUserRedPenFixed = ($triageTxt -match '\$MarkFixed') -and ($triageTxt -match 'inbox-summary\.json')
+$userRedPenInbox = $null
+$rpSumPath = Join-Path $FactoryRoot 'user-redpen-inbox\inbox-summary.json'
+if (Test-Path -LiteralPath $rpSumPath) {
+    try { $rps = [System.IO.File]::ReadAllText($rpSumPath) | ConvertFrom-Json; $userRedPenInbox = [ordered]@{ openCount = [int]$rps.openCount; triagedCount = [int]$rps.triagedCount; fixedCount = [int]$rps.fixedCount } } catch {}
+}
 
 $cpuName = try { ([string](Get-ItemProperty 'HKLM:\HARDWARE\DESCRIPTION\System\CentralProcessor\0' -ErrorAction Stop).ProcessorNameString).Trim() } catch { 'Unknown CPU' }
 $logicalCores = [Environment]::ProcessorCount
@@ -403,6 +411,7 @@ $autonomyGuards = [ordered]@{
     laneAWorkpackAutoInject = $hasWorkpackAutoInject
     perWorkerCriticTimeoutRetry = $hasPerWorkerTimeoutRetry
     incrementalNoDepsBuild = $hasIncrementalNoDeps
+    userRedPenFixedArchive = $hasUserRedPenFixed
 }
 
 $sw.Stop()
@@ -413,6 +422,7 @@ $status = [ordered]@{
     hostHardware = $hostHardware
     e2eRoundMin = $e2eRoundMin
     laneAWarmup = $laneAWarmup
+    userRedPenInbox = $userRedPenInbox
     latestGate3 = [ordered]@{
         tag = $latestTag; tsUtc = $latestTs; smokeMode = $latestSmokeMode
         buildMs = $buildMs; smokeMs = $smokeMs; qaCaptureMs = $qaCaptureMs
