@@ -320,7 +320,7 @@ if (Test-Path -LiteralPath $fastBenchPath) {
 }
 
 $dispatchScriptPath = Join-Path $PSScriptRoot 'Dispatch-ClaudeLaneA.ps1'
-$guardMaxMin = 25; $guardIdleMin = 15; $hasAntiPoll = $false; $hasFastShotRule = $false; $hasAutoSalvage = $false; $hasDynamicRule6 = $false; $hasWorkpackAutoInject = $false
+$guardMaxMin = 25; $guardIdleMin = 15; $hasAntiPoll = $false; $hasFastShotRule = $false; $hasAutoSalvage = $false; $hasDynamicRule6 = $false; $hasWorkpackAutoInject = $false; $hasThinkingStallFastFail = $false
 if (Test-Path -LiteralPath $dispatchScriptPath) {
     $dTxt = [System.IO.File]::ReadAllText($dispatchScriptPath)
     $mMax = [regex]::Match($dTxt, '\[int\]\$MaxMinutes\s*=\s*(\d+)')
@@ -332,6 +332,7 @@ if (Test-Path -LiteralPath $dispatchScriptPath) {
     $hasAutoSalvage = ($dTxt -match '\$AutoSalvageCommit')
     $hasDynamicRule6 = ($dTxt -match 'Test-WorktreeHasHttpQaPlan')
     $hasWorkpackAutoInject = ($dTxt -match '\$WorkpackFile') -and ($dTxt -match 'Auto-Injected Lane A Workpack')
+    $hasThinkingStallFastFail = ($dTxt -match '\$NoEditFastFailMinutes') -and ($dTxt -match 'thinking_stall_no_edits_')
 }
 $invScriptPath = Join-Path $PSScriptRoot 'Verify-GodotVisualInvariants.ps1'
 $mergeScriptPath = Join-Path $PSScriptRoot 'Invoke-GodotGate3MergeAndRun.ps1'
@@ -412,6 +413,7 @@ $autonomyGuards = [ordered]@{
     perWorkerCriticTimeoutRetry = $hasPerWorkerTimeoutRetry
     incrementalNoDepsBuild = $hasIncrementalNoDeps
     userRedPenFixedArchive = $hasUserRedPenFixed
+    thinkingStallFastFail = $hasThinkingStallFastFail
 }
 
 $sw.Stop()
