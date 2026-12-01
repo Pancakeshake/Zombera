@@ -183,25 +183,67 @@ namespace Zombera.GodotSpike
         }
 
         private const float WildJitterM = 4.8f;
+        private const float OpenHillJitterM = 11.5f;  // > half the 12-16 m WorldSim row spacing: kills the grid (06)
+        private const float RoadsideJitterM = 1.8f;
 
-        // Wild hillside trees: deterministic jitter breaks the grid rows (06 defect), a ~55 m clearing mask opens
-        // meadows, and a ~48 m stand-species field routes each tree across procedural pine, broadleaf and the GLB
-        // street tree so the woodland reads as natural multi-height groves (01 defect) instead of pale repeats.
+        // Wild hillside trees: jitter scaled to the zone breaks the grid rows (06), a ~55 m clearing mask opens
+        // meadows (but never within 28 m of a road, so the roadside canopy frames the descending approach — 02),
+        // a ~48 m stand-species field mixes pine/broadleaf/GLB, and open-hill survivors seed grove companions.
         private void AddWildTree(RawItem it, int streetProto)
         {
-            float jx = it.X + (Hash2(it.X * 1.3f, it.Z * 0.7f) - 0.5f) * 2f * WildJitterM;
-            float jz = it.Z + (Hash2(it.Z * 1.9f + 4.1f, it.X * 1.1f - 2.3f) - 0.5f) * 2f * WildJitterM;
-            if (_fields.RoadEdgeDist(jx, jz) < TreeRoadPadM) { Skip("wild-jitter-road"); return; }
-            if (_carparkRect.HasPoint(new Vector2(jx, jz))) { Skip("wild-jitter-carpark"); return; }
-            if (_fields.InsideBuilding(jx, jz, 0.5f)) { Skip("wild-jitter-building"); return; }
-            if (ValueNoise(jx, jz, 55f) < 0.38f && Hash2(jx * 2.3f, jz * 2.9f) < 0.62f) { Skip("wild-clearing"); return; }
-            int proto = WildSpeciesProto(jx, jz, streetProto);
+            float roadDist0 = _fields.RoadEdgeDist(it.X, it.Z);
+            bool roadside = roadDist0 < 24.0f;
+            float jit = roadside ? RoadsideJitterM : roadDist0 >= 26.0f ? OpenHillJitterM : WildJitterM;
+            float jx = it.X + (Hash2(it.X * 1.3f, it.Z * 0.7f) - 0.5f) * 2f * jit;
+            float jz = it.Z + (Hash2(it.Z * 1.9f + 4.1f, it.X * 1.1f - 2.3f) - 0.5f) * 2f * jit;
+            if (!SeatClear(ref jx, ref jz, it.X, it.Z)) { Skip("wild-jitter-blocked"); return; }
+            float roadDist = _fields.RoadEdgeDist(jx, jz);
+            float macro = ValueNoise(jx, jz, 55f);
+            if (roadDist >= 28.0f && macro < 0.38f && Hash2(jx * 2.3f, jz * 2.9f) < 0.62f) { Skip("wild-clearing"); return; }
+            EmitWildTree(jx, jz, WildSpeciesProto(jx, jz, streetProto), roadside);
+            if (!roadside && roadDist >= 26.0f && macro > 0.55f) EmitGroveCompanions(jx, jz);
+        }
+
+        // Keep a jittered point off roads/carparks/buildings; try one alternate offset before giving up.
+        private bool SeatClear(ref float jx, ref float jz, float ox, float oz)
+        {
+            if (Clear(jx, jz)) return true;
+            jx = ox + (Hash2(oz * 2.1f, ox * 1.7f) - 0.5f) * 2f * WildJitterM;
+            jz = oz + (Hash2(ox * 2.3f, oz * 1.9f) - 0.5f) * 2f * WildJitterM;
+            return Clear(jx, jz);
+        }
+
+        private bool Clear(float x, float z) =>
+            _fields.RoadEdgeDist(x, z) >= TreeRoadPadM && !_carparkRect.HasPoint(new Vector2(x, z)) && !_fields.InsideBuilding(x, z, 0.5f);
+
+        private void EmitWildTree(float jx, float jz, int proto, bool roadside)
+        {
             var p = _protos[proto];
-            float sy = 0.62f + Hash2(jx * 0.5f, jz * 0.5f) * 1.03f;       // 0.62x..1.65x height
-            float sx = 0.72f + Hash2(jx * 0.9f + 1f, jz * 0.3f) * 0.63f;  // 0.72x..1.35x crown
+            float sy = roadside ? 0.85f + Hash2(jx * 0.5f, jz * 0.5f) * 0.50f   // 0.85x..1.35x staggered roadside canopy
+                                : 0.62f + Hash2(jx * 0.5f, jz * 0.5f) * 1.03f;  // 0.62x..1.65x hillside height
+            float sx = 0.72f + Hash2(jx * 0.9f + 1f, jz * 0.3f) * 0.63f;        // 0.72x..1.35x crown
             float sz = 0.72f + Hash2(jx * 0.4f, jz * 0.8f + 3f) * 0.63f;
             if (sy * p.BaseH > OpenZoneMaxH) { float k = OpenZoneMaxH / (sy * p.BaseH); sx *= k; sy *= k; sz *= k; }
             AddProp(proto, jx, _ground.Sample(jx, jz), jz, Hash2(jx * 1.1f, jz * 1.7f) * (2f * MathF.PI), sx, sy, sz);
+        }
+
+        // 1-2 companions (3.5..7.5 m off, mixed species/height) so grove clusters read as irregular woodland, not rows.
+        private void EmitGroveCompanions(float cx, float cz)
+        {
+            int n = Hash2(cx * 3.3f, cz * 2.7f) < 0.5f ? 1 : 2;
+            for (var i = 0; i < n; i++)
+            {
+                float ang = Hash2(cx * (1.3f + i), cz * (2.1f - i)) * (2f * MathF.PI);
+                float rad = 3.5f + Hash2(cz * (0.9f + i), cx * (1.7f + i)) * 4.0f;
+                float gx = cx + MathF.Cos(ang) * rad, gz = cz + MathF.Sin(ang) * rad;
+                if (!Clear(gx, gz)) continue;
+                int proto = Hash2(gx * 2.2f, gz * 1.4f) < 0.5f ? EnsureWildPineProto() : EnsureWildBroadleafProto();
+                var p = _protos[proto];
+                float h = 0.60f + Hash2(gx * 0.5f, gz * 0.5f) * 0.85f;  // 0.60x..1.45x
+                float w = 0.75f + Hash2(gx * 0.8f, gz * 0.6f) * 0.55f;
+                if (h * p.BaseH > OpenZoneMaxH) { float k = OpenZoneMaxH / (h * p.BaseH); w *= k; h *= k; }
+                AddProp(proto, gx, _ground.Sample(gx, gz), gz, Hash2(gx, gz) * (2f * MathF.PI), w, h, w);
+            }
         }
 
         // ~42% conical dark pine, ~33% rounded broadleaf, ~25% GLB street tree, in coherent ~48 m stands.
