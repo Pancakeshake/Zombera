@@ -185,7 +185,8 @@ namespace Zombera.GodotSpike
         {
             var poles = new List<RawItem>(f.Items.Count);
             foreach (var it in f.Items)
-                if (Resolve(it.Prefab) >= 0) poles.Add(it);
+                if (IsInCarparkOverheadClearance(it.X, it.Z)) Skip("carpark-underground-pole");
+                else if (Resolve(it.Prefab) >= 0) poles.Add(it);
                 else Skip(it.Prefab);
             var snapGrid = new Dictionary<long, List<int>>();
             for (var i = 0; i < poles.Count; i++) GridAdd(snapGrid, poles[i].X, poles[i].Z, PoleSnapM, i);
@@ -290,6 +291,7 @@ namespace Zombera.GodotSpike
             var b = Attach(poles, kb, line.Points[^1].Y - poles[ib].Y);
             var span = new Vector2(b.X - a.X, b.Z - a.Z).Length();
             if (span < MinSpanM || span > MaxSpanM) { Skip("wire-span"); return; }
+            if (IsInCarparkOverheadClearance((a.X + b.X) * 0.5f, (a.Z + b.Z) * 0.5f)) { Skip("carpark-underground-wire"); return; }
             var armA = Crossarm(poles[ka].Yaw);
             var armB = Crossarm(poles[kb].Yaw);
             if (armA.Dot(armB) < 0f) armB = -armB;
