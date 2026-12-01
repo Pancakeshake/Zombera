@@ -1,0 +1,429 @@
+// GodotEnterableBuildingSystem.cs — Milestone G31 seamless enterable buildings across all
+// 20,539 streamed LoadedWorldSimScene.Buildings: spatial hash proximity (<= 4 active proxies
+// within 32m, evicted > 42m), on-demand roof cutaway, interactive doors ([F] open/close/unlock,
+// [Shift+F] lock/barricade 1-4 planks, zombie breach), interactive windows (climb/smash+noise/barricade),
+// G24/G27 integration, and deterministic headless self-test.
+
+using System;
+using System.Collections.Generic;
+using Godot;
+using Zombera.Inventory;
+using ZomberaOrchHub.WorldSim;
+
+namespace Zombera.GodotSpike
+{
+    public sealed partial class GodotEnterableBuildingSystem
+    {
+        public const float ActivateRadiusM = 32f;
+        public const float EvictRadiusM = 42f;
+        public const float InteractRadiusM = 2.65f;
+        public const int MaxActiveProxies = 4;
+        private const float CellSizeM = 48f;
+        private const float DoorSwingSpeedRad = 7.5f;
+
+        private readonly Dictionary<long, List<int>> _spatialGrid = new(2048);
+        private readonly Dictionary<int, EnterableBuildingProxy> _activeByIdx = new(8);
+        private readonly List<EnterableBuildingProxy> _activeList = new(8);
+        private readonly Dictionary<int, EnterableBuildingSnapshot> _persisted = new(64);
+        private readonly List<(int Idx, float DistSq)> _candidateBuf = new(32);
+        private readonly List<int> _evictBuf = new(8);
+        private readonly GodotEnterableBuildingVisuals _visuals = new();
+
+        private ZomberaMain _host;
+        private float _scanAccum;
+        private int _noiseEventsEmitted;
+
+        public int IndexedBuildingCount { get; private set; }
+        public int ActiveProxyCount => _activeList.Count;
+        public int ActiveCutawayCount { get; private set; }
+        public IReadOnlyList<EnterableBuildingProxy> ActiveProxies => _activeList;
+
+        public void Initialize(ZomberaMain host)
+        {
+            _host = host;
+            _visuals.Initialize(host);
+            BuildSpatialIndex();
+        }
+
+        public void Tick(float dt)
+        {
+            if (_host == null || IndexedBuildingCount == 0) return;
+            var playerPos = ResolvePlayerPos();
+            _scanAccum += dt;
+            if (_scanAccum >= 0.12f)
+            {
+                _scanAccum = 0f;
+                RefreshProximity(playerPos);
+            }
+            UpdateDoorAnimations(dt);
+            _visuals.SyncProxies(_activeList);
+        }
+
+        public void RefreshProximity(Vector3 playerPos)
+        {
+            if (_host?.WorldScene?.Buildings == null) return;
+            var buildings = _host.WorldScene.Buildings;
+            var pXZ = new Vector2(playerPos.X, playerPos.Z);
+            var evictSq = EvictRadiusM * EvictRadiusM;
+
+            // 1. Evict distant or collapsed proxies cleanly.
+            _evictBuf.Clear();
+            for (var i = 0; i < _activeList.Count; i++)
+            {
+                var p = _activeList[i];
+                var dx = p.Origin.X - pXZ.X; var dz = p.Origin.Z - pXZ.Y;
+                var collapsed = _host.DestructibleBuildings?.IsBuildingCollapsed(p.BuildingIndex) == true;
+                if (collapsed || dx * dx + dz * dz > evictSq) _evictBuf.Add(p.BuildingIndex);
+            }
+            for (var i = 0; i < _evictBuf.Count; i++) EvictProxy(_evictBuf[i]);
+
+            // 2. Query spatial hash for <= 4 nearest non-collapsed buildings within ActivateRadiusM.
+            CollectNearestCandidates(pXZ, buildings, ActivateRadiusM * ActivateRadiusM);
+            for (var i = 0; i < _candidateBuf.Count && _activeList.Count < MaxActiveProxies; i++)
+            {
+                var bIdx = _candidateBuf[i].Idx;
+                if (!_activeByIdx.ContainsKey(bIdx)) ActivateProxy(bIdx, buildings[bIdx]);
+            }
+
+            // 3. Update on-demand roof cutaway + interior loot seeding when player approaches/enters.
+            var cutCount = 0;
+            for (var i = 0; i < _activeList.Count; i++)
+            {
+                var proxy = _activeList[i];
+                var shouldCut = proxy.ContainsXZ(pXZ, 2.4f);
+                if (shouldCut != proxy.RoofCutawayActive)
+                    SetProxyRoofCutaway(proxy, shouldCut);
+                if (proxy.RoofCutawayActive)
+                {
+                    cutCount++;
+                    EnsureInteriorLootContainer(proxy);
+                }
+            }
+            ActiveCutawayCount = cutCount;
+        }
+
+        public bool TryHandleInteractKey(bool shiftHeld, out string toast)
+        {
+            toast = "";
+            var playerPos = ResolvePlayerPos();
+            var door = FindNearestDoor(playerPos, InteractRadiusM, out var doorProxy);
+            if (door != null)
+            {
+                var ok = InteractDoor(doorProxy, door, shiftHeld, out toast);
+                EmitToast(toast);
+                return ok;
+            }
+            var win = FindNearestWindow(playerPos, InteractRadiusM, out var winProxy);
+            if (win != null)
+            {
+                var ok = InteractWindow(winProxy, win, shiftHeld, out toast);
+                EmitToast(toast);
+                return ok;
+            }
+            return false;
+        }
+
+        public bool TryHandleSmashWindowKey(out string toast)
+        {
+            toast = "";
+            var playerPos = ResolvePlayerPos();
+            var win = FindNearestWindow(playerPos, InteractRadiusM, out var proxy);
+            if (win == null || win.State != EnterableWindowState.Intact) return false;
+            var ok = SmashWindow(proxy, win, out toast);
+            EmitToast(toast);
+            return ok;
+        }
+
+        public bool InteractDoor(EnterableBuildingProxy proxy, EnterableDoorRecord door, bool shiftHeld, out string toast)
+        {
+            if (door == null || proxy == null) { toast = ""; return false; }
+            if (shiftHeld) return HandleShiftDoorAction(proxy, door, out toast);
+
+            switch (door.State)
+            {
+                case EnterableDoorState.Closed:
+                    door.State = EnterableDoorState.Open;
+                    door.TargetAngleRad = Mathf.Pi * 0.5f;
+                    PlayCue("loot_open", door.WorldPos);
+                    toast = $"{door.Label} opened";
+                    break;
+                case EnterableDoorState.Open:
+                    door.State = EnterableDoorState.Closed;
+                    door.TargetAngleRad = 0f;
+                    PlayCue("ui_click", door.WorldPos);
+                    toast = $"{door.Label} closed";
+                    break;
+                case EnterableDoorState.Locked:
+                    door.LockpickProgress = proxy.OwnedByPlayer ? 1f : Math.Clamp(door.LockpickProgress + 0.5f, 0f, 1f);
+                    if (door.LockpickProgress >= 1f)
+                    {
+                        door.State = EnterableDoorState.Closed;
+                        door.LockpickProgress = 0f;
+                        PlayCue("loot_open", door.WorldPos);
+                        toast = proxy.OwnedByPlayer ? $"{door.Label} unlocked (owned key)" : $"{door.Label} lockpicked open";
+                    }
+                    else
+                    {
+                        PlayCue("ui_click", door.WorldPos);
+                        toast = $"Lockpicking {door.Label} ({Mathf.RoundToInt(door.LockpickProgress * 100f)}%)";
+                    }
+                    break;
+                case EnterableDoorState.Barricaded:
+                    toast = $"{door.Label} barricaded ({door.PlankCount}/{EnterableDoorRecord.MaxPlanks} planks)";
+                    break;
+                default:
+                    toast = $"{door.Label} is broken";
+                    break;
+            }
+            SaveSnapshot(proxy);
+            return true;
+        }
+
+        public bool ApplyZombieDamageToDoor(EnterableBuildingProxy proxy, EnterableDoorRecord door, float damage, out bool breached)
+        {
+            breached = false;
+            if (proxy == null || door == null || damage <= 0f || door.State == EnterableDoorState.Broken) return false;
+            door.Hp = MathF.Max(0f, door.Hp - damage);
+            PlayCue("melee_hit", door.WorldPos);
+
+            if (door.State == EnterableDoorState.Barricaded && door.PlankCount > 0)
+            {
+                var remainingPlanks = Math.Clamp((int)MathF.Ceiling(door.Hp / EnterableDoorRecord.HpPerPlank), 0, EnterableDoorRecord.MaxPlanks);
+                if (remainingPlanks < door.PlankCount) door.PlankCount = remainingPlanks;
+                if (door.PlankCount == 0)
+                {
+                    door.State = door.Hp <= 0f ? EnterableDoorState.Broken : EnterableDoorState.Closed;
+                    door.TargetAngleRad = 0f;
+                    breached = true;
+                }
+            }
+            else if (door.Hp <= 0f)
+            {
+                door.State = EnterableDoorState.Broken;
+                door.TargetAngleRad = 0f;
+                breached = true;
+            }
+            SaveSnapshot(proxy);
+            return true;
+        }
+
+        public bool InteractWindow(EnterableBuildingProxy proxy, EnterableWindowRecord win, bool shiftHeld, out string toast)
+        {
+            if (proxy == null || win == null) { toast = ""; return false; }
+            if (shiftHeld)
+            {
+                if (win.PlankCount >= EnterableWindowRecord.MaxPlanks) { toast = "Window already fully barricaded (4/4)"; return true; }
+                win.PlankCount++;
+                win.State = EnterableWindowState.Barricaded;
+                win.GlassShardDanger = false;
+                win.Hp = win.PlankCount * EnterableWindowRecord.HpPerPlank;
+                PlayCue("build_place", win.WorldPos);
+                toast = $"Barricaded window ({win.PlankCount}/{EnterableWindowRecord.MaxPlanks} planks)";
+                SaveSnapshot(proxy);
+                return true;
+            }
+
+            if (win.State == EnterableWindowState.Intact) { win.State = EnterableWindowState.Open; PlayCue("ui_click", win.WorldPos); toast = "Window opened (climbable)"; }
+            else if (win.State == EnterableWindowState.Open) { win.State = EnterableWindowState.Intact; PlayCue("ui_click", win.WorldPos); toast = "Window closed"; }
+            else if (win.State == EnterableWindowState.Smashed) toast = win.GlassShardDanger ? "Climbed through smashed window (glass shard risk!)" : "Climbed through window";
+            else toast = $"Window barricaded ({win.PlankCount}/{EnterableWindowRecord.MaxPlanks} planks)";
+            SaveSnapshot(proxy);
+            return true;
+        }
+
+        public bool SmashWindow(EnterableBuildingProxy proxy, EnterableWindowRecord win, out string toast)
+        {
+            if (proxy == null || win == null || win.State == EnterableWindowState.Smashed) { toast = ""; return false; }
+            win.State = EnterableWindowState.Smashed;
+            win.PlankCount = 0;
+            win.GlassShardDanger = true;
+            win.Hp = 0f;
+            PlayCue("melee_hit", win.WorldPos);
+            _host?.OutbreakHeatmap?.TriggerNoiseEvent(win.WorldPos.X, win.WorldPos.Z, 96f, "Window Shatter", stepImmediately: true);
+            _host?.Subsystems?.WorldBuilder?.TriggerVfxEvent("glass_shatter", win.WorldPos + Vector3.Up * 1.1f, 1f);
+            _noiseEventsEmitted++;
+            toast = "Window smashed! (96 dB noise · glass shards)";
+            SaveSnapshot(proxy);
+            return true;
+        }
+
+        public void Dispose()
+        {
+            for (var i = _activeList.Count - 1; i >= 0; i--) SetProxyRoofCutaway(_activeList[i], false);
+            _activeList.Clear(); _activeByIdx.Clear(); _persisted.Clear();
+            _visuals.Dispose();
+        }
+
+        private bool HandleShiftDoorAction(EnterableBuildingProxy proxy, EnterableDoorRecord door, out string toast)
+        {
+            if (door.State == EnterableDoorState.Broken) { toast = $"{door.Label} frame is too broken to lock"; return true; }
+            if (door.State is EnterableDoorState.Open or EnterableDoorState.Closed)
+            {
+                door.State = EnterableDoorState.Locked;
+                door.TargetAngleRad = 0f;
+                PlayCue("ui_click", door.WorldPos);
+                toast = $"{door.Label} locked (Shift+F again to barricade)";
+            }
+            else if (door.PlankCount < EnterableDoorRecord.MaxPlanks)
+            {
+                door.PlankCount++;
+                door.State = EnterableDoorState.Barricaded;
+                door.TargetAngleRad = 0f;
+                door.Hp = door.PlankCount * EnterableDoorRecord.HpPerPlank;
+                PlayCue("build_place", door.WorldPos);
+                toast = $"Barricaded {door.Label} ({door.PlankCount}/{EnterableDoorRecord.MaxPlanks} planks)";
+            }
+            else toast = $"{door.Label} already at max barricade (4/4 planks)";
+            SaveSnapshot(proxy);
+            return true;
+        }
+
+        private void BuildSpatialIndex()
+        {
+            _spatialGrid.Clear();
+            var buildings = _host?.WorldScene?.Buildings;
+            IndexedBuildingCount = buildings?.Count ?? 0;
+            if (buildings == null) return;
+            for (var i = 0; i < buildings.Count; i++)
+            {
+                var key = CellKey(buildings[i].X, buildings[i].Z);
+                if (!_spatialGrid.TryGetValue(key, out var list)) { list = new List<int>(8); _spatialGrid[key] = list; }
+                list.Add(i);
+            }
+        }
+
+        private void CollectNearestCandidates(Vector2 pXZ, List<WorldSimBuildingMeta> buildings, float maxDistSq)
+        {
+            _candidateBuf.Clear();
+            var cx = (int)MathF.Floor(pXZ.X / CellSizeM);
+            var cz = (int)MathF.Floor(pXZ.Y / CellSizeM);
+            for (var dz = -1; dz <= 1; dz++)
+                for (var dx = -1; dx <= 1; dx++)
+                {
+                    if (!_spatialGrid.TryGetValue(PackCell(cx + dx, cz + dz), out var bucket)) continue;
+                    for (var i = 0; i < bucket.Count; i++)
+                    {
+                        var bIdx = bucket[i];
+                        if (_host.DestructibleBuildings?.IsBuildingCollapsed(bIdx) == true) continue;
+                        var b = buildings[bIdx];
+                        var rx = b.X - pXZ.X; var rz = b.Z - pXZ.Y;
+                        var d2 = rx * rx + rz * rz;
+                        if (d2 <= maxDistSq) _candidateBuf.Add((bIdx, d2));
+                    }
+                }
+            _candidateBuf.Sort((a, b) => a.DistSq.CompareTo(b.DistSq));
+        }
+
+        private void ActivateProxy(int bIdx, WorldSimBuildingMeta b)
+        {
+            var gy = _host?.WorldScene?.Terrain?.Sample(b.X, b.Z) ?? b.Y;
+            var w = MathF.Max(4.5f, b.Width); var d = MathF.Max(4.5f, b.Depth);
+            var owned = _host?.GameStartApplier?.ActiveGameStart is { OwnsHome: true } st && st.OwnedBuildingIndex == bIdx;
+            var proxy = new EnterableBuildingProxy
+            {
+                BuildingIndex = bIdx, BuildingUse = b.Use ?? "", Origin = new Vector3(b.X, gy, b.Z),
+                YawRad = b.YawRad, WidthM = w, DepthM = d, HeightM = MathF.Max(3.2f, b.Height), OwnedByPlayer = owned
+            };
+
+            AddDoor(proxy, 0, "Front Door", new Vector3(0f, 0f, -d * 0.5f), 0f);
+            if (d >= 7.5f) AddDoor(proxy, 1, "Back Door", new Vector3(0f, 0f, d * 0.5f), Mathf.Pi);
+            AddWindow(proxy, 0, new Vector3(-w * 0.5f, 0f, -d * 0.18f), Mathf.Pi * 0.5f);
+            AddWindow(proxy, 1, new Vector3(w * 0.5f, 0f, -d * 0.18f), -Mathf.Pi * 0.5f);
+            if (w >= 8f)
+            {
+                AddWindow(proxy, 2, new Vector3(-w * 0.28f, 0f, -d * 0.5f), 0f);
+                AddWindow(proxy, 3, new Vector3(w * 0.28f, 0f, -d * 0.5f), 0f);
+            }
+            RestoreSnapshotIfAny(proxy);
+            _activeByIdx[bIdx] = proxy;
+            _activeList.Add(proxy);
+        }
+
+        private void EvictProxy(int bIdx)
+        {
+            if (!_activeByIdx.Remove(bIdx, out var proxy)) return;
+            SetProxyRoofCutaway(proxy, false);
+            SaveSnapshot(proxy);
+            _activeList.Remove(proxy);
+        }
+
+        private void SetProxyRoofCutaway(EnterableBuildingProxy proxy, bool active)
+        {
+            proxy.RoofCutawayActive = active;
+            var dresser = _host?.Subsystems?.InteriorSystem as GodotInteriorDresser;
+            if (!active && dresser != null && dresser.ActiveCutawayBuildingIndex == proxy.BuildingIndex) return;
+            _host?.Subsystems?.WorldBuilder?.SetBuildingRoofCutaway(proxy.BuildingIndex, active ? 0 : -1);
+        }
+
+        private void EnsureInteriorLootContainer(EnterableBuildingProxy proxy)
+        {
+            if (proxy.InteriorLootSeeded || _host?.WorldLoot == null) return;
+            proxy.InteriorLootSeeded = true;
+            var pos = proxy.LocalToWorld(new Vector3(0f, 0.2f, 0.6f));
+            if (_host.WorldLoot.FindNearestContainer(pos, 3.2f) != null) return;
+            _host.WorldLoot.RestoreSaveData(new List<LootContainerSaveDataV1>
+            {
+                new() { containerId = $"enterable:{proxy.BuildingIndex}:interior_stash", position = new V1Position { x = pos.X, y = pos.Y, z = pos.Z }, lootGenerated = false }
+            });
+            SaveSnapshot(proxy);
+        }
+
+        private void UpdateDoorAnimations(float dt)
+        {
+            var step = Math.Clamp(dt, 0f, 0.1f) * DoorSwingSpeedRad;
+            for (var i = 0; i < _activeList.Count; i++)
+            {
+                var doors = _activeList[i].Doors;
+                for (var j = 0; j < doors.Count; j++)
+                    doors[j].CurrentAngleRad = Mathf.MoveToward(doors[j].CurrentAngleRad, doors[j].TargetAngleRad, step);
+            }
+        }
+
+        private EnterableDoorRecord FindNearestDoor(Vector3 pos, float maxDist, out EnterableBuildingProxy owner)
+        {
+            owner = null; EnterableDoorRecord best = null; var bestD2 = maxDist * maxDist;
+            for (var i = 0; i < _activeList.Count; i++)
+                for (var j = 0; j < _activeList[i].Doors.Count; j++)
+                {
+                    var d = _activeList[i].Doors[j];
+                    var d2 = new Vector2(d.WorldPos.X - pos.X, d.WorldPos.Z - pos.Z).LengthSquared();
+                    if (d2 <= bestD2) { bestD2 = d2; best = d; owner = _activeList[i]; }
+                }
+            return best;
+        }
+
+        private EnterableWindowRecord FindNearestWindow(Vector3 pos, float maxDist, out EnterableBuildingProxy owner)
+        {
+            owner = null; EnterableWindowRecord best = null; var bestD2 = maxDist * maxDist;
+            for (var i = 0; i < _activeList.Count; i++)
+                for (var j = 0; j < _activeList[i].Windows.Count; j++)
+                {
+                    var w = _activeList[i].Windows[j];
+                    var d2 = new Vector2(w.WorldPos.X - pos.X, w.WorldPos.Z - pos.Z).LengthSquared();
+                    if (d2 <= bestD2) { bestD2 = d2; best = w; owner = _activeList[i]; }
+                }
+            return best;
+        }
+
+        private static void AddDoor(EnterableBuildingProxy p, int idx, string label, Vector3 localPos, float yaw) =>
+            p.Doors.Add(new EnterableDoorRecord { DoorIndex = idx, Label = label, LocalPos = localPos, WorldPos = p.LocalToWorld(localPos), LocalYawRad = yaw });
+
+        private static void AddWindow(EnterableBuildingProxy p, int idx, Vector3 localPos, float yaw) =>
+            p.Windows.Add(new EnterableWindowRecord { WindowIndex = idx, LocalPos = localPos, WorldPos = p.LocalToWorld(localPos), LocalYawRad = yaw });
+
+        private Vector3 ResolvePlayerPos()
+        {
+            var pr = _host?.Subsystems?.ActorSystem?.PlayerRoot;
+            if (pr != null && GodotObject.IsInstanceValid(pr)) return pr.GlobalPosition;
+            var p = _host?.LastFrame?.Player;
+            var x = p?.X ?? _host?.CameraController?.TargetXZ.X ?? _host?.CityCenter.X ?? 0f;
+            var z = p?.Z ?? _host?.CameraController?.TargetXZ.Y ?? _host?.CityCenter.Y ?? 0f;
+            return new Vector3(x, _host?.WorldScene?.Terrain?.Sample(x, z) ?? 0f, z);
+        }
+
+        private void PlayCue(string cue, Vector3 pos) => (_host?.Subsystems?.GameplaySystem as GodotPlaytestController)?.AudioBridge?.PlaySpatialCue(cue, pos);
+        private void EmitToast(string msg) { if (!string.IsNullOrWhiteSpace(msg)) (_host?.Subsystems?.GameplaySystem as GodotPlaytestController)?.CombatFeedback?.SpawnLootOrCraft(ResolvePlayerPos() + new Vector3(0f, 1.8f, 0f), msg); }
+        private static long CellKey(float x, float z) => PackCell((int)MathF.Floor(x / CellSizeM), (int)MathF.Floor(z / CellSizeM));
+        private static long PackCell(int cx, int cz) => ((long)cx << 32) | (uint)cz;
+    }
+}
