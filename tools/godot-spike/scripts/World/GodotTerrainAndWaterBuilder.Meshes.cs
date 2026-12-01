@@ -172,15 +172,19 @@ namespace Zombera.GodotSpike
         private float BlockWaterY(int bx, int bz, int block)
         {
             var d = _data;
-            var best = float.NaN;
+            float maxY = float.NaN, minY = float.NaN;
             for (var gz = bz; gz < Math.Min(bz + block, d.GridH); gz++)
             for (var gx = bx; gx < Math.Min(bx + block, d.GridW); gx++)
             {
                 if (d.WaterMask[gz * d.GridW + gx] == 0) continue;
                 var y = SurfaceY(gx, gz);
-                if (float.IsNaN(best) || y > best) best = y;
+                if (float.IsNaN(maxY) || y > maxY) maxY = y;
+                if (float.IsNaN(minY) || y < minY) minY = y;
             }
-            return best;
+            // Skip blocks straddling a steep mountain stream: a flat MAX-Y far-water slab
+            // there cantilevers a dark slit across distant misty hills (07-storm P0).
+            if (maxY - minY > 0.8f) return float.NaN;
+            return maxY;
         }
 
         // Surface Y of a water cell, or of its wettest 8-neighbour for the shore apron; NaN when dry.
@@ -198,6 +202,9 @@ namespace Zombera.GodotSpike
                 var y = SurfaceY(nx, nz);
                 if (float.IsNaN(best) || y > best) best = y;
             }
+            // Drop dry downhill apron cells whose borrowed neighbour water level overhangs
+            // this cell's terrain by > 0.6 m, else they render as flat stepped bands (01-day).
+            if (!float.IsNaN(best) && best - SurfaceY(gx, gz) > 0.6f) return float.NaN;
             return best;
         }
 

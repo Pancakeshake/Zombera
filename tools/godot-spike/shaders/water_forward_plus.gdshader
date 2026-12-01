@@ -4,7 +4,7 @@
 // animated shoreline/crest foam and flow-aligned rain ripples. World XZ wrapped mod 256.
 shader_type spatial;
 render_mode blend_mix, depth_draw_never, cull_disabled, diffuse_burley, specular_schlick_ggx;
-uniform sampler2D depth_tex : filter_nearest;
+uniform sampler2D depth_tex : hint_depth_texture, filter_nearest;
 uniform vec3 shallow_color : source_color = vec3(0.16, 0.34, 0.33);
 uniform vec3 mid_color : source_color = vec3(0.07, 0.22, 0.26);
 uniform vec3 deep_color : source_color = vec3(0.03, 0.08, 0.14);
@@ -50,7 +50,7 @@ void fragment() {
 	NORMAL = normalize((VIEW_MATRIX * vec4(n_world, 0.0)).xyz);
 	// Screen-depth thickness drives shoreline foam and absorption falloff.
 	float depth_raw = texture(depth_tex, SCREEN_UV).r;
-	vec4 upos = INV_PROJECTION_MATRIX * vec4(vec3(SCREEN_UV, depth_raw) * 2.0 - 1.0, 1.0);
+	vec4 upos = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, depth_raw, 1.0);
 	vec3 scene_view = upos.xyz / upos.w;
 	float thickness = max(0.0, VERTEX.z - scene_view.z);
 	// Beer-Lambert: shallow turquoise -> mid teal -> deep ocean navy.
@@ -63,14 +63,14 @@ void fragment() {
 	// Schlick Fresnel sky reflection.
 	float ndotv = clamp(dot(NORMAL, VIEW), 0.0, 1.0);
 	float fres = pow(1.0 - ndotv, fresnel_power);
-	col = mix(col, sky_color, fres * 0.6);
+	col = mix(col, sky_color, fres * 0.38);
 	// Crisp sun sparkle off near-vertical crest facets.
 	float sparkle = pow(max(0.0, n_world.y), 40.0) * smoothstep(0.6, 1.0, h);
-	col += vec3(1.0, 0.97, 0.9) * sparkle * 0.6;
+	col += vec3(1.0, 0.97, 0.9) * sparkle * 0.22;
 	// Animated foam: shoreline band + wave-crest lace + rain stipple.
 	float foam_n = noise2(wp * 1.7 + vec2(t * 0.4, -t * 0.3));
-	float shore_foam = (1.0 - smoothstep(0.0, foam_width, thickness)) * (0.6 + 0.4 * foam_n);
-	float crest_foam = smoothstep(0.78, 1.05, h) * foam_n;
+	float shore_foam = step(0.001, thickness) * (1.0 - smoothstep(0.0, foam_width, thickness)) * (0.6 + 0.4 * foam_n);
+	float crest_foam = smoothstep(0.78, 1.05, h) * foam_n * 0.35;
 	float foam = clamp(shore_foam + crest_foam + rain * 0.25, 0.0, 1.0);
 	col = mix(col, foam_color, foam);
 	ALBEDO = col;
