@@ -292,6 +292,7 @@ if ($VerifyPlaytest -and $wantCritic) {
                 $postCriticDone = $true
             }
             if ($playJob.Proc.HasExited -and ($null -eq $criticJob -or $postCriticDone)) { break }
+            if ($overlapSw.Elapsed.TotalSeconds -gt 600) { throw "Overlapped post-QA (playtest + critic) exceeded 600s watchdog limit" }
             Start-Sleep -Milliseconds 100
         }
         $playJob.Proc.WaitForExit()

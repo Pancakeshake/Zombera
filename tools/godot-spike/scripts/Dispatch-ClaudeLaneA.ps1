@@ -2,8 +2,9 @@
 .SYNOPSIS
   Headless Antigravity -> External Claude CLI Bridge dispatcher for Godot Marathon Lane A (World/GFX).
   Uses authenticated claude.exe -p --output-format stream-json strictly inside A:\ZomberaTemp\wt-godot-claude
-  with unbuffered async Process I/O (AutoFlush) + real-time heartbeat in cli-runs/<TaskId>-live.txt.
-  Refuses to dispatch if wt-godot-claude has active uncommitted work unless -Force is passed.
+  with unbuffered async Process I/O (AutoFlush), real-time heartbeat in cli-runs/<TaskId>-live.txt,
+  60s console progress heartbeat, hard wall-clock + no-edit bash-loop watchdogs (EXP-028), and
+  anti-Blender-poll + fast single-shot guardrails. Windows PowerShell 5.1 compatible.
 #>
 param(
     [Parameter(Mandatory = $true)][string]$TaskId,
@@ -11,6 +12,9 @@ param(
     [string]$BriefFile = "",
     [string]$Model = "opus",
     [int]$FastVisualFrames = 15,
+    [int]$MaxMinutes = 25,
+    [int]$IdleBashLimitMinutes = 15,
+    [int]$HeartbeatSeconds = 60,
     [switch]$DryRun,
     [switch]$Force
 )
@@ -37,24 +41,40 @@ $authRaw = & $claudeExe auth status 2>&1
 $authJson = $authRaw | Out-String | ConvertFrom-Json
 if (-not $authJson.loggedIn) { throw "Claude CLI is not signed in. Run: & '$claudeExe' auth login" }
 
-# Guard against colliding with an active Claude Desktop / CLI edit session in wt-godot-claude
-$dirty = @(git -C $worktree status --short | Where-Object { $_ -notmatch '^\?\? tools/(offline-world/simhost|orch-hub/src/.+/bin)/' })
-if ($dirty.Count -gt 0 -and -not $Force) {
-    $msg = "wt-godot-claude has $($dirty.Count) active uncommitted Track A changes (likely active Claude session). Pass -Force or wait for commit."
-    if ($DryRun) {
-        [ordered]@{ ok = $true; dryRun = $true; readyToDispatch = $false; reason = $msg; authEmail = $authJson.email; dirtyCount = $dirty.Count } | ConvertTo-Json -Compress
-        exit 0
-    }
-    throw $msg
+function Get-DirtyTrackAFiles([string]$Repo) {
+    return @(& git -C $Repo status --short 2>$null | Where-Object { $_ -notmatch '^\?\? tools/(offline-world/simhost|orch-hub/src/.+/bin)/' -and -not [string]::IsNullOrWhiteSpace($_) })
 }
 
+function Get-WorktreeFingerprint([string]$Repo) {
+    $head = ([string](& git -C $Repo rev-parse HEAD 2>$null | Select-Object -First 1)).Trim()
+    $st = @(Get-DirtyTrackAFiles $Repo)
+    $sb = New-Object System.Text.StringBuilder
+    [void]$sb.Append($head).Append('|').Append($st.Count)
+    foreach ($entry in $st) {
+        $rel = if ($entry.Length -gt 3) { $entry.Substring(3).Trim().Trim('"') } else { $entry.Trim() }
+        $full = Join-Path $Repo ($rel -replace '/', '\')
+        $stamp = if (Test-Path -LiteralPath $full -PathType Leaf) {
+            $fi = Get-Item -LiteralPath $full -ErrorAction SilentlyContinue
+            if ($null -ne $fi) { "$($fi.Length):$($fi.LastWriteTimeUtc.Ticks)" } else { '0' }
+        } else { 'dir' }
+        [void]$sb.Append(';').Append($entry.Trim()).Append('=').Append($stamp)
+    }
+    return [pscustomobject]@{ Key = $sb.ToString(); DirtyCount = $st.Count }
+}
+
+function Stop-ProcessTree([int]$RootProcId) {
+    if ($RootProcId -le 0) { return }
+    try { & taskkill /PID $RootProcId /T /F 2>$null | Out-Null } catch {}
+    try { Stop-Process -Id $RootProcId -Force -ErrorAction SilentlyContinue } catch {}
+}
+
+$visualCheckFrames = if ($FastVisualFrames -gt 0) { $FastVisualFrames } else { 15 }
 $stamp = (Get-Date).ToString('yyyyMMdd-HHmmss')
 $promptPath = Join-Path $logRoot "$stamp-$TaskId.prompt.txt"
 $outLog = Join-Path $logRoot "$stamp-$TaskId.stream.jsonl"
 $errLog = Join-Path $logRoot "$stamp-$TaskId.err.log"
 $liveFile = Join-Path $liveDir "$TaskId-live.txt"
 
-$visualCheckFrames = if ($FastVisualFrames -gt 0) { $FastVisualFrames } else { 15 }
 $fullPrompt = @"
 You are External Claude Marathon Director owning Lane A (World, Kits, Streetscape, Lighting, VFX, QA)
 strictly inside worktree A:\ZomberaTemp\wt-godot-claude (branch godot/claude-world-gfx).
@@ -65,7 +85,8 @@ HARD RULES:
 3. Keep all .cs files < 500 lines, 0 warnings, 0 errors.
 4. Update A:\Zombera\artifacts\godot-factory\claude\state.json and commit cleanly on godot/claude-world-gfx when verified.
 5. NON-INTERACTIVE HEADLESS CLI RULE: You are running under claude -p. NEVER launch long commands with run_in_background and end your turn to wait — claude -p exits immediately and kills background jobs! Always execute dotnet build, Capture-GodotQaSuite.ps1, visual checks, and git commit SYNCHRONOUSLY before your final message.
-6. FAST INTERMEDIATE VISUAL CHECKS (EXP-016 / EXP-027): For quick 1–3 shot checks (e.g. shots 02, 03, 08), PREFER tools/godot-spike/scripts/Capture-GodotSingleShotFast.ps1 -Shots 02,03,08 -OutDir <dir> (~5–8 s warm HTTP vs ~95 s cold per check, 15x+ faster!). When you need all 8 shots for an intermediate check, pass -Frames $visualCheckFrames to Capture-GodotQaSuite.ps1 (~25 s vs 145 s), and run -Frames 120 ONLY ONCE on your final pre-commit capture!
+6. FAST INTERMEDIATE VISUAL CHECKS (EXP-016 / EXP-027): For quick 1-3 shot checks (e.g. shots 02, 03, 08), PREFER tools/godot-spike/scripts/Capture-GodotSingleShotFast.ps1 -Shots 02,03,08 -OutDir <dir> (~5-8 s warm HTTP vs ~95 s cold per check, 15x+ faster!). When you need all 8 shots for an intermediate check, pass -Frames $visualCheckFrames to Capture-GodotQaSuite.ps1 (~25 s vs 145 s), and run -Frames 120 ONLY ONCE on your final pre-commit capture!
+7. NEVER POLL OR WAIT FOR BACKGROUND PROCESSES (EXP-028): NEVER poll, sleep, ping-sleep, or wait for external background processes (blender, stremio-shell, Unity, etc.) to go idle — Blender CPU bakes and stremio-shell run 24/7 on this PC. Tag background contention honestly and commit immediately once build + visual check pass; official perf is measured by Invoke-GodotGate3MergeAndRun.ps1. Watchdog enforces a hard $MaxMinutes-minute wall-clock limit and $IdleBashLimitMinutes-minute no-edit loop kill.
 
 ASSIGNED TASK ($TaskId):
 $Brief
@@ -73,6 +94,22 @@ $Brief
 
 $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
 [IO.File]::WriteAllText($promptPath, $fullPrompt, $utf8NoBom)
+
+# Guard against colliding with an active Claude Desktop / CLI edit session in wt-godot-claude
+$dirty = @(Get-DirtyTrackAFiles $worktree)
+if ($dirty.Count -gt 0 -and -not $Force) {
+    $msg = "wt-godot-claude has $($dirty.Count) active uncommitted Track A changes (likely active Claude session). Pass -Force or wait for commit."
+    if ($DryRun) {
+        [ordered]@{
+            ok = $true; dryRun = $true; readyToDispatch = $false; reason = $msg
+            authEmail = $authJson.email; dirtyCount = $dirty.Count
+            maxMinutes = $MaxMinutes; idleBashLimitMinutes = $IdleBashLimitMinutes
+            antiBlenderPollRule = $true; promptPath = $promptPath
+        } | ConvertTo-Json -Compress
+        exit 0
+    }
+    throw $msg
+}
 
 $cliArgs = @(
     '-p', '--model', $Model, '--output-format', 'stream-json', '--verbose',
@@ -84,16 +121,18 @@ if ($DryRun) {
     [ordered]@{
         ok = $true; dryRun = $true; readyToDispatch = $true
         claudeExe = $claudeExe; authEmail = $authJson.email; subscription = $authJson.subscriptionType
-        worktree = $worktree; fastVisualFrames = $visualCheckFrames; dispatchMetricsPath = $dispatchMetricsPath
-        promptPath = $promptPath; streamLog = $outLog; liveHeartbeat = $liveFile
+        worktree = $worktree; fastVisualFrames = $visualCheckFrames
+        maxMinutes = $MaxMinutes; idleBashLimitMinutes = $IdleBashLimitMinutes
+        heartbeatSeconds = $HeartbeatSeconds; antiBlenderPollRule = $true
+        dispatchMetricsPath = $dispatchMetricsPath; promptPath = $promptPath
+        streamLog = $outLog; liveHeartbeat = $liveFile
     } | ConvertTo-Json -Compress
     exit 0
 }
 
 function Format-LiveHeartbeat([string]$JsonLine, [int]$EventCount) {
     $ts = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
-    $evType = 'raw'
-    $detail = ''
+    $evType = 'raw'; $detail = ''
     try {
         $obj = $JsonLine | ConvertFrom-Json
         if ($null -ne $obj.type) { $evType = [string]$obj.type }
@@ -106,47 +145,38 @@ function Format-LiveHeartbeat([string]$JsonLine, [int]$EventCount) {
         } elseif ($null -ne $obj.result) {
             $detail = ([string]$obj.result -replace '\s+', ' ').Trim()
         }
-    } catch {
-        $detail = ($JsonLine -replace '\s+', ' ').Trim()
-    }
+    } catch { $detail = ($JsonLine -replace '\s+', ' ').Trim() }
     if ($detail.Length -gt 140) { $detail = $detail.Substring(0, 140) + '...' }
     return "[$ts] task=$TaskId events=$EventCount type=$evType $detail".Trim()
 }
 
 $escapedArgs = ($cliArgs | ForEach-Object { if ($_ -match '[\s"]') { '"' + ($_ -replace '"', '\"') + '"' } else { $_ } }) -join ' '
 $psi = New-Object System.Diagnostics.ProcessStartInfo
-$psi.FileName = $claudeExe
-$psi.Arguments = $escapedArgs
-$psi.WorkingDirectory = $worktree
-$psi.UseShellExecute = $false
-$psi.CreateNoWindow = $true
-$psi.RedirectStandardInput = $true
-$psi.RedirectStandardOutput = $true
-$psi.RedirectStandardError = $true
-$psi.StandardOutputEncoding = $utf8NoBom
-$psi.StandardErrorEncoding = $utf8NoBom
+$psi.FileName = $claudeExe; $psi.Arguments = $escapedArgs; $psi.WorkingDirectory = $worktree
+$psi.UseShellExecute = $false; $psi.CreateNoWindow = $true
+$psi.RedirectStandardInput = $true; $psi.RedirectStandardOutput = $true; $psi.RedirectStandardError = $true
+$psi.StandardOutputEncoding = $utf8NoBom; $psi.StandardErrorEncoding = $utf8NoBom
 
-$proc = New-Object System.Diagnostics.Process
-$proc.StartInfo = $psi
-$outWriter = New-Object System.IO.StreamWriter($outLog, $false, $utf8NoBom)
-$outWriter.AutoFlush = $true
-$errWriter = New-Object System.IO.StreamWriter($errLog, $false, $utf8NoBom)
-$errWriter.AutoFlush = $true
-$eventCount = 0
-$exit = -1
+$proc = New-Object System.Diagnostics.Process; $proc.StartInfo = $psi
+$outWriter = New-Object System.IO.StreamWriter($outLog, $false, $utf8NoBom); $outWriter.AutoFlush = $true
+$errWriter = New-Object System.IO.StreamWriter($errLog, $false, $utf8NoBom); $errWriter.AutoFlush = $true
+$eventCount = 0; $streamBytes = 0L; $exit = -1; $timedOut = $false; $timeoutReason = ''
 $startedUtc = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
 $dispatchSw = [System.Diagnostics.Stopwatch]::StartNew()
+$fp = Get-WorktreeFingerprint $worktree
+$lastEditAt = Get-Date
+$lastHeartbeatAt = Get-Date
+$dirtyFileCount = $fp.DirtyCount
 
 try {
-    [IO.File]::WriteAllText($liveFile, "[$startedUtc] task=$TaskId events=0 type=starting model=$Model", $utf8NoBom)
+    [IO.File]::WriteAllText($liveFile, "[$startedUtc] task=$TaskId events=0 type=starting model=$Model maxMin=$MaxMinutes", $utf8NoBom)
     [void]$proc.Start()
     $proc.StandardInput.Write($fullPrompt)
     $proc.StandardInput.Close()
 
     $outTask = $proc.StandardOutput.ReadLineAsync()
     $errTask = $proc.StandardError.ReadLineAsync()
-    $outDone = $false
-    $errDone = $false
+    $outDone = $false; $errDone = $false
 
     while (-not ($outDone -and $errDone)) {
         $waitList = New-Object System.Collections.Generic.List[System.Threading.Tasks.Task]
@@ -156,10 +186,10 @@ try {
 
         if (-not $outDone -and $outTask.IsCompleted) {
             $line = $outTask.Result
-            if ($null -eq $line) {
-                $outDone = $true
-            } else {
+            if ($null -eq $line) { $outDone = $true }
+            else {
                 $outWriter.WriteLine($line)
+                $streamBytes += $utf8NoBom.GetByteCount($line) + 2
                 $eventCount++
                 [IO.File]::WriteAllText($liveFile, (Format-LiveHeartbeat $line $eventCount), $utf8NoBom)
                 $outTask = $proc.StandardOutput.ReadLineAsync()
@@ -167,38 +197,75 @@ try {
         }
         if (-not $errDone -and $errTask.IsCompleted) {
             $eLine = $errTask.Result
-            if ($null -eq $eLine) {
-                $errDone = $true
+            if ($null -eq $eLine) { $errDone = $true }
+            else { $errWriter.WriteLine($eLine); $errTask = $proc.StandardError.ReadLineAsync() }
+        }
+
+        $now = Get-Date
+        if ($HeartbeatSeconds -gt 0 -and ($now - $lastHeartbeatAt).TotalSeconds -ge $HeartbeatSeconds) {
+            $curFp = Get-WorktreeFingerprint $worktree
+            $dirtyFileCount = $curFp.DirtyCount
+            if ($curFp.Key -ne $fp.Key) { $fp = $curFp; $lastEditAt = $now }
+            $elapsedMin = [math]::Round($dispatchSw.Elapsed.TotalMinutes, 1)
+            $streamMB = [math]::Round($streamBytes / 1048576.0, 2)
+            $sinceEditMin = [math]::Round(($now - $lastEditAt).TotalMinutes, 1)
+            Write-Host "[LANE_A_HEARTBEAT] task=$TaskId elapsedMin=$elapsedMin/$MaxMinutes streamMB=$streamMB dirtyFiles=$dirtyFileCount sinceEditMin=$sinceEditMin events=$eventCount"
+            $lastHeartbeatAt = $now
+        }
+
+        if ($MaxMinutes -gt 0 -and $dispatchSw.Elapsed.TotalMinutes -ge $MaxMinutes) {
+            $timedOut = $true; $timeoutReason = "hard_wall_clock_${MaxMinutes}m"; $exit = 124
+            Write-Host "[LANE_A_WATCHDOG] KILL task=$TaskId reason=$timeoutReason elapsedMin=$([math]::Round($dispatchSw.Elapsed.TotalMinutes, 1)) streamMB=$([math]::Round($streamBytes / 1048576.0, 2))"
+            Stop-ProcessTree $proc.Id
+            break
+        }
+
+        if ($IdleBashLimitMinutes -gt 0 -and $eventCount -gt 0 -and ($now - $lastEditAt).TotalMinutes -ge $IdleBashLimitMinutes) {
+            $curFp = Get-WorktreeFingerprint $worktree
+            $dirtyFileCount = $curFp.DirtyCount
+            if ($curFp.Key -ne $fp.Key) {
+                $fp = $curFp; $lastEditAt = $now
             } else {
-                $errWriter.WriteLine($eLine)
-                $errTask = $proc.StandardError.ReadLineAsync()
+                $timedOut = $true; $timeoutReason = "no_file_edits_${IdleBashLimitMinutes}m_loop"; $exit = 124
+                Write-Host "[LANE_A_WATCHDOG] KILL task=$TaskId reason=$timeoutReason elapsedMin=$([math]::Round($dispatchSw.Elapsed.TotalMinutes, 1)) dirtyFiles=$dirtyFileCount streamMB=$([math]::Round($streamBytes / 1048576.0, 2))"
+                Stop-ProcessTree $proc.Id
+                break
             }
         }
     }
 
-    $proc.WaitForExit()
-    $exit = $proc.ExitCode
+    if (-not $timedOut) {
+        $proc.WaitForExit()
+        $exit = $proc.ExitCode
+    } else {
+        try { [void]$proc.WaitForExit(3000) } catch {}
+    }
     $finishedUtc = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
-    [IO.File]::WriteAllText($liveFile, "[$finishedUtc] task=$TaskId events=$eventCount type=exited exitCode=$exit", $utf8NoBom)
+    $termType = if ($timedOut) { "timed_out/$timeoutReason" } else { 'exited' }
+    [IO.File]::WriteAllText($liveFile, "[$finishedUtc] task=$TaskId events=$eventCount type=$termType exitCode=$exit", $utf8NoBom)
 } finally {
     $dispatchSw.Stop()
     $finishedUtc = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
     $durationSec = [math]::Round($dispatchSw.Elapsed.TotalSeconds, 2)
+    $streamMB = [math]::Round($streamBytes / 1048576.0, 2)
     try {
         $metricRow = ([ordered]@{
             taskId = $TaskId; model = $Model; startedUtc = $startedUtc; finishedUtc = $finishedUtc
-            durationSec = $durationSec; events = $eventCount; exitCode = $exit; fastVisualFrames = $visualCheckFrames
+            durationSec = $durationSec; events = $eventCount; streamMB = $streamMB
+            exitCode = $exit; timedOut = $timedOut; timeoutReason = $timeoutReason
+            maxMinutes = $MaxMinutes; idleBashLimitMinutes = $IdleBashLimitMinutes
+            fastVisualFrames = $visualCheckFrames
         } | ConvertTo-Json -Compress)
         Add-Content -Path $dispatchMetricsPath -Value $metricRow -Encoding utf8
     } catch {}
-    $outWriter.Dispose()
-    $errWriter.Dispose()
-    $proc.Dispose()
+    $outWriter.Dispose(); $errWriter.Dispose(); $proc.Dispose()
 }
 
 [ordered]@{
-    ok = ($exit -eq 0); exitCode = $exit; taskId = $TaskId; events = $eventCount; durationSec = $durationSec
+    ok = ($exit -eq 0 -and -not $timedOut); exitCode = $exit; timedOut = $timedOut; timeoutReason = $timeoutReason
+    taskId = $TaskId; events = $eventCount; durationSec = $durationSec; streamMB = $streamMB
+    dirtyFiles = $dirtyFileCount; maxMinutes = $MaxMinutes; idleBashLimitMinutes = $IdleBashLimitMinutes
     fastVisualFrames = $visualCheckFrames; dispatchMetricsPath = $dispatchMetricsPath
     promptPath = $promptPath; streamLog = $outLog; errLog = $errLog; liveHeartbeat = $liveFile
 } | ConvertTo-Json -Compress
-if ($exit -ne 0) { exit $exit }
+if ($exit -ne 0 -or $timedOut) { exit $(if ($exit -ne 0) { $exit } else { 124 }) }
