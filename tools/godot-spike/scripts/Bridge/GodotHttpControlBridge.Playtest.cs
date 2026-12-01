@@ -23,6 +23,11 @@ namespace Zombera.GodotSpike
                 HandleAudioStatus(req);
                 return true;
             }
+            if (req.Path.StartsWith("/redpen/", StringComparison.Ordinal))
+            {
+                HandleRedPenRoute(req);
+                return true;
+            }
             if (!req.Path.StartsWith("/playtest/", StringComparison.Ordinal))
                 return false;
 
@@ -61,6 +66,30 @@ namespace Zombera.GodotSpike
 
             req.CompleteJson(404, "{\"ok\":false,\"error\":\"unknown playtest endpoint\"}");
             return true;
+        }
+
+        private void HandleRedPenRoute(PendingRequest req)
+        {
+            var rp = (_host?.Subsystems?.GameplaySystem as GodotPlaytestController)?.RedPen;
+            if (rp == null) { req.CompleteJson(503, "{\"ok\":false,\"error\":\"redPen unavailable\"}"); return; }
+            if (req.Method == "POST" && req.Path == "/redpen/open")
+            {
+                rp.Open();
+                req.CompleteJson(200, JsonSerializer.Serialize(new { ok = true, open = rp.IsOpen, f9Direct = rp.F9DirectMode }, PlaytestJsonOpts));
+                return;
+            }
+            if (req.Method == "POST" && req.Path == "/redpen/close")
+            {
+                rp.Close();
+                req.CompleteJson(200, JsonSerializer.Serialize(new { ok = true, open = rp.IsOpen }, PlaytestJsonOpts));
+                return;
+            }
+            if (req.Method == "GET" && req.Path == "/redpen/status")
+            {
+                req.CompleteJson(200, JsonSerializer.Serialize(new { ok = true, open = rp.IsOpen, boxes = rp.BoxCount, lastSavedFolder = rp.LastSavedFolder, f9Direct = rp.F9DirectMode }, PlaytestJsonOpts));
+                return;
+            }
+            req.CompleteJson(404, "{\"ok\":false,\"error\":\"unknown redpen endpoint\"}");
         }
 
         private void HandlePlaytestGameStart(PendingRequest req)

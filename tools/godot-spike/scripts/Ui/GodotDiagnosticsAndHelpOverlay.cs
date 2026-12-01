@@ -47,7 +47,7 @@ namespace Zombera.GodotSpike
                 ("N", "Toggle Tactical Minimap & Compass"),
                 ("J", "Toggle Emergency Radio Feed (CH 104.7)"),
                 ("F10", "Toggle Tactical Controls Quick-Reference"),
-                ("F11 / ESC", "Live Perf/Net Strip · Pause & Save Menu")
+                ("F11 / F12", "Live Perf Strip · Red-Pen QA Annotator")
             })
         };
 

@@ -74,6 +74,8 @@ namespace Zombera.GodotSpike
         public GodotCompassBarWidget CompassBar => _compassBar;
         public WeatherPreset CurrentWeather => _weather;
         public bool HideHud => _options?.HideHud == true;
+        public bool RedPenMode => _options?.RedPenMode == true;
+        public void SetPausedFromOverlay(bool paused) => _paused = paused;
         public bool IsHudVisible => _hudVisible;
         public bool IsQaHudHidden => _options != null && (_options.HideHud || !string.IsNullOrWhiteSpace(_options.ShotsDir) || _options.BenchmarkFrames > 0);
 
@@ -165,7 +167,9 @@ namespace Zombera.GodotSpike
 
         public override void _UnhandledInput(InputEvent @event)
         {
-            var isPlaying = (_subsystems?.GameplaySystem as GodotPlaytestController)?.IsMenuActive != true;
+            var ptCtrl = _subsystems?.GameplaySystem as GodotPlaytestController;
+            if (ptCtrl?.RedPen?.IsOpen == true) { ptCtrl.HandleInput(@event); return; }
+            var isPlaying = ptCtrl?.IsMenuActive != true;
             if (_tacticalMinimap != null && _tacticalMinimap.HandleInput(@event, isPlaying)) return;
             if (_landscaping.HandleInput(@event, isPlaying)) return;
             _camera.HandleInput(@event);
@@ -440,6 +444,8 @@ namespace Zombera.GodotSpike
             if (diagTest != null) GD.Print(diagTest.FormatSmokeLine());
             var startsTest = GodotGameStartsLab.RunSmokeSelfTest(_worldScene, _paths.SeedLabel);
             GD.Print(startsTest.FormatSmokeLine());
+            var redPenTest = GodotRedPenExporter.RunHeadlessSelfTest();
+            GD.Print(redPenTest.FormatSmokeLine());
             GD.Print(
                 $"[SMOKE_OK] Tick={s.FixedTick} StepMs={s.SimStepMs:F2} " +
                 $"Buildings={s.Buildings} Kits={s.LoadedKits} RoadTris={s.RoadTris} " +
@@ -447,7 +453,7 @@ namespace Zombera.GodotSpike
                 $"Props={s.InteriorProps} Sockets={s.InteriorSockets} Jolt={s.JoltColliders} " +
                 $"NavMs={s.LastNavBakeMs:F1} PlayerGlb={s.PlayerGlbLoaded}");
             _coop.Dispose();
-            GetTree().Quit(coop.Ok && saveTest.Ok && minimapTest.Ok && compassTest.Ok && combatFbOk && unitBarsOk && pathsTest.Ok && streetCacheTest.Ok && kitCacheTest.Ok && terrainFastTest.Ok && eventsTest.Ok && (diagTest?.Ok != false) && startsTest.Ok ? 0 : 1);
+            GetTree().Quit(coop.Ok && saveTest.Ok && minimapTest.Ok && compassTest.Ok && combatFbOk && unitBarsOk && pathsTest.Ok && streetCacheTest.Ok && kitCacheTest.Ok && terrainFastTest.Ok && eventsTest.Ok && (diagTest?.Ok != false) && startsTest.Ok && redPenTest.Ok ? 0 : 1);
         }
     }
 }
