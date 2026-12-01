@@ -270,25 +270,41 @@ if ($null -ne $readyObj -and $null -ne $readyObj.latestGate3) {
         Write-Host "[GATE3_BASELINE] Promoted $RoundTag (claude=$claudeSha avg=$($g3.avgFps) 1%low=$($g3.onePctLow) score=$($g3.score))"
 
         if ($scoreNum -lt 95.0) {
-            $critPath = Join-Path $outDir 'critique.json'
-            $weakTxt = '- Inspect weakest shots from latest Gate 3 critique.'
-            if (Test-Path -LiteralPath $critPath) {
-                $cr = [System.IO.File]::ReadAllText($critPath) | ConvertFrom-Json
-                $w2 = @($cr.shotScores | Sort-Object score | Select-Object -First 2)
-                if ($w2.Count -gt 0) {
-                    $weakTxt = ($w2 | ForEach-Object { "- **$($_.image)** ($($_.score)/100): $($_.verdict)" }) -join "`n"
+            $wpScript = Join-Path $PSScriptRoot 'Build-GodotLaneAWorkpack.ps1'
+            $wpBuilt = $false
+            if (Test-Path -LiteralPath $wpScript) {
+                try {
+                    $wpRaw = (& powershell.exe -NoProfile -ExecutionPolicy Bypass -File $wpScript -RoundDir $outDir -OutPath $autoBriefPath | Out-String).Trim()
+                    $wpIdx = $wpRaw.IndexOf('{')
+                    $wpObj = if ($wpIdx -ge 0) { $wpRaw.Substring($wpIdx) | ConvertFrom-Json } else { $null }
+                    if ($LASTEXITCODE -eq 0 -and $null -ne $wpObj -and $wpObj.ok -and (Test-Path -LiteralPath $autoBriefPath)) {
+                        $wpBuilt = $true
+                        Write-Host "[AUTO_NEXT_BRIEF] Built EXP-035 Lane A workpack -> $autoBriefPath (lines=$($wpObj.lineCount) defects=$($wpObj.defectCount) owners=$($wpObj.ownerFileCount) invFail=$($wpObj.invariantFailures))"
+                    }
+                } catch {
+                    Write-Host "[AUTO_NEXT_BRIEF_WARN] Workpack builder fallback: $($_.Exception.Message)"
                 }
             }
-            $blTxt = '- Check artifacts/godot-factory/backlog.json for open Track A P0/P1 defects.'
-            $blPath = Join-Path $factoryRoot 'backlog.json'
-            if (Test-Path -LiteralPath $blPath) {
-                $bl = [System.IO.File]::ReadAllText($blPath) | ConvertFrom-Json
-                $topOpen = @($bl.items | Where-Object { $_.status -notin @('done', 'closed') -and ([string]$_.lane -like '*a-*' -or [string]$_.lane -like '*world*') } | Select-Object -First 3)
-                if ($topOpen.Count -gt 0) {
-                    $blTxt = ($topOpen | ForEach-Object { "- [$($_.priority)] **$($_.id)**: $($_.title)" }) -join "`n"
+            if (-not $wpBuilt) {
+                $critPath = Join-Path $outDir 'critique.json'
+                $weakTxt = '- Inspect weakest shots from latest Gate 3 critique.'
+                if (Test-Path -LiteralPath $critPath) {
+                    $cr = [System.IO.File]::ReadAllText($critPath) | ConvertFrom-Json
+                    $w2 = @($cr.shotScores | Sort-Object score | Select-Object -First 2)
+                    if ($w2.Count -gt 0) {
+                        $weakTxt = ($w2 | ForEach-Object { "- **$($_.image)** ($($_.score)/100): $($_.verdict)" }) -join "`n"
+                    }
                 }
-            }
-            $visBrief = @"
+                $blTxt = '- Check artifacts/godot-factory/backlog.json for open Track A P0/P1 defects.'
+                $blPath = Join-Path $factoryRoot 'backlog.json'
+                if (Test-Path -LiteralPath $blPath) {
+                    $bl = [System.IO.File]::ReadAllText($blPath) | ConvertFrom-Json
+                    $topOpen = @($bl.items | Where-Object { $_.status -notin @('done', 'closed') -and ([string]$_.lane -like '*a-*' -or [string]$_.lane -like '*world*') } | Select-Object -First 3)
+                    if ($topOpen.Count -gt 0) {
+                        $blTxt = ($topOpen | ForEach-Object { "- [$($_.priority)] **$($_.id)**: $($_.title)" }) -join "`n"
+                    }
+                }
+                $visBrief = @"
 # Auto-Generated Next Visual Polish Brief (After $RoundTag — Score $($g3.score)/100, Perf PASS)
 Generated: $nowIso | Last Good Baseline: $lastGoodRound ($lastGoodSha)
 
@@ -299,12 +315,13 @@ $weakTxt
 $blTxt
 
 ## Verification Workflow
-1. Use `tools/godot-spike/scripts/Capture-GodotSingleShotFast.ps1 -Shots <2 weakest ids> -OutDir <dir>` (~5-6 s) to iterate visually.
-2. Run `Verify-GodotVisualInvariants.ps1 -Worktree A:\ZomberaTemp\wt-godot-claude` before committing.
-3. Commit cleanly on `godot/claude-world-gfx` and let `Invoke-GodotGate3MergeAndRun.ps1` measure official Gate 3 perf.
+1. Use Capture-GodotQaSuite.ps1 -NoBuild -Frames 15 -OutDir <dir> (or Capture-GodotSingleShotFast.ps1 if /qa/plan exists) to iterate visually.
+2. Run Verify-GodotVisualInvariants.ps1 -Worktree A:\ZomberaTemp\wt-godot-claude before committing.
+3. Commit cleanly on godot/claude-world-gfx and let Invoke-GodotGate3MergeAndRun.ps1 measure official Gate 3 perf.
 "@
-            [System.IO.File]::WriteAllText($autoBriefPath, $visBrief, $utf8NoBom)
-            Write-Host "[AUTO_NEXT_BRIEF] Wrote 2-shot visual brief -> $autoBriefPath"
+                [System.IO.File]::WriteAllText($autoBriefPath, $visBrief, $utf8NoBom)
+                Write-Host "[AUTO_NEXT_BRIEF] Wrote fallback 2-shot visual brief -> $autoBriefPath"
+            }
         }
     } else {
         $baseDoc = [ordered]@{
