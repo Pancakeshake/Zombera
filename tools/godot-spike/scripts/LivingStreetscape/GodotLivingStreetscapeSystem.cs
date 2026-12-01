@@ -18,7 +18,9 @@ namespace Zombera.GodotSpike
         public const int MaxGuardrails = 160;
         public const int MaxPois = 96;
         public const int MaxPowerSpans = 120;
-        private const int CatenarySubdivisions = 4;
+        private const int CatenarySubdivisions = 6;
+        private const int WireStrandsPerSpan = 2;
+        private const int LensesPerJunction = 6;
         private const float PoleHeightM = 7.4f;
         private const float PoleSpacingM = 36.0f;
 

@@ -54,14 +54,16 @@ namespace Zombera.GodotSpike
     public readonly struct LivingStreetscapeSelfTestResult
     {
         public readonly bool Pass, SignalFsmOk, PowerOutageOk;
-        public readonly int Signals, Signs, Guardrails, Pois, PowerSpans;
+        public readonly int Signals, SignalLenses, Signs, ReadableSigns, Guardrails, Pois, PowerSpans;
 
         public LivingStreetscapeSelfTestResult(
             bool pass, int signals, bool signalFsmOk, bool powerOutageOk,
-            int signs, int guardrails, int pois, int powerSpans)
+            int signs, int guardrails, int pois, int powerSpans,
+            int signalLenses = 0, int readableSigns = 0)
         {
             Pass = pass; Signals = signals; SignalFsmOk = signalFsmOk; PowerOutageOk = powerOutageOk;
             Signs = signs; Guardrails = guardrails; Pois = pois; PowerSpans = powerSpans;
+            SignalLenses = signalLenses; ReadableSigns = readableSigns;
         }
     }
 
@@ -99,6 +101,33 @@ namespace Zombera.GodotSpike
             StreetSignalPhase.Yellow => new Color(1.00f, 0.78f, 0.14f),
             StreetSignalPhase.Red => new Color(0.96f, 0.18f, 0.16f),
             _ => flashOn ? new Color(1.00f, 0.14f, 0.12f) : new Color(0.20f, 0.05f, 0.05f)
+        };
+
+        /// <summary>Per-lens emissive color for stacked 3-lens signal head (0=Red top, 1=Amber mid, 2=Green bottom).</summary>
+        public static Color LensColor(StreetSignalPhase phase, int lensIndex, bool flashOn) => lensIndex switch
+        {
+            0 => phase == StreetSignalPhase.Red || (phase == StreetSignalPhase.FlashingRedOutage && flashOn)
+                ? new Color(1.00f, 0.14f, 0.12f) : new Color(0.16f, 0.04f, 0.04f),
+            1 => phase == StreetSignalPhase.Yellow
+                ? new Color(1.00f, 0.76f, 0.10f) : new Color(0.16f, 0.12f, 0.03f),
+            _ => phase == StreetSignalPhase.Green
+                ? new Color(0.12f, 0.98f, 0.42f) : new Color(0.03f, 0.14f, 0.06f)
+        };
+
+        public static string SignLabelText(StreetSignKind kind, int index) => kind switch
+        {
+            StreetSignKind.Stop => "STOP",
+            StreetSignKind.SpeedLimit => (index & 1) == 0 ? "SPEED\n35" : "SPEED\n45",
+            StreetSignKind.OneWay => "ONE WAY ->",
+            StreetSignKind.Crosswalk => "XING",
+            _ => $"EXIT {12 + (index % 7)}\nDOWNTOWN"
+        };
+
+        public static Color SignTextColor(StreetSignKind kind) => kind switch
+        {
+            StreetSignKind.SpeedLimit => new Color(0.10f, 0.10f, 0.12f),
+            StreetSignKind.Crosswalk => new Color(0.10f, 0.10f, 0.12f),
+            _ => new Color(0.96f, 0.96f, 0.94f)
         };
 
         public static Color SignColor(StreetSignKind kind) => kind switch

@@ -37,8 +37,8 @@ namespace Zombera.GodotSpike
             var r = LivingStreetscape.RunHeadlessSelfTest();
             GD.Print(
                 $"[LivingStreetscape] SelfTest={(r.Pass ? "PASS" : "FAIL")} " +
-                $"Signals={r.Signals} SignalFsmOk={r.SignalFsmOk} PowerOutageOk={r.PowerOutageOk} " +
-                $"Signs={r.Signs} Pois={r.Pois} PowerSpans={r.PowerSpans}");
+                $"Signals={r.Signals} SignalLenses={r.SignalLenses} SignalFsmOk={r.SignalFsmOk} PowerOutageOk={r.PowerOutageOk} " +
+                $"Signs={r.Signs} ReadableSigns={r.ReadableSigns} Pois={r.Pois} PowerSpans={r.PowerSpans}");
             if (!r.Pass) allOk = false;
         }
 
