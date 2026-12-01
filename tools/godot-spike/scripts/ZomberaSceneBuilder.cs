@@ -20,6 +20,7 @@ namespace Zombera.GodotSpike
         private GodotKitBuildingStreamer _kits;
         private GodotStreetscapeDresser _street;
         private LoadedWorldSimScene _scene;
+        private LoadedWorldSimScene _hairpinConditionedScene;
         private const float AtmosphereStepH = 0.02f;
         private float _lastSimHours = 10.5f;
         private WeatherPreset _lastWeather = WeatherPreset.Clear;
@@ -146,6 +147,7 @@ namespace Zombera.GodotSpike
         // 2200f = RoadMeshStreamBuilder radius clamp ceiling: covers the whole town so the dense cluster (QA shot target) gets paved streets, not grass.
         public MeshInstance3D BuildRoadNetworkMesh(Node3D parent, LoadedWorldSimScene scene, Vector2 focus, float radius = 2200f)
         {
+            if (_hairpinConditionedScene != scene) { RoadHairpinFilletPass.Condition(scene); _hairpinConditionedScene = scene; }
             var bin = RoadMeshStreamBuilder.BuildBinary(scene, focus.X, focus.Y, radius, out var tris, out var juncs, out _);
             RoadTriangleCount = tris;
             RoadJunctionCount = juncs;

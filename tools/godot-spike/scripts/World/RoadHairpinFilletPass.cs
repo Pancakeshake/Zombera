@@ -1,0 +1,375 @@
+// RoadHairpinFilletPass.cs — Detects acute road hairpin bends (dot(dirIn, dirOut) < -0.45) both
+// at interior polyline vertices and at degree-2 polyline endpoint joins, replacing pointed miter
+// wedges with G1-continuous cubic-Bezier rounded U-curves so edges & lane markings wrap cleanly.
+
+using System;
+using System.Collections.Generic;
+using Godot;
+using ZomberaOrchHub.WorldSim;
+
+namespace Zombera.GodotSpike
+{
+    public static class RoadHairpinFilletPass
+    {
+        private const float AcuteDotThreshold = -0.45f;
+        private const float EndpointMergeTolM = 1.35f;
+        private const int ArcSteps = 8; // even so index ArcSteps/2 is exact midpoint for deg-2 split
+
+        private readonly record struct EndpointRef(int RoadIdx, bool AtEnd, Vector2 Pos, Vector2 OutDir);
+
+        public static int Condition(LoadedWorldSimScene scene)
+        {
+            if (scene?.Polylines == null || scene.Polylines.Count == 0) return 0;
+            var fixedCount = 0;
+            fixedCount += FilletAcuteDeg2Joins(scene);
+            for (var i = 0; i < scene.Polylines.Count; i++)
+                fixedCount += FilletAcuteInteriorVertices(scene.Polylines[i], scene.Terrain);
+            if (fixedCount > 0)
+                GD.Print($"[ROAD_HAIRPIN] Rounded {fixedCount} acute hairpin bends");
+            return fixedCount;
+        }
+
+        private static int FilletAcuteDeg2Joins(LoadedWorldSimScene scene)
+        {
+            var roads = scene.Polylines;
+            var clusters = BuildEndpointClusters(roads);
+            var fixedJoins = 0;
+
+            foreach (var cluster in clusters)
+            {
+                if (cluster.Count != 2) continue;
+                var a = cluster[0];
+                var b = cluster[1];
+                if (a.RoadIdx == b.RoadIdx) continue;
+                // Incoming along A is -a.OutDir; outgoing along B is +b.OutDir.
+                var dirIn = -a.OutDir;
+                var dirOut = b.OutDir;
+                if (dirIn.Dot(dirOut) >= AcuteDotThreshold) continue;
+                if (TryFilletDeg2Pair(roads[a.RoadIdx], a.AtEnd, roads[b.RoadIdx], b.AtEnd, scene.Terrain))
+                    fixedJoins++;
+            }
+            return fixedJoins;
+        }
+
+        private static List<List<EndpointRef>> BuildEndpointClusters(IReadOnlyList<Zombera.World.Roads.RoadPolyline> roads)
+        {
+            var clusters = new List<List<EndpointRef>>(roads.Count);
+            var grid = new Dictionary<long, List<int>>(roads.Count * 2);
+            const float cell = 3.0f;
+
+            void AddEp(int rIdx, bool atEnd, Vector2 pos, Vector2 outDir)
+            {
+                if (outDir.LengthSquared() < 1e-4f) return;
+                outDir = outDir.Normalized();
+                var gx = (int)MathF.Floor(pos.X / cell);
+                var gz = (int)MathF.Floor(pos.Y / cell);
+                var best = FindCluster(clusters, grid, gx, gz, pos);
+                if (best < 0)
+                {
+                    best = clusters.Count;
+                    clusters.Add(new List<EndpointRef>(4));
+                    var k = CellKey(gx, gz);
+                    if (!grid.TryGetValue(k, out var b)) grid[k] = b = new List<int>(4);
+                    b.Add(best);
+                }
+                clusters[best].Add(new EndpointRef(rIdx, atEnd, pos, outDir));
+            }
+
+            for (var i = 0; i < roads.Count; i++)
+            {
+                var pts = roads[i]?.pointsXZ;
+                if (pts == null || pts.Count < 2) continue;
+                var p0 = new Vector2(pts[0].x, pts[0].y);
+                var p1 = new Vector2(pts[1].x, pts[1].y);
+                var pe = new Vector2(pts[^1].x, pts[^1].y);
+                var pp = new Vector2(pts[^2].x, pts[^2].y);
+                AddEp(i, false, p0, p1 - p0);
+                AddEp(i, true, pe, pp - pe);
+            }
+            return clusters;
+        }
+
+        private static int FindCluster(List<List<EndpointRef>> clusters, Dictionary<long, List<int>> grid, int gx, int gz, Vector2 pos)
+        {
+            var tol2 = EndpointMergeTolM * EndpointMergeTolM;
+            var best = -1;
+            for (var ox = -1; ox <= 1; ox++)
+            for (var oz = -1; oz <= 1; oz++)
+            {
+                if (!grid.TryGetValue(CellKey(gx + ox, gz + oz), out var ids)) continue;
+                for (var k = 0; k < ids.Count; k++)
+                {
+                    var d2 = clusters[ids[k]][0].Pos.DistanceSquaredTo(pos);
+                    if (d2 < tol2) { tol2 = d2; best = ids[k]; }
+                }
+            }
+            return best;
+        }
+
+        private static bool TryFilletDeg2Pair(
+            Zombera.World.Roads.RoadPolyline roadA, bool aAtEnd,
+            Zombera.World.Roads.RoadPolyline roadB, bool bAtEnd,
+            WorldTerrainSampler terrain)
+        {
+            var ptsA = ExtractPoints(roadA, reverse: !aAtEnd, out var yA);
+            var ptsB = ExtractPoints(roadB, reverse: bAtEnd, out var yB);
+            if (ptsA.Count < 2 || ptsB.Count < 2) return false;
+
+            var lenA = PolyLength(ptsA, out var cumA);
+            var lenB = PolyLength(ptsB, out var cumB);
+            var hw = MathF.Max(2.6f, MathF.Max(roadA.widthMeters, roadB.widthMeters) * 0.5f);
+            var cut = MathF.Min(Math.Clamp(hw * 2.5f, 8.0f, 20.0f), MathF.Min(lenA * 0.42f, lenB * 0.42f));
+            if (cut < 4.0f) return false;
+
+            var sIn = lenA - cut;
+            var pIn = SampleAlong(ptsA, cumA, sIn, out var dirIn);
+            var pOut = SampleAlong(ptsB, cumB, cut, out var dirOut);
+            if (dirIn.Dot(dirOut) >= AcuteDotThreshold) return false;
+
+            var corner = (ptsA[^1] + ptsB[0]) * 0.5f;
+            var arc = BuildFilletArc(pIn, corner, pOut, dirIn, dirOut, hw, cut);
+            var yIn = SampleY(ptsA, cumA, yA, sIn, terrain);
+            var yOut = SampleY(ptsB, cumB, yB, cut, terrain);
+            var half = ArcSteps / 2;
+
+            var newA = TrimPrefix(ptsA, cumA, sIn, yA, out var newYA);
+            for (var k = 0; k <= half; k++) AddArcSample(newA, newYA, arc[k], Mathf.Lerp(yIn, yOut, k / (float)ArcSteps), terrain, yA != null);
+            var newB = new List<Vector2>(ptsB.Count + half + 1);
+            var newYB = yB != null ? new List<float>(ptsB.Count + half + 1) : null;
+            for (var k = half; k <= ArcSteps; k++) AddArcSample(newB, newYB, arc[k], Mathf.Lerp(yIn, yOut, k / (float)ArcSteps), terrain, yB != null);
+            AppendSuffix(ptsB, cumB, cut, yB, newB, newYB);
+
+            WriteBack(roadA, newA, newYA, reverse: !aAtEnd);
+            WriteBack(roadB, newB, newYB, reverse: bAtEnd);
+            return true;
+        }
+
+        private static int FilletAcuteInteriorVertices(Zombera.World.Roads.RoadPolyline road, WorldTerrainSampler terrain)
+        {
+            if (road?.pointsXZ == null || road.pointsXZ.Count < 3) return 0;
+            var pts = ExtractPoints(road, reverse: false, out var ys);
+            var hw = MathF.Max(2.6f, road.widthMeters * 0.5f);
+            var totalFixed = 0;
+
+            for (var pass = 0; pass < 2; pass++)
+            {
+                var passFixed = 0;
+                var totalLen = PolyLength(pts, out var cum);
+                if (totalLen < 10f) break;
+
+                var dst = new List<Vector2>(pts.Count + 16) { pts[0] };
+                var dstS = new List<float>(pts.Count + 16) { 0f };
+                var dstY = ys != null ? new List<float>(pts.Count + 16) { ys[0] } : null;
+                var lastArcEndS = 0f;
+
+                for (var i = 1; i < pts.Count - 1; i++)
+                {
+                    if (cum[i] <= lastArcEndS + 0.25f) continue;
+                    var dirIn = ChordDir(pts, i, -1);
+                    var dirOut = ChordDir(pts, i, 1);
+                    if (dirIn.Dot(dirOut) >= AcuteDotThreshold)
+                    {
+                        if (pts[i].DistanceSquaredTo(dst[^1]) > 0.04f)
+                        {
+                            dst.Add(pts[i]); dstS.Add(cum[i]);
+                            dstY?.Add(ys[i]);
+                        }
+                        continue;
+                    }
+
+                    var availBack = cum[i] - MathF.Max(1.5f, lastArcEndS);
+                    var availFwd = (totalLen - 1.5f) - cum[i];
+                    var cut = MathF.Min(Math.Clamp(hw * 2.5f, 8.0f, 20.0f), MathF.Min(availBack * 0.85f, availFwd * 0.85f));
+                    if (cut < 3.5f)
+                    {
+                        dst.Add(pts[i]); dstS.Add(cum[i]); dstY?.Add(ys[i]);
+                        continue;
+                    }
+
+                    var sIn = cum[i] - cut;
+                    var sOut = cum[i] + cut;
+                    var pIn = SampleAlong(pts, cum, sIn, out var tanIn);
+                    var pOut = SampleAlong(pts, cum, sOut, out var tanOut);
+                    var arc = BuildFilletArc(pIn, pts[i], pOut, tanIn, tanOut, hw, cut);
+                    var yIn = SampleY(pts, cum, ys, sIn, terrain);
+                    var yOut = SampleY(pts, cum, ys, sOut, terrain);
+
+                    while (dst.Count > 1 && dstS[^1] >= sIn - 0.15f)
+                    {
+                        dst.RemoveAt(dst.Count - 1);
+                        dstS.RemoveAt(dstS.Count - 1);
+                        dstY?.RemoveAt(dstY.Count - 1);
+                    }
+                    for (var k = 0; k <= ArcSteps; k++)
+                    {
+                        var t = k / (float)ArcSteps;
+                        AddArcSample(dst, dstY, arc[k], Mathf.Lerp(yIn, yOut, t), terrain, dstY != null);
+                        dstS.Add(Mathf.Lerp(sIn, sOut, t));
+                    }
+                    lastArcEndS = sOut;
+                    passFixed++;
+                }
+
+                if (pts[^1].DistanceSquaredTo(dst[^1]) > 0.04f) { dst.Add(pts[^1]); dstY?.Add(ys[^1]); }
+                else { dst[^1] = pts[^1]; if (dstY != null) dstY[^1] = ys[^1]; }
+
+                pts = dst;
+                ys = dstY;
+                totalFixed += passFixed;
+                if (passFixed == 0) break;
+            }
+
+            if (totalFixed > 0) WriteBack(road, pts, ys, reverse: false);
+            return totalFixed;
+        }
+
+        private static Vector2[] BuildFilletArc(
+            Vector2 pIn, Vector2 corner, Vector2 pOut, Vector2 dirIn, Vector2 dirOut, float halfW, float cut)
+        {
+            var tanLen = MathF.Max(cut * 0.78f, halfW * 1.65f);
+            var c1 = pIn + dirIn * tanLen;
+            var c2 = pOut - dirOut * tanLen;
+
+            // For ultra-pinched hairpins, flare control handles apart so inner pavement never self-intersects.
+            var minSep = MathF.Max(halfW * 2.55f, 8.5f);
+            var sepVec = pOut - pIn;
+            var sep = sepVec.Length();
+            if (sep < minSep)
+            {
+                var side = sep > 0.25f ? sepVec / sep : new Vector2(-dirIn.Y, dirIn.X);
+                var flare = (minSep - sep) * 0.55f;
+                c1 -= side * flare;
+                c2 += side * flare;
+            }
+
+            var arc = new Vector2[ArcSteps + 1];
+            for (var k = 0; k <= ArcSteps; k++)
+            {
+                var t = k / (float)ArcSteps;
+                var u = 1f - t;
+                arc[k] = u * u * u * pIn + 3f * u * u * t * c1 + 3f * u * t * t * c2 + t * t * t * pOut;
+            }
+            return arc;
+        }
+
+        private static Vector2 ChordDir(List<Vector2> pts, int idx, int step)
+        {
+            var cur = idx;
+            while (cur + step >= 0 && cur + step < pts.Count)
+            {
+                cur += step;
+                var v = step < 0 ? pts[idx] - pts[cur] : pts[cur] - pts[idx];
+                if (v.LengthSquared() >= 4.0f) return v.Normalized();
+            }
+            var fallback = step < 0 ? pts[idx] - pts[Math.Max(0, idx - 1)] : pts[Math.Min(pts.Count - 1, idx + 1)] - pts[idx];
+            return fallback.LengthSquared() > 1e-4f ? fallback.Normalized() : Vector2.Right;
+        }
+
+        private static List<Vector2> ExtractPoints(Zombera.World.Roads.RoadPolyline road, bool reverse, out List<float> ys)
+        {
+            var src = road.pointsXZ;
+            var n = src.Count;
+            var pts = new List<Vector2>(n);
+            var hasY = road.profileY != null && road.profileY.Count == n;
+            ys = hasY ? new List<float>(n) : null;
+            for (var i = 0; i < n; i++)
+            {
+                var idx = reverse ? n - 1 - i : i;
+                pts.Add(new Vector2(src[idx].x, src[idx].y));
+                if (hasY) ys.Add(road.profileY[idx]);
+            }
+            return pts;
+        }
+
+        private static void WriteBack(Zombera.World.Roads.RoadPolyline road, List<Vector2> pts, List<float> ys, bool reverse)
+        {
+            if (pts.Count < 2 || road.pointsXZ.Count == 0) return;
+            var template = road.pointsXZ[0];
+            road.pointsXZ.Clear();
+            var writeY = ys != null && ys.Count == pts.Count && road.profileY != null;
+            if (writeY) road.profileY.Clear();
+            for (var i = 0; i < pts.Count; i++)
+            {
+                var idx = reverse ? pts.Count - 1 - i : i;
+                var v = template;
+                v.x = pts[idx].X;
+                v.y = pts[idx].Y;
+                road.pointsXZ.Add(v);
+                if (writeY) road.profileY.Add(ys[idx]);
+            }
+        }
+
+        private static float PolyLength(List<Vector2> pts, out float[] cum)
+        {
+            cum = new float[pts.Count];
+            for (var i = 1; i < pts.Count; i++) cum[i] = cum[i - 1] + pts[i - 1].DistanceTo(pts[i]);
+            return cum[^1];
+        }
+
+        private static Vector2 SampleAlong(List<Vector2> pts, float[] cum, float s, out Vector2 tangent)
+        {
+            s = Math.Clamp(s, 0f, cum[^1]);
+            for (var i = 1; i < pts.Count; i++)
+            {
+                if (s > cum[i] && i < pts.Count - 1) continue;
+                var seg = MathF.Max(1e-4f, cum[i] - cum[i - 1]);
+                var t = Math.Clamp((s - cum[i - 1]) / seg, 0f, 1f);
+                var d = pts[i] - pts[i - 1];
+                tangent = d.LengthSquared() > 1e-4f ? d.Normalized() : Vector2.Right;
+                return pts[i - 1].Lerp(pts[i], t);
+            }
+            tangent = Vector2.Right;
+            return pts[^1];
+        }
+
+        private static float SampleY(List<Vector2> pts, float[] cum, List<float> ys, float s, WorldTerrainSampler terrain)
+        {
+            if (ys != null && ys.Count == pts.Count)
+            {
+                for (var i = 1; i < pts.Count; i++)
+                {
+                    if (s > cum[i] && i < pts.Count - 1) continue;
+                    var seg = MathF.Max(1e-4f, cum[i] - cum[i - 1]);
+                    return Mathf.Lerp(ys[i - 1], ys[i], Math.Clamp((s - cum[i - 1]) / seg, 0f, 1f));
+                }
+                return ys[^1];
+            }
+            var p = SampleAlong(pts, cum, s, out _);
+            return terrain?.Sample(p.X, p.Y) ?? 0f;
+        }
+
+        private static List<Vector2> TrimPrefix(List<Vector2> pts, float[] cum, float maxS, List<float> ys, out List<float> outY)
+        {
+            var res = new List<Vector2>(pts.Count);
+            outY = ys != null ? new List<float>(pts.Count) : null;
+            for (var i = 0; i < pts.Count && cum[i] < maxS - 0.15f; i++)
+            {
+                res.Add(pts[i]);
+                outY?.Add(ys[i]);
+            }
+            return res;
+        }
+
+        private static void AppendSuffix(List<Vector2> pts, float[] cum, float minS, List<float> ys, List<Vector2> dst, List<float> dstY)
+        {
+            for (var i = 0; i < pts.Count; i++)
+            {
+                if (cum[i] <= minS + 0.15f) continue;
+                dst.Add(pts[i]);
+                dstY?.Add(ys[i]);
+            }
+            if (dst.Count < 2) { dst.Add(pts[^1]); dstY?.Add(ys[^1]); }
+        }
+
+        private static void AddArcSample(List<Vector2> dst, List<float> dstY, Vector2 pt, float interpY, WorldTerrainSampler terrain, bool hasY)
+        {
+            if (dst.Count > 0 && dst[^1].DistanceSquaredTo(pt) < 0.04f) return;
+            dst.Add(pt);
+            if (!hasY) return;
+            var gy = terrain != null ? terrain.Sample(pt.X, pt.Y) : interpY;
+            dstY.Add(Mathf.Lerp(interpY, gy, 0.35f));
+        }
+
+        private static long CellKey(int gx, int gz) => ((long)gx << 32) ^ (uint)gz;
+    }
+}
