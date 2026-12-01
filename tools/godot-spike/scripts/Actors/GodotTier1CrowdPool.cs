@@ -237,15 +237,15 @@ namespace Zombera.GodotSpike
                 var variant = PickVariantIndex(z.Id, wx, wz);
                 if (nearClash)
                 {
-                    RepelForegroundZombie(ref wx, ref wz, fgCount, z.Id);
+                    RepelForegroundZombie(ref wx, ref wz, fgCount, z.Id, totalTarget < 100 ? 2.4f : 1.65f);
                     variant = PickNonRepeatingNearbyVariant(variant, wx, wz, fgCount);
                     if (fgCount < MaxForegroundTracked) { _fgPos[fgCount] = new Vector2(wx, wz); _fgVar[fgCount] = variant; fgCount++; }
                 }
-                var yaw = nearClash ? MathF.Atan2(focusX - wx, focusZ - wz) + (Hash01(z.Id + 11) - 0.5f) * 0.56f : -z.Yaw;
-                var spd = nearClash ? MathF.Max(z.Speed, 1.9f + (Math.Abs(z.Id) % 4) * 0.35f) : z.Speed;
+                var yaw = nearClash ? MathF.Atan2(focusX - wx, focusZ - wz) + (Hash01(z.Id + 11) - 0.5f) * 0.88f : -z.Yaw;
+                var spd = nearClash ? MathF.Max(z.Speed, 1.55f + Hash01(z.Id * 37 + 5) * 1.65f) : z.Speed;
                 var chasing = nearClash || string.Equals(z.State, "chasing", StringComparison.OrdinalIgnoreCase);
                 var scaleY = 0.90f + Hash01(z.Id * 13 + 7) * 0.18f;
-                var scaleXZ = 0.92f + Hash01(z.Id * 29 + 3) * 0.16f;
+                var scaleXZ = 0.90f + Hash01(z.Id * 29 + 3) * 0.18f;
                 if (WriteZombieToVariant(variant, wx, z.Y, wz, yaw, spd, z.Id, scaleXZ, scaleY, terrain, surface, timeSec, PickHordeZombieTint(z.Id, chasing)))
                     written++;
             }
@@ -255,6 +255,7 @@ namespace Zombera.GodotSpike
             {
                 var id = 10000 + k;
                 ComputeOrganicHordeSlot(k, Math.Max(1, remExtra), focusX, focusZ, timeSec, _nearbyBuildings, out var wx, out var wz, out var yaw);
+                var variant = PickVariantIndex(id, wx, wz);
                 if (totalTarget < 100)
                 {
                     var ex = wx - focusX; var ez = wz - focusZ;
@@ -264,13 +265,15 @@ namespace Zombera.GodotSpike
                         var r = 6.7f + Hash01(id + 37) * 2.4f;
                         wx = focusX + MathF.Cos(ang) * r; wz = focusZ + MathF.Sin(ang) * r;
                     }
-                    RepelForegroundZombie(ref wx, ref wz, fgCount, id);
-                    if (fgCount < MaxForegroundTracked) { _fgPos[fgCount] = new Vector2(wx, wz); _fgVar[fgCount] = PickVariantIndex(id, wx, wz); fgCount++; }
-                    yaw = MathF.Atan2(focusX - wx, focusZ - wz);
+                    RepelForegroundZombie(ref wx, ref wz, fgCount, id, 2.4f);
+                    variant = PickNonRepeatingNearbyVariant(variant, wx, wz, fgCount);
+                    if (fgCount < MaxForegroundTracked) { _fgPos[fgCount] = new Vector2(wx, wz); _fgVar[fgCount] = variant; fgCount++; }
+                    yaw = MathF.Atan2(focusX - wx, focusZ - wz) + (Hash01(id * 29 + 17) - 0.5f) * 0.92f;
                 }
+                var spd = 1.45f + Hash01(id * 43 + 7) * 1.75f;
                 var scaleY = 0.90f + Hash01(k * 17 + 5) * 0.18f;
-                var scaleXZ = 0.92f + Hash01(k * 31 + 11) * 0.16f;
-                WriteZombieToVariant(PickVariantIndex(id, wx, wz), wx, 0f, wz, yaw, 2.3f, id, scaleXZ, scaleY, terrain, surface, timeSec, PickHordeZombieTint(id, (k & 3) == 0));
+                var scaleXZ = 0.90f + Hash01(k * 31 + 11) * 0.18f;
+                WriteZombieToVariant(variant, wx, 0f, wz, yaw, spd, id, scaleXZ, scaleY, terrain, surface, timeSec, PickHordeZombieTint(id, (k & 3) == 0));
             }
             return FlushZombieBatches();
         }
@@ -300,10 +303,9 @@ namespace Zombera.GodotSpike
             }
         }
 
-        private void RepelForegroundZombie(ref float wx, ref float wz, int fgCount, int id)
+        private void RepelForegroundZombie(ref float wx, ref float wz, int fgCount, int id, float minSep = 1.65f)
         {
-            const float minSep = 1.65f;
-            const float minSepSq = minSep * minSep;
+            var minSepSq = minSep * minSep;
             for (var i = 0; i < fgCount; i++)
             {
                 var dx = wx - _fgPos[i].X; var dz = wz - _fgPos[i].Y;
@@ -324,6 +326,9 @@ namespace Zombera.GodotSpike
                 var dSq = dx * dx + dz * dz;
                 var v = _fgVar[i];
                 if (dSq < _nearestVarDistSq[v]) _nearestVarDistSq[v] = dSq;
+                // Keep both dual-arm reach variants (0: ShamblerArmsOut, 9: DoubleHighGrab) apart so neighbors never mirror-reach.
+                if (v == 0 && dSq * 0.55f < _nearestVarDistSq[9]) _nearestVarDistSq[9] = dSq * 0.55f;
+                else if (v == 9 && dSq * 0.55f < _nearestVarDistSq[0]) _nearestVarDistSq[0] = dSq * 0.55f;
             }
             var best = preferred;
             var bestDistSq = -1f;

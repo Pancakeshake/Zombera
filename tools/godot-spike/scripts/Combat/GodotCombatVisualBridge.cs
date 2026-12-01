@@ -160,14 +160,14 @@ namespace Zombera.GodotSpike
 
         private void BuildPreallocatedRibbonMeshes()
         {
-            // Sleek translucent curved steel-white tip trail (reads crisply against asphalt without obscuring figures).
+            // Smooth vertex-colored curved metallic-white/crimson blade slash arc (tapered alpha, zero opaque wedge).
             _swingRibbonMesh = CreateRibbonNode("CombatSwingRibbon",
-                new Color(0.94f, 0.96f, 1.00f, 0.42f), new Color(0.92f, 0.95f, 1.00f), 0.45f);
+                Colors.White, new Color(0.95f, 0.90f, 0.85f), 0.35f, useVertexColors: true);
             _trajRibbonMesh = CreateRibbonNode("CombatTrajectoryArc",
-                new Color(0.32f, 0.84f, 0.96f, 0.55f), new Color(0.28f, 0.78f, 0.94f), 0.55f);
+                new Color(0.32f, 0.84f, 0.96f, 0.55f), new Color(0.28f, 0.78f, 0.94f), 0.55f, useVertexColors: false);
         }
 
-        private ImmediateMesh CreateRibbonNode(string name, Color albedo, Color emission, float energy)
+        private ImmediateMesh CreateRibbonNode(string name, Color albedo, Color emission, float energy, bool useVertexColors)
         {
             var mesh = new ImmediateMesh();
             var node = new MeshInstance3D
@@ -178,7 +178,8 @@ namespace Zombera.GodotSpike
                 MaterialOverride = new StandardMaterial3D
                 {
                     AlbedoColor = albedo,
-                    EmissionEnabled = true,
+                    VertexColorUseAsAlbedo = useVertexColors,
+                    EmissionEnabled = !useVertexColors && energy > 0.01f,
                     Emission = emission,
                     EmissionEnergyMultiplier = energy,
                     Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
@@ -287,10 +288,13 @@ namespace Zombera.GodotSpike
             var start = (_arcHead - _arcCount + MaxArcSamples) % MaxArcSamples;
             for (var i = 0; i < _arcCount; i++)
             {
+                var u = i / MathF.Max(1f, _arcCount - 1);
                 var idx = (start + i) % MaxArcSamples;
                 var tip = _arcTips[idx];
-                var inner = tip.Lerp(_arcBases[idx], 0.08f); // Narrow <= 0.08 m tip ribbon strictly outside hero torso.
+                var inner = tip.Lerp(_arcBases[idx], 0.10f);
+                _swingRibbonMesh.SurfaceSetColor(new Color(0.92f, 0.95f, 1.0f, 0.04f * u));
                 _swingRibbonMesh.SurfaceAddVertex(inner);
+                _swingRibbonMesh.SurfaceSetColor(new Color(0.96f, 0.98f, 1.0f, 0.48f * u));
                 _swingRibbonMesh.SurfaceAddVertex(tip);
             }
             _swingRibbonMesh.SurfaceEnd();

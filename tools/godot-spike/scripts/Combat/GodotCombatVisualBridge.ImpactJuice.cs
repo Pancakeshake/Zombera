@@ -351,40 +351,49 @@ namespace Zombera.GodotSpike
                 _showcaseFleckMm.SetInstanceColor(vis++, ColMistArterial.SrgbToLinear());
             }
 
-            var sparkCount = isSpear ? 3 : 5;
+            var sparkCount = isSpear ? 3 : 6;
             for (var i = 0; i < sparkCount && vis < MaxShowcaseFlecks; i++)
             {
-                var ang = (i - (sparkCount - 1) * 0.5f) * 0.52f;
-                var local = new Vector3(MathF.Cos(ang) * 0.075f, 0.02f * ((i & 1) == 0 ? 1f : -1f), MathF.Sin(ang) * 0.065f);
-                var rot = frame * Basis.FromEuler(new Vector3(0.22f * ang, ang, 1.35f + ang * 0.4f));
-                var sc = new Vector3(0.008f, 0.095f + (i % 2) * 0.040f, 0.008f);
+                var ang = (i - (sparkCount - 1) * 0.5f) * 0.56f;
+                var local = new Vector3(MathF.Cos(ang) * 0.065f, 0.015f * ((i & 1) == 0 ? 1f : -1f), MathF.Sin(ang) * 0.055f);
+                var rot = frame * Basis.FromEuler(new Vector3(0.24f * ang, ang, 1.32f + ang * 0.42f));
+                var sc = new Vector3(0.011f, 0.115f + (i % 2) * 0.048f, 0.011f);
                 _showcaseFleckMm.SetInstanceTransform(vis, new Transform3D(rot * Basis.FromScale(sc), origin + frame * local));
                 _showcaseFleckMm.SetInstanceColor(vis++, ((i & 1) == 0 ? ColMetalSparkHot : ColMetalSparkAmber).SrgbToLinear());
             }
         }
 
-        private void RebuildKatanaShowcaseArc(Vector3 heroPos, Vector3 strikeDir, Vector3 right, Vector3 contactPos, float phase01)
+        private void RebuildKatanaShowcaseArc(Vector3 hiltPos, Vector3 bladeDir, Vector3 contactPos, float phase01)
         {
             if (_swingRibbonMesh == null) return;
             _swingRibbonMesh.ClearSurfaces();
-            var pivot = heroPos + new Vector3(0f, 1.16f, 0f) + strikeDir * 0.26f;
-            var toContact = contactPos - pivot;
-            var radius = Math.Clamp(toContact.Length(), 0.82f, 1.12f);
-            var endDir = toContact.Normalized();
-            var sweepRad = 0.78f + 0.16f * Mathf.Sin(phase01 * Mathf.Tau);
+            // Sweep a sleek curved metallic-white -> crimson-edged diagonal forehand arc across open air directly INTO contactPos!
+            var bladeSpan = Math.Clamp((contactPos - hiltPos).Length() + 0.03f, 0.66f, 0.90f);
+            var sweepRad = 0.78f + 0.08f * Mathf.Sin(phase01 * Mathf.Tau);
 
             _swingRibbonMesh.SurfaceBegin(Mesh.PrimitiveType.TriangleStrip);
-            const int segs = 8;
+            const int segs = 10;
             for (var i = 0; i <= segs; i++)
             {
                 var u = i / (float)segs;
-                var ang = -sweepRad * (1f - u);
-                var dir = endDir.Rotated(Vector3.Up, ang);
-                var yLift = (1f - u) * 0.16f - 0.04f * MathF.Sin(u * MathF.PI);
-                var outer = pivot + dir * radius + new Vector3(0f, yLift, 0f);
-                var width = 0.03f + 0.10f * u; // Sleek tapered arc widest right at blade contact!
-                var inner = pivot + dir * (radius - width) + new Vector3(0f, yLift * 0.85f, 0f);
+                var inv = 1f - u;
+                // Positive rotation around +Y sweeps from hero's foreground-right forehand side cleanly INTO contactPos at u=1.
+                var dir = bladeDir.Rotated(Vector3.Up, sweepRad * inv);
+                var yArc = new Vector3(0f, 0.22f * inv * inv, 0f);
+                var outer = hiltPos + dir * bladeSpan + yArc;
+                var width = 0.014f + 0.14f * MathF.Sin(u * MathF.PI * 0.85f);
+                var inner = hiltPos + dir * MathF.Max(0.22f, bladeSpan - width) + yArc * 0.75f;
+                var tailFade = u * u;
+                var tipHot = MathF.Max(0f, (u - 0.62f) / 0.38f);
+                var outerCol = new Color(
+                    Mathf.Lerp(0.94f, 1.00f, tipHot),
+                    Mathf.Lerp(0.96f, 0.45f, tipHot),
+                    Mathf.Lerp(1.00f, 0.22f, tipHot),
+                    0.58f * tailFade);
+                var innerCol = new Color(0.94f, 0.22f, 0.20f, 0.12f * tailFade);
+                _swingRibbonMesh.SurfaceSetColor(innerCol);
                 _swingRibbonMesh.SurfaceAddVertex(inner);
+                _swingRibbonMesh.SurfaceSetColor(outerCol);
                 _swingRibbonMesh.SurfaceAddVertex(outer);
             }
             _swingRibbonMesh.SurfaceEnd();

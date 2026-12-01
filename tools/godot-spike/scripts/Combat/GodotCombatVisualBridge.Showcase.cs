@@ -132,11 +132,11 @@ namespace Zombera.GodotSpike
 
         private void BuildMeleeShowcase()
         {
-            // Camera-perpendicular (yaw=118 deg) silhouette separation >= 1.37 m across EVERY pair of actors:
-            // Center: Hero katana duel (1.43 m pure horizontal open-air strike right into StandingZombieA's chest).
+            // Camera-perpendicular (yaw=118 deg) silhouette separation with flush steel-into-chest contact:
+            // Center: Hero katana duel (1.07 m strike distance — blade cuts directly into StandingZombieA's upper chest, zero air gap!).
             // Left-rear flank: FrontShieldAlly (2.5+ m off-axis, zero overlap with either strike!).
             // Right flank: clean 1v1 polearm lunge (2.01 m pure horizontal profile, zero third silhouette!).
-            _showcaseHeroLocal = new Vector3(-0.32f, 0f, -0.88f);
+            _showcaseHeroLocal = new Vector3(-0.08f, 0f, -0.62f);
             _showcaseTargetLocal = new Vector3(0.68f, 0f, 0.14f);
             var allyShieldPos = new Vector3(-1.65f, 0f, 2.70f);
             _showcasePoleLocal = new Vector3(-0.55f, 0f, -4.95f);
@@ -231,13 +231,14 @@ namespace Zombera.GodotSpike
             var strikeDir = new Vector3(targetW.X - heroW.X, 0f, targetW.Z - heroW.Z).Normalized();
             var right = new Vector3(-strikeDir.Z, 0f, strikeDir.X);
             var slashWave = Mathf.Sin(phase01 * Mathf.Tau);
-            var targetContact = new Vector3(targetW.X + strikeDir.X * 0.06f, targetW.Y + 1.18f, targetW.Z + strikeDir.Z * 0.06f);
-            var b = heroW + new Vector3(0f, 1.15f, 0f) + strikeDir * 0.36f + right * (0.12f - 0.06f * slashWave);
-            var cutTip = targetContact + right * (0.08f * slashWave) + new Vector3(0f, 0.05f * slashWave, 0f);
+            // Anchor katana hilt directly in hero's extended right hand so the ~0.83 m blade cuts cleanly INTO StandingZombieA's chest!
+            var targetContact = new Vector3(targetW.X + strikeDir.X * 0.08f, targetW.Y + 1.19f, targetW.Z + strikeDir.Z * 0.08f);
+            var b = heroW + new Vector3(0f, 1.05f, 0f) + strikeDir * 0.36f - right * (0.12f + 0.04f * slashWave);
+            var cutTip = targetContact + right * (0.04f * slashWave) + new Vector3(0f, 0.03f * slashWave, 0f);
             var bladeDir = (cutTip - b).Normalized();
-            var t = b + bladeDir * 1.04f;
+            var t = b + bladeDir * 0.96f;
             OrientNodeAlongSegment(_showcaseKatanaWeapon, b, t);
-            RebuildKatanaShowcaseArc(heroW, strikeDir, right, targetContact, phase01);
+            RebuildKatanaShowcaseArc(b, bladeDir, targetContact, phase01);
 
             var slashTangent = (right * 0.88f + new Vector3(0f, 0.22f, 0f) + strikeDir * 0.36f).Normalized();
             if (_showcaseBurstCooldown <= 0f)
