@@ -7,7 +7,8 @@ param(
     [string]$Resolution = "1920x1080",
     [int]$Port = 8794,
     [switch]$StartInMenu,
-    [switch]$Detached
+    [switch]$Detached,
+    [switch]$DryRun
 )
 
 $ErrorActionPreference = 'Stop'
@@ -69,22 +70,44 @@ Write-Host ""
 
 if ($Detached) {
     $quotedArgs = ($args | ForEach-Object { if ($_ -match '[\s"]') { '"' + ($_ -replace '"', '\"') + '"' } else { $_ } }) -join ' '
+    $shimDir = if (Test-Path -LiteralPath 'A:\ZomberaTemp') { 'A:\ZomberaTemp' } else { $env:TEMP }
+    $cmdPath = Join-Path $shimDir "Launch-ZomberaRedPen_$Port.cmd"
+    $vbsPath = Join-Path $shimDir "Launch-ZomberaRedPen_$Port.vbs"
+    $cmdBody = "@echo off`r`ncd /d `"$ProjectDir`"`r`nstart `"`" `"$godot`" $quotedArgs`r`n"
+    $vbsBody = "CreateObject(`"WScript.Shell`").Run `"cmd /c `"`"$cmdPath`"`"`", 0, False`r`n"
+    [System.IO.File]::WriteAllText($cmdPath, $cmdBody, [System.Text.Encoding]::ASCII)
+    [System.IO.File]::WriteAllText($vbsPath, $vbsBody, [System.Text.Encoding]::ASCII)
+
+    $trCmd = "wscript.exe `"$vbsPath`""
+    if ($DryRun) {
+        [ordered]@{
+            ok = $true; dryRun = $true; detached = $true; port = $Port
+            cmdPath = $cmdPath; vbsPath = $vbsPath; schtasksTr = $trCmd; trLen = $trCmd.Length
+        } | ConvertTo-Json -Compress
+        exit 0
+    }
+
     $tn = "ZomberaGodotRedPenPlaytest_$Port"
     $prevEap = $ErrorActionPreference
     $ErrorActionPreference = 'Continue'
     & schtasks /Delete /TN $tn /F 2>$null | Out-Null
-    & schtasks /Create /TN $tn /TR "`"$godot`" $quotedArgs" /SC ONCE /ST 23:59 /IT /F 2>&1 | Out-Null
+    & schtasks /Create /TN $tn /TR $trCmd /SC ONCE /ST 23:59 /IT /F 2>&1 | Out-Null
     if ($LASTEXITCODE -eq 0) {
         & schtasks /Run /TN $tn 2>&1 | Out-Null
         Start-Sleep -Milliseconds 1200
         & schtasks /Delete /TN $tn /F 2>$null | Out-Null
         $ErrorActionPreference = $prevEap
-        Write-Host "[LAUNCHED_INTERACTIVE] Zombera Godot 4.7.2 Red-Pen Playtest started on desktop (bridge :$Port)." -ForegroundColor Green
+        Write-Host "[LAUNCHED_INTERACTIVE] Zombera Godot 4.7.2 Red-Pen Playtest started on desktop (bridge :$Port, shim=$vbsPath)." -ForegroundColor Green
         exit 0
     }
     $ErrorActionPreference = $prevEap
-    Start-Process -FilePath $godot -ArgumentList $args -WorkingDirectory $ProjectDir
-    Write-Host "[LAUNCHED] Zombera Godot 4.7.2 Red-Pen Playtest started (bridge :$Port)." -ForegroundColor Green
+    Start-Process -FilePath 'wscript.exe' -ArgumentList "`"$vbsPath`"" -WorkingDirectory $ProjectDir
+    Write-Host "[LAUNCHED] Zombera Godot 4.7.2 Red-Pen Playtest started via VBS shim (bridge :$Port)." -ForegroundColor Green
+    exit 0
+}
+
+if ($DryRun) {
+    [ordered]@{ ok = $true; dryRun = $true; detached = $false; port = $Port; godot = $godot; projectDir = $ProjectDir } | ConvertTo-Json -Compress
     exit 0
 }
 

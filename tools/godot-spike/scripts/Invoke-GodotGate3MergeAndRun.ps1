@@ -172,10 +172,6 @@ if (-not [string]::IsNullOrWhiteSpace($RoundDir)) {
     if (-not (Get-Command -Name $full).Parameters.ContainsKey('RoundDir')) {
         throw "Ensure-CriticRoundDirSupport: -RoundDir verification FAILED after patching $full"
     }
-    if ($KeepIntegratedBranch) {
-        $null = Invoke-Git @('-C', $WorktreeDir, 'add', '--', $rel)
-        $null = Invoke-Git @('-C', $WorktreeDir, 'commit', '-m', 'chore(godot-qa): support -RoundDir in Run-CodexGodotCritic.ps1 for integrated gate')
-    }
 }
 
 Write-Host "[GATE3_MERGE] Plan: $integratedBranch = $AgyRef ($agySha) + $ClaudeRef ($claudeSha) -> $outDir"
@@ -226,20 +222,18 @@ try {
 
     $stepSw.Restart()
     Ensure-CriticRoundDirSupport $wt
-    $qaTuneScript = Join-Path $PSScriptRoot 'Ensure-Gate3QaTuning.ps1'
-    if (Test-Path -LiteralPath $qaTuneScript) {
-        $qtOut = (& $qaTuneScript -WorktreeDir $wt -NoCommit:(-not $KeepIntegratedBranch) | Out-String).Trim()
-        Write-Host "[GATE3_QA_TUNE] $qtOut"
-    }
-    $scTuneScript = Join-Path $PSScriptRoot 'Ensure-Gate3StreetCache.ps1'
-    if (Test-Path -LiteralPath $scTuneScript) {
-        $scOut = (& $scTuneScript -WorktreeDir $wt -NoCommit:(-not $KeepIntegratedBranch) | Out-String).Trim()
-        Write-Host "[GATE3_STREET_CACHE] $scOut"
-    }
-    $tfTuneScript = Join-Path $PSScriptRoot 'Ensure-Gate3TerrainFast.ps1'
-    if (Test-Path -LiteralPath $tfTuneScript) {
-        $tfOut = (& $tfTuneScript -WorktreeDir $wt -NoCommit:(-not $KeepIntegratedBranch) | Out-String).Trim()
-        Write-Host "[GATE3_TERRAIN_FAST] $tfOut"
+    # EXP-040: ALWAYS pass -NoCommit to ephemeral tuners (fixes 71.5s -KeepIntegratedBranch tuneMs spike!)
+    foreach ($tuner in @(
+        @{ Tag = 'GATE3_QA_TUNE';      File = 'Ensure-Gate3QaTuning.ps1' },
+        @{ Tag = 'GATE3_STREET_CACHE'; File = 'Ensure-Gate3StreetCache.ps1' },
+        @{ Tag = 'GATE3_TERRAIN_FAST'; File = 'Ensure-Gate3TerrainFast.ps1' },
+        @{ Tag = 'GATE3_ROAD_CACHE';   File = 'Ensure-Gate3RoadCache.ps1' }
+    )) {
+        $tPath = Join-Path $PSScriptRoot $tuner.File
+        if (Test-Path -LiteralPath $tPath) {
+            $tOut = (& $tPath -WorktreeDir $wt -NoCommit | Out-String).Trim()
+            Write-Host "[$($tuner.Tag)] $tOut"
+        }
     }
     $tuneMs = [int]$stepSw.ElapsedMilliseconds
     $mergeSw.Stop()
@@ -269,7 +263,7 @@ try {
     if ($switched -and -not $KeepIntegratedBranch) {
         $genScPartial = Join-Path $wt 'tools\godot-spike\scripts\World\GodotStreetscapeDresser.DiskCache.cs'
         if (Test-Path -LiteralPath $genScPartial) { Remove-Item -LiteralPath $genScPartial -Force -ErrorAction SilentlyContinue }
-        $null = Invoke-Git @('-C', $wt, 'checkout', '--', 'tools/godot-spike/scripts/Qa/', 'tools/godot-spike/scripts/World/GodotStreetscapeDresser.cs', 'tools/godot-spike/scripts/World/BuildingKitAssigner.cs', 'tools/godot-spike/scripts/World/GodotLotGrader.cs', 'tools/godot-spike/scripts/World/GodotTerrainAndWaterBuilder.cs', 'tools/godot-spike/scripts/Run-CodexGodotCritic.ps1')
+        $null = Invoke-Git @('-C', $wt, 'checkout', '--', 'tools/godot-spike/scripts/Qa/', 'tools/godot-spike/scripts/World/GodotStreetscapeDresser.cs', 'tools/godot-spike/scripts/World/BuildingKitAssigner.cs', 'tools/godot-spike/scripts/World/GodotLotGrader.cs', 'tools/godot-spike/scripts/World/GodotTerrainAndWaterBuilder.cs', 'tools/godot-spike/scripts/ZomberaSceneBuilder.cs', 'tools/godot-spike/scripts/Run-CodexGodotCritic.ps1')
         $null = Invoke-Git @('-C', $wt, 'checkout', $AgyRef)
     }
 }

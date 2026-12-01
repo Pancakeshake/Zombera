@@ -332,6 +332,8 @@ $streetCachePs = Join-Path $PSScriptRoot 'Ensure-Gate3StreetCache.ps1'
 $kitCacheCs = Join-Path $PSScriptRoot 'WorldCache\GodotKitAssignDiskCache.cs'
 $terrainFastCs = Join-Path $PSScriptRoot 'WorldCache\GodotTerrainFastBuild.cs'
 $terrainFastPs = Join-Path $PSScriptRoot 'Ensure-Gate3TerrainFast.ps1'
+$roadCacheCs = Join-Path $PSScriptRoot 'WorldCache\GodotRoadMeshDiskCache.cs'
+$roadCachePs = Join-Path $PSScriptRoot 'Ensure-Gate3RoadCache.ps1'
 $hasVisualInvGate = (Test-Path -LiteralPath $invScriptPath)
 $mergeScriptTxt = if (Test-Path -LiteralPath $mergeScriptPath) { [System.IO.File]::ReadAllText($mergeScriptPath) } else { '' }
 $hasPerfRegGuard = ($mergeScriptTxt -match 'gate3-baseline\.json')
@@ -345,6 +347,7 @@ $hasLaneAWorkpack = (Test-Path -LiteralPath $workpackPath)
 $hasAsyncAtomicPng = (Test-Path -LiteralPath $pngAsyncPath) -and (Test-Path -LiteralPath $qaTunePath)
 $hasStreetDiskCache = (Test-Path -LiteralPath $streetCacheCs) -and (Test-Path -LiteralPath $streetCachePs)
 $hasParTerrainKit = (Test-Path -LiteralPath $kitCacheCs) -and (Test-Path -LiteralPath $terrainFastCs) -and (Test-Path -LiteralPath $terrainFastPs)
+$hasRoadDiskCache = (Test-Path -LiteralPath $roadCacheCs) -and (Test-Path -LiteralPath $roadCachePs)
 
 $laneADispatchGuard = [ordered]@{
     maxMinutes = $guardMaxMin
@@ -371,6 +374,7 @@ $autonomyGuards = [ordered]@{
     asymmetricRefResize = $hasAsymRefResize
     streetscapeDiskCache = $hasStreetDiskCache
     parallelTerrainAndKitCache = $hasParTerrainKit
+    roadMeshDiskCache = $hasRoadDiskCache
 }
 
 $sw.Stop()
