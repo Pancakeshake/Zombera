@@ -161,8 +161,8 @@ namespace Zombera.GodotSpike
                 case 1: // Stepped upper-storey setback penthouse tower + dark-blue solar panel terrace
                     EmitSteppedSetbackAndSolar(origin, rot, safeW, safeD, sideSign, masonryTone, metalTone);
                     break;
-                case 2: // Stepped heritage false-front parapet pediment + stairwell tower + optional entrance bay canopy
-                    EmitHeritagePedimentAndCanopy(allowEntranceCanopy, origin, rot, effW, effD, safeW, safeD, wallH, sideSign, masonryTone, metalTone);
+                case 2: // Bold +2.35 m stepped entrance parapet tower + sloped skillion wing + framed portico canopy
+                    EmitHeritagePedimentAndCanopy(allowEntranceCanopy, origin, rot, effW, effD, safeW, safeD, wallH, sideSign, masonryTone, metalTone, cladTone);
                     break;
                 case 3: // Asymmetric monopitch / skillion roof pavilion + rooftop water tank
                     EmitSkillionPavilion(origin, rot, safeW, safeD, sideSign, cladTone, metalTone);
@@ -179,9 +179,9 @@ namespace Zombera.GodotSpike
         private void EmitTwinGableCrown(
             Vector3 origin, Basis rot, float safeW, float safeD, float sideSign, Color cladTone, Color metalTone)
         {
-            var spanW = MathF.Min(safeW * 1.18f, 13.5f);
-            var spanD = MathF.Min(safeD * 1.12f, 12.0f);
-            var ridgeH = Math.Clamp(MathF.Min(spanW, spanD) * 0.22f, 1.35f, 2.35f);
+            var spanW = MathF.Min(safeW * 1.24f, 14.5f);
+            var spanD = MathF.Min(safeD * 1.18f, 12.8f);
+            var ridgeH = Math.Clamp(MathF.Min(spanW, spanD) * 0.26f, 1.75f, 2.85f);
             var bayW = spanW * 0.48f;
             AddLocalBox(_pitchedPrisms, origin, rot, new Vector3(-spanW * 0.25f, ridgeH * 0.5f, 0f), new Vector3(bayW, ridgeH, spanD), cladTone);
             AddLocalBox(_pitchedPrisms, origin, rot, new Vector3(spanW * 0.25f, ridgeH * 0.5f, 0f), new Vector3(bayW, ridgeH, spanD), cladTone * 0.94f);
@@ -209,48 +209,57 @@ namespace Zombera.GodotSpike
 
         private void EmitHeritagePedimentAndCanopy(
             bool allowCanopy, Vector3 origin, Basis rot, float effW, float effD, float safeW, float safeD,
-            float wallH, float sideSign, Color masonryTone, Color metalTone)
+            float wallH, float sideSign, Color masonryTone, Color metalTone, Color cladTone)
         {
-            // Bold asymmetric L-stepped parapet bay (+1.72 m above roofline) paired with a lower flanking step (+0.85 m).
-            var pedZ = safeD * 0.68f;
-            var pedW = MathF.Min(safeW * 1.18f, 12.2f);
-            var bayW = pedW * 0.46f;
-            var bayX = sideSign * (pedW * 0.24f);
-            var darkTrim = new Color(0.24f, 0.26f, 0.29f);
-            AddLocalBox(_penthouseBoxes, origin, rot, new Vector3(0f, 0.44f, pedZ), new Vector3(pedW, 0.88f, 0.62f), masonryTone);
-            AddLocalBox(_penthouseBoxes, origin, rot, new Vector3(bayX, 1.02f, pedZ), new Vector3(bayW, 1.72f, 0.72f), masonryTone * 1.08f);
-            AddLocalBox(_hvacBoxes, origin, rot, new Vector3(bayX, 1.94f, pedZ), new Vector3(bayW + 0.24f, 0.16f, 0.88f), darkTrim);
-            AddLocalBox(_skylightBoxes, origin, rot, new Vector3(bayX, 1.38f, pedZ + 0.36f), new Vector3(bayW * 0.66f, 0.44f, 0.10f), new Color(0.24f, 0.31f, 0.38f));
+            // Bold full-depth +2.35 m stepped entrance parapet tower flush with front bay (inset safely on recessed kits).
+            var towerW = MathF.Min(allowCanopy ? effW * 0.42f : safeW * 0.78f, 8.2f);
+            var towerD = MathF.Min(allowCanopy ? effD * 0.44f : safeD * 0.72f, 7.6f);
+            var towerH = 2.35f;
+            var towerX = allowCanopy ? sideSign * (effW * 0.5f - towerW * 0.5f - 0.35f) : sideSign * (safeW * 0.24f);
+            var towerZ = allowCanopy ? (effD * 0.5f - towerD * 0.5f - 0.25f) : (safeD * 0.22f);
+            var darkTrim = new Color(0.22f, 0.24f, 0.27f);
 
-            var bw = MathF.Min(3.2f, safeW * 0.42f);
-            var bd = MathF.Min(3.4f, safeD * 0.42f);
-            AddLocalBox(_penthouseBoxes, origin, rot, new Vector3(-sideSign * safeW * 0.24f, 0.92f, -safeD * 0.24f), new Vector3(bw, 1.84f, bd), masonryTone * 0.90f);
-            AddLocalBox(_hvacBoxes, origin, rot, new Vector3(sideSign * safeW * 0.26f, 0.34f, -safeD * 0.14f), new Vector3(1.15f, 0.68f, 1.15f), metalTone);
+            AddLocalBox(_penthouseBoxes, origin, rot, new Vector3(towerX, towerH * 0.5f, towerZ), new Vector3(towerW, towerH, towerD), masonryTone * 1.06f);
+            AddLocalBox(_hvacBoxes, origin, rot, new Vector3(towerX, towerH + 0.12f, towerZ), new Vector3(towerW + 0.32f, 0.24f, towerD + 0.32f), darkTrim);
+            AddLocalBox(_skylightBoxes, origin, rot, new Vector3(towerX, towerH * 0.62f, towerZ + towerD * 0.50f), new Vector3(towerW * 0.70f, 0.68f, 0.12f), new Color(0.24f, 0.31f, 0.38f));
 
-            // Matching framed entrance canopy & recessed entry bay aligned directly under the stepped parapet bay.
+            // Contrasting lower sloped skillion roof wing over the opposite side so the roofline steps dramatically in silhouette.
+            var wingW = MathF.Min(safeW * 0.72f, effW - towerW - 1.2f);
+            var wingD = MathF.Min(safeD * 0.90f, 8.8f);
+            if (wingW >= 3.2f)
+            {
+                var wingX = -sideSign * (allowCanopy ? (effW * 0.5f - wingW * 0.5f - 0.85f) : safeW * 0.24f);
+                var wingRot = sideSign > 0f ? rot : rot * new Basis(Vector3.Up, MathF.PI);
+                var wingZ = sideSign > 0f ? -safeD * 0.08f : safeD * 0.08f;
+                AddLocalBox(_monopitchPrisms, origin, wingRot, new Vector3(sideSign > 0f ? wingX : -wingX, 0.82f, wingZ), new Vector3(wingW, 1.64f, wingD), cladTone);
+            }
+            AddLocalBox(_hvacBoxes, origin, rot, new Vector3(-sideSign * safeW * 0.24f, 0.38f, -safeD * 0.28f), new Vector3(1.20f, 0.76f, 1.10f), metalTone);
+
+            // Wide dark-framed entrance portico & recessed entry bay aligned directly under the raised +2.35 m tower.
             if (allowCanopy && wallH >= 4.2f)
             {
-                var canopyH = 3.05f;
+                var canopyH = 3.15f;
                 var canopyY = -(wallH - canopyH);
-                var canopyW = MathF.Min(bayW, 4.8f);
+                var canopyW = MathF.Min(towerW * 0.88f, 5.4f);
                 var wallOut = effD * 0.5f;
-                AddLocalBox(_hvacBoxes, origin, rot, new Vector3(bayX, canopyY, wallOut + 0.68f), new Vector3(canopyW, 0.28f, 1.48f), darkTrim);
-                AddLocalBox(_penthouseBoxes, origin, rot, new Vector3(bayX, canopyY - 1.45f, wallOut + 0.06f), new Vector3(canopyW * 0.76f, 2.75f, 0.16f), new Color(0.18f, 0.20f, 0.24f));
-                AddLocalBox(_hvacBoxes, origin, rot, new Vector3(bayX - canopyW * 0.44f, canopyY - canopyH * 0.5f, wallOut + 1.24f), new Vector3(0.16f, canopyH, 0.16f), metalTone * 0.75f);
-                AddLocalBox(_hvacBoxes, origin, rot, new Vector3(bayX + canopyW * 0.44f, canopyY - canopyH * 0.5f, wallOut + 1.24f), new Vector3(0.16f, canopyH, 0.16f), metalTone * 0.75f);
+                AddLocalBox(_hvacBoxes, origin, rot, new Vector3(towerX, canopyY, wallOut + 0.82f), new Vector3(canopyW, 0.36f, 1.68f), darkTrim);
+                AddLocalBox(_penthouseBoxes, origin, rot, new Vector3(towerX, canopyY - 1.50f, wallOut + 0.08f), new Vector3(canopyW * 0.78f, 2.85f, 0.20f), new Color(0.16f, 0.19f, 0.23f));
+                AddLocalBox(_hvacBoxes, origin, rot, new Vector3(towerX - canopyW * 0.44f, canopyY - canopyH * 0.5f, wallOut + 1.44f), new Vector3(0.22f, canopyH, 0.22f), metalTone * 0.72f);
+                AddLocalBox(_hvacBoxes, origin, rot, new Vector3(towerX + canopyW * 0.44f, canopyY - canopyH * 0.5f, wallOut + 1.44f), new Vector3(0.22f, canopyH, 0.22f), metalTone * 0.72f);
             }
         }
 
         private void EmitSkillionPavilion(
             Vector3 origin, Basis rot, float safeW, float safeD, float sideSign, Color cladTone, Color metalTone)
         {
-            var pw = MathF.Min(safeW * 1.05f, 11.0f);
-            var pd = MathF.Min(safeD * 0.96f, 9.6f);
-            var ph = Math.Clamp(MathF.Min(pw, pd) * 0.21f, 1.45f, 2.25f);
+            // Keep skillion roof cleanly inset inside solid rear roof slab so recessed-corner kits like CLINIC never overhang.
+            var pw = MathF.Min(safeW * 0.84f, 8.6f);
+            var pd = MathF.Min(safeD * 0.80f, 7.8f);
+            var ph = Math.Clamp(MathF.Min(pw, pd) * 0.25f, 1.55f, 2.45f);
             var pRot = sideSign > 0f ? rot : rot * new Basis(Vector3.Up, MathF.PI);
             AddLocalBox(_monopitchPrisms, origin, pRot, new Vector3(0f, ph * 0.5f, 0f), new Vector3(pw, ph, pd), cladTone);
-            AddLocalBox(_hvacBoxes, origin, rot, new Vector3(-sideSign * safeW * 0.30f, 0.95f, -safeD * 0.28f), new Vector3(1.85f, 1.10f, 1.85f), new Color(0.46f, 0.50f, 0.48f));
-            AddLocalBox(_hvacBoxes, origin, rot, new Vector3(sideSign * safeW * 0.26f, 0.38f, safeD * 0.26f), new Vector3(1.40f, 0.76f, 1.15f), metalTone);
+            AddLocalBox(_hvacBoxes, origin, rot, new Vector3(-sideSign * safeW * 0.26f, 0.95f, -safeD * 0.24f), new Vector3(1.75f, 1.10f, 1.75f), new Color(0.46f, 0.50f, 0.48f));
+            AddLocalBox(_hvacBoxes, origin, rot, new Vector3(sideSign * safeW * 0.24f, 0.38f, safeD * 0.22f), new Vector3(1.30f, 0.76f, 1.10f), metalTone);
         }
 
         private void EmitSawtoothMonitors(

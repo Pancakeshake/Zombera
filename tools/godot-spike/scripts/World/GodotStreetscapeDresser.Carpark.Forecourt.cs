@@ -1,0 +1,206 @@
+// GodotStreetscapeDresser.Carpark.Forecourt.cs — Weathered warm-grey concrete pedestrian plaza,
+// 2.4 m expansion joint grid, directional carpark-to-entrance runner, and urban bollard/planter
+// details connecting the adjacent non-shopfront commercial building (blue-roofed shop) to both the
+// street sidewalk and the 5-car parking lot.
+using System;
+using System.Collections.Generic;
+using Godot;
+using ZomberaOrchHub.WorldSim;
+
+namespace Zombera.GodotSpike
+{
+    public sealed partial class GodotStreetscapeDresser
+    {
+        private void RenderAdjacentCommercialApproach(Material kerbMat)
+        {
+            var nb = FindAdjacentUnpavedCommercialNeighbor();
+            if (nb == null) return;
+
+            var rel = new Vector2(nb.X, nb.Z) - _carparkOrigin;
+            float nbU = rel.Dot(_carparkAxisU);
+            float nbV = rel.Dot(_carparkAxisV);
+            SelectBuildingAlignedAxes(nb, _carparkAxisV, out _, out _, out var nbHalfV);
+            float nbHalfU = MathF.Abs(nbHalfV - nb.Width * 0.5f) < 0.05f ? nb.Depth * 0.5f : nb.Width * 0.5f;
+
+            var nbUseId = BuildingKitMatcher.UseIdOf(nb.Use);
+            float nbPullback = 0f;
+            if (BuildingKitAssigner.ComputeCommercialForecourtSetback(
+                    nb.X, nb.Z, nb.Width, nb.Depth, nb.YawRad, 1, nbUseId, _scene, out _, out var pb, out _))
+                nbPullback = pb;
+
+            float vPorch = MathF.Max(-0.4f, nbV + nbHalfV - nbPullback - 0.35f);
+            float vWalkOut = _carparkWalkInV + 0.55f;
+            if (vWalkOut - vPorch < 1.2f) return;
+
+            float u0 = nbU - nbHalfU + 0.45f;
+            float u1 = nbU + nbHalfU - 0.45f;
+            // Weathered warm-grey urban concrete (never blows out stark white under midday sun).
+            var plazaMat = new StandardMaterial3D { AlbedoColor = new Color(0.49f, 0.48f, 0.45f), Roughness = 0.93f };
+            var runnerMat = new StandardMaterial3D { AlbedoColor = new Color(0.42f, 0.41f, 0.38f), Roughness = 0.94f };
+            var jointMat = new StandardMaterial3D { AlbedoColor = new Color(0.28f, 0.27f, 0.25f), Roughness = 0.96f };
+            float lift0 = ApronLiftM + 0.03f;
+            float lift1 = SidewalkOverpassLiftM - 0.02f;
+
+            AddRampedWalkwayQuad("NeighborEntryPlaza", u0, u1, vPorch, vWalkOut, lift0, lift1, plazaMat);
+            AddRampedWalkwayQuad("NeighborPlazaKerbL", u0 - 0.24f, u0, vPorch, vWalkOut - 0.25f, lift0 + 0.012f, lift1 + 0.010f, kerbMat);
+            AddRampedWalkwayQuad("NeighborPlazaKerbR", u1, u1 + 0.24f, vPorch, vWalkOut - 0.25f, lift0 + 0.012f, lift1 + 0.010f, kerbMat);
+
+            // Lateral 2.8 m weathered-concrete footpath linking the plaza directly into the carpark aisle.
+            float linkU0 = nbU < 0f ? u1 - 0.15f : _carparkLenU - 0.05f;
+            float linkU1 = nbU < 0f ? 0.05f : u0 + 0.15f;
+            float linkV0 = MathF.Max(vPorch + 0.6f, StallD + 1.0f);
+            float linkV1 = MathF.Min(_carparkLenV - 1.1f, linkV0 + 2.8f);
+            bool hasLink = (linkU1 - linkU0 >= 0.5f) && (linkV1 - linkV0 >= 1.4f);
+            if (hasLink)
+            {
+                AddConformedQuad("NeighborCarparkLink", linkU0, linkU1, linkV0, linkV1, 4, 3, lift0, plazaMat);
+                AddConformedQuad("NeighborLinkKerbTop", linkU0, linkU1, linkV0 - 0.22f, linkV0, 4, 1, lift0 + 0.012f, kerbMat);
+                AddConformedQuad("NeighborLinkKerbBot", linkU0, linkU1, linkV1, linkV1 + 0.22f, 4, 1, lift0 + 0.012f, kerbMat);
+            }
+
+            // Directional brushed-concrete pedestrian runner + 2.4 m expansion joints + subtle bollards/planter.
+            float uCenter = (u0 + u1) * 0.5f;
+            AddRampedWalkwayQuad("NeighborEntranceRunner", uCenter - 1.35f, uCenter + 1.35f, vPorch + 0.10f, vWalkOut - 0.10f,
+                lift0 + 0.008f, lift1 + 0.008f, runnerMat);
+            AddPlazaExpansionJoints(u0, u1, vPorch, vWalkOut, lift0, lift1, linkU0, linkU1, linkV0, linkV1, hasLink, uCenter, jointMat);
+            AddPlazaStreetFurniture(u0, u1, vPorch, vWalkOut, lift0, lift1, uCenter, kerbMat);
+        }
+
+        private void AddPlazaExpansionJoints(
+            float u0, float u1, float v0, float v1, float lift0, float lift1,
+            float linkU0, float linkU1, float linkV0, float linkV1, bool hasLink, float uCenter, Material jointMat)
+        {
+            var joints = new List<Transform3D>(48);
+            float rotU = Mathf.Atan2(_carparkAxisU.X, _carparkAxisU.Y);
+            float rotV = rotU + Mathf.Pi * 0.5f;
+            float spanV = MathF.Max(0.5f, v1 - v0);
+
+            // Longitudinal sidewalk-scale control joints every 2.4 m across the plaza width.
+            for (float u = u0 + 2.2f; u < u1 - 1.2f; u += 2.4f)
+                AppendSlopedJointLine(joints, u, v0 + 0.15f, v1 - 0.20f, lift0, lift1, v0, spanV, rotV);
+            // Highlighted runner border joints framing the central entrance axis.
+            AppendSlopedJointLine(joints, uCenter - 1.35f, v0 + 0.10f, v1 - 0.15f, lift0, lift1, v0, spanV, rotV);
+            AppendSlopedJointLine(joints, uCenter + 1.35f, v0 + 0.10f, v1 - 0.15f, lift0, lift1, v0, spanV, rotV);
+
+            // Transverse expansion joints every 2.4 m from porch toward sidewalk.
+            for (float v = v0 + 2.0f; v < v1 - 0.9f; v += 2.4f)
+            {
+                float tv = Math.Clamp((v - v0) / spanV, 0f, 1f);
+                float lift = Mathf.Lerp(lift0, lift1, tv * tv) + 0.014f;
+                var p = _carparkOrigin + _carparkAxisU * ((u0 + u1) * 0.5f) + _carparkAxisV * v;
+                joints.Add(new Transform3D(
+                    new Basis(Vector3.Up, rotU) * Basis.FromScale(new Vector3(0.06f, 0.016f, (u1 - u0) - 0.2f)),
+                    new Vector3(p.X, _ground.Sample(p.X, p.Y) + lift, p.Y)));
+            }
+
+            // Carry a continuous joint line from the carpark link across the plaza directly toward the covered entrance.
+            if (hasLink)
+            {
+                float vPath = (linkV0 + linkV1) * 0.5f;
+                float tv = Math.Clamp((vPath - v0) / spanV, 0f, 1f);
+                float liftP = Mathf.Lerp(lift0, lift1, tv * tv) + 0.015f;
+                float segU0 = MathF.Min(linkU0, uCenter), segU1 = MathF.Max(linkU1, uCenter);
+                var pc = _carparkOrigin + _carparkAxisU * ((segU0 + segU1) * 0.5f) + _carparkAxisV * vPath;
+                joints.Add(new Transform3D(
+                    new Basis(Vector3.Up, rotU) * Basis.FromScale(new Vector3(0.07f, 0.016f, segU1 - segU0)),
+                    new Vector3(pc.X, _ground.Sample(pc.X, pc.Y) + liftP, pc.Y)));
+                for (float u = linkU0 + 1.6f; u < linkU1 - 0.8f; u += 1.8f)
+                {
+                    var pl = _carparkOrigin + _carparkAxisU * u + _carparkAxisV * vPath;
+                    joints.Add(new Transform3D(
+                        new Basis(Vector3.Up, rotV) * Basis.FromScale(new Vector3(0.06f, 0.016f, linkV1 - linkV0 - 0.1f)),
+                        new Vector3(pl.X, _ground.Sample(pl.X, pl.Y) + lift0 + 0.014f, pl.Y)));
+                }
+            }
+            AddBoxMultiMesh("NeighborPlazaJoints", joints, jointMat, false);
+        }
+
+        private void AppendSlopedJointLine(
+            List<Transform3D> dst, float u, float vStart, float vEnd, float lift0, float lift1, float vOrigin, float spanV, float rotV)
+        {
+            const int segs = 3;
+            float segLen = (vEnd - vStart) / segs;
+            for (var s = 0; s < segs; s++)
+            {
+                float vm = vStart + (s + 0.5f) * segLen;
+                float tv = Math.Clamp((vm - vOrigin) / spanV, 0f, 1f);
+                float lift = Mathf.Lerp(lift0, lift1, tv * tv) + 0.014f;
+                var p = _carparkOrigin + _carparkAxisU * u + _carparkAxisV * vm;
+                dst.Add(new Transform3D(
+                    new Basis(Vector3.Up, rotV) * Basis.FromScale(new Vector3(0.06f, 0.016f, segLen + 0.04f)),
+                    new Vector3(p.X, _ground.Sample(p.X, p.Y) + lift, p.Y)));
+            }
+        }
+
+        private static readonly float[] PlazaBollardOffsets = { -2.1f, 2.1f };
+
+        // Low architectural concrete planter box & dark steel pedestrian bollards anchoring the street-side plaza edge.
+        private void AddPlazaStreetFurniture(
+            float u0, float u1, float v0, float v1, float lift0, float lift1, float uCenter, Material kerbMat)
+        {
+            var bollards = new List<Transform3D>(4);
+            var planters = new List<Transform3D>(2);
+            var greenery = new List<Transform3D>(2);
+            float rotU = Mathf.Atan2(_carparkAxisU.X, _carparkAxisU.Y);
+            float vFront = v1 - 1.35f;
+            float tv = Math.Clamp((vFront - v0) / MathF.Max(0.5f, v1 - v0), 0f, 1f);
+            float baseLift = Mathf.Lerp(lift0, lift1, tv * tv);
+
+            foreach (var offU in PlazaBollardOffsets)
+            {
+                float u = Math.Clamp(uCenter + offU, u0 + 0.9f, u1 - 0.9f);
+                var p = _carparkOrigin + _carparkAxisU * u + _carparkAxisV * vFront;
+                float y = _ground.Sample(p.X, p.Y) + baseLift;
+                bollards.Add(new Transform3D(new Basis(Vector3.Up, rotU) * Basis.FromScale(new Vector3(0.18f, 0.82f, 0.18f)), new Vector3(p.X, y + 0.41f, p.Y)));
+            }
+            float planterU = u0 + 1.45f;
+            if (uCenter - planterU > 2.2f)
+            {
+                var pp = _carparkOrigin + _carparkAxisU * planterU + _carparkAxisV * (v0 + 1.55f);
+                float py = _ground.Sample(pp.X, pp.Y) + lift0;
+                planters.Add(new Transform3D(new Basis(Vector3.Up, rotU) * Basis.FromScale(new Vector3(0.85f, 0.52f, 1.85f)), new Vector3(pp.X, py + 0.26f, pp.Y)));
+                greenery.Add(new Transform3D(new Basis(Vector3.Up, rotU) * Basis.FromScale(new Vector3(0.68f, 0.34f, 1.65f)), new Vector3(pp.X, py + 0.56f, pp.Y)));
+            }
+
+            AddBoxMultiMesh("NeighborPlazaBollards", bollards, new StandardMaterial3D { AlbedoColor = new Color(0.24f, 0.25f, 0.27f), Roughness = 0.55f, Metallic = 0.35f }, true);
+            AddBoxMultiMesh("NeighborPlazaPlanters", planters, kerbMat, true);
+            AddBoxMultiMesh("NeighborPlazaShrubs", greenery, new StandardMaterial3D { AlbedoColor = new Color(0.24f, 0.36f, 0.20f), Roughness = 0.92f }, true);
+        }
+
+        private WorldSimBuildingMeta FindAdjacentUnpavedCommercialNeighbor()
+        {
+            if (_scene?.Buildings == null || _carparkBuilding == null) return null;
+            WorldSimBuildingMeta best = null;
+            float bestDist = float.MaxValue;
+            foreach (var b in _scene.Buildings)
+            {
+                if (ReferenceEquals(b, _carparkBuilding) || IsShopfront(b.Use)) continue;
+                var rel = new Vector2(b.X - _carparkBuilding.X, b.Z - _carparkBuilding.Z);
+                float du = MathF.Abs(rel.Dot(_carparkAxisU));
+                float dv = MathF.Abs(rel.Dot(_carparkAxisV));
+                if (du < 11f || du > 30f || dv > 10f) continue;
+                if (du < bestDist) { bestDist = du; best = b; }
+            }
+            return best;
+        }
+
+        private void AddRampedWalkwayQuad(
+            string name, float u0, float u1, float v0, float v1, float liftStart, float liftEnd, Material mat)
+        {
+            const int segU = 4, segV = 6;
+            var grid = new Vector3[segU + 1, segV + 1];
+            for (var iv = 0; iv <= segV; iv++)
+            {
+                float tv = iv / (float)segV;
+                float v = Mathf.Lerp(v0, v1, tv);
+                float lift = Mathf.Lerp(liftStart, liftEnd, tv * tv);
+                for (var iu = 0; iu <= segU; iu++)
+                {
+                    var p = _carparkOrigin + _carparkAxisU * Mathf.Lerp(u0, u1, iu / (float)segU) + _carparkAxisV * v;
+                    grid[iu, iv] = new Vector3(p.X, _ground.Sample(p.X, p.Y) + lift, p.Y);
+                }
+            }
+            CommitSurfaceGrid(name, grid, segU, segV, mat);
+        }
+    }
+}
