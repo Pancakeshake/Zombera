@@ -50,17 +50,18 @@ if (Test-Path -LiteralPath $runnerFull) {
     if ($norm -notmatch 'MaxGpuWobbleSettleFrames') {
         $norm = $norm.Replace(
             'private const int MaxSettleFrames = 900; // streaming after a camera jump must not hang a shot',
-            'private const int MaxSettleFrames = 900; // streaming after a camera jump must not hang a shot' + "`n        " + 'private const int MaxGpuWobbleSettleFrames = 240; // cap non-streaming GPU wobble wait (EXP-047)' + "`n        " + 'private const int ThrottleRewarmupFrames = 45; // EXP-064: continuous GPU frames to nudge AMD out of 500 MHz' + "`n        " + 'private const int ThrottleRewarmupMaxSettleFrames = 75; // EXP-064: bound retry settle strictly <= ~2s' + "`n        " + 'private int _lastSettleFrames; private bool _lastSettleStable; private double _lastSettleMinGpu, _lastSettleMaxGpu;' + "`n        " + 'private double _settleElapsedSec; private int _measureLeadSkipped;' + "`n        " + 'private bool _throttleRetryUsedForShot; private bool _inThrottleRewarmup; private bool _hostBimodalContentionDetected;'
+            'private const int MaxSettleFrames = 900; // streaming after a camera jump must not hang a shot' + "`n        " + 'private const int MaxGpuWobbleSettleFrames = 240; // cap non-streaming GPU wobble wait (EXP-047)' + "`n        " + 'private const int ThrottleRewarmupFrames = 45; // EXP-064: continuous GPU frames to nudge AMD out of 500 MHz' + "`n        " + 'private const int ThrottleRewarmupMaxSettleFrames = 75; // EXP-064: bound retry settle strictly <= ~2s' + "`n        " + 'private const int BimodalFastSettleFrames = 22; // EXP-067: fast camera/LOD/SDFGI settle cap once persistent host bimodal contention is proven' + "`n        " + 'private int _lastSettleFrames; private bool _lastSettleStable; private double _lastSettleMinGpu, _lastSettleMaxGpu;' + "`n        " + 'private double _settleElapsedSec; private int _measureLeadSkipped;' + "`n        " + 'private bool _throttleRetryUsedForShot; private bool _inThrottleRewarmup; private bool _hostBimodalContentionDetected;'
         )
         $settleReplacement = @'
                     _settleElapsedSec += delta;
                     var isFirstShot = (_shotIndex == 0 && !_inThrottleRewarmup);
                     var minSettle = _inThrottleRewarmup ? ThrottleRewarmupFrames : (isFirstShot ? FirstShotWarmupFrames : ((_shotIndex < 2 || _shots[_shotIndex].Horde >= 100) ? TeleportSettleFrames : NonTeleportSettleFrames));
-                    var maxWobble = _inThrottleRewarmup ? ThrottleRewarmupMaxSettleFrames : MaxGpuWobbleSettleFrames;
+                    var maxWobble = _inThrottleRewarmup ? ThrottleRewarmupMaxSettleFrames : ((_hostBimodalContentionDetected && _shotIndex > 0) ? BimodalFastSettleFrames : MaxGpuWobbleSettleFrames);
                     var warmupReady = !isFirstShot || (_phaseFrame >= FirstShotWarmupFrames && _settleElapsedSec >= FirstShotMinWarmupSec);
                     var streaming = StreamingBusy();
                     var stable = !streaming && GpuStable();
-                    if (_phaseFrame >= MaxSettleFrames || (!streaming && warmupReady && _phaseFrame >= maxWobble) || (_phaseFrame >= minSettle && warmupReady && stable))
+                    var bimodalFastCap = _hostBimodalContentionDetected && _shotIndex > 0 && !streaming && _phaseFrame >= BimodalFastSettleFrames;
+                    if (_phaseFrame >= MaxSettleFrames || bimodalFastCap || (!streaming && warmupReady && _phaseFrame >= maxWobble) || (_phaseFrame >= minSettle && warmupReady && stable))
                     {
                         _lastSettleFrames = _phaseFrame; _lastSettleStable = stable;
                         double gMin = double.MaxValue, gMax = 0.0;
@@ -265,6 +266,7 @@ if (Test-Path -LiteralPath $runnerFull) {
     }
     $perShotThrottleRewarmupPatched = ($norm -match 'TryStartThrottleRewarmup') -and ($norm -match 'QA_GPU_REWARMUP') -and ($norm -match 'ThrottleRewarmupFrames') -and ($norm -match '_throttleRetryUsedForShot\s*=\s*false;')
     $hostBimodalFastPathPatched = ($norm -match '_hostBimodalContentionDetected') -and ($norm -match 'QA_HOST_BIMODAL_FASTPATH') -and ($norm -match 'unthrottledGpuP50Ms') -and ($norm -match 'unthrottledAvgFps')
+    $bimodalSettleFastCapPatched = ($norm -match 'BimodalFastSettleFrames\s*=\s*22') -and ($norm -match '_hostBimodalContentionDetected\s*&&\s*_shotIndex\s*>\s*0')
 
     if ($norm -ne $orig) {
         [System.IO.File]::WriteAllText($runnerFull, $norm.Replace("`n", "`r`n"), $utf8NoBom)
@@ -438,7 +440,7 @@ if ($changed.Count -gt 0 -and -not $NoCommit) {
     $prevEap = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
     try {
         foreach ($rel in $changed) { $null = & git -C $WorktreeDir add -- $rel 2>&1 }
-        $null = & git -C $WorktreeDir commit -m 'chore(godot-qa): EXP-047/056/057/058/061/063/064/065 QA tuning, bimodal fast-path & unthrottled telemetry' 2>&1
+        $null = & git -C $WorktreeDir commit -m 'chore(godot-qa): EXP-047/056/057/058/061/063/064/065/067 QA tuning, bimodal fast-path & 22f settle cap' 2>&1
     } finally { $ErrorActionPreference = $prevEap }
 }
 
@@ -449,5 +451,5 @@ if ($changed.Count -gt 0 -and -not $NoCommit) {
     vfxBimodalGuardPatched = $vfxBimodalGuardPatched; shotTelemetryPatched = $shotTelemetryPatched
     cutawayRestorePatched = $cutawayRestorePatched; cutawaySuppressPatched = $cutawaySuppressPatched
     gpuClockWarmupPatched = $gpuClockWarmupPatched; perShotThrottleRewarmupPatched = $perShotThrottleRewarmupPatched
-    hostBimodalFastPathPatched = $hostBimodalFastPathPatched
+    hostBimodalFastPathPatched = $hostBimodalFastPathPatched; bimodalSettleFastCapPatched = $bimodalSettleFastCapPatched
 } | ConvertTo-Json -Compress

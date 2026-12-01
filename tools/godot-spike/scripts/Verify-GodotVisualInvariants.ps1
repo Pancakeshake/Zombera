@@ -285,6 +285,9 @@ if ((Test-Path -LiteralPath $qaTuneInv -PathType Leaf) -and (Test-Path -LiteralP
     } else {
         [void]$checks.Add([ordered]@{ name = 'unthrottled_perf_audit_guard'; ok = $true; present = $false; note = 'Gate 3 merge/helper scripts not on this branch' })
     }
+    $bsOk = ($qtT -match 'BimodalFastSettleFrames\s*=\s*22') -and ($qtT -match '_hostBimodalContentionDetected\s*&&\s*_shotIndex\s*>\s*0') -and ($qtT -match 'bimodalSettleFastCapPatched')
+    if (-not $bsOk) { [void]$failures.Add('[BIMODAL_SETTLE_FAST_CAP] Missing EXP-067 BimodalFastSettleFrames=22 fast settle cap in Ensure-Gate3QaTuning.ps1') }
+    [void]$checks.Add([ordered]@{ name = 'bimodal_settle_fast_cap_guard'; ok = $bsOk; present = $true })
 } else {
     [void]$checks.Add([ordered]@{ name = 'per_shot_stream_telemetry'; ok = $true; present = $false; note = 'Lane D critic scripts not on this branch' })
     [void]$checks.Add([ordered]@{ name = 'bimodal_vfx_spike_guard'; ok = $true; present = $false; note = 'Lane D critic scripts not on this branch' })
@@ -295,6 +298,7 @@ if ((Test-Path -LiteralPath $qaTuneInv -PathType Leaf) -and (Test-Path -LiteralP
     [void]$checks.Add([ordered]@{ name = 'per_shot_throttle_rewarmup_guard'; ok = $true; present = $false; note = 'Lane D critic scripts not on this branch' })
     [void]$checks.Add([ordered]@{ name = 'host_bimodal_fastpath_guard'; ok = $true; present = $false; note = 'Lane D critic scripts not on this branch' })
     [void]$checks.Add([ordered]@{ name = 'unthrottled_perf_audit_guard'; ok = $true; present = $false; note = 'Lane D critic scripts not on this branch' })
+    [void]$checks.Add([ordered]@{ name = 'bimodal_settle_fast_cap_guard'; ok = $true; present = $false; note = 'Lane D critic scripts not on this branch' })
 }
 
 # 4. Optional Runtime Log Check (-LogPath)
