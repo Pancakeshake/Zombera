@@ -158,6 +158,7 @@ namespace Zombera.GodotSpike
         private void RouteMainThreadRequest(PendingRequest req)
         {
             if (req.Method == "GET" && req.Path == "/health") { HandleHealth(req); return; }
+            if (TryHandleParityHealthRoute(req)) return;
             if (req.Method == "GET" && req.Path == "/state") { HandleState(req); return; }
             if (req.Method == "GET" && req.Path == "/screenshot") { HandleScreenshot(req); return; }
             if (req.Method == "POST" && req.Path == "/camera") { HandleCamera(req); return; }
