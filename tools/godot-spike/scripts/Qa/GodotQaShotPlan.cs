@@ -21,9 +21,11 @@ namespace Zombera.GodotSpike
             // action shots (combat, horde) stay on the centre where the sim spawns them, framed above the canopy.
             var t = DensestCluster(buildings, c);
             var street = FindOpenStreetPoint(host, t);
-            var shopStreet = street.Lerp(t, 0.78f); // 02 close-up: storefront-side curb apron, not the carriageway
-            // Camera stands on the central refuge (street side of the apron) and looks obliquely along the awnings.
-            var shopYaw = Mathf.RadToDeg(Mathf.Atan2((street - shopStreet).X, (street - shopStreet).Y)) + 28f;
+            // 02 close-up: aim across the carriageway to the NW CAFE/MARKET/CHEMIST promenade, away from the SE backlot.
+            var nwDir = (street - t).Normalized();
+            var shopTarget = street + nwDir * 7.5f;
+            // Camera sits on the near curb and looks obliquely ALONG the storefront row (awnings, glowing doors, crates).
+            var shopYaw = Mathf.RadToDeg(Mathf.Atan2(nwDir.X, nwDir.Y)) + 180f + 55f;
             var near = FindNearest(buildings, t);
             var big = FindCommercial(buildings, c, 450f);
             var nearPos = PositionOf(buildings, near, t);
@@ -32,7 +34,7 @@ namespace Zombera.GodotSpike
             {
                 new GodotQaShot("03-commercial-carpark", bigPos.X, bigPos.Y, 20f, 38f, 80f, 13f, WeatherPreset.Clear, 0, "", -1),
                 new GodotQaShot("01-day-overview", t.X, t.Y, 35f, 42f, 320f, 11f, WeatherPreset.Clear, 0, "", -1),
-                new GodotQaShot("02-street-closeup", shopStreet.X, shopStreet.Y, shopYaw, 5.5f, 10.5f, 9.5f, WeatherPreset.Clear, 0, "", -1),
+                new GodotQaShot("02-street-closeup", shopTarget.X, shopTarget.Y, shopYaw, 5.0f, 11.5f, 9.5f, WeatherPreset.Clear, 0, "", -1),
                 new GodotQaShot("04-interior-cutaway", nearPos.X, nearPos.Y, 45f, 62f, 24f, 12f, WeatherPreset.Clear, 0, "interior", near),
                 new GodotQaShot("05-combat-action", street.X, street.Y, 118f, 24f, 13f, 15f, WeatherPreset.Overcast, 24, "combat", -1),
                 new GodotQaShot("06-golden-hour", t.X, t.Y, 250f, 16f, 200f, 17.33f, WeatherPreset.Clear, 0, "", -1),
