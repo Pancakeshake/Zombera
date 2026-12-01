@@ -111,6 +111,55 @@ namespace Zombera.GodotSpike
             return mesh;
         }
 
+        private int _wildPineProto = -1;
+        private int _wildBroadleafProto = -1;
+
+        // Procedural dark conifer for wild stands; cached so every hillside pine shares one MultiMesh proto.
+        public int EnsureWildPineProto()
+        {
+            if (_wildPineProto >= 0) return _wildPineProto;
+            var mesh = BuildPineMesh();
+            ApplyFoliage(mesh);
+            return _wildPineProto = AddProto(new ProtoMesh
+            { Name = "WildPine", Mesh = mesh, Shadow = true, VisibleM = 0f, BaseH = mesh.GetAabb().Size.Y, IsTree = true });
+        }
+
+        // Procedural rounded broadleaf (asymmetric 3-lobe oak dome) for wild stands; cached like the pine.
+        public int EnsureWildBroadleafProto()
+        {
+            if (_wildBroadleafProto >= 0) return _wildBroadleafProto;
+            var mesh = BuildBroadleafOakMesh();
+            ApplyFoliage(mesh);
+            return _wildBroadleafProto = AddProto(new ProtoMesh
+            { Name = "WildBroadleaf", Mesh = mesh, Shadow = true, VisibleM = 0f, BaseH = mesh.GetAabb().Size.Y, IsTree = true });
+        }
+
+        // Irregular asymmetric 3-lobe rounded dome crown on a darker sturdy trunk; swayed by foliage_wind.
+        private static ArrayMesh BuildBroadleafOakMesh()
+        {
+            var bark = new StandardMaterial3D { AlbedoColor = new Color(0.10f, 0.08f, 0.05f), Roughness = 0.92f, ResourceName = "Bark" };
+            var leaf = new StandardMaterial3D { AlbedoColor = new Color(0.12f, 0.22f, 0.10f), Roughness = 0.82f, ResourceName = "OakLeaf" };
+            var mesh = new ArrayMesh();
+            var ts = new SurfaceTool();
+            ts.Begin(Mesh.PrimitiveType.Triangles);
+            ts.AppendFrom(new CylinderMesh { TopRadius = 0.16f, BottomRadius = 0.30f, Height = 2.6f, RadialSegments = 7 }, 0,
+                new Transform3D(Basis.Identity, new Vector3(0f, 1.3f, 0f)));
+            ts.Commit(mesh);
+            mesh.SurfaceSetMaterial(0, bark);
+            var fs = new SurfaceTool();
+            fs.Begin(Mesh.PrimitiveType.Triangles);
+            float[] cx = { 0.0f, -0.9f, 0.8f };
+            float[] cy = { 3.5f, 3.0f, 3.1f };
+            float[] cz = { 0.1f, 0.7f, -0.6f };
+            float[] cr = { 1.7f, 1.25f, 1.35f };
+            for (var t = 0; t < 3; t++)
+                fs.AppendFrom(new SphereMesh { Radius = cr[t], Height = cr[t] * 2f, RadialSegments = 8, Rings = 6 }, 0,
+                    new Transform3D(Basis.Identity, new Vector3(cx[t], cy[t], cz[t])));
+            fs.Commit(mesh);
+            mesh.SurfaceSetMaterial(1, leaf);
+            return mesh;
+        }
+
         private static bool IsVegetation(string name) =>
             name.StartsWith("SM_Tree_", StringComparison.Ordinal) || name.StartsWith("SM_Shrub_", StringComparison.Ordinal)
             || name.StartsWith("SM_Hedge_", StringComparison.Ordinal);
