@@ -1,7 +1,10 @@
-// GodotStreetscapeDresser.Shopfronts.cs — gate3-r12 #2: each commercial shopfront near the camera
-// gets a distinct coloured tenant signboard, a per-unit coloured awning (varied accent + depth), a framed
-// warm-lit entrance door with a concrete step landing, plus batched rooftop silhouette details (HVAC /
-// vent / hatch) so a row of shops no longer reads as one repeated blank grey box.
+// GodotStreetscapeDresser.Shopfronts.cs — gate3-r16 #1-4: the primary coloured signboard, cream lettering
+// bar, accent stripe and awning now ALWAYS sit on the road-facing front facade (i == door); secondary side
+// signage only on genuinely long wide facades so narrow side alleys stay clear. Windows are recessed lit
+// display panes (~half the units) with dark mullion gaps that leave the real kit glass visible, not a solid
+// beige slab. The door is a dark anodised frame + deep tinted glass. The sidewalk is a solid grounded
+// weathered-concrete apron with two descending steps (zero floating gap), and rooftop HVAC is clamped to the
+// actual single-storey flat-roof top so no box ever floats in the sky.
 // All elements batch into one MultiMesh per type (shadows off) so FPS is unaffected.
 using System.Collections.Generic;
 using Godot;
@@ -13,12 +16,23 @@ namespace Zombera.GodotSpike
     {
         private static readonly Color[] ShopSignPalette =
         {
-            new(0.12f, 0.35f, 0.17f), // deep forest green
-            new(0.60f, 0.14f, 0.10f), // brick red
-            new(0.10f, 0.20f, 0.45f), // navy blue
-            new(0.70f, 0.52f, 0.12f), // ochre gold
-            new(0.40f, 0.09f, 0.16f), // burgundy
-            new(0.16f, 0.38f, 0.40f), // slate teal
+            new(0.18f, 0.48f, 0.24f), // forest green (lifted to read in daylight)
+            new(0.72f, 0.19f, 0.14f), // brick red
+            new(0.17f, 0.32f, 0.66f), // navy blue
+            new(0.80f, 0.60f, 0.16f), // ochre gold
+            new(0.56f, 0.15f, 0.24f), // burgundy
+            new(0.16f, 0.55f, 0.56f), // teal
+            new(0.82f, 0.38f, 0.12f), // burnt orange
+            new(0.36f, 0.40f, 0.46f), // slate charcoal
+        };
+
+        // Low-albedo interior display tones; the night emission is a uniform warm glow over these.
+        private static readonly Color[] ShopWindowTones =
+        {
+            new(0.95f, 0.78f, 0.52f), // warm amber
+            new(0.90f, 0.82f, 0.55f), // dim golden
+            new(0.88f, 0.90f, 0.86f), // cool soft ivory
+            new(0.78f, 0.84f, 0.74f), // muted sage
         };
 
         private void RenderShopfronts()
@@ -26,24 +40,25 @@ namespace Zombera.GodotSpike
             if (_scene?.Buildings == null) return;
             var plaque = new List<Transform3D>(); var plaqueCol = new List<Color>();
             var trim = new List<Transform3D>();
+            var accent = new List<Transform3D>(); var accentCol = new List<Color>();
             var awning = new List<Transform3D>(); var awningCol = new List<Color>();
             var frame = new List<Transform3D>();
             var glass = new List<Transform3D>();
             var step = new List<Transform3D>();
-            var roof = new List<Transform3D>();
             var sidewalk = new List<Transform3D>();
-            var glow = new List<Transform3D>();
+            var win = new List<Transform3D>(); var winCol = new List<Color>();
+            var roof = new List<Transform3D>();
             foreach (var b in _scene.Buildings)
             {
                 if (!IsShopfront(b.Use)) continue;
+                if (b.Width < 4f || b.Depth < 4f) continue;
                 var near = ResidentialPodiumGrader.FindNearestRoad(_scene, b.X, b.Z);
                 if (near == null) continue;
                 var road = near.Value;
                 float rdx = road.X - b.X, rdz = road.Z - b.Z;
+                if (rdx * rdx + rdz * rdz > 28f * 28f) continue; // only shops that actually front a street
                 float u0 = Mathf.Cos(b.YawRad), u1 = -Mathf.Sin(b.YawRad);
                 float v0 = -u1, v1 = u0;
-                // four walls (outward normal, distance to that wall, wall width). The sign band wraps
-                // all four so one always faces the camera; the door + step go on the road-facing wall.
                 var walls = new[]
                 {
                     (nx: u0, nz: u1, half: 0.5f * b.Width, wide: b.Depth),
@@ -59,59 +74,95 @@ namespace Zombera.GodotSpike
                 }
                 int idx = (int)(Hash2(b.X, b.Z) * ShopSignPalette.Length) % ShopSignPalette.Length;
                 var col = ShopSignPalette[idx];
-                var awnCol = ShopSignPalette[(idx + 3) % ShopSignPalette.Length]; // contrasting awning accent
-                float awnDepth = 0.75f + 0.5f * Hash2(b.Z, b.X); // per-unit canopy projection
-                float bigWide = Mathf.Max(b.Width, b.Depth); // only sign the two long facades, to spare the heavy night/storm shots
+                var awnCol = ShopSignPalette[(idx + 3) % ShopSignPalette.Length]; // contrasting awning/accent
+                float awnDepth = 0.75f + 0.5f * Hash2(b.Z, b.X);
+                float bigWide = Mathf.Max(b.Width, b.Depth);
+                bool lit = Hash2(b.X * 1.7f, b.Z * 2.3f) > 0.5f; // ~half the units get a lit interior display
+                float centerGround = -_ground.Sample(b.X, b.Z);
                 for (var i = 0; i < 4; i++)
                 {
                     var w = walls[i];
                     if (w.wide < 3f) continue;
                     float nx = w.nx, nz = w.nz;
                     float cx = b.X + nx * w.half, cz = b.Z + nz * w.half;
-                    float centerGround = _ground.Sample(b.X, b.Z); float gy = Mathf.Min(b.Y != 0f ? b.Y : centerGround, centerGround + 0.62f);
+                    float gy = Mathf.Min(b.Y != 0f ? b.Y : centerGround, centerGround + 0.62f);
                     Vector3 wRight = new Vector3(nz, 0f, -nx), wOut = new Vector3(nx, 0f, nz);
-                    Transform3D Box(float width, float tall, float deep, float yCenter, float outAmt)
+                    Transform3D Box(float width, float tall, float deep, float yCenter, float outAmt, float lateral = 0f)
                     {
                         var basis = new Basis(wRight * width, Vector3.Up * tall, wOut * deep);
-                        var origin = new Vector3(cx + nx * outAmt, gy + yCenter, cz + nz * outAmt);
+                        var origin = new Vector3(
+                            cx + nx * outAmt + wRight.X * lateral,
+                            gy + yCenter,
+                            cz + nz * outAmt + wRight.Z * lateral);
                         return new Transform3D(basis, origin);
                     }
-                    if (w.wide >= bigWide - 0.5f)
+
+                    bool isFront = i == door;
+                    bool isSide = !isFront && w.wide >= bigWide - 0.5f && w.wide >= 10f;
+                    if (isFront || isSide)
                     {
-                        float signW = w.wide * 0.72f; float signY = Mathf.Min(Mathf.Clamp(b.Height - 0.65f, 2.95f, 4.10f), Mathf.Max(2.75f, b.Height - 0.55f));
-                        plaque.Add(Box(signW, 0.95f, 0.22f, signY, 0.13f));
-                        trim.Add(Box(signW * 0.78f, 0.34f, 0.05f, signY, 0.26f)); // cream lettering bar
-                        plaqueCol.Add(col);
-                        awning.Add(Box(signW + 0.2f, 0.13f, awnDepth, Mathf.Min(2.75f, signY - 0.65f), 0.5f * awnDepth));
-                        awningCol.Add(awnCol);
+                        float h1 = Hash2(b.X + i * 1.3f, b.Z - i * 1.7f);
+                        float scale = isFront ? 1f : 0.72f;
+                        float signW = w.wide * (0.58f + 0.24f * h1) * scale; // varied width per unit
+                        float signY = Mathf.Clamp(b.Height - (0.55f + 0.5f * h1), 2.75f, 4.10f);
+                        plaque.Add(Box(signW, 0.78f + 0.4f * h1, 0.22f, signY, 0.34f)); plaqueCol.Add(col); // proud of the kit facade
+                        trim.Add(Box(signW * 0.78f, 0.30f, 0.05f, signY, 0.52f)); // cream lettering bar, stands off the signboard
+                        accent.Add(Box(signW * 0.92f, 0.08f, 0.04f, signY - 0.52f, 0.48f)); accentCol.Add(awnCol); // accent trim stripe
+                        awning.Add(Box(signW + 0.2f, 0.13f, awnDepth, Mathf.Min(2.75f, signY - 0.75f), 0.5f * awnDepth)); awningCol.Add(awnCol);
                     }
-                    if (i != door) continue;
-                    frame.Add(Box(1.45f, 2.35f, 0.12f, 1.18f, 0.04f));
-                    glass.Add(Box(1.15f, 2.05f, 0.10f, 1.08f, 0.10f));
-                    step.Add(Box(1.90f, 0.22f, 1.20f, 0.11f, 0.60f));
-                    sidewalk.Add(Box(w.wide + 2.0f, 0.12f, 2.6f, 0.06f, 1.3f));
-                    glow.Add(Box(w.wide * 0.8f, 1.45f, 0.06f, 1.35f, 0.06f));
+                    if (!isFront) continue;
+                    // Road-facing front only: door, recessed display windows, grounded concrete apron.
+                    frame.Add(Box(1.5f, 2.35f, 0.14f, 1.18f, 0.05f));
+                    glass.Add(Box(1.18f, 2.0f, 0.10f, 1.05f, 0.10f));
+                    step.Add(Box(1.6f, 0.14f, 0.5f, 0.07f, 0.28f)); // dark threshold kickplate
+                    float doorHalf = 1.1f, edge = w.wide * 0.5f - 0.35f, flankW = edge - doorHalf;
+                    if (lit && flankW > 1.2f)
+                    {
+                        for (int s = -1; s <= 1; s += 2)
+                        {
+                            int panes = flankW > 3.2f ? 3 : 2;
+                            float paneGap = 0.14f; // dark mullion gap, leaves real kit glass visible
+                            float paneW = (flankW - paneGap * (panes - 1) - 0.25f) / panes;
+                            if (paneW < 0.5f) continue;
+                            float flankCenter = s * (doorHalf + flankW * 0.5f);
+                            for (int p = 0; p < panes; p++)
+                            {
+                                float lat = flankCenter + (p - (panes - 1) * 0.5f) * (paneW + paneGap);
+                                win.Add(Box(paneW, 1.4f, 0.04f, 1.35f, 0.085f, lat));
+                                var tone = ShopWindowTones[(idx + p + (s > 0 ? 1 : 0)) % ShopWindowTones.Length];
+                                winCol.Add(tone * 0.5f); // low daytime albedo; night emission adds the glow
+                            }
+                        }
+                    }
+                    // Solid grounded weathered-concrete apron + two descending steps to the street verge.
+                    sidewalk.Add(Box(w.wide + 2.0f, 1.15f, 2.6f, -0.52f, 1.3f));
+                    sidewalk.Add(Box(w.wide + 1.2f, 0.9f, 0.6f, -0.72f, 2.8f));
+                    sidewalk.Add(Box(w.wide + 1.0f, 1.1f, 0.6f, -0.95f, 3.4f));
                 }
                 AddRoofDetails(roof, b);
             }
-
-            GD.Print($"[SHOPFRONTS] placedSigns={plaque.Count} awnings={awning.Count} roofs={roof.Count}");
+            GD.Print($"[SHOPFRONTS] placedSigns={plaque.Count} windows={win.Count} roofs={roof.Count}");
             if (plaque.Count == 0) return;
             AddColoredPool("ShopSigns", plaque, plaqueCol);
             AddBoxPool("ShopSignTrim", trim, new Color(0.86f, 0.86f, 0.82f), 0.6f, 0f, null, 0f);
+            AddColoredPool("ShopSignAccent", accent, accentCol);
             AddColoredPool("ShopAwnings", awning, awningCol);
-            AddBoxPool("ShopDoorFrame", frame, new Color(0.72f, 0.74f, 0.78f), 0.4f, 0.4f, null, 0f);
-            AddBoxPool("ShopDoorGlass", glass, new Color(0.95f, 0.78f, 0.45f), 0.3f, 0f, new Color(0.9f, 0.62f, 0.26f), 0.55f);
-            AddBoxPool("ShopStep", step, new Color(0.62f, 0.61f, 0.58f), 0.9f, 0f, null, 0f);
-            if (sidewalk.Count > 0) AddBoxPool("ShopSidewalk", sidewalk, new Color(0.68f, 0.67f, 0.66f), 0.9f, 0f, null, 0f);
-            if (glow.Count > 0) AddBoxPool("ShopWindowGlow", glow, new Color(1f, 0.93f, 0.78f), 0.5f, 0f, new Color(1f, 0.82f, 0.55f), 0.45f);
+            AddBoxPool("ShopDoorFrame", frame, new Color(0.16f, 0.17f, 0.19f), 0.5f, 0.55f, null, 0f);
+            AddBoxPool("ShopDoorGlass", glass, new Color(0.14f, 0.18f, 0.22f), 0.2f, 0.1f, new Color(1f, 0.82f, 0.5f), 0.18f);
+            AddBoxPool("ShopStep", step, new Color(0.22f, 0.22f, 0.21f), 0.9f, 0f, null, 0f);
+            if (sidewalk.Count > 0) AddBoxPool("ShopSidewalk", sidewalk, new Color(0.50f, 0.49f, 0.46f), 0.92f, 0f, null, 0f);
+            if (win.Count > 0) AddColoredPool("ShopWindowGlow", win, winCol, 0.35f, new Color(1f, 0.85f, 0.6f));
             if (roof.Count > 0) AddBoxPool("ShopRoofKit", roof, new Color(0.34f, 0.35f, 0.37f), 0.7f, 0.2f, null, 0f);
         }
 
-        // Batch a few flat-roof details per commercial building so adjacent box silhouettes break up.
+        // Batch a few flat-roof details per commercial building; clamp to the actual single-storey flat-roof
+        // top so boxes never float above a short kit mesh (and skip anything taller, which has a parapet/pitch).
         private void AddRoofDetails(List<Transform3D> roof, WorldSimBuildingMeta b)
         {
-            float cg = _ground.Sample(b.X, b.Z); float roofY = Mathf.Min(b.Y != 0f ? b.Y : cg, cg + 0.62f) + b.Height;
+            if (b.Height > 5.2f) return;
+            float cg = -_ground.Sample(b.X, b.Z);
+            float roofTop = Mathf.Min(b.Height, 4.1f); // real 1-storey flat-roof kit top, not the data Height
+            float roofY = Mathf.Min(b.Y != 0f ? b.Y : cg, cg + 0.62f) + roofTop;
             float u0 = Mathf.Cos(b.YawRad), u1 = -Mathf.Sin(b.YawRad);
             float v0 = -u1, v1 = u0;
             float hu = 0.3f * b.Width, hv = 0.3f * b.Depth; // keep details inset from the roof edge
@@ -122,7 +173,7 @@ namespace Zombera.GodotSpike
                 return new Transform3D(basis, new Vector3(px, roofY + sy * 0.5f, pz));
             }
             float h = Hash2(b.X + 3.1f, b.Z - 1.7f);
-            roof.Add(RoofBox(-hu, hv, 1.6f, 1.0f, 1.6f));            // HVAC condenser
+            roof.Add(RoofBox(-hu, hv, 1.6f, 1.0f, 1.6f)); // HVAC condenser
             roof.Add(RoofBox(hu, -hv, 0.6f, 0.8f + 0.6f * h, 0.6f)); // exhaust vent box (varied height)
             roof.Add(RoofBox(hu * 0.2f, hv * 0.4f, 0.9f, 0.35f, 0.9f)); // roof access hatch
         }
@@ -131,7 +182,11 @@ namespace Zombera.GodotSpike
         {
             if (string.IsNullOrEmpty(use)) return false;
             use = use.ToLowerInvariant();
-            return !use.Contains("house") && !use.Contains("park") && !use.Contains("water tower") && !use.Contains("substation");
+            return !use.Contains("house") && !use.Contains("park") && !use.Contains("water")
+                && !use.Contains("substation") && !use.Contains("lot") && !use.Contains("yard")
+                && !use.Contains("plaza") && !use.Contains("empty") && !use.Contains("ruin")
+                && !use.Contains("pad") && !use.Contains("field") && !use.Contains("garage")
+                && !use.Contains("shed");
         }
 
         private void AddBoxPool(string name, List<Transform3D> xforms, Color albedo, float rough, float metal, Color? emission, float emissionE)
@@ -143,9 +198,10 @@ namespace Zombera.GodotSpike
             _root.AddChild(new MultiMeshInstance3D { Name = name, Multimesh = mm, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
         }
 
-        private void AddColoredPool(string name, List<Transform3D> xforms, List<Color> cols)
+        private void AddColoredPool(string name, List<Transform3D> xforms, List<Color> cols, float emissionE = 0f, Color? emission = null)
         {
             var mat = new StandardMaterial3D { AlbedoColor = new Color(1f, 1f, 1f), Roughness = 0.75f, VertexColorUseAsAlbedo = true };
+            if (emissionE > 0f) { mat.EmissionEnabled = true; mat.Emission = emission ?? new Color(1f, 0.85f, 0.6f); mat.EmissionEnergyMultiplier = emissionE; }
             var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseColors = true, Mesh = new BoxMesh { Size = Vector3.One, Material = mat }, InstanceCount = xforms.Count };
             for (var i = 0; i < xforms.Count; i++) { mm.SetInstanceTransform(i, xforms[i]); mm.SetInstanceColor(i, cols[i].SrgbToLinear()); }
             _root.AddChild(new MultiMeshInstance3D { Name = name, Multimesh = mm, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
