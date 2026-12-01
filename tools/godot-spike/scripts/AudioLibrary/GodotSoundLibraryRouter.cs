@@ -1,6 +1,6 @@
 // GodotSoundLibraryRouter.cs — G47 pooled spatial/ambient audio router over the semantic
-// catalog: runtime .wav/.ogg/.mp3 loader with LRU cache, no-repeat round-robin bank picker,
-// randomized pitch and inverse-square distance attenuation. Headless-safe (no-op playback).
+// catalog: runtime .wav/.ogg/.mp3 loader with LRU cache, bounded core-bank pre-warmer,
+// no-repeat round-robin bank picker, randomized pitch and inverse-square distance attenuation.
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -13,13 +13,17 @@ namespace Zombera.GodotSpike
         public bool Ok;
         public int TotalClips, CuratedBanks, UniversalClips, BankCount;
         public bool WavLoadOk, CacheReload, RoundRobinOk, CuratedResolved;
+        public int PrewarmedClips, PrewarmedBanks;
+        public long PrewarmMs;
+        public bool PrewarmOk;
 
         public string FormatSmokeLine() =>
             $"[AudioLibrary] SelfTest={(Ok ? "PASS" : "FAIL")} TotalClips={TotalClips} " +
-            $"CuratedBanks={CuratedBanks} UniversalClips={UniversalClips} WavLoadOk={WavLoadOk}";
+            $"CuratedBanks={CuratedBanks} UniversalClips={UniversalClips} WavLoadOk={WavLoadOk} " +
+            $"PrewarmedClips={PrewarmedClips} PrewarmedBanks={PrewarmedBanks} PrewarmMs={PrewarmMs}";
     }
 
-    public sealed class GodotSoundLibraryRouter
+    public sealed partial class GodotSoundLibraryRouter
     {
         private const int PoolSize = 16;
         private const int AmbientChannels = 4;
@@ -33,18 +37,27 @@ namespace Zombera.GodotSpike
         private int _poolCursor;
         private bool _isHeadless;
         private SoundCatalog _catalog;
+        private int _prewarmedClips;
+        private int _prewarmedBanks;
+        private long _prewarmElapsedMs;
 
         private readonly Dictionary<string, int> _lastPick = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<string, AudioStream> _clips = new Dictionary<string, AudioStream>(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, string> _prewarmedFirstPath = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         private readonly LinkedList<string> _lru = new LinkedList<string>();
         private readonly Random _rng = new Random(20471);
 
         public SoundCatalog Catalog => _catalog;
+        public int PrewarmedClips => _prewarmedClips;
+        public int PrewarmedBanks => _prewarmedBanks;
+        public long PrewarmElapsedMs => _prewarmElapsedMs;
+        public int CachedClipCount => _clips.Count;
 
         public void Initialize(Node parent)
         {
             _isHeadless = string.Equals(DisplayServer.GetName(), "headless", StringComparison.OrdinalIgnoreCase);
             _catalog = GodotSoundLibraryIndexer.BuildOrLoad(false);
+            PrewarmCoreBanks();
             if (parent == null) return;
             _root = new Node3D { Name = "GodotSoundLibrary" };
             parent.AddChild(_root);
@@ -101,9 +114,11 @@ namespace Zombera.GodotSpike
 
         private AudioStream PickStream(string bank)
         {
-            var list = _catalog?.Clips(bank);
+            var list = ResolveBank(bank, out var resolvedKey);
             if (list == null || list.Count == 0) return null;
-            return LoadClip(list[NextIndex(bank, list.Count)]);
+            if (!_lastPick.ContainsKey(resolvedKey) && TryTakePrewarmed(bank, resolvedKey, list, out var warm))
+                return warm;
+            return LoadClip(list[NextIndex(resolvedKey, list.Count)]);
         }
 
         // no-repeat: never returns the same index twice in a row for a bank.
@@ -196,6 +211,12 @@ namespace Zombera.GodotSpike
             var built = GodotSoundLibraryIndexer.BuildOrLoad(true);   // fresh build (< 1.5 s)
             var warm = GodotSoundLibraryIndexer.BuildOrLoad(false);   // warm cache reload (< 15 ms)
             _catalog = warm;
+            _clips.Clear();
+            _lru.Clear();
+            _prewarmedFirstPath.Clear();
+            _lastPick.Clear();
+            PrewarmCoreBanks();
+            var prewarmHitsOk = VerifyPrewarmCacheHits();
             var folders = GodotSoundLibraryIndexer.CuratedFolderCount();
             var r = new SoundLibraryTestResult
             {
@@ -207,11 +228,16 @@ namespace Zombera.GodotSpike
                 CuratedResolved = folders == 0 || warm.CuratedBanks >= folders,
                 RoundRobinOk = CheckRoundRobin(warm),
                 WavLoadOk = CheckWavLoad(warm),
+                PrewarmedClips = _prewarmedClips,
+                PrewarmedBanks = _prewarmedBanks,
+                PrewarmMs = _prewarmElapsedMs,
+                PrewarmOk = _prewarmedClips > 0 && _prewarmedClips <= DefaultPrewarmMaxClips &&
+                            _prewarmElapsedMs <= DefaultPrewarmBudgetMs && prewarmHitsOk,
             };
             // Threshold >= 500 / UniversalClips needs 03_ThirdParty, which is gitignored in a thin
             // worktree. shortcut: gate on mechanism + banks here; raise to >=500 once binaries ship.
             r.Ok = warm.TotalClips > 0 && r.BankCount >= 25 &&
-                   r.CacheReload && r.CuratedResolved && r.RoundRobinOk && r.WavLoadOk;
+                   r.CacheReload && r.CuratedResolved && r.RoundRobinOk && r.WavLoadOk && r.PrewarmOk;
             return r;
         }
 
@@ -277,6 +303,11 @@ namespace Zombera.GodotSpike
         {
             _clips.Clear();
             _lru.Clear();
+            _prewarmedFirstPath.Clear();
+            _lastPick.Clear();
+            _prewarmedClips = 0;
+            _prewarmedBanks = 0;
+            _prewarmElapsedMs = 0;
             if (_root != null && GodotObject.IsInstanceValid(_root)) { _root.QueueFree(); _root = null; }
         }
     }

@@ -26,6 +26,8 @@ namespace Zombera.GodotSpike.ShadersVfx
                 "sparks" => new(2, 2, 36f, new Color(1.0f, 0.78f, 0.32f, 1.0f), 4.5f, 0.30f, "sparks"),
                 _ => new(4, 4, 24f, new Color(1.0f, 0.46f, 0.14f, 1.0f), 3.1f, 0.65f, "fire"),
             };
+        public static readonly string[] RequiredBulletHoleSurfaces = { "concrete", "metal", "wood", "generic" };
+        public static readonly string[] CoreFlipbookCategories = { "fire", "explosion", "smoke", "muzzleflash", "blood", "water" };
         private static readonly string[] TextureExtensions = { ".tga", ".png", ".jpg", ".jpeg" };
 
         private readonly Dictionary<string, List<string>> _effectBuckets = new(StringComparer.OrdinalIgnoreCase);
@@ -43,6 +45,8 @@ namespace Zombera.GodotSpike.ShadersVfx
         public IReadOnlyList<string> KriptoFxTextures => _kriptoFxTextures;
         public IReadOnlyList<string> WarFxTextures => _warFxTextures;
         public IReadOnlyList<string> TerrainTextures => _terrainTextures;
+        public int VerifiedBulletHoleSurfaceCount { get; private set; }
+        public int VerifiedFlipbookCategoryCount { get; private set; }
 
         public void Discover(ZomberaAssetPaths assetPaths, bool isHeadless)
         {
@@ -64,6 +68,35 @@ namespace Zombera.GodotSpike.ShadersVfx
             IndexTextures(_kriptoFxTextures);
             IndexTextures(_warFxTextures);
             IndexBulletHoles(_warFxTextures);
+            VerifyDiscoveredAssets();
+        }
+
+        public bool HasVerifiedBulletHoleSurface(string surfaceKind)
+        {
+            var key = NormalizeSurfaceKind(surfaceKind);
+            return _bulletHoleBySurface.TryGetValue(key, out var path) &&
+                   !string.IsNullOrEmpty(path) && File.Exists(path);
+        }
+
+        public bool HasVerifiedFlipbookCategory(string category)
+        {
+            if (string.IsNullOrWhiteSpace(category)) return false;
+            if (!_effectBuckets.TryGetValue(category, out var list) || list.Count == 0) return false;
+            var picked = PickPreferredFlipbook(list, category);
+            return !string.IsNullOrEmpty(picked) && File.Exists(picked);
+        }
+
+        private void VerifyDiscoveredAssets()
+        {
+            var holes = 0;
+            foreach (var surface in RequiredBulletHoleSurfaces)
+                if (HasVerifiedBulletHoleSurface(surface)) holes++;
+            VerifiedBulletHoleSurfaceCount = holes;
+
+            var flips = 0;
+            foreach (var category in CoreFlipbookCategories)
+                if (HasVerifiedFlipbookCategory(category)) flips++;
+            VerifiedFlipbookCategoryCount = flips;
         }
 
         public string PickEffectTexture(string category)
