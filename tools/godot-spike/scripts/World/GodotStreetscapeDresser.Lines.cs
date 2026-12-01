@@ -55,12 +55,12 @@ namespace Zombera.GodotSpike
 
         private void AddFences(List<RawLine> runs)
         {
+            var cornerGrid = new Dictionary<long, List<Vector3>>(2048);
             foreach (var run in runs)
             {
                 var style = FenceStyle(run.Prefab);
                 if (style < 0) { Skip(run.Prefab); continue; }
                 var piece = MathF.Max(0.8f, run.Piece);
-                // R30-A2 (04 #7): drop isolated short 2-point orphan gatepost stubs (< 2.35m / 62% of piece) protruding past yard corners.
                 if (run.Points.Length == 2)
                 {
                     float stubLen = new Vector2(run.Points[1].X - run.Points[0].X, run.Points[1].Z - run.Points[0].Z).Length();
@@ -70,33 +70,53 @@ namespace Zombera.GodotSpike
                 var lastB = Vector3.Zero;
                 float lastLevelY = float.MinValue;
                 for (var i = 1; i < run.Points.Length; i++)
-                    LayFenceSegment(style, run.Points[i - 1], run.Points[i], piece, ref lastKept, ref lastB, ref lastLevelY);
-                if (lastKept) AddCappedFencePost(style, lastB, lastLevelY, lastLevelY);
+                    LayFenceSegment(style, SnapFenceCorner(run.Points[i - 1], cornerGrid), SnapFenceCorner(run.Points[i], cornerGrid), piece, cornerGrid, ref lastKept, ref lastB, ref lastLevelY);
+                if (lastKept) AddCappedFencePost(style, lastB, lastLevelY, lastLevelY, cornerGrid);
             }
         }
 
-        // R31-A2 (04 #8): Every joint/corner/end post rises cleanly above BOTH meeting panels' tops while staying grounded into terrain!
-        private void AddCappedFencePost(int style, Vector3 groundPt, float prevLevelY, float curLevelY)
+        private static Vector3 SnapFenceCorner(Vector3 pt, Dictionary<long, List<Vector3>> grid)
+        {
+            for (var ox = -1; ox <= 1; ox++)
+            for (var oz = -1; oz <= 1; oz++)
+            {
+                if (!grid.TryGetValue(GridKey(pt.X + ox * 2f, pt.Z + oz * 2f, 2f), out var list)) continue;
+                for (var i = 0; i < list.Count; i++)
+                {
+                    float dx = pt.X - list[i].X, dz = pt.Z - list[i].Z;
+                    if (dx * dx + dz * dz <= 0.60f * 0.60f) return new Vector3(list[i].X, pt.Y, list[i].Z);
+                }
+            }
+            return pt;
+        }
+
+        // R32-A2 (04 #6): Single continuous post buried -0.45m into terrain and crowned +0.10m above BOTH meeting panels' tops!
+        private void AddCappedFencePost(int style, Vector3 groundPt, float prevLevelY, float curLevelY, Dictionary<long, List<Vector3>> grid)
         {
             float maxLevel = MathF.Max(prevLevelY, curLevelY);
             float topBaseY = maxLevel > -1e8f ? MathF.Max(groundPt.Y, maxLevel) : groundPt.Y;
-            AddPost(style, new Vector3(groundPt.X, topBaseY, groundPt.Z));
-            if (topBaseY > groundPt.Y + 0.04f)
-                AddPost(style, groundPt); // solid ground skirt below stepped-up cap so post never floats
+            float botY = groundPt.Y - 0.45f;
+            float topY = topBaseY + _fenceStyles[style].H + 0.10f;
+            AddProp(_fenceStyles[style].Post, groundPt.X, (botY + topY) * 0.5f, groundPt.Z, 0f, 0.22f, topY - botY, 0.22f);
+            AddProp(FencePostCapProto(), groundPt.X, topY + 0.035f, groundPt.Z, 0f, 0.26f, 0.07f, 0.26f);
+            var key = GridKey(groundPt.X, groundPt.Z, 2f);
+            if (!grid.TryGetValue(key, out var list)) grid[key] = list = new List<Vector3>(2);
+            if (list.Count < 4) list.Add(groundPt);
         }
 
-        private void LayFenceSegment(int style, Vector3 a, Vector3 b, float piece, ref bool lastKept, ref Vector3 lastB, ref float lastLevelY)
+        private void LayFenceSegment(int style, Vector3 a, Vector3 b, float piece, Dictionary<long, List<Vector3>> grid, ref bool lastKept, ref Vector3 lastB, ref float lastLevelY)
         {
             var len = new Vector2(b.X - a.X, b.Z - a.Z).Length();
-            if (len < 0.85f)
+            if (len < 1.0f)
             {
-                if (lastKept) { AddCappedFencePost(style, lastB, lastLevelY, lastLevelY); lastKept = false; lastLevelY = float.MinValue; }
+                if (lastKept) { AddCappedFencePost(style, lastB, lastLevelY, lastLevelY, grid); lastKept = false; lastLevelY = float.MinValue; }
                 return;
             }
-            var n = Math.Max(1, (int)MathF.Floor(len / MathF.Max(0.85f, piece)));
+            var n = Math.Max(1, (int)MathF.Round(len / MathF.Max(1.0f, piece)));
+            if (len / n < 1.0f) n = Math.Max(1, (int)MathF.Floor(len / 1.0f));
             var panelLen = len / n;
             float dx = (b.X - a.X) / len, dz = (b.Z - a.Z) / len;
-            float inset = MathF.Min(0.02f, panelLen * 0.05f); // watertight plug cleanly inside 0.18m corner posts (matches flush 1.00f panels!)
+            float inset = MathF.Min(0.11f, panelLen * 0.18f); // encapsulates 0.18m panel & 0.22m rail completely inside 0.22m square post!
             for (var k = 0; k < n; k++)
             {
                 var pa = a.Lerp(b, (float)k / n);
@@ -105,11 +125,11 @@ namespace Zombera.GodotSpike
                 var gaPt = new Vector3(pa.X, ga, pa.Z);
                 var gbPt = new Vector3(pb.X, gb, pb.Z);
                 var keep = KeepPanel(gaPt, gbPt, panelLen);
-                if (!keep && lastKept) { AddCappedFencePost(style, lastB, lastLevelY, lastLevelY); lastLevelY = float.MinValue; }
+                if (!keep && lastKept) { AddCappedFencePost(style, lastB, lastLevelY, lastLevelY, grid); lastLevelY = float.MinValue; }
                 if (keep)
                 {
                     float levelY = MathF.Min(ga, gb);
-                    AddCappedFencePost(style, gaPt, lastKept ? lastLevelY : levelY, levelY);
+                    AddCappedFencePost(style, gaPt, lastKept ? lastLevelY : levelY, levelY, grid);
                     Skip("kept-fence-panel");
                     var inA = new Vector3(pa.X + dx * inset, levelY, pa.Z + dz * inset);
                     var inB = new Vector3(pb.X - dx * inset, levelY, pb.Z - dz * inset);
