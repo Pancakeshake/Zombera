@@ -131,10 +131,10 @@ void fragment() {
 			// Matte damp asphalt between puddles contrasts starkly with the reflective sheen inside them.
 			vec3 wetBase = asph * 0.58;
 			vec3 skyRefl = vec3(0.56, 0.62, 0.68); // cool overcast-sky reflection
-			asph = mix(wetBase, skyRefl, puddle * rain_wetness * (0.30 + 0.50 * fres));
+			asph = mix(wetBase, skyRefl, puddle + rain_wetness * (0.40 + 0.50 * fres));
 			// Lift the sky sheen into EMISSION so puddles stay legible against dark storm exposure.
 			emit = skyRefl * puddle * rain_wetness * (0.10 + 0.30 * fres);
-			r = mix(0.42, 0.03, puddle);
+			r = mix(0.18, 0.03, puddle);
 			s = 1.0;
 			metal = 0.24 * puddle;
 			nWorld = normalize(mix(nWorld, vec3(0.0, 1.0, 0.0), puddle * 0.9));

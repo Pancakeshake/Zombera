@@ -188,7 +188,7 @@ namespace Zombera.GodotSpike
             if (yOff > 3.6f)
             {
                 // Elevated warm-amber awning spill: lifts the right-hand boulevard facade so upper storefront bays separate.
-                light.OmniRange = 54f; light.OmniAttenuation = 1.35f;
+                light.OmniRange = 54f; light.OmniAttenuation = 1.35f; toStreet *= 0.55f;
                 light.LightEnergy = 2.6f; light.LightColor = new Color(0.95f, 0.78f, 0.54f);
             }
             // Pool sits low near the road so the pavement under the horde catches the warm amber spill the zombies reflect.

@@ -28,7 +28,10 @@ float waves(vec2 p, float t) {
 	float w = noise2(p * 0.35 + vec2(t * 0.11, t * 0.07)) * 0.9;
 	w += noise2(p * 0.9 - vec2(t * 0.17, -t * 0.05)) * 0.45;
 	w += noise2(p * 2.3 + vec2(-t * 0.31, t * 0.23)) * 0.18;
-	w += sin((p.x + p.y) * 0.12 + t * 0.6) * 0.25;
+	// Three non-orthogonal cross-waves (0, 53, 117 deg) at varied freqs break up parallel band crests.
+	w += sin(dot(p, vec2(1.0, 0.0)) * 0.14 + t * 0.55) * 0.16;
+	w += sin(dot(p, vec2(0.602, 0.799)) * 0.09 + t * 0.73) * 0.20;
+	w += sin(dot(p, vec2(-0.454, 0.891)) * 0.19 + t * 0.41) * 0.12;
 	return w;
 }
 void vertex() {
@@ -39,6 +42,8 @@ void vertex() {
 void fragment() {
 	if (far_water && texture(near_cells, (v_world.xz - near_bounds.xy) * near_bounds.zw).r > 0.5) discard;
 	float t = TIME;
+	// Fade fine crest normal/foam/sparkle with camera distance so distant coastal water reads as deep sea.
+	float distFade = 1.0 - smoothstep(120.0, 380.0, length(VERTEX));
 	vec2 wp = mod(v_world.xz, 256.0);
 	float e = 0.35;
 	float h = waves(wp, t);
@@ -46,7 +51,7 @@ void fragment() {
 	float hz = waves(wp + vec2(0.0, e), t);
 	// Rain dimples + flow-aligned river ripple perturb the crest normal.
 	float r = rain * (noise2(wp * 6.0 + t * 3.0) - 0.5) * 0.35;
-	vec3 n_world = normalize(vec3(-(hx - h) * 1.6 + r, 1.0, -(hz - h) * 1.6 + r));
+	vec3 n_world = normalize(vec3((-(hx - h) * 1.6 + r) * distFade, 1.0, (-(hz - h) * 1.6 + r) * distFade));
 	NORMAL = normalize((VIEW_MATRIX * vec4(n_world, 0.0)).xyz);
 	// Screen-depth thickness drives shoreline foam and absorption falloff.
 	float depth_raw = texture(depth_tex, SCREEN_UV).r;
@@ -66,14 +71,14 @@ void fragment() {
 	col = mix(col, sky_color, fres * 0.38);
 	// Crisp sun sparkle off near-vertical crest facets.
 	float sparkle = pow(max(0.0, n_world.y), 40.0) * smoothstep(0.6, 1.0, h);
-	col += vec3(1.0, 0.97, 0.9) * sparkle * 0.22;
+	col += vec3(1.0, 0.97, 0.9) * sparkle * 0.22 * distFade;
 	// Animated foam: shoreline band + wave-crest lace + rain stipple.
 	float foam_n = noise2(wp * 1.7 + vec2(t * 0.4, -t * 0.3));
 	float shore_foam = step(0.001, thickness) * (1.0 - smoothstep(0.0, foam_width, thickness)) * (0.6 + 0.4 * foam_n);
 	// Elevated mountain streams render deep blue-teal, not solid white foam.
 	float coastal = 1.0 - smoothstep(1.5, 4.0, v_world.y);
 	shore_foam *= mix(0.18, 1.0, coastal);
-	float crest_foam = smoothstep(0.78, 1.05, h) * foam_n * 0.35;
+	float crest_foam = smoothstep(0.78, 1.05, h) * foam_n * 0.35 * distFade;
 	float foam = clamp(shore_foam + crest_foam + rain * 0.25, 0.0, 1.0);
 	col = mix(col, foam_color, foam);
 	ALBEDO = col;

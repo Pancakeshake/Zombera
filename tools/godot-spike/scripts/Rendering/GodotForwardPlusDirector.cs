@@ -16,7 +16,7 @@ namespace Zombera.GodotSpike
         private static readonly Color NightFog = new(0.06f, 0.08f, 0.13f);
         private static readonly Color StormFog = new(0.36f, 0.40f, 0.45f);
         private static readonly Color DayAmbient = new(0.30f, 0.36f, 0.46f);
-        private static readonly Color GoldenAmbient = new(0.60f, 0.66f, 0.78f);
+        private static readonly Color GoldenAmbient = new(0.64f, 0.70f, 0.84f);
         private static readonly Color NightAmbient = new(0.25f, 0.31f, 0.44f);
         private static readonly Color DaySkyGround = new(0.20f, 0.21f, 0.18f);
         private static readonly Color GoldenSkyGround = new(0.38f, 0.31f, 0.24f);
@@ -120,7 +120,7 @@ namespace Zombera.GodotSpike
             _env.AmbientLightColor = IsDay ? DayAmbient.Lerp(GoldenAmbient, sunset) : NightAmbient;
             // Blend sky contribution with warm-cool indirect twilight fill so golden-hour shadowed foreground walls stay crisp.
             _env.AmbientLightSkyContribution = IsDay ? Mathf.Lerp(0.84f, 0.22f, sunset) : 0f;
-            _env.AmbientLightEnergy = IsDay ? Mathf.Lerp(1.05f, 1.85f, sunset) : 1.32f;
+            _env.AmbientLightEnergy = IsDay ? Mathf.Lerp(1.05f, 2.20f, sunset) : 1.32f;
             // Golden sunlight bouncing off the sunlit street lifts shadowed foreground facades off the dark yards.
             _env.SdfgiBounceFeedback = 0.82f;
             _env.SdfgiEnergy = IsDay ? 1.0f + 0.65f * sunset : 1.05f;
