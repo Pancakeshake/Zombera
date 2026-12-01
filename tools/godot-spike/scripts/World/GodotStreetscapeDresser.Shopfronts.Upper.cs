@@ -161,9 +161,12 @@ namespace Zombera.GodotSpike
             for (int i = 0; i < 4; i++)
             {
                 var w = walls[i];
+                var wr = new Vector3(w.nz, 0f, -w.nx);
+                var wo = new Vector3(w.nx, 0f, w.nz);
+                if (i == door) EmitCutawayDoorSteps(b.X + w.nx * w.half, baseY, b.Z + w.nz * w.half, wr, wo, up);
                 if (w.wide < 5.6f) continue;
                 TryEmitGroundedUpperWindowRow(b, heightTier, b.X + w.nx * w.half, baseY, b.Z + w.nz * w.half,
-                    w.wide, new Vector3(w.nz, 0f, -w.nx), new Vector3(w.nx, 0f, w.nz), i == door, townX, townZ, buf, up);
+                    w.wide, wr, wo, i == door, townX, townZ, buf, up);
             }
         }
 
@@ -172,6 +175,7 @@ namespace Zombera.GodotSpike
             float cx, float baseY, float cz, float wide, float actualWallH, Vector3 wRight, Vector3 wOut,
             bool isSide, ShopfrontBuffers buf, UpperAndShowcaseBuffers up)
         {
+            EmitParapetCornice(cx, baseY, cz, wide, actualWallH, wRight, wOut, isSide, up);
             float safeSpan = wide * (isSide ? 0.56f : 0.60f);
             int bays = Math.Clamp((int)MathF.Floor(safeSpan / 2.25f), 2, isSide ? 5 : 4);
             float bayStep = safeSpan / bays;
@@ -193,8 +197,8 @@ namespace Zombera.GodotSpike
             float ySill, float winH, int floorIdx, Vector3 wRight, Vector3 wOut, ShopfrontBuffers buf, UpperAndShowcaseBuffers up)
         {
             // Muted warm limestone/slate trim (replaces stark white) so storm facades blend naturally while catching night spill.
-            var stoneCol = new Color(0.50f, 0.48f, 0.45f);
-            var frameCol = new Color(0.56f, 0.54f, 0.51f);
+            var stoneCol = new Color(0.70f, 0.67f, 0.62f);
+            var frameCol = new Color(0.66f, 0.63f, 0.58f);
             var pierCol = new Color(0.44f, 0.42f, 0.39f);
             var darkGlass = new Color(0.09f, 0.13f, 0.19f);
             float yMid = ySill + winH * 0.5f + 0.04f;
@@ -202,8 +206,8 @@ namespace Zombera.GodotSpike
             for (int k = 0; k < bays; k++)
             {
                 float lat = -safeSpan * 0.5f + (k + 0.5f) * bayStep;
-                AddUpperTrim(up, WallBox(cx, baseY, cz, wRight, wOut, winW + 0.26f, 0.10f, 0.24f, ySill, 0.17f, lat), frameCol);
-                AddUpperTrim(up, WallBox(cx, baseY, cz, wRight, wOut, winW + 0.28f, 0.11f, 0.20f, ySill + winH + 0.08f, 0.16f, lat), stoneCol);
+                AddUpperTrim(up, WallBox(cx, baseY, cz, wRight, wOut, winW + 0.30f, 0.12f, 0.32f, ySill, 0.24f, lat), stoneCol);
+                AddUpperTrim(up, WallBox(cx, baseY, cz, wRight, wOut, winW + 0.30f, 0.13f, 0.26f, ySill + winH + 0.08f, 0.21f, lat), stoneCol);
                 AddUpperTrim(up, WallBox(cx, baseY, cz, wRight, wOut, 0.10f, winH + 0.08f, 0.20f, yMid, 0.15f, lat - winW * 0.5f - 0.045f), frameCol);
                 AddUpperTrim(up, WallBox(cx, baseY, cz, wRight, wOut, 0.10f, winH + 0.08f, 0.20f, yMid, 0.15f, lat + winW * 0.5f + 0.045f), frameCol);
                 AddUpperTrim(up, WallBox(cx, baseY, cz, wRight, wOut, winW - 0.04f, 0.055f, 0.06f, yMid + 0.05f, 0.20f, lat), frameCol);
@@ -226,6 +230,36 @@ namespace Zombera.GodotSpike
 
         private static bool IsExcludedUpperUse(int useId) =>
             useId is 2 or 4 or 9 or 14 or 19 or 20; // warehouse, servo, fire station, substation, park, water tower
+
+        // R38-C4 (02 #5): bold projecting limestone parapet cornice cap + crisp underside shadow moulding wrapping each
+        // exposed face of tall flat-parapet shopfronts (CAFE etc.) so the roofline reads finished, not an unfinished block.
+        private static void EmitParapetCornice(
+            float cx, float baseY, float cz, float wide, float actualWallH,
+            Vector3 wRight, Vector3 wOut, bool isSide, UpperAndShowcaseBuffers up)
+        {
+            if (actualWallH < 6.8f) return;
+            var capCol = new Color(0.62f, 0.60f, 0.56f);
+            var shadowCol = new Color(0.30f, 0.29f, 0.27f);
+            float span = wide * (isSide ? 0.96f : 0.98f);
+            float top = actualWallH - 0.02f;
+            AddUpperTrim(up, WallBox(cx, baseY, cz, wRight, wOut, span, 0.24f, 0.34f, top - 0.12f, 0.26f), capCol);
+            AddUpperTrim(up, WallBox(cx, baseY, cz, wRight, wOut, span - 0.10f, 0.06f, 0.22f, top - 0.27f, 0.17f), shadowCol);
+        }
+
+        // R38-C4 (04 #9): grounded concrete threshold landing (1.6 x 0.85 m) + 2 descending steps so a cutaway-neighbour's
+        // exterior door meets finished grade instead of floating above the lawn. Batched into ShopUpperTrim (0 extra draws).
+        private void EmitCutawayDoorSteps(
+            float doorCx, float baseY, float doorCz, Vector3 wRight, Vector3 wOut, UpperAndShowcaseBuffers up)
+        {
+            float lawnY = _ground.Sample(doorCx + wOut.X * 1.1f, doorCz + wOut.Z * 1.1f);
+            float drop = baseY - lawnY;
+            if (drop < 0.12f || drop > 1.8f) return;
+            var landingCol = new Color(0.52f, 0.51f, 0.48f);
+            var stepCol = new Color(0.50f, 0.48f, 0.45f);
+            AddUpperTrim(up, WallBox(doorCx, lawnY, doorCz, wRight, wOut, 1.6f, drop, 0.85f, drop * 0.5f, 0.52f), landingCol);
+            AddUpperTrim(up, WallBox(doorCx, lawnY, doorCz, wRight, wOut, 1.6f, drop * 0.667f, 0.30f, drop * 0.333f, 1.00f), stepCol);
+            AddUpperTrim(up, WallBox(doorCx, lawnY, doorCz, wRight, wOut, 1.6f, drop * 0.333f, 0.30f, drop * 0.167f, 1.30f), stepCol);
+        }
 
         private static void AddUpperTrim(UpperAndShowcaseBuffers up, Transform3D xf, Color col) { up.UpperTrim.Add(xf); up.UpperTrimCol.Add(col); }
         private static void AddShowcaseBack(UpperAndShowcaseBuffers up, Transform3D xf, Color col) { up.ShowcaseBack.Add(xf); up.ShowcaseBackCol.Add(col); }
