@@ -20,6 +20,20 @@ namespace Zombera.GodotSpike
         private readonly AudioStreamPlayer[] _sfxPool = new AudioStreamPlayer[SfxPoolSize];
         private readonly AudioStreamPlayer[] _uiPool = new AudioStreamPlayer[UiPoolSize];
         private readonly GodotSpatialAudio3D _spatial = new();
+        private readonly GodotSoundLibraryRouter _library = new();
+        // Real G47-indexed clips (LRU disk cache) replace a procedural cue when the mapped bank has files on disk; procedural is the headless/missing fallback.
+        private static readonly Dictionary<string, string> CueBank = new(StringComparer.OrdinalIgnoreCase)
+        {
+            ["gunshot"] = "Gun.Pistol", ["pistol_shot"] = "Gun.Pistol", ["rifle_shot"] = "Gun.Pistol",
+            ["shotgun_shot"] = "Gun.Shotgun", ["sniper_shot"] = "Gun.Suppressed",
+            ["melee_hit"] = "Melee.Hit", ["melee_swing"] = "Melee.Swing",
+            ["footstep"] = "Footstep.Concrete", ["zombie_groan"] = "Zombie.Groan",
+            ["door_open"] = "Door.Open", ["door_close"] = "Door.Close",
+            ["break_place"] = "Build.Place", ["build_place"] = "Build.Place",
+            ["loot_open"] = "Loot.Pickup", ["fire_extinguish"] = "Fire.Loop",
+            ["engine_hum"] = "Vehicle.Engine", ["ui_click"] = "Ui.Click",
+            ["wanted_alert"] = "Ui.Alert", ["rain_bed"] = "Ambience.Rain",
+        };
 
         private Node _root;
         private AudioStreamPlayer _ambiencePlayer;
@@ -59,11 +73,13 @@ namespace Zombera.GodotSpike
 
             _ambiencePlayer = CreatePlayer("AmbienceRainPlayer", "Ambience", -18f);
             _spatial.Initialize(_root);
+            _library.Initialize(_root);
         }
 
         public void Shutdown()
         {
             _spatial.Shutdown();
+            _library.Shutdown();
             StopAndReleasePlayer(_ambiencePlayer);
             for (var i = 0; i < SfxPoolSize; i++) StopAndReleasePlayer(_sfxPool[i]);
             for (var i = 0; i < UiPoolSize; i++) StopAndReleasePlayer(_uiPool[i]);
@@ -122,11 +138,22 @@ namespace Zombera.GodotSpike
         {
             if (_root == null || string.IsNullOrWhiteSpace(cueName)) return false;
             var key = cueName.Trim().ToLowerInvariant();
-            if (!_spatial.PlaySpatialCue(key, worldPos, pitchScale))
+            if (!TryPlayRealClip(key, worldPos) && !_spatial.PlaySpatialCue(key, worldPos, pitchScale))
                 return PlayCue(key);
 
             _playedCueCount++;
             _lastCueName = key;
+            return true;
+        }
+
+        // Plays a real indexed clip through the G47 router when the mapped bank has files; returns false (procedural fallback) when headless, unmapped, or the bank is empty.
+        private bool TryPlayRealClip(string key, Vector3 worldPos)
+        {
+            var cat = _library.Catalog;
+            if (cat == null || !CueBank.TryGetValue(key, out var bank)) return false;
+            var clips = cat.Clips(bank);
+            if (clips == null || clips.Count == 0) return false;
+            _library.PlaySfx(bank, worldPos);
             return true;
         }
 
@@ -160,7 +187,10 @@ namespace Zombera.GodotSpike
                 playedSpatialCount = _spatial.PlayedSpatialCount,
                 activeWeatherAmbience = _spatial.ActiveWeatherAmbience,
                 engineActive = _spatial.EngineActive,
-                enginePitchScale = Math.Round(_spatial.EnginePitchScale, 2)
+                enginePitchScale = Math.Round(_spatial.EnginePitchScale, 2),
+                realClipBanks = _library.Catalog?.Banks.Count ?? 0,
+                realClipTotal = _library.Catalog?.TotalClips ?? 0,
+                realClipCached = _library.Catalog?.FromCache ?? false
             };
         }
 
