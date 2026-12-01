@@ -67,45 +67,65 @@ if (Test-Path -LiteralPath $guardScript) {
     if ($oversized.Count -gt 0) { throw "Static <${MaxFileLines}L lint FAILED: $($oversized -join ', ')" }
 }
 
-# 2. dotnet build (EXP-025 / EXP-029: parallel MSBuild + smart --no-dependencies when upstream libs unchanged)
+# 2. dotnet build (EXP-025 / EXP-029 / EXP-030: parallel MSBuild + content-hash --no-dependencies for Track-A-only merges)
 $csprojPath = Join-Path $spike 'ZomberaGodotSpike.csproj'
 $wtRoot = Split-Path -Parent (Split-Path -Parent $spike)
-function Test-UpstreamLibsUpToDate([string]$Root) {
+$upstreamStampPath = Join-Path $spike '.godot\mono\temp\.upstream-hash'
+function Get-UpstreamLibsState([string]$Root) {
     $deps = @(
         @{ dir = 'tools\offline-world\simhost'; dll = 'tools\offline-world\simhost\bin\Debug\netstandard2.1\Zombera.Sim.dll' },
         @{ dir = 'tools\orch-hub\src\ZomberaOrchHub.UnityCore'; dll = 'tools\orch-hub\src\ZomberaOrchHub.UnityCore\bin\Debug\net10.0\ZomberaOrchHub.UnityCore.dll' },
         @{ dir = 'tools\orch-hub\src\ZomberaOrchHub.WorldSim'; dll = 'tools\orch-hub\src\ZomberaOrchHub.WorldSim\bin\Debug\net10.0\ZomberaOrchHub.WorldSim.dll' }
     )
-    foreach ($d in $deps) {
-        $dllPath = Join-Path $Root $d.dll
-        $srcDir = Join-Path $Root $d.dir
-        if (-not (Test-Path -LiteralPath $dllPath) -or -not (Test-Path -LiteralPath $srcDir)) { return $false }
-        $dllUtc = (Get-Item -LiteralPath $dllPath).LastWriteTimeUtc
-        foreach ($f in [System.IO.Directory]::EnumerateFiles($srcDir, '*.cs', [System.IO.SearchOption]::AllDirectories)) {
-            if ($f -like '*\obj\*' -or $f -like '*\bin\*') { continue }
-            if ([System.IO.File]::GetLastWriteTimeUtc($f) -gt $dllUtc) { return $false }
+    $allDllsExist = $true
+    $sha = [System.Security.Cryptography.IncrementalHash]::CreateHash([System.Security.Cryptography.HashAlgorithmName]::SHA256)
+    try {
+        foreach ($d in $deps) {
+            $dllPath = Join-Path $Root $d.dll
+            $srcDir = Join-Path $Root $d.dir
+            if (-not (Test-Path -LiteralPath $dllPath) -or -not (Test-Path -LiteralPath $srcDir)) { $allDllsExist = $false; continue }
+            $files = New-Object System.Collections.Generic.List[string]
+            foreach ($f in [System.IO.Directory]::EnumerateFiles($srcDir, '*.cs', [System.IO.SearchOption]::AllDirectories)) {
+                if ($f -like '*\obj\*' -or $f -like '*\bin\*') { continue }
+                $files.Add($f)
+            }
+            foreach ($f in [System.IO.Directory]::EnumerateFiles($srcDir, '*.csproj', [System.IO.SearchOption]::TopDirectoryOnly)) { $files.Add($f) }
+            $files.Sort([System.StringComparer]::OrdinalIgnoreCase)
+            foreach ($f in $files) {
+                $nb = [System.Text.Encoding]::UTF8.GetBytes($f.Substring($Root.Length).ToLowerInvariant() + "`n")
+                $sha.AppendData($nb)
+                $fb = [System.IO.File]::ReadAllBytes($f)
+                $sha.AppendData($fb)
+            }
         }
-        foreach ($f in [System.IO.Directory]::EnumerateFiles($srcDir, '*.csproj', [System.IO.SearchOption]::TopDirectoryOnly)) {
-            if ([System.IO.File]::GetLastWriteTimeUtc($f) -gt $dllUtc) { return $false }
-        }
-    }
-    return $true
+        $hashHex = ([System.BitConverter]::ToString($sha.GetHashAndReset()) -replace '-', '').ToLowerInvariant()
+        return [pscustomobject]@{ Ready = $allDllsExist; Hash = $hashHex }
+    } finally { $sha.Dispose() }
 }
 $sw = [System.Diagnostics.Stopwatch]::StartNew()
-$fastNoDeps = Test-UpstreamLibsUpToDate $wtRoot
-$buildArgs = @('build', $csprojPath, '-c', 'Debug', '--no-restore', '-m', '-p:BuildInParallel=true', '--verbosity', 'minimal')
+$upState = Get-UpstreamLibsState $wtRoot
+$prevHash = if (Test-Path -LiteralPath $upstreamStampPath) { ([System.IO.File]::ReadAllText($upstreamStampPath)).Trim() } else { '' }
+$fastNoDeps = ($upState.Ready -and -not [string]::IsNullOrEmpty($prevHash) -and ($upState.Hash -eq $prevHash))
+$buildArgs = @('build', $csprojPath, '-c', 'Debug', '--no-restore', '-m', '-p:BuildInParallel=true', '-p:UseSharedCompilation=true', '--verbosity', 'minimal')
 if ($fastNoDeps) { $buildArgs += '--no-dependencies' }
 $buildOut = & dotnet @buildArgs 2>&1
 $buildExit = $LASTEXITCODE
 if ($buildExit -ne 0 -and $fastNoDeps) {
     Write-Host "[BUILD_FALLBACK] --no-dependencies failed; rebuilding with full project graph..."
-    $buildOut = & dotnet build $csprojPath -c Debug --no-restore -m -p:BuildInParallel=true --verbosity minimal 2>&1
+    $fastNoDeps = $false
+    $buildOut = & dotnet build $csprojPath -c Debug --no-restore -m -p:BuildInParallel=true -p:UseSharedCompilation=true --verbosity minimal 2>&1
     $buildExit = $LASTEXITCODE
 }
 if ($buildExit -ne 0 -and (($buildOut -join "`n") -match 'NETSDK1004|project\.assets\.json|NuGet|restore')) {
     Write-Host "[BUILD_FALLBACK] --no-restore needs restore; running full dotnet build..."
-    $buildOut = & dotnet build $csprojPath -c Debug -m -p:BuildInParallel=true --verbosity minimal 2>&1
+    $fastNoDeps = $false
+    $buildOut = & dotnet build $csprojPath -c Debug -m -p:BuildInParallel=true -p:UseSharedCompilation=true --verbosity minimal 2>&1
     $buildExit = $LASTEXITCODE
+}
+if ($buildExit -eq 0 -and -not $fastNoDeps -and -not [string]::IsNullOrEmpty($upState.Hash)) {
+    $stampDir = Split-Path -Parent $upstreamStampPath
+    if (-not (Test-Path -LiteralPath $stampDir)) { New-Item -ItemType Directory -Force -Path $stampDir | Out-Null }
+    [System.IO.File]::WriteAllText($upstreamStampPath, $upState.Hash, (New-Object System.Text.UTF8Encoding($false)))
 }
 $sw.Stop(); $buildMs = [int]$sw.ElapsedMilliseconds
 $buildOut | Out-File (Join-Path $OutDir 'build.log') -Encoding utf8

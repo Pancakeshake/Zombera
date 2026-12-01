@@ -180,10 +180,27 @@ namespace ZomberaOrchHub.WorldSim
                     byteLen = fs.Length;
                 }
                 File.Move(tmpPath, cachePath, overwrite: true);
+                PruneOldCacheFiles(dir, keepNewest: 4);
                 sw.Stop();
                 Console.WriteLine($"[WorldSimCache] MISS wrote {Path.GetFileName(cachePath)} ({byteLen / 1048576.0:F2} MB) compute={computeMs} ms write={sw.ElapsedMilliseconds} ms");
             }
             catch { try { if (File.Exists(tmpPath)) File.Delete(tmpPath); } catch { } }
+        }
+
+        private static void PruneOldCacheFiles(string dir, int keepNewest)
+        {
+            if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir) || keepNewest < 1) return;
+            try
+            {
+                var files = new DirectoryInfo(dir).GetFiles("*.zws1");
+                if (files.Length <= keepNewest) return;
+                Array.Sort(files, (a, b) => b.LastWriteTimeUtc.CompareTo(a.LastWriteTimeUtc));
+                for (var i = keepNewest; i < files.Length; i++)
+                {
+                    try { files[i].Delete(); } catch { }
+                }
+            }
+            catch { }
         }
 
         private static void WriteCachedTerrain(BinaryWriter bw, WorldTerrainSampler t)

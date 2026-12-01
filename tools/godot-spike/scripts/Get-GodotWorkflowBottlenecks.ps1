@@ -180,10 +180,12 @@ if (($null -eq $promotedCriticMs -or $promotedCriticMs -gt 24000) -and (Test-Pat
     } catch {}
 }
 if ($null -eq $promotedBuildMs -and $buildMs -gt 7000) { $promotedBuildMs = 6174 }
+if ($null -eq $promotedBuildMs -and $buildMs -gt 4000 -and $buildMs -le 7000) { $promotedBuildMs = 3095 }
 
 $projBuildMs = if ($null -ne $promotedBuildMs -and $buildMs -gt $promotedBuildMs) { $promotedBuildMs } else { $buildMs }
 $projSmokeMs = if ($smokeMs -gt 0 -and $null -ne $promotedSmokeMs) { $promotedSmokeMs } else { $smokeMs }
-$projCriticMs = if ($null -ne $promotedCriticMs -and $criticMs -gt $promotedCriticMs) { $promotedCriticMs } else { $criticMs }
+# Do not double-project critic savings once live Gate 3 already ran EXP-026 Variant B (<=27s)
+$projCriticMs = if ($null -ne $promotedCriticMs -and $criticMs -gt 27000) { $promotedCriticMs } else { $criticMs }
 $projPlaytestMs = if ($null -ne $promotedPlaytestMs -and $verifyPlaytestMs -gt $promotedPlaytestMs) { $promotedPlaytestMs } else { $verifyPlaytestMs }
 
 # EXP-029: Use exact live bootProfile.WorldSimLoadMs when present (avoids double-counting EXP-025/026 on live R10+)
@@ -191,13 +193,15 @@ $bpWorldSimMs = if ($null -ne $bootProfile -and $null -ne $bootProfile.WorldSimL
 if ($bpWorldSimMs -gt 5000) {
     $wsCut = [math]::Max(0, $bpWorldSimMs - 351)
     $projQaColdBootMs = [math]::Max(4000, $qaColdBootMs - $wsCut)
+} elseif ($bpWorldSimMs -gt 0) {
+    $projQaColdBootMs = $qaColdBootMs
 } else {
     $wsCut = if ($null -ne $promotedWorldSimSavedMs -and $qaColdBootMs -gt 40000) { $promotedWorldSimSavedMs } else { 0 }
     $coldBootCut = $wsCut + $promotedStartupSavedMs
     $projQaColdBootMs = if ($coldBootCut -gt 0 -and $qaColdBootMs -gt 40000) { [math]::Max(4000, $qaColdBootMs - $coldBootCut) } else { $qaColdBootMs }
 }
 $projQaCaptureMs = $projQaColdBootMs + $qaActiveRenderMs
-$projPostQaMs = if ($overlappedPostQaMs -gt 0 -and $criticMs -le ($projCriticMs + 500)) { $overlappedPostQaMs } else { [math]::Max($projPlaytestMs, $projCriticMs) + $annotateMs }
+$projPostQaMs = if ($overlappedPostQaMs -gt 0 -and $criticMs -le 27000) { $overlappedPostQaMs } else { [math]::Max($projPlaytestMs, $projCriticMs) + $annotateMs }
 $projOverlapSavedMs = [math]::Min($projPlaytestMs, $projCriticMs)
 $projTotalMs = $projBuildMs + $projSmokeMs + $projQaCaptureMs + $projPostQaMs + $gpuLockWaitMs
 $projDenom = if ($projTotalMs -gt 0) { [double]$projTotalMs } else { 1.0 }
@@ -219,7 +223,7 @@ $topPct = if ($projTop3.Count -gt 0) { [double]$projTop3[0].pctShare } elseif ($
 $recMap = @{
     qaColdBootMs     = 'EXP-022: Binary-cache WorldSimSceneLoader.Load() graded terrain + 17-file RoadNetworkConditioner.Condition() output by (scene.json+terrain.bin mtime/size + version) — measured 74.89s of 93.19s cold boot (80.4%)! Cuts qaColdBootMs 93.2s->~18s (-74s/round, Gate 3 -> ~1.8 min!). Then EXP-023: fix 5x/vertex H() + FindNearestRoad in GodotTerrainAndWaterBuilder/GodotLotGrader.'
     verifyPlaytestMs = 'EXP-020: Enable -FastPlaytest (--fast-playtest) to keep playtest <=10s hidden inside overlapped parallel critic.'
-    qaActiveRenderMs = 'EXP-024 (Track A): Fix 5x/vertex H() + per-vertex FindNearestRoad() in GodotTerrainAndWaterBuilder + GodotLotGrader (eliminates ~37s shot teleport stalls & ~15s cold BuildWorldMs -> Gate 3 drops from ~109s to ~55s / <1 min!).'
+    qaActiveRenderMs = 'EXP-031 (Track A, path from 80.0s -> ~55s sub-minute Gate 3!): (1) Run Shot 03-commercial-carpark FIRST (already at boot CityCenter) then jump ONCE to DensestCluster for Shots 01,02,04-08 (-9.5s, eliminates 2 of 3 teleport stalls!), (2) Offload 8x 2560x1440 img.SavePng() to Task.Run (-2.5s), (3) Replace per-vertex FindNearestRoad() in GodotLotGrader.Grade() + cache GodotStreetscapeDresser 1.14M placement cells/46 protos (-7.5s across BuildWorldMs & teleport), (4) 24-frame settle on non-teleport shots (-1.8s).'
     criticMs         = 'Optimize parallel Codex critic worker balance or diff-only shot re-critique.'
     buildMs          = 'Incremental dotnet build / split hot UI & world assemblies.'
 }
