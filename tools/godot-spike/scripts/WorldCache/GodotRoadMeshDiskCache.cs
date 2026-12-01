@@ -183,7 +183,7 @@ namespace Zombera.GodotSpike
             var toolsDir = string.IsNullOrEmpty(spikeDir) ? null : Path.GetDirectoryName(spikeDir);
             var count = 0;
             var builderPath = string.IsNullOrEmpty(scriptsDir) ? null : Path.Combine(scriptsDir, "ZomberaSceneBuilder.cs");
-            if (!string.IsNullOrEmpty(builderPath) && File.Exists(builderPath)) { AppendFileHash(sha, "ZomberaSceneBuilder.cs", builderPath); count++; }
+            if (!string.IsNullOrEmpty(builderPath) && File.Exists(builderPath)) { AppendRoadMethodHash(sha, "ZomberaSceneBuilder.BuildRoadNetworkMesh", builderPath); count++; }
             var wsDir = string.IsNullOrEmpty(toolsDir) ? null : Path.Combine(toolsDir, "orch-hub", "src", "ZomberaOrchHub.WorldSim");
             if (!string.IsNullOrEmpty(wsDir) && Directory.Exists(wsDir))
             {
@@ -192,6 +192,32 @@ namespace Zombera.GodotSpike
                 foreach (var f in files) { AppendFileHash(sha, Path.GetFileName(f), f); count++; }
             }
             return count;
+        }
+
+        // Hash only the BuildRoadNetworkMesh method body so non-road edits to ZomberaSceneBuilder.cs (sky, water, proxy hooks)
+        // never cause false ZRD1 misses across rounds (EXP-047). Falls back to full file if the signature is absent.
+        private static void AppendRoadMethodHash(IncrementalHash sha, string label, string path)
+        {
+            var text = File.ReadAllText(path).Replace("\r\n", "\n");
+            var start = text.IndexOf("BuildRoadNetworkMesh(", StringComparison.Ordinal);
+            if (start < 0) { AppendFileHash(sha, label, path); return; }
+            var openBrace = text.IndexOf('{', start);
+            if (openBrace < 0) { AppendFileHash(sha, label, path); return; }
+            var end = FindMatchingBrace(text, openBrace);
+            var slice = end > openBrace ? text.Substring(start, end - start + 1) : text.Substring(start);
+            AppendUtf8(sha, $"src:{label}\n");
+            sha.AppendData(Encoding.UTF8.GetBytes(slice));
+        }
+
+        private static int FindMatchingBrace(string text, int openIndex)
+        {
+            var depth = 0;
+            for (var i = openIndex; i < text.Length; i++)
+            {
+                if (text[i] == '{') depth++;
+                else if (text[i] == '}' && --depth == 0) return i;
+            }
+            return -1;
         }
 
         private static void AppendFileHash(IncrementalHash sha, string label, string path)

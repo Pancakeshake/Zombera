@@ -162,6 +162,7 @@ $parallelCritic = Join-Path $PSScriptRoot 'Run-CodexGodotCriticParallel.ps1'
 $serialCritic   = Join-Path $PSScriptRoot 'Run-CodexGodotCritic.ps1'
 $annotateScript = Join-Path $PSScriptRoot 'Annotate-GodotCritique.ps1'
 $ingestScript   = Join-Path $PSScriptRoot 'Ingest-GodotCritiqueToBacklog.ps1'
+$workpackScript = Join-Path $PSScriptRoot 'Build-GodotLaneAWorkpack.ps1'
 $qaOut = if ($FlatQaOut) { $OutDir } else { Join-Path $OutDir 'qa-suite' }
 $proofDir = Join-Path $OutDir 'playtest-proof'
 $critiquePath = Join-Path $qaOut 'critique.json'
@@ -246,8 +247,9 @@ if ($QaSuite) {
     }
 }
 
-# 5b + 6. Post-QA Playtest Gate & Critic Tail (EXP-019 + EXP-033 streaming overlap!)
+# 5b + 6. Post-QA Playtest Gate & Critic Tail (EXP-019 + EXP-033 streaming + EXP-047 durable metrics/workpack!)
 $tier1ProbeMs = $null; $tier1ActionsPassed = $null; $tier1ActionsTotal = $null; $verifyPlaytestMs = $null
+$playtestOk = $null; $playtestError = ''; $postQaError = ''
 $criticMs = 0; $annotateMs = 0; $codexScore = $null; $overlappedPostQaMs = $null
 
 function Parse-CriticSummaryJson([object]$Job) {
@@ -290,43 +292,63 @@ if ($VerifyPlaytest -and $wantCritic) {
                     Write-Host "[CRITIC_FALLBACK] Overlapped/streamed parallel critic failed (exit=$($criticJob.Proc.ExitCode)): $cErr"
                     $criticMs = Invoke-CriticFallback $parallelCritic $serialCritic $qaOut $Gate $resolvedPrevRoundDir $critiquePath
                 }
-                $pc = Invoke-PostCriticSteps $critiquePath $qaOut $annotateScript $ingestScript ([bool]$AutoIngestCritique) $Tag
+                $pc = Invoke-PostCriticSteps $critiquePath $qaOut $annotateScript $ingestScript ([bool]$AutoIngestCritique) $Tag $workpackScript
                 $annotateMs = $pc.AnnotateMs; $codexScore = $pc.Score
                 $postCriticDone = $true
             }
             if ($playJob.Proc.HasExited -and ($null -eq $criticJob -or $postCriticDone)) { break }
-            if ($overlapSw.Elapsed.TotalSeconds -gt 600) { throw "Overlapped post-QA (playtest + critic) exceeded 600s watchdog limit" }
+            if ($overlapSw.Elapsed.TotalSeconds -gt 600) { $postQaError = "Overlapped post-QA (playtest + critic) exceeded 600s watchdog limit"; break }
             Start-Sleep -Milliseconds 100
         }
-        $playJob.Proc.WaitForExit()
-        $vOutTxt = $playJob.OutTask.GetAwaiter().GetResult(); $vErrTxt = $playJob.ErrTask.GetAwaiter().GetResult()
-        $vJsonLine = @($vOutTxt -split "`r?`n" | Where-Object { $_.Trim().StartsWith('{') }) | Select-Object -Last 1
-        $vJson = if ($vJsonLine) { $vJsonLine | ConvertFrom-Json } else { $null }
-        if ($playJob.Proc.ExitCode -ne 0 -or $null -eq $vJson -or -not $vJson.ok) {
-            throw "Tier-1 live playtest gate FAILED (exit=$($playJob.Proc.ExitCode)): $vOutTxt $vErrTxt"
+        if ([string]::IsNullOrWhiteSpace($postQaError)) {
+            $playJob.Proc.WaitForExit()
+            $vOutTxt = $playJob.OutTask.GetAwaiter().GetResult(); $vErrTxt = $playJob.ErrTask.GetAwaiter().GetResult()
+            $vJsonLine = @($vOutTxt -split "`r?`n" | Where-Object { $_.Trim().StartsWith('{') }) | Select-Object -Last 1
+            $vJson = if ($vJsonLine) { try { $vJsonLine | ConvertFrom-Json } catch { $null } } else { $null }
+            if ($playJob.Proc.ExitCode -ne 0 -or $null -eq $vJson -or -not $vJson.ok) {
+                $playtestOk = $false
+                $playtestError = if ($null -ne $vJson -and -not [string]::IsNullOrWhiteSpace([string]$vJson.error)) { [string]$vJson.error } else { ("exit=$($playJob.Proc.ExitCode): " + (($vOutTxt + ' ' + $vErrTxt).Trim())) }
+                if ($playtestError.Length -gt 320) { $playtestError = $playtestError.Substring(0, 320) + '...' }
+                $postQaError = "Tier-1 live playtest gate FAILED ($playtestError)"
+                Write-Host "[PLAYTEST_GATE_FAIL] $postQaError (continuing to flush workflow-metrics.jsonl & workpack before throwing)"
+            } else {
+                $playtestOk = $true
+                $tier1ProbeMs = [double]$vJson.probeMs; $tier1ActionsPassed = [int]$vJson.actionsPassed
+                if ($null -ne $vJson.actionsTotal) { $tier1ActionsTotal = [int]$vJson.actionsTotal }
+                if ($null -ne $vJson.lockWaitMs) { $gpuLockWaitMs += [int]$vJson.lockWaitMs }
+                $verifyPlaytestMs = if ($null -ne $vJson.execMs -and [int]$vJson.execMs -gt 0) { [int]$vJson.execMs } elseif ($null -ne $vJson.wallMs) { [int]$vJson.wallMs } else { $playJob.ElapsedMs }
+            }
         }
-        $tier1ProbeMs = [double]$vJson.probeMs; $tier1ActionsPassed = [int]$vJson.actionsPassed
-        if ($null -ne $vJson.actionsTotal) { $tier1ActionsTotal = [int]$vJson.actionsTotal }
-        if ($null -ne $vJson.lockWaitMs) { $gpuLockWaitMs += [int]$vJson.lockWaitMs }
-        $verifyPlaytestMs = if ($null -ne $vJson.execMs -and [int]$vJson.execMs -gt 0) { [int]$vJson.execMs } elseif ($null -ne $vJson.wallMs) { [int]$vJson.wallMs } else { $playJob.ElapsedMs }
     } finally {
         Stop-AsyncPsJob $playJob; Stop-AsyncPsJob $criticJob
     }
     $overlapSw.Stop(); $overlappedPostQaMs = [int]$overlapSw.ElapsedMilliseconds
-    $savedOverlap = [math]::Max(0, ($verifyPlaytestMs + $criticMs + $annotateMs) - $overlappedPostQaMs) + $streamOverlapSavedMs
-    Write-Host "[POST_QA_OVERLAP] overlappedMs=$overlappedPostQaMs verifyPlaytestMs=$verifyPlaytestMs criticTailMs=$criticMs annotateMs=$annotateMs streamOverlapSavedMs=$streamOverlapSavedMs totalOverlapSavedMs=$savedOverlap"
+    $ptMsSafe = if ($null -ne $verifyPlaytestMs) { [int]$verifyPlaytestMs } else { [int]$playJob.ElapsedMs }
+    $savedOverlap = [math]::Max(0, ($ptMsSafe + $criticMs + $annotateMs) - $overlappedPostQaMs) + $streamOverlapSavedMs
+    Write-Host "[POST_QA_OVERLAP] overlappedMs=$overlappedPostQaMs verifyPlaytestMs=$ptMsSafe criticTailMs=$criticMs annotateMs=$annotateMs streamOverlapSavedMs=$streamOverlapSavedMs totalOverlapSavedMs=$savedOverlap playtestOk=$playtestOk"
 } else {
     if ($VerifyPlaytest) {
         if (-not (Test-Path -LiteralPath $verifyScript)) { throw "Verify script missing: $verifyScript" }
         $vParams = @{ ProjectDir = $spike; CaptureDir = $proofDir }
         if ($useFastPlaytest) { $vParams.FastPlaytest = $true }
-        $vOut = & $verifyScript @vParams; $vExit = $LASTEXITCODE
-        $vJson = ($vOut | Out-String) | ConvertFrom-Json
-        if ($vExit -ne 0 -or -not $vJson.ok) { throw "Tier-1 live playtest gate FAILED: $($vOut -join ' ')" }
-        $tier1ProbeMs = [double]$vJson.probeMs; $tier1ActionsPassed = [int]$vJson.actionsPassed
-        if ($null -ne $vJson.actionsTotal) { $tier1ActionsTotal = [int]$vJson.actionsTotal }
-        if ($null -ne $vJson.lockWaitMs) { $gpuLockWaitMs += [int]$vJson.lockWaitMs }
-        $verifyPlaytestMs = if ($null -ne $vJson.execMs -and [int]$vJson.execMs -gt 0) { [int]$vJson.execMs } elseif ($null -ne $vJson.wallMs) { [int]$vJson.wallMs } else { $null }
+        try {
+            $vOut = & $verifyScript @vParams; $vExit = $LASTEXITCODE
+            $vJson = ($vOut | Out-String) | ConvertFrom-Json
+            if ($vExit -ne 0 -or $null -eq $vJson -or -not $vJson.ok) {
+                $playtestOk = $false; $playtestError = if ($null -ne $vJson -and $vJson.error) { [string]$vJson.error } else { ($vOut -join ' ') }
+                $postQaError = "Tier-1 live playtest gate FAILED: $playtestError"
+            } else {
+                $playtestOk = $true
+                $tier1ProbeMs = [double]$vJson.probeMs; $tier1ActionsPassed = [int]$vJson.actionsPassed
+                if ($null -ne $vJson.actionsTotal) { $tier1ActionsTotal = [int]$vJson.actionsTotal }
+                if ($null -ne $vJson.lockWaitMs) { $gpuLockWaitMs += [int]$vJson.lockWaitMs }
+                $verifyPlaytestMs = if ($null -ne $vJson.execMs -and [int]$vJson.execMs -gt 0) { [int]$vJson.execMs } elseif ($null -ne $vJson.wallMs) { [int]$vJson.wallMs } else { $null }
+            }
+        } catch {
+            $playtestOk = $false; $playtestError = $_.Exception.Message
+            $postQaError = "Tier-1 live playtest gate FAILED: $playtestError"
+            Write-Host "[PLAYTEST_GATE_FAIL] $postQaError"
+        }
     }
     if ($wantCritic) {
         if ($null -ne $streamedCriticJob) {
@@ -345,19 +367,19 @@ if ($VerifyPlaytest -and $wantCritic) {
         } elseif (Test-Path -LiteralPath $serialCritic) {
             $criticMs = Invoke-CriticFallback '' $serialCritic $qaOut $Gate $resolvedPrevRoundDir $critiquePath
         }
-        $pc = Invoke-PostCriticSteps $critiquePath $qaOut $annotateScript $ingestScript ([bool]$AutoIngestCritique) $Tag
+        $pc = Invoke-PostCriticSteps $critiquePath $qaOut $annotateScript $ingestScript ([bool]$AutoIngestCritique) $Tag $workpackScript
         $annotateMs = $pc.AnnotateMs; $codexScore = $pc.Score
     }
 }
 
-# 7. Parse [BOOT_PROFILE] & append row to workflow-metrics.jsonl
+# 7. Parse [BOOT_PROFILE] & ALWAYS append row to workflow-metrics.jsonl (EXP-047: even if playtest failed!)
 $bootProfile = Parse-BootProfileFromLogs @((Join-Path $qaOut 'godot.log'), (Join-Path $OutDir 'smoke.log'))
 $row = [ordered]@{
     tsUtc = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
     tag = $Tag; lane = $Lane; buildMs = $buildMs; noDepsBuild = $fastNoDeps; smokeMs = $smokeMs; smokeMode = $smokeMode
     benchmarkFrames = $effectiveBenchmarkFrames; gpuLockWaitMs = $gpuLockWaitMs
     qaCaptureMs = $qaCaptureMs; qaColdBootMs = $qaColdBootMs; qaActiveRenderMs = $qaActiveRenderMs
-    verifyPlaytestMs = $verifyPlaytestMs; fastPlaytest = $useFastPlaytest
+    verifyPlaytestMs = $verifyPlaytestMs; fastPlaytest = $useFastPlaytest; playtestOk = $playtestOk; playtestError = $playtestError
     uiSweepMs = $uiSweepMs; uiShotCount = $uiShotCount
     criticMs = $criticMs; annotateMs = $annotateMs; overlappedPostQaMs = $overlappedPostQaMs
     streamedCritic = $useStreamCritic; streamedShots = $streamedShots
@@ -379,3 +401,4 @@ if (Test-Path -LiteralPath $roundLogScript) { & $roundLogScript | Out-Null }
 $bottleneckScript = Join-Path $PSScriptRoot 'Get-GodotWorkflowBottlenecks.ps1'
 if (Test-Path -LiteralPath $bottleneckScript) { & $bottleneckScript | Out-Null }
 Write-Host $jsonLine
+if (-not [string]::IsNullOrWhiteSpace($postQaError)) { throw $postQaError }

@@ -273,8 +273,19 @@ try {
     $global:LASTEXITCODE = 0
     if ((Get-UpstreamLibsState $wt).DllsUpToDate) { $cycleParams.NoDependencies = $true } else { $cycleParams.Remove('NoDependencies') }
     $cycleScript = Join-Path $PSScriptRoot 'Run-GodotMarathonCycle.ps1'
-    & $cycleScript @cycleParams
-    if ($null -ne $LASTEXITCODE -and $LASTEXITCODE -ne 0) { throw "Run-GodotMarathonCycle.ps1 failed with exit code $LASTEXITCODE" }
+    $cycleFailure = $null
+    try {
+        & $cycleScript @cycleParams
+        if ($null -ne $LASTEXITCODE -and $LASTEXITCODE -ne 0) { $cycleFailure = "Run-GodotMarathonCycle.ps1 failed with exit code $LASTEXITCODE" }
+    } catch {
+        $cycleFailure = $_.Exception.Message
+    }
+    if ($null -ne $cycleFailure -and -not ((Test-Path -LiteralPath (Join-Path $outDir 'critique.json')) -and (Test-Path -LiteralPath (Join-Path $outDir 'telemetry.json')))) {
+        throw $cycleFailure
+    }
+    if ($null -ne $cycleFailure) {
+        Write-Host "[GATE3_DEFERRED_FAIL] Cycle reported '$cycleFailure' AFTER critique+telemetry landed; finalizing readiness/workpack/baseline first..."
+    }
 } finally {
     if ($priorityLowered -and (Test-Path -LiteralPath $priorityScript)) {
         try {
@@ -328,8 +339,16 @@ if ($null -ne $readyObj -and $null -ne $readyObj.latestGate3) {
     $perfReg = [bool]$g3.perfRegression
     $scoreNum = if ($null -ne $g3.score) { [double]$g3.score } else { 0.0 }
     $nowIso = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
+    $roundWorkpackPath = Join-Path $outDir 'lane-a-workpack.md'
+    $wpScript = Join-Path $PSScriptRoot 'Build-GodotLaneAWorkpack.ps1'
+    if (-not (Test-Path -LiteralPath $roundWorkpackPath) -and (Test-Path -LiteralPath $wpScript) -and (Test-Path -LiteralPath (Join-Path $outDir 'critique.json'))) {
+        try {
+            $wpRaw0 = (& powershell.exe -NoProfile -ExecutionPolicy Bypass -File $wpScript -RoundDir $outDir -OutPath $roundWorkpackPath | Out-String).Trim()
+            if ($LASTEXITCODE -eq 0 -and (Test-Path -LiteralPath $roundWorkpackPath)) { Write-Host "[AUTO_WORKPACK] Backfilled $roundWorkpackPath" }
+        } catch { Write-Host "[AUTO_WORKPACK_WARN] $($_.Exception.Message)" }
+    }
 
-    if (-not $perfReg) {
+    if (-not $perfReg -and $null -eq $cycleFailure) {
         $lastGoodRound = $RoundTag; $lastGoodSha = $claudeSha
         $baseDoc = [ordered]@{
             schema = 'zombera-godot-gate3-baseline/1'; updatedUtc = $nowIso
@@ -342,9 +361,12 @@ if ($null -ne $readyObj -and $null -ne $readyObj.latestGate3) {
         Write-Host "[GATE3_BASELINE] Promoted $RoundTag (claude=$claudeSha avg=$($g3.avgFps) 1%low=$($g3.onePctLow) score=$($g3.score))"
 
         if ($scoreNum -lt 95.0) {
-            $wpScript = Join-Path $PSScriptRoot 'Build-GodotLaneAWorkpack.ps1'
             $wpBuilt = $false
-            if (Test-Path -LiteralPath $wpScript) {
+            if (Test-Path -LiteralPath $roundWorkpackPath) {
+                Copy-Item -LiteralPath $roundWorkpackPath -Destination $autoBriefPath -Force
+                $wpBuilt = $true
+                Write-Host "[AUTO_NEXT_BRIEF] Promoted EXP-047 durable workpack -> $autoBriefPath"
+            } elseif (Test-Path -LiteralPath $wpScript) {
                 try {
                     $wpRaw = (& powershell.exe -NoProfile -ExecutionPolicy Bypass -File $wpScript -RoundDir $outDir -OutPath $autoBriefPath | Out-String).Trim()
                     $wpIdx = $wpRaw.IndexOf('{')
@@ -396,10 +418,10 @@ $blTxt
                 Write-Host "[AUTO_NEXT_BRIEF] Wrote fallback 2-shot visual brief -> $autoBriefPath"
             }
         }
-    } else {
+    } elseif ($perfReg) {
         $baseDoc = [ordered]@{
             schema = 'zombera-godot-gate3-baseline/1'; updatedUtc = $nowIso
-            promoted = $false; perfRegression = $true
+            promoted = $false; perfRegression = $true; playtestFailed = ($null -ne $cycleFailure)
             lastGoodGate3Round = $lastGoodRound; lastGoodGate3Sha = $lastGoodSha
             lastAttemptedRound = $RoundTag; attemptedClaudeSha = $claudeSha; agySha = $agySha
             avgFps = $g3.avgFps; onePctLow = $g3.onePctLow; score = $g3.score
@@ -428,6 +450,19 @@ $diffStat
 3. Commit cleanly on `godot/claude-world-gfx` for immediate Gate 3 re-verification.
 "@
         [System.IO.File]::WriteAllText($autoBriefPath, $perfBrief, $utf8NoBom)
-        Write-Host "[GATE3_HOLD] PERF_REGRESSION detected! Preserved lastGood=$lastGoodRound ($lastGoodSha); wrote P0 fix brief -> $autoBriefPath"
+        Write-Host "[GATE3_HOLD] PERF_REGRESSION detected! Preserved lastGood=$lastGoodRound ($lastGoodSha); wrote P0 fix brief -> $autoBriefPath (workpack preserved at $roundWorkpackPath)"
+    } else {
+        $baseDoc = [ordered]@{
+            schema = 'zombera-godot-gate3-baseline/1'; updatedUtc = $nowIso
+            promoted = $false; perfRegression = $false; playtestFailed = $true
+            lastGoodGate3Round = $lastGoodRound; lastGoodGate3Sha = $lastGoodSha
+            lastAttemptedRound = $RoundTag; attemptedClaudeSha = $claudeSha; agySha = $agySha
+            avgFps = $g3.avgFps; onePctLow = $g3.onePctLow; score = $g3.score
+            playtestError = [string]$cycleFailure
+        }
+        [System.IO.File]::WriteAllText($basePath, ($baseDoc | ConvertTo-Json -Depth 4), $utf8NoBom)
+        if (Test-Path -LiteralPath $roundWorkpackPath) { Copy-Item -LiteralPath $roundWorkpackPath -Destination $autoBriefPath -Force }
+        Write-Host "[GATE3_HOLD] Playtest gate failed on $RoundTag; preserved lastGood=$lastGoodRound ($lastGoodSha) and durable workpack -> $roundWorkpackPath"
     }
 }
+if ($null -ne $cycleFailure) { throw $cycleFailure }

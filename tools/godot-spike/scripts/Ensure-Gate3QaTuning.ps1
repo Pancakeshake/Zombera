@@ -39,9 +39,38 @@ if (Test-Path -LiteralPath $runnerFull) {
             'private const int StableWindow = 24;          // frames checked for GPU-time stability',
             'private const int StableWindow = 16;          // frames checked for GPU-time stability'
         )
+    }
+    if ($norm -notmatch 'stremio-shell-ng') {
         $norm = $norm.Replace(
-            'if (_phaseFrame >= MaxSettleFrames || (_phaseFrame >= SettleFrames && !StreamingBusy() && GpuStable()))',
-            'var minSettle = (_shotIndex < 2 || _shots[_shotIndex].Horde >= 100) ? TeleportSettleFrames : NonTeleportSettleFrames;' + "`n                    " + 'if (_phaseFrame >= MaxSettleFrames || (_phaseFrame >= minSettle && !StreamingBusy() && GpuStable()))'
+            'string[] names = { "stremio-shell", "obs64", "obs32" };',
+            'string[] names = { "stremio-shell", "stremio-shell-ng", "stremio-runtime", "obs64", "obs32" };'
+        )
+    }
+    if ($norm -notmatch 'MaxGpuWobbleSettleFrames') {
+        $norm = $norm.Replace(
+            'private const int MaxSettleFrames = 900; // streaming after a camera jump must not hang a shot',
+            'private const int MaxSettleFrames = 900; // streaming after a camera jump must not hang a shot' + "`n        " + 'private const int MaxGpuWobbleSettleFrames = 240; // cap non-streaming GPU wobble wait (EXP-047)' + "`n        " + 'private int _lastSettleFrames; private bool _lastSettleStable; private double _lastSettleMinGpu, _lastSettleMaxGpu;'
+        )
+        $settleReplacement = @'
+                    var minSettle = (_shotIndex < 2 || _shots[_shotIndex].Horde >= 100) ? TeleportSettleFrames : NonTeleportSettleFrames;
+                    var streaming = StreamingBusy();
+                    var stable = !streaming && GpuStable();
+                    if (_phaseFrame >= MaxSettleFrames || (!streaming && _phaseFrame >= MaxGpuWobbleSettleFrames) || (_phaseFrame >= minSettle && stable))
+                    {
+                        _lastSettleFrames = _phaseFrame; _lastSettleStable = stable;
+                        double gMin = double.MaxValue, gMax = 0.0;
+                        foreach (var gv in _settleGpu) { if (gv > 0.0) { if (gv < gMin) gMin = gv; if (gv > gMax) gMax = gv; } }
+                        _lastSettleMinGpu = gMin < double.MaxValue ? gMin : 0.0; _lastSettleMaxGpu = gMax;
+                        BeginPhase(Phase.Measure);
+                    }
+'@.Replace("`r`n", "`n").TrimEnd("`n")
+        $norm = $norm.Replace(
+            "                    if (_phaseFrame >= MaxSettleFrames || (_phaseFrame >= SettleFrames && !StreamingBusy() && GpuStable()))`n                        BeginPhase(Phase.Measure);",
+            $settleReplacement
+        )
+        $norm = $norm.Replace(
+            '$"gpuP99Ms={_stats[_shotIndex].GpuP99Ms:F2} vfxSpikeMs={_stats[_shotIndex].VfxSpikeMs:F2}");',
+            '$"gpuP99Ms={_stats[_shotIndex].GpuP99Ms:F2} vfxSpikeMs={_stats[_shotIndex].VfxSpikeMs:F2} settle={_lastSettleFrames}f(ok={_lastSettleStable} gpu={_lastSettleMinGpu:F1}..{_lastSettleMaxGpu:F1}ms)");'
         )
     }
     if ($norm -notmatch 'FlushPendingPngSaves\(\)') {
@@ -112,11 +141,64 @@ if (Test-Path -LiteralPath $planFull) {
             foreach ($o in $ordered) { [void]$finalShotOrder.Add($o.Name) }
             $newBody = ($ordered | ForEach-Object { $_.Line }) -join "`n"
             $normP = $normP.Substring(0, $arrMatch.Groups[2].Index) + $newBody + $normP.Substring($arrMatch.Groups[2].Index + $arrMatch.Groups[2].Length)
-            if ($normP -ne $origP) {
-                [System.IO.File]::WriteAllText($planFull, $normP.Replace("`n", "`r`n"), $utf8NoBom)
-                [void]$changed.Add($planRel)
-            }
         }
+    }
+    $fastClusterPatched = $false
+    if ($normP -notmatch '_cachedClusterList') {
+        $oldClusterPattern = '(?s)        // Building with the most neighbours inside 120 m[^\n]*\n        private static Vector2 DensestCluster\(List<WorldSimBuildingMeta> buildings, Vector2 fallback\)\n        \{.*?\n        \}'
+        $fastClusterBlock = @'
+        private static List<WorldSimBuildingMeta> _cachedClusterList;
+        private static int _cachedClusterCount;
+        private static Vector2 _cachedClusterPos;
+
+        // Building with the most neighbours inside 120 m (EXP-047: exact O(N) spatial grid + memoized, ~7s -> ~3ms).
+        private static Vector2 DensestCluster(List<WorldSimBuildingMeta> buildings, Vector2 fallback)
+        {
+            if (buildings == null || buildings.Count == 0) return fallback;
+            if (ReferenceEquals(buildings, _cachedClusterList) && buildings.Count == _cachedClusterCount) return _cachedClusterPos;
+            const float cell = 120f;
+            var grid = new Dictionary<long, List<int>>(Math.Min(buildings.Count, 4096));
+            for (var i = 0; i < buildings.Count; i++)
+            {
+                var key = CellKey((int)MathF.Floor(buildings[i].X / cell), (int)MathF.Floor(buildings[i].Z / cell));
+                if (!grid.TryGetValue(key, out var bucket)) { bucket = new List<int>(8); grid[key] = bucket; }
+                bucket.Add(i);
+            }
+            int best = 0, bestCount = -1;
+            for (var i = 0; i < buildings.Count; i++)
+            {
+                var n = CountNeighbors(buildings, grid, i, cell);
+                if (n > bestCount) { bestCount = n; best = i; }
+            }
+            _cachedClusterList = buildings; _cachedClusterCount = buildings.Count;
+            return _cachedClusterPos = new Vector2(buildings[best].X, buildings[best].Z);
+        }
+
+        private static long CellKey(int cx, int cz) => ((long)cx << 32) | (uint)cz;
+
+        private static int CountNeighbors(List<WorldSimBuildingMeta> buildings, Dictionary<long, List<int>> grid, int i, float r)
+        {
+            var p = new Vector2(buildings[i].X, buildings[i].Z);
+            int cx = (int)MathF.Floor(p.X / r), cz = (int)MathF.Floor(p.Y / r), n = 0;
+            float r2 = r * r;
+            for (var dz = -1; dz <= 1; dz++)
+                for (var dx = -1; dx <= 1; dx++)
+                    if (grid.TryGetValue(CellKey(cx + dx, cz + dz), out var bucket))
+                        foreach (var j in bucket) if (DistSq(buildings[j], p) < r2) n++;
+            return n;
+        }
+'@.Replace("`r`n", "`n").TrimEnd("`n")
+        $mCluster = [regex]::Match($normP, $oldClusterPattern)
+        if ($mCluster.Success) {
+            $normP = $normP.Substring(0, $mCluster.Index) + $fastClusterBlock + $normP.Substring($mCluster.Index + $mCluster.Length)
+            $fastClusterPatched = $true
+        }
+    } else {
+        $fastClusterPatched = $true
+    }
+    if ($normP -ne $origP) {
+        [System.IO.File]::WriteAllText($planFull, $normP.Replace("`n", "`r`n"), $utf8NoBom)
+        [void]$changed.Add($planRel)
     }
 }
 
@@ -124,11 +206,12 @@ if ($changed.Count -gt 0 -and -not $NoCommit) {
     $prevEap = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
     try {
         foreach ($rel in $changed) { $null = & git -C $WorktreeDir add -- $rel 2>&1 }
-        $null = & git -C $WorktreeDir commit -m 'chore(godot-qa): EXP-042 self-tuning shot order, settle=20 & async PNG flush' 2>&1
+        $null = & git -C $WorktreeDir commit -m 'chore(godot-qa): EXP-047 O(N) DensestCluster, wobble settle cap, stremio-ng & self-tuning shot order' 2>&1
     } finally { $ErrorActionPreference = $prevEap }
 }
 
 [ordered]@{
     ok = $true; worktree = $WorktreeDir; patchedCount = $changed.Count; patchedFiles = @($changed.ToArray())
     orderSource = $orderSource; prevCritiquePath = $PrevCritiquePath; shotOrder = @($finalShotOrder.ToArray())
+    fastClusterPatched = $fastClusterPatched
 } | ConvertTo-Json -Compress
