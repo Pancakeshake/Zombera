@@ -1,5 +1,6 @@
-// GodotAudioBridge.cs — Native Godot 4.7 AudioServer bus manager (Master, SFX, Ambience, UI)
-// and zero-asset procedural PCM16 AudioStreamWav cue synthesizer for core survival SFX & ambience.
+// GodotAudioBridge.cs — Native Godot 4.7 AudioServer bus manager (Master, SFX, Ambience, UI),
+// G47 real-clip semantic router integration (GodotSoundLibraryRouter), per-cue 3D spatial
+// attenuation & indoor weather muffling, and procedural PCM16 fallback cue synthesizer.
 // Fully safe under --headless (Dummy audio driver) and D3D12 GPU with 0 runtime warnings.
 
 using System;
@@ -21,19 +22,6 @@ namespace Zombera.GodotSpike
         private readonly AudioStreamPlayer[] _uiPool = new AudioStreamPlayer[UiPoolSize];
         private readonly GodotSpatialAudio3D _spatial = new();
         private readonly GodotSoundLibraryRouter _library = new();
-        // Real G47-indexed clips (LRU disk cache) replace a procedural cue when the mapped bank has files on disk; procedural is the headless/missing fallback.
-        private static readonly Dictionary<string, string> CueBank = new(StringComparer.OrdinalIgnoreCase)
-        {
-            ["gunshot"] = "Gun.Pistol", ["pistol_shot"] = "Gun.Pistol", ["rifle_shot"] = "Gun.Pistol",
-            ["shotgun_shot"] = "Gun.Shotgun", ["sniper_shot"] = "Gun.Suppressed",
-            ["melee_hit"] = "Melee.Hit", ["melee_swing"] = "Melee.Swing",
-            ["footstep"] = "Footstep.Concrete", ["zombie_groan"] = "Zombie.Groan",
-            ["door_open"] = "Door.Open", ["door_close"] = "Door.Close",
-            ["break_place"] = "Build.Place", ["build_place"] = "Build.Place",
-            ["loot_open"] = "Loot.Pickup", ["fire_extinguish"] = "Fire.Loop",
-            ["engine_hum"] = "Vehicle.Engine", ["ui_click"] = "Ui.Click",
-            ["wanted_alert"] = "Ui.Alert", ["rain_bed"] = "Ambience.Rain",
-        };
 
         private Node _root;
         private AudioStreamPlayer _ambiencePlayer;
@@ -72,18 +60,27 @@ namespace Zombera.GodotSpike
                 _uiPool[i] = CreatePlayer($"UiPlayer_{i}", "UI", -6f);
 
             _ambiencePlayer = CreatePlayer("AmbienceRainPlayer", "Ambience", -18f);
-            _spatial.Initialize(_root);
+            _spatial.Initialize(_root, parent as ZomberaMain);
             _library.Initialize(_root);
+            _spatial.OnWeatherOrIndoorChanged += HandleWeatherOrIndoorChanged;
         }
 
         public void Shutdown()
         {
+            _spatial.OnWeatherOrIndoorChanged -= HandleWeatherOrIndoorChanged;
             _spatial.Shutdown();
             _library.Shutdown();
             StopAndReleasePlayer(_ambiencePlayer);
             for (var i = 0; i < SfxPoolSize; i++) StopAndReleasePlayer(_sfxPool[i]);
             for (var i = 0; i < UiPoolSize; i++) StopAndReleasePlayer(_uiPool[i]);
             _cues.Clear();
+        }
+
+        private void HandleWeatherOrIndoorChanged(WeatherPreset weather, bool isIndoors)
+        {
+            _library.SetAmbientWeatherLoop(weather, isIndoors);
+            if (_ambiencePlayer != null && GodotObject.IsInstanceValid(_ambiencePlayer))
+                _ambiencePlayer.VolumeDb = isIndoors ? -24f : -18f;
         }
 
         private static void StopAndReleasePlayer(AudioStreamPlayer p)
@@ -146,14 +143,15 @@ namespace Zombera.GodotSpike
             return true;
         }
 
-        // Plays a real indexed clip through the G47 router when the mapped bank has files; returns false (procedural fallback) when headless, unmapped, or the bank is empty.
+        // Plays a real indexed clip through the G47 router when the mapped bank (or fallback) has files on disk;
+        // returns false (graceful procedural fallback) when headless, unmapped, or missing.
         private bool TryPlayRealClip(string key, Vector3 worldPos)
         {
-            var cat = _library.Catalog;
-            if (cat == null || !CueBank.TryGetValue(key, out var bank)) return false;
-            var clips = cat.Clips(bank);
-            if (clips == null || clips.Count == 0) return false;
-            _library.PlaySfx(bank, worldPos);
+            if (!GodotAudioSemanticCatalog.TryResolveRealBank(key, _library.Catalog, out var bank))
+                return false;
+            var prof = GodotAudioSemanticCatalog.GetSpatialProfile(key);
+            var occludeDb = _spatial.IsIndoors ? -2.0f : 0f;
+            _library.PlaySfx(bank, worldPos, prof.BaseVolumeDb + occludeDb);
             return true;
         }
 
@@ -190,7 +188,10 @@ namespace Zombera.GodotSpike
                 enginePitchScale = Math.Round(_spatial.EnginePitchScale, 2),
                 realClipBanks = _library.Catalog?.Banks.Count ?? 0,
                 realClipTotal = _library.Catalog?.TotalClips ?? 0,
-                realClipCached = _library.Catalog?.FromCache ?? false
+                realClipCached = _library.Catalog?.FromCache ?? false,
+                semanticCueMappings = GodotAudioSemanticCatalog.SemanticMappingCount,
+                isIndoors = _spatial.IsIndoors,
+                indoorMuffleDb = Math.Round(_spatial.IndoorMuffleDb, 2)
             };
         }
 
@@ -242,6 +243,7 @@ namespace Zombera.GodotSpike
             _cues["engine_hum"] = BuildToneSweep(0.24f, 68f, 92f, 0.18f, 0.26f, 707);
             _cues["hoof_step"] = BuildDoubleKnock(0.14f, 185f, 240f, 0.36f);
             _cues["rain_bed"] = BuildLoopingRainBed(1.0f, 0.12f, 606);
+            GodotAudioSemanticCatalog.RegisterExtendedProceduralCues(_cues);
         }
 
         private static AudioStreamWav BuildToneSweep(float sec, float f0, float f1, float noiseMix, float gain, int seed)
@@ -253,8 +255,7 @@ namespace Zombera.GodotSpike
             for (var i = 0; i < count; i++)
             {
                 var t = (float)i / count;
-                var freq = f0 + (f1 - f0) * t;
-                phase += 2.0 * Math.PI * freq / SampleRateHz;
+                phase += 2.0 * Math.PI * (f0 + (f1 - f0) * t) / SampleRateHz;
                 var env = MathF.Exp(-t * 5.2f) * MathF.Min(1f, i / 40f);
                 var noise = ((float)rng.NextDouble() * 2f - 1f) * noiseMix;
                 WritePcm16(pcm, i, (MathF.Sin((float)phase) * (1f - noiseMix) + noise) * env * gain);
@@ -273,8 +274,7 @@ namespace Zombera.GodotSpike
                 var t = (float)i / count;
                 var raw = (float)rng.NextDouble() * 2f - 1f;
                 lp = lp * 0.55f + raw * 0.45f;
-                var env = MathF.Exp(-t * decay);
-                WritePcm16(pcm, i, (raw * 0.45f + lp * 0.55f) * env * gain);
+                WritePcm16(pcm, i, (raw * 0.45f + lp * 0.55f) * MathF.Exp(-t * decay) * gain);
             }
             return WrapWav(pcm, false, count);
         }
@@ -288,9 +288,8 @@ namespace Zombera.GodotSpike
             {
                 var local = i < half ? (float)i / half : (float)(i - half) / Math.Max(1, count - half);
                 var freq = i < half ? f1 : f2;
-                var env = MathF.Exp(-local * 7.5f);
-                var s = MathF.Sin(2f * MathF.PI * freq * i / SampleRateHz);
-                WritePcm16(pcm, i, s * env * gain);
+                var s = MathF.Sin(2f * MathF.PI * freq * i / SampleRateHz) * MathF.Exp(-local * 7.5f);
+                WritePcm16(pcm, i, s * gain);
             }
             return WrapWav(pcm, false, count);
         }
@@ -337,13 +336,9 @@ namespace Zombera.GodotSpike
 
         private static AudioStreamWav WrapWav(byte[] pcm, bool loop, int sampleCount) => new()
         {
-            Format = AudioStreamWav.FormatEnum.Format16Bits,
-            MixRate = SampleRateHz,
-            Stereo = false,
+            Format = AudioStreamWav.FormatEnum.Format16Bits, MixRate = SampleRateHz, Stereo = false,
             LoopMode = loop ? AudioStreamWav.LoopModeEnum.Forward : AudioStreamWav.LoopModeEnum.Disabled,
-            LoopBegin = 0,
-            LoopEnd = loop ? sampleCount : 0,
-            Data = pcm
+            LoopBegin = 0, LoopEnd = loop ? sampleCount : 0, Data = pcm
         };
     }
 }
