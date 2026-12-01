@@ -108,6 +108,12 @@ namespace Zombera.GodotSpike
                     Record(delta, snapshot);
                     break;
             }
+
+            // Non-cutaway shots: re-assert the full roof every frame so the interior dresser's proximity
+            // auto-cutaway can't strip it mid-capture (fixes 02 "furnished rooms open to the sky").
+            if ((_phase == Phase.Settle || _phase == Phase.Measure)
+                && _shotIndex < _shots.Length && _shots[_shotIndex].CutawayBuilding < 0)
+                _host.Subsystems.WorldBuilder.SetBuildingRoofCutaway(-1, int.MaxValue);
         }
 
         private void BeginPhase(Phase phase)
