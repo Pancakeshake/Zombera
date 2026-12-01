@@ -33,9 +33,6 @@ namespace Zombera.GodotSpike
         {
             ["SM_Traffic_Signal"] = "SM_PoleMountedTrafficLight",
             ["SM_Bush"] = "SM_Shrub_Mound",
-            ["GA_Pine_A_TerrainLod"] = "SM_Tree_Street", // shortcut: no pine GLB in the edge kit, swap when one lands
-            ["GA_Pine_B_TerrainLod"] = "SM_Tree_Street",
-            ["GA_Pine_C_TerrainLod"] = "SM_Tree_Street",
         };
 
         private readonly string _vehiclesDir;
@@ -53,6 +50,8 @@ namespace Zombera.GodotSpike
         {
             if (_protoByKey.TryGetValue(prefab, out var id)) return id;
             var name = prefab.Replace(" Variant", "").Trim();
+            if (name.StartsWith("GA_Pine", StringComparison.Ordinal) || name.Contains("Conifer"))
+                return _protoByKey[prefab] = AddPine(name);
             if (Aliases.TryGetValue(name, out var alias)) name = alias;
             var mesh = _edge.Raw(name);
             if (mesh == null) return _protoByKey[prefab] = -1;
@@ -74,6 +73,44 @@ namespace Zombera.GodotSpike
             return _protos.Count - 1;
         }
 
+        // A distinct conical dark-evergreen pine: dark-bark trunk + staggered irregular bough tiers, so wooded
+        // hillsides read as conifers instead of repeating the pale street-tree umbrella.
+        private int AddPine(string name)
+        {
+            var mesh = BuildPineMesh();
+            ApplyFoliage(mesh);
+            return AddProto(new ProtoMesh
+            {
+                Name = name, Mesh = mesh, Shadow = true, VisibleM = 0f, BaseH = mesh.GetAabb().Size.Y, IsTree = true,
+            });
+        }
+
+        private static ArrayMesh BuildPineMesh()
+        {
+            var bark = new StandardMaterial3D { AlbedoColor = new Color(0.12f, 0.09f, 0.06f), Roughness = 0.9f, ResourceName = "Bark" };
+            var pine = new StandardMaterial3D { AlbedoColor = new Color(0.09f, 0.18f, 0.09f), Roughness = 0.85f, ResourceName = "PineNeedle" };
+            var mesh = new ArrayMesh();
+            var ts = new SurfaceTool();
+            ts.Begin(Mesh.PrimitiveType.Triangles);
+            ts.AppendFrom(new CylinderMesh { TopRadius = 0.12f, BottomRadius = 0.22f, Height = 2.2f, RadialSegments = 6 }, 0,
+                new Transform3D(Basis.Identity, new Vector3(0f, 1.1f, 0f)));
+            ts.Commit(mesh);
+            mesh.SurfaceSetMaterial(0, bark);
+            var fs = new SurfaceTool();
+            fs.Begin(Mesh.PrimitiveType.Triangles);
+            float[] baseY = { 1.7f, 2.9f, 3.9f };
+            float[] radius = { 1.7f, 1.25f, 0.8f };
+            float[] height = { 1.9f, 1.55f, 1.25f };
+            float[] jitterX = { 0.12f, -0.1f, 0.08f };
+            float[] jitterZ = { -0.08f, 0.11f, -0.06f };
+            for (var t = 0; t < 3; t++)
+                fs.AppendFrom(new CylinderMesh { TopRadius = 0f, BottomRadius = radius[t], Height = height[t], RadialSegments = 7 }, 0,
+                    new Transform3D(Basis.Identity, new Vector3(jitterX[t], baseY[t] + height[t] * 0.5f, jitterZ[t])));
+            fs.Commit(mesh);
+            mesh.SurfaceSetMaterial(1, pine);
+            return mesh;
+        }
+
         private static bool IsVegetation(string name) =>
             name.StartsWith("SM_Tree_", StringComparison.Ordinal) || name.StartsWith("SM_Shrub_", StringComparison.Ordinal)
             || name.StartsWith("SM_Hedge_", StringComparison.Ordinal);
@@ -93,7 +130,10 @@ namespace Zombera.GodotSpike
                 var src = am.SurfaceGetMaterial(s) as BaseMaterial3D;
                 var woody = src != null && (src.ResourceName.Contains("Bark") || src.ResourceName.Contains("Trunk"));
                 var m = new ShaderMaterial { Shader = _foliageShader };
-                m.SetShaderParameter("albedo", src?.AlbedoColor ?? new Color(0.2f, 0.3f, 0.12f));
+                var baseCol = src?.AlbedoColor ?? new Color(0.2f, 0.3f, 0.12f);
+                if (woody && baseCol.R > 0.25f) // pale/glowing trunks -> warm dark bark
+                    baseCol = new Color(baseCol.R * 0.42f, baseCol.G * 0.34f, baseCol.B * 0.26f);
+                m.SetShaderParameter("albedo", baseCol);
                 m.SetShaderParameter("roughness", src?.Roughness ?? 0.85f);
                 m.SetShaderParameter("sway", woody ? 0.08f : 1f);
                 am.SurfaceSetMaterial(s, m);

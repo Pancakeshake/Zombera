@@ -1,6 +1,6 @@
-// RoadHairpinFilletPass.cs — Detects acute road hairpin bends (dot(dirIn, dirOut) < -0.45) both
-// at interior polyline vertices and at degree-2 polyline endpoint joins, replacing pointed miter
-// wedges with G1-continuous cubic-Bezier rounded U-curves so edges & lane markings wrap cleanly.
+// RoadHairpinFilletPass.cs — Detects acute road hairpin bends at interior vertices (single-vertex folds and
+// multi-edge U-turns that double back within ~28 m) and at endpoint joins (degree-2 and acute branch pairs of
+// degree>=3 junctions), replacing pointed miter wedges with cubic-Bezier rounded U-curves so edges wrap cleanly.
 
 using System;
 using System.Collections.Generic;
@@ -20,16 +20,18 @@ namespace Zombera.GodotSpike
         public static int Condition(LoadedWorldSimScene scene)
         {
             if (scene?.Polylines == null || scene.Polylines.Count == 0) return 0;
-            var fixedCount = 0;
-            fixedCount += FilletAcuteDeg2Joins(scene);
+            var joinFix = FilletAcuteJoins(scene);
+            var tipFix = 0;
             for (var i = 0; i < scene.Polylines.Count; i++)
-                fixedCount += FilletAcuteInteriorVertices(scene.Polylines[i], scene.Terrain);
-            if (fixedCount > 0)
-                GD.Print($"[ROAD_HAIRPIN] Rounded {fixedCount} acute hairpin bends");
-            return fixedCount;
+                tipFix += FilletAcuteInteriorVertices(scene.Polylines[i], scene.Terrain);
+            if (joinFix + tipFix > 0)
+                GD.Print($"[ROAD_HAIRPIN] Filleted {joinFix} acute junctions + {tipFix} hairpin tips");
+            return joinFix + tipFix;
         }
 
-        private static int FilletAcuteDeg2Joins(LoadedWorldSimScene scene)
+        // Fillets the single most acute fold-back branch pair in each endpoint cluster, covering both plain degree-2
+        // joins and degree>=3 junctions where two incident branches double back onto each other.
+        private static int FilletAcuteJoins(LoadedWorldSimScene scene)
         {
             var roads = scene.Polylines;
             var clusters = BuildEndpointClusters(roads);
@@ -37,14 +39,20 @@ namespace Zombera.GodotSpike
 
             foreach (var cluster in clusters)
             {
-                if (cluster.Count != 2) continue;
-                var a = cluster[0];
-                var b = cluster[1];
-                if (a.RoadIdx == b.RoadIdx) continue;
-                // Incoming along A is -a.OutDir; outgoing along B is +b.OutDir.
-                var dirIn = -a.OutDir;
-                var dirOut = b.OutDir;
-                if (dirIn.Dot(dirOut) >= AcuteDotThreshold) continue;
+                if (cluster.Count < 2) continue;
+                var bestDot = AcuteDotThreshold;
+                int bi = -1, bj = -1;
+                for (var x = 0; x < cluster.Count; x++)
+                for (var y = x + 1; y < cluster.Count; y++)
+                {
+                    if (cluster[x].RoadIdx == cluster[y].RoadIdx) continue;
+                    // Incoming along x is -x.OutDir; outgoing along y is +y.OutDir — fold-back => dot below threshold.
+                    var dot = (-cluster[x].OutDir).Dot(cluster[y].OutDir);
+                    if (dot < bestDot) { bestDot = dot; bi = x; bj = y; }
+                }
+                if (bi < 0) continue;
+                var a = cluster[bi];
+                var b = cluster[bj];
                 if (TryFilletDeg2Pair(roads[a.RoadIdx], a.AtEnd, roads[b.RoadIdx], b.AtEnd, scene.Terrain))
                     fixedJoins++;
             }
@@ -167,7 +175,9 @@ namespace Zombera.GodotSpike
                     if (cum[i] <= lastArcEndS + 0.25f) continue;
                     var dirIn = ChordDir(pts, i, -1);
                     var dirOut = ChordDir(pts, i, 1);
-                    if (dirIn.Dot(dirOut) >= AcuteDotThreshold)
+                    // Acute if the local chord folds back, OR a tight multi-edge U-turn folds back over <28 m
+                    // (each single vertex looked gentle but the cumulative bend reverses direction).
+                    if (dirIn.Dot(dirOut) >= AcuteDotThreshold && !IsCumulativeHairpin(pts, cum, i))
                     {
                         if (pts[i].DistanceSquaredTo(dst[^1]) > 0.04f)
                         {
@@ -250,6 +260,22 @@ namespace Zombera.GodotSpike
                 arc[k] = u * u * u * pIn + 3f * u * u * t * c1 + 3f * u * t * t * c2 + t * t * t * pOut;
             }
             return arc;
+        }
+
+        // True when the centreline doubles back over a short span: the net direction into vertex i reverses
+        // against the net direction out of it within ~28 m, even if no single vertex angle is acute.
+        private static bool IsCumulativeHairpin(List<Vector2> pts, float[] cum, int i)
+        {
+            const float half = 14f;
+            var lo = i;
+            while (lo > 0 && cum[i] - cum[lo] < half) lo--;
+            var hi = i;
+            while (hi < pts.Count - 1 && cum[hi] - cum[i] < half) hi++;
+            if (lo == i || hi == i) return false;
+            var inDir = pts[i] - pts[lo];
+            var outDir = pts[hi] - pts[i];
+            if (inDir.LengthSquared() < 1e-4f || outDir.LengthSquared() < 1e-4f) return false;
+            return inDir.Normalized().Dot(outDir.Normalized()) < -0.42f; // > ~115 deg cumulative turn
         }
 
         private static Vector2 ChordDir(List<Vector2> pts, int idx, int step)

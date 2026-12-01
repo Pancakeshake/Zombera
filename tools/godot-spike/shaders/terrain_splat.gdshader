@@ -21,11 +21,27 @@ varying vec3 v_world_pos;
 varying vec3 v_world_norm;
 
 float hash21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
-float noise2(vec2 p) { vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hash21(i), hash21(i + vec2(1, 0)), f.x), mix(hash21(i + vec2(0, 1)), hash21(i + vec2(1, 1)), f.x), f.y); }
-float fbm(vec2 p) { float v = 0.0; float amp = 0.5; for (int i = 0; i < 4; i++) { v += amp * noise2(p); p *= 2.03; amp *= 0.5; } return v; }
+// Seamless periodic value noise: cell corners wrap on `period`, so sampling mod(world, 256) never jumps at the tile seam.
+float noise2_tile(vec2 p, vec2 period) {
+	vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
+	float a = hash21(mod(i, period));
+	float b = hash21(mod(i + vec2(1.0, 0.0), period));
+	float c = hash21(mod(i + vec2(0.0, 1.0), period));
+	float d = hash21(mod(i + vec2(1.0, 1.0), period));
+	return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+}
+float fbm_tile(vec2 p, vec2 period) { float v = 0.0; float amp = 0.5; for (int i = 0; i < 4; i++) { v += amp * noise2_tile(p, period); p *= 2.0; period *= 2.0; amp *= 0.5; } return v; }
 
-// Triplanar strata noise so cliff faces are not stretched by the top-down projection.
-float triplanar_rock(vec3 p, vec3 n) { vec3 w = pow(abs(n), vec3(4.0)); w /= (w.x + w.y + w.z); float x = fbm(p.zy * vec2(0.35, 1.1)); float y = fbm(p.xz * 0.35); float z = fbm(p.xy * vec2(0.35, 1.1)); return x * w.x + y * w.y + z * w.z; }
+// Triplanar strata noise, periodic per projection (integer cycles over the 256 m tile) so cliff faces tile seamlessly.
+float triplanar_rock(vec3 pw, vec3 n, float m) {
+	vec3 w = pow(abs(n), vec3(4.0)); w /= (w.x + w.y + w.z);
+	vec3 u = mod(pw, 256.0) / 256.0;
+	vec2 pv = vec2(90.0, 282.0) * m; vec2 ph = vec2(90.0, 90.0) * m;
+	float x = fbm_tile(vec2(u.z, u.y) * pv, pv);
+	float y = fbm_tile(u.xz * ph, ph);
+	float z = fbm_tile(vec2(u.x, u.y) * pv, pv);
+	return x * w.x + y * w.y + z * w.z;
+}
 
 void vertex() { v_world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; v_world_norm = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz); }
 
@@ -37,10 +53,11 @@ void fragment() {
 		min(textureLod(near_cells, nuv + vec2(npad.x, 0.0), 0.0).r, textureLod(near_cells, nuv - vec2(npad.x, 0.0), 0.0).r),
 		min(textureLod(near_cells, nuv + vec2(0.0, npad.y), 0.0).r, textureLod(near_cells, nuv - vec2(0.0, npad.y), 0.0).r));
 	if (far_ground && n_in > 0.5) discard;
-	float macro = fbm(mod(v_world_pos.xz, 256.0) * 0.018);
-	float biome = fbm(mod(v_world_pos.xz, 256.0) * 0.006 + 11.3);
-	float mid = fbm(mod(v_world_pos.xz, 256.0) * 0.11);
-	float micro = noise2(mod(v_world_pos.xz, 256.0) * 1.4);
+	vec2 u = mod(v_world_pos.xz, 256.0) / 256.0;
+	float macro = fbm_tile(u * 5.0 + 3.0, vec2(5.0));
+	float biome = fbm_tile(u * 2.0, vec2(2.0));
+	float mid = fbm_tile(u * 28.0, vec2(28.0));
+	float micro = noise2_tile(u * 320.0, vec2(320.0));
 	float slope = 1.0 - clamp(v_world_norm.y, 0.0, 1.0);
 	float rock_mask = smoothstep(0.30, 0.52, slope + (mid - 0.5) * 0.08);
 	float dirt_mask = smoothstep(0.05, 0.18, slope) * (1.0 - rock_mask * 0.7);
@@ -55,8 +72,8 @@ void fragment() {
 	grass = mix(grass, dirt_color * (0.9 + 0.2 * macro), smoothstep(0.04, 0.14, slope) * 0.40);
 	vec3 col = mix(grass, dirt_color * (0.85 + 0.3 * mid), dirt_mask * 0.72);
 	// Crisper cliff strata: a sharper second octave bands the triplanar rock.
-	float strata = triplanar_rock(mod(v_world_pos, 256.0), v_world_norm);
-	float bands = triplanar_rock(mod(v_world_pos, 256.0) * 2.7, v_world_norm);
+	float strata = triplanar_rock(mod(v_world_pos, 256.0), v_world_norm, 1.0);
+	float bands = triplanar_rock(mod(v_world_pos, 256.0), v_world_norm, 3.0);
 	vec3 rock = rock_color * (0.60 + 0.55 * strata + 0.20 * bands * bands);
 	col = mix(col, rock, rock_mask);
 	// High-altitude alpine crag strata & treeline mottling strictly above town plateau (y > 185 m, source_color linear).
@@ -65,13 +82,21 @@ void fragment() {
 	vec3 peak_rock = alpine_rock * (0.55 + 0.60 * strata + 0.28 * bands);
 	float crag_mask = smoothstep(0.28, 0.68, alpine * 0.75 + slope * 1.15 + (strata - 0.5) * 0.35);
 	col = mix(col, mix(treeline, peak_rock, crag_mask), alpine * 0.88);
+	// Distant ridge relief: finite-difference the strata field to fake faceted slope shading + deepen crag contrast.
+	if (far_ground || alpine > 0.05) {
+		float sx = triplanar_rock(mod(v_world_pos + vec3(2.0, 0.0, 0.0), 256.0), v_world_norm, 1.0) - strata;
+		float sz = triplanar_rock(mod(v_world_pos + vec3(0.0, 0.0, 2.0), 256.0), v_world_norm, 1.0) - strata;
+		vec3 fn = normalize(v_world_norm + vec3(-sx, 0.0, -sz) * (6.0 + 10.0 * alpine));
+		NORMAL = normalize((VIEW_MATRIX * vec4(fn, 0.0)).xyz);
+		col *= 0.80 + 0.40 * smoothstep(0.35, 0.65, strata);
+	}
 	col = mix(col, sand_color * (0.9 + 0.2 * micro), sand_mask * (1.0 - rock_mask));
 	col *= 0.92 + 0.16 * micro;
 	// Wet sand: darker and glossier at the waterline, always; rain wets everything.
 	float wet_sand = sand_mask * smoothstep(0.2, 1.0, shore);
 	float wet = max(wetness * 0.65, wet_sand * 0.45);
 	// Rain puddles collect in flat low-frequency hollows.
-	float hollow = smoothstep(0.52, 0.62, fbm(mod(v_world_pos.xz, 256.0) * 0.045 + 7.3)) * (1.0 - smoothstep(0.015, 0.05, slope));
+	float hollow = smoothstep(0.52, 0.62, fbm_tile(u * 12.0 + 7.0, vec2(12.0))) * (1.0 - smoothstep(0.015, 0.05, slope));
 	float puddle = wetness * hollow * (1.0 - rock_mask);
 	col *= mix(1.0, 0.62, wet);
 	col = mix(col, col * 0.45 + vec3(0.02, 0.025, 0.03), puddle);
