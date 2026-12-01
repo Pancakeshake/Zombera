@@ -40,6 +40,27 @@ namespace Zombera.GodotSpike
             vehicleAnchors.Add(new Vector2(ox, oz));
         }
 
+        // R31-C4 02 #3: a real delivery van staged +8.5 m down-curb (into the right/foreground) from MARKET's
+        // entrance, facing parallel to the curb, with a crate stack + 2 cones at its rear doors so the near-field
+        // curbside reads as an active storefront loading bay. Doorway/steps stay clear; clear of 05's combat center.
+        private void StageMarketLoadingBay(
+            float cx, float cz, float bayOut, Vector3 wRight, Vector3 wOut,
+            float townX, float townZ, List<Vector2> vehicleAnchors, ShopfrontBuffers buf)
+        {
+            const float downCurb = 8.5f; // +7..10 m down-curb from the entrance, keeping the through-lane clear
+            float vanX = cx + wOut.X * bayOut + wRight.X * downCurb;
+            float vanZ = cz + wOut.Z * bayOut + wRight.Z * downCurb;
+            float dtx = vanX - townX, dtz = vanZ - townZ;
+            if (dtx * dtx + dtz * dtz < 18f * 18f) return; // keep clear of 05's combat center
+            if (HasAnchorWithin(vehicleAnchors, vanX, vanZ, 10f) || InDriveway(vanX, vanZ)) return;
+            float roadY = SampleNearestRoadDeckY(vanX, vanZ);
+            PlaceCurbDeliveryVan(vanX, roadY, vanZ, wRight);
+            EmitSlattedCargoCluster(cx, roadY, cz, bayOut - 0.20f, downCurb - 2.6f, wRight, wOut, withTarp: false, buf);
+            EmitTrafficCone(cx, roadY, cz, bayOut + 1.05f, downCurb - 3.3f, wRight, wOut, buf);
+            EmitTrafficCone(cx, roadY, cz, bayOut + 1.05f, downCurb - 1.9f, wRight, wOut, buf);
+            vehicleAnchors.Add(new Vector2(vanX, vanZ));
+        }
+
         private int ResolveCurbVanProto(float x, float z)
         {
             int start = (int)(Hash2(x, z) * 5f) % 5;
