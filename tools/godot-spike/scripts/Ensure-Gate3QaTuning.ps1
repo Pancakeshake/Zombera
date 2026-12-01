@@ -33,7 +33,7 @@ if (Test-Path -LiteralPath $runnerFull) {
     if ($norm -notmatch 'NonTeleportSettleFrames') {
         $norm = $norm.Replace(
             'private const int SettleFrames = 60;          // minimum settle before the stability gate',
-            'private const int TeleportSettleFrames = 40;  // settle after map-jump shots (03, 01)' + "`n        " + 'private const int NonTeleportSettleFrames = 20; // settle for same-cluster shots (02,04,05,08,06,07)'
+            'private const int FirstShotWarmupFrames = 90;  // EXP-061: cold-GPU boost warm-up on shot 0 (500 MHz -> ~2100 MHz)' + "`n        " + 'private const double FirstShotMinWarmupSec = 1.8; // minimum continuous GPU warm-up seconds before recording shot 0' + "`n        " + 'private const int MeasureTrimLeadFrames = 2;   // EXP-061: discard first 2 transition frames per shot before recording' + "`n        " + 'private const int TeleportSettleFrames = 40;  // settle after map-jump shots (03, 01)' + "`n        " + 'private const int NonTeleportSettleFrames = 20; // settle for same-cluster shots (02,04,05,08,06,07)'
         )
         $norm = $norm.Replace(
             'private const int StableWindow = 24;          // frames checked for GPU-time stability',
@@ -46,21 +46,26 @@ if (Test-Path -LiteralPath $runnerFull) {
             'string[] names = { "stremio-shell", "stremio-shell-ng", "stremio-runtime", "obs64", "obs32" };'
         )
     }
+    $gpuClockWarmupPatched = $false
     if ($norm -notmatch 'MaxGpuWobbleSettleFrames') {
         $norm = $norm.Replace(
             'private const int MaxSettleFrames = 900; // streaming after a camera jump must not hang a shot',
-            'private const int MaxSettleFrames = 900; // streaming after a camera jump must not hang a shot' + "`n        " + 'private const int MaxGpuWobbleSettleFrames = 240; // cap non-streaming GPU wobble wait (EXP-047)' + "`n        " + 'private int _lastSettleFrames; private bool _lastSettleStable; private double _lastSettleMinGpu, _lastSettleMaxGpu;'
+            'private const int MaxSettleFrames = 900; // streaming after a camera jump must not hang a shot' + "`n        " + 'private const int MaxGpuWobbleSettleFrames = 240; // cap non-streaming GPU wobble wait (EXP-047)' + "`n        " + 'private int _lastSettleFrames; private bool _lastSettleStable; private double _lastSettleMinGpu, _lastSettleMaxGpu;' + "`n        " + 'private double _settleElapsedSec; private int _measureLeadSkipped;'
         )
         $settleReplacement = @'
-                    var minSettle = (_shotIndex < 2 || _shots[_shotIndex].Horde >= 100) ? TeleportSettleFrames : NonTeleportSettleFrames;
+                    _settleElapsedSec += delta;
+                    var isFirstShot = (_shotIndex == 0);
+                    var minSettle = isFirstShot ? FirstShotWarmupFrames : ((_shotIndex < 2 || _shots[_shotIndex].Horde >= 100) ? TeleportSettleFrames : NonTeleportSettleFrames);
+                    var warmupReady = !isFirstShot || (_phaseFrame >= FirstShotWarmupFrames && _settleElapsedSec >= FirstShotMinWarmupSec);
                     var streaming = StreamingBusy();
                     var stable = !streaming && GpuStable();
-                    if (_phaseFrame >= MaxSettleFrames || (!streaming && _phaseFrame >= MaxGpuWobbleSettleFrames) || (_phaseFrame >= minSettle && stable))
+                    if (_phaseFrame >= MaxSettleFrames || (!streaming && warmupReady && _phaseFrame >= MaxGpuWobbleSettleFrames) || (_phaseFrame >= minSettle && warmupReady && stable))
                     {
                         _lastSettleFrames = _phaseFrame; _lastSettleStable = stable;
                         double gMin = double.MaxValue, gMax = 0.0;
                         foreach (var gv in _settleGpu) { if (gv > 0.0) { if (gv < gMin) gMin = gv; if (gv > gMax) gMax = gv; } }
                         _lastSettleMinGpu = gMin < double.MaxValue ? gMin : 0.0; _lastSettleMaxGpu = gMax;
+                        if (isFirstShot) GD.Print($"[QA_GPU_WARMUP] shot={_shots[0].Name} frames={_phaseFrame} elapsedSec={_settleElapsedSec:F2} stable={stable} gpu={_lastSettleMinGpu:F1}..{_lastSettleMaxGpu:F1}ms");
                         BeginPhase(Phase.Measure);
                     }
 '@.Replace("`r`n", "`n").TrimEnd("`n")
@@ -69,9 +74,20 @@ if (Test-Path -LiteralPath $runnerFull) {
             $settleReplacement
         )
         $norm = $norm.Replace(
+            "            _phase = phase;`n            _phaseFrame = 0;",
+            "            _phase = phase;`n            _phaseFrame = 0;`n            _settleElapsedSec = 0.0;`n            _measureLeadSkipped = 0;"
+        )
+        $norm = $norm.Replace(
+            "        private void Record(double delta, in GodotPerfSnapshot snapshot)`n        {`n            _frameMs[_sampleCount] = delta * 1000.0;",
+            "        private void Record(double delta, in GodotPerfSnapshot snapshot)`n        {`n            if (_measureLeadSkipped < MeasureTrimLeadFrames) { _measureLeadSkipped++; return; }`n            _frameMs[_sampleCount] = delta * 1000.0;"
+        )
+        $norm = $norm.Replace(
             '$"gpuP99Ms={_stats[_shotIndex].GpuP99Ms:F2} vfxSpikeMs={_stats[_shotIndex].VfxSpikeMs:F2}");',
             '$"gpuP99Ms={_stats[_shotIndex].GpuP99Ms:F2} vfxSpikeMs={_stats[_shotIndex].VfxSpikeMs:F2} settle={_lastSettleFrames}f(ok={_lastSettleStable} gpu={_lastSettleMinGpu:F1}..{_lastSettleMaxGpu:F1}ms)");'
         )
+        $gpuClockWarmupPatched = ($norm -match 'QA_GPU_WARMUP') -and ($norm -match 'MeasureTrimLeadFrames')
+    } else {
+        $gpuClockWarmupPatched = ($norm -match 'QA_GPU_WARMUP') -and ($norm -match 'MeasureTrimLeadFrames')
     }
     if ($norm -notmatch 'FlushPendingPngSaves\(\)') {
         $norm = $norm.Replace(
@@ -183,7 +199,7 @@ if (Test-Path -LiteralPath $planFull) {
     $origP = $normP
     $arrMatch = [regex]::Match($normP, '(?s)(return\s+new\[\]\s*\n\s*\{\n)(.*?)(\n\s*\};)')
     if ($arrMatch.Success) {
-        $rawLines = @($arrMatch.Groups[2].Value -split "`n" | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
+        $rawLines = @($arrMatch.Groups[2].Value -split "`n" | Where-Object { -not [string]::IsNullOrWhiteSpace($_) -and $_.Trim() -notlike '//*' })
         $parsedShots = New-Object System.Collections.ArrayList
         $allValid = $true
         foreach ($rl in $rawLines) {
@@ -333,5 +349,5 @@ if ($changed.Count -gt 0 -and -not $NoCommit) {
     orderSource = $orderSource; prevCritiquePath = $PrevCritiquePath; shotOrder = @($finalShotOrder.ToArray())
     fastClusterPatched = $fastClusterPatched; vfxClockStepPatched = $vfxClockStepPatched
     vfxBimodalGuardPatched = $vfxBimodalGuardPatched; shotTelemetryPatched = $shotTelemetryPatched
-    cutawayRestorePatched = $cutawayRestorePatched
+    cutawayRestorePatched = $cutawayRestorePatched; gpuClockWarmupPatched = $gpuClockWarmupPatched
 } | ConvertTo-Json -Compress

@@ -245,6 +245,8 @@ function Get-GodotAutonomyGuardsReport([string]$ScriptsDir, [object]$FastLoop) {
         shaderNoReturnAndHostPerfContext = ($invScriptTxt -match 'SHADER_NO_RETURN_IN_PROCESSOR') -and ($mergeScriptTxt -match 'SHADER_NO_RETURN_IN_PROCESSOR') -and ($qaTuneTxt -match 'gpuOscillationDetected') -and ($qaTuneTxt -match 'gpuBoostMinMs') -and ($criticHelpersTxt -match 'hostGpuThrottleNote')
         # EXP-060 active-worktree SHA256 content hash for zkit1 v2 + ApplyShot cutaway restore guard
         kitCacheContentHashGuard = ($terrainFastTxt -match 'ComputeKitSourceContentHash') -and ($terrainFastTxt -match 'ProjectSettings\.GlobalizePath') -and ($terrainFastTxt -match 'GodotKitBuildingStreamer\.RoofDetails\.cs') -and ($qaTuneTxt -match 'SetBuildingRoofCutaway\(-1,\s*int\.MaxValue\)') -and ($invScriptTxt -match 'cutaway_restore_guard')
+        # EXP-061 cold-GPU shot-0 boost warm-up (90f / >=1.8s) + 2-frame lead transition trim
+        gpuClockWarmupGuard = ($qaTuneTxt -match 'FirstShotWarmupFrames\s*=\s*90') -and ($qaTuneTxt -match 'FirstShotMinWarmupSec\s*=\s*1\.8') -and ($qaTuneTxt -match 'MeasureTrimLeadFrames\s*=\s*2') -and ($qaTuneTxt -match 'QA_GPU_WARMUP') -and ($invScriptTxt -match 'gpu_clock_warmup_guard')
     }
     return [pscustomobject]@{ LaneADispatchGuard = $laneADispatchGuard; AutonomyGuards = $autonomyGuards }
 }
