@@ -430,6 +430,10 @@ namespace Zombera.GodotSpike
             GD.Print(pathsTest.FormatSmokeLine());
             var streetCacheTest = GodotStreetscapeDiskCache.RunHeadlessSelfTest();
             GD.Print(streetCacheTest.FormatSmokeLine());
+            var kitCacheTest = GodotKitAssignDiskCache.RunHeadlessSelfTest();
+            GD.Print(kitCacheTest.FormatSmokeLine());
+            var terrainFastTest = GodotTerrainFastBuild.RunHeadlessSelfTest();
+            GD.Print(terrainFastTest.FormatSmokeLine());
             var eventsTest = _worldEvents.RunHeadlessSelfTest();
             GD.Print(eventsTest.FormatSmokeLine());
             var diagTest = (_subsystems.GameplaySystem as GodotPlaytestController)?.DiagHelp.RunHeadlessSelfTest();
@@ -443,7 +447,7 @@ namespace Zombera.GodotSpike
                 $"Props={s.InteriorProps} Sockets={s.InteriorSockets} Jolt={s.JoltColliders} " +
                 $"NavMs={s.LastNavBakeMs:F1} PlayerGlb={s.PlayerGlbLoaded}");
             _coop.Dispose();
-            GetTree().Quit(coop.Ok && saveTest.Ok && minimapTest.Ok && compassTest.Ok && combatFbOk && unitBarsOk && pathsTest.Ok && streetCacheTest.Ok && eventsTest.Ok && (diagTest?.Ok != false) && startsTest.Ok ? 0 : 1);
+            GetTree().Quit(coop.Ok && saveTest.Ok && minimapTest.Ok && compassTest.Ok && combatFbOk && unitBarsOk && pathsTest.Ok && streetCacheTest.Ok && kitCacheTest.Ok && terrainFastTest.Ok && eventsTest.Ok && (diagTest?.Ok != false) && startsTest.Ok ? 0 : 1);
         }
     }
 }

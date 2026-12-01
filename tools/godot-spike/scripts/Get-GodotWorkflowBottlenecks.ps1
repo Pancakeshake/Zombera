@@ -329,6 +329,9 @@ $pngAsyncPath = Join-Path $PSScriptRoot 'ZomberaMain.PngAsync.cs'
 $qaTunePath = Join-Path $PSScriptRoot 'Ensure-Gate3QaTuning.ps1'
 $streetCacheCs = Join-Path $PSScriptRoot 'WorldCache\GodotStreetscapeDiskCache.cs'
 $streetCachePs = Join-Path $PSScriptRoot 'Ensure-Gate3StreetCache.ps1'
+$kitCacheCs = Join-Path $PSScriptRoot 'WorldCache\GodotKitAssignDiskCache.cs'
+$terrainFastCs = Join-Path $PSScriptRoot 'WorldCache\GodotTerrainFastBuild.cs'
+$terrainFastPs = Join-Path $PSScriptRoot 'Ensure-Gate3TerrainFast.ps1'
 $hasVisualInvGate = (Test-Path -LiteralPath $invScriptPath)
 $mergeScriptTxt = if (Test-Path -LiteralPath $mergeScriptPath) { [System.IO.File]::ReadAllText($mergeScriptPath) } else { '' }
 $hasPerfRegGuard = ($mergeScriptTxt -match 'gate3-baseline\.json')
@@ -341,6 +344,7 @@ $hasFastShotPreflight = (Test-Path -LiteralPath $fastShotPath) -and ([System.IO.
 $hasLaneAWorkpack = (Test-Path -LiteralPath $workpackPath)
 $hasAsyncAtomicPng = (Test-Path -LiteralPath $pngAsyncPath) -and (Test-Path -LiteralPath $qaTunePath)
 $hasStreetDiskCache = (Test-Path -LiteralPath $streetCacheCs) -and (Test-Path -LiteralPath $streetCachePs)
+$hasParTerrainKit = (Test-Path -LiteralPath $kitCacheCs) -and (Test-Path -LiteralPath $terrainFastCs) -and (Test-Path -LiteralPath $terrainFastPs)
 
 $laneADispatchGuard = [ordered]@{
     maxMinutes = $guardMaxMin
@@ -366,6 +370,7 @@ $autonomyGuards = [ordered]@{
     asyncAtomicPngSave = $hasAsyncAtomicPng
     asymmetricRefResize = $hasAsymRefResize
     streetscapeDiskCache = $hasStreetDiskCache
+    parallelTerrainAndKitCache = $hasParTerrainKit
 }
 
 $sw.Stop()
