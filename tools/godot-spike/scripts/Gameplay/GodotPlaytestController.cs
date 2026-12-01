@@ -199,6 +199,7 @@ namespace Zombera.GodotSpike
             if (_buildModeActive) SyncGhostVisualTransform();
             SyncWorldRendererAnchor(frame);
             var anchorXZ = ResolveActionAnchorXZ();
+            _hostMain?.WorldEvents?.UpdateProximityPrompts(anchorXZ, showRadio);
             var anchorYaw = _actors?.PlayerRoot != null ? _actors.PlayerRoot.Rotation.Y : (_camera != null ? _camera.YawRad + Mathf.Pi : 0f);
             _driveCtrl.SyncMountState(_cachedPlaytest?.WorldMeta, anchorXZ, anchorYaw, SampleWalkableGroundY(anchorXZ.X, anchorXZ.Y));
             if (_camera != null) _camera.SuppressWasdPan = _driveCtrl.IsActive;
@@ -263,7 +264,14 @@ namespace Zombera.GodotSpike
                     _lastActionToast = paused ? "Tactical Pause (||)" : "Tactical Resume (1x)";
                     break;
                 }
-                case Key.F: ExecuteSimplePlaytestAction("inventory.loot"); break;
+                case Key.F:
+                    if (_hostMain?.WorldEvents?.TryClaimNearestSupplyDrop(ResolveActionAnchorXZ(), _audio, out var dropToast) == true)
+                    {
+                        _lastActionToast = dropToast;
+                        _cachedPlaytest = TryFetchPlaytestState();
+                    }
+                    else ExecuteSimplePlaytestAction("inventory.loot");
+                    break;
                 case Key.Q: if (!_buildModeActive) ExecuteSimplePlaytestAction("combat.block"); break;
                 case Key.G: if (!_buildModeActive) ExecuteSimplePlaytestAction("combat.dodge"); break;
                 case Key.E: if (!_buildModeActive) ExecuteSimplePlaytestAction("vehicle.enter"); break;

@@ -188,7 +188,7 @@ namespace Zombera.GodotSpike
                 "coop/stress-test", "coop/mods",
                 "horde/stress-bench", "horde/mega-mode", "horde/lure", "horde/status",
                 "outbreak/heatmap", "outbreak/noise-pulse",
-                "events/feed", "events/trigger"
+                "events/feed", "events/trigger", "events/claim-drop"
             };
             req.CompleteJson(200, JsonSerializer.Serialize(new { ok = true, engine = "godot-4.7.2", pid, port = _port, capabilities = caps }));
         }

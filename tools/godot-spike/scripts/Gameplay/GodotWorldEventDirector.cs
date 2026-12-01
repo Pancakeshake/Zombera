@@ -28,6 +28,7 @@ namespace Zombera.GodotSpike
         public List<string> LootItems { get; init; } = new();
         public int TraderDiscountPct { get; init; }
         public bool Looted { get; set; }
+        public bool IsLooted { get; set; }
     }
 
     public sealed record WorldEventsFeedSnapshot(
@@ -36,25 +37,27 @@ namespace Zombera.GodotSpike
         List<ActiveWorldEventDto> ActiveSupplyDrops, List<RadioDispatchDto> Dispatches);
 
     public sealed record WorldEventsSelfTestResult(
-        bool Ok, int Dispatches, int EventsTriggered, bool SupplyDropOk, bool SurgeOk)
+        bool Ok, int Dispatches, int EventsTriggered, bool SupplyDropOk, bool SurgeOk, bool ClaimDropOk)
     {
         public string FormatSmokeLine() =>
-            $"[WorldEvents] SelfTest={(Ok ? "PASS" : "FAIL")} Dispatches={Dispatches} EventsTriggered={EventsTriggered} SupplyDropOk={SupplyDropOk} SurgeOk={SurgeOk}";
+            $"[WorldEvents] SelfTest={(Ok ? "PASS" : "FAIL")} Dispatches={Dispatches} EventsTriggered={EventsTriggered} SupplyDropOk={SupplyDropOk} SurgeOk={SurgeOk} ClaimDropOk={ClaimDropOk}";
     }
 
-    public sealed class GodotWorldEventDirector
+    public sealed partial class GodotWorldEventDirector
     {
         public const int MaxDispatches = 16;
+        public const float ClaimProximityMeters = 8.0f;
         private const int MaxSupplyDropVisuals = 6;
         private const float AmbientEventIntervalSec = 120f;
 
         private sealed class SupplyDropVisual
         {
             public ActiveWorldEventDto Meta;
-            public Node3D Root, CrateRig, ParachuteRig, GroundCanopy;
+            public Node3D Root, CrateRig, LidPivot, InteriorLoot, ParachuteRig, GroundCanopy, FlareBeam, FlareTip;
             public MeshInstance3D[] SmokePuffs;
             public OmniLight3D FlareLight;
-            public float DropAltitude, Phase;
+            public Label3D PromptLabel;
+            public float DropAltitude, Phase, LidAngleDeg, LidTargetDeg;
         }
 
         private readonly List<RadioDispatchDto> _dispatches = new(MaxDispatches);
@@ -63,13 +66,14 @@ namespace Zombera.GodotSpike
 
         private Node3D _eventsRoot;
         private LoadedWorldSimScene _scene;
+        private GameSimWorldHost _simHost;
         private GodotOutbreakHeatmapBridge _outbreak;
         private GodotBaseFortificationSystem _fortifications;
         private GodotWalkableSurfaceSampler _walkable;
         private Action<WeatherPreset> _weatherSetter;
         private Vector2 _cityCenter;
 
-        private StandardMaterial3D _matCrateOlive, _matCrateSteel, _matCrateStripe, _matCrossWhite;
+        private StandardMaterial3D _matCrateOlive, _matCrateSteel, _matCrateStripe, _matCrossWhite, _matCrateDark, _matPackMed, _matPackAmmo;
         private StandardMaterial3D _matChute, _matFlareBrass, _matFlareTip, _matSmokeCrimson, _matSmokeCore;
 
         private int _nextDispatchId, _nextEventId, _totalTriggered, _supplyDropsSpawned, _surgesTriggered;
@@ -87,6 +91,7 @@ namespace Zombera.GodotSpike
             GodotWalkableSurfaceSampler walkable, Vector2 cityCenter, Action<WeatherPreset> weatherSetter = null)
         {
             _scene = scene;
+            _simHost = simHost;
             _outbreak = outbreak;
             _fortifications = fortifications;
             _walkable = walkable;
@@ -193,14 +198,17 @@ namespace Zombera.GodotSpike
         {
             var beforeSurges = _outbreak?.SurgeCount ?? 0;
             var (dropEv, _) = TriggerEvent(WorldEventKind.SupplyDrop, _cityCenter.X + 8f, _cityCenter.Y - 6f, immediate: true);
-            var dropOk = _drops.Count > 0 && GodotObject.IsInstanceValid(_drops[^1].Root) && dropEv.LootItems.Count >= 3;
+            var dropVis = _drops.Count > 0 ? _drops[^1] : null;
+            var dropOk = dropVis != null && GodotObject.IsInstanceValid(dropVis.Root) && dropEv.LootItems.Count >= 3 && !dropEv.IsLooted && dropVis.FlareLight.Visible;
+            var claim = ClaimSupplyDrop(dropEv.Id, null, null, ignoreRange: true, immediate: true, audio: null);
+            var claimOk = claim.Claimed && dropEv.IsLooted && dropVis != null && dropVis.LidAngleDeg <= -109f && !dropVis.FlareLight.Visible && !dropVis.FlareBeam.Visible && claim.ItemsTransferred > 0;
             TriggerEvent(WorldEventKind.HordeSurge, _cityCenter.X + 95f, _cityCenter.Y - 70f, immediate: true);
             var surgeOk = _surgesTriggered > 0 && (_outbreak == null || _outbreak.SurgeCount > beforeSurges);
             TriggerEvent(WorldEventKind.TraderCaravan);
             TriggerEvent(WorldEventKind.NightfallAlert);
 
-            var ok = dropOk && surgeOk && TraderDiscountActive && _dispatches.Count > 0 && _dispatches.Count <= MaxDispatches;
-            return new WorldEventsSelfTestResult(ok, _dispatches.Count, _totalTriggered, dropOk, surgeOk);
+            var ok = dropOk && claimOk && surgeOk && TraderDiscountActive && _dispatches.Count > 0 && _dispatches.Count <= MaxDispatches;
+            return new WorldEventsSelfTestResult(ok, _dispatches.Count, _totalTriggered, dropOk, surgeOk, claimOk);
         }
 
         private (ActiveWorldEventDto, RadioDispatchDto) TriggerSupplyDrop(float x, float z, bool immediate)
@@ -294,17 +302,26 @@ namespace Zombera.GodotSpike
 
             var crateRig = new Node3D { Name = "CrateRig", Position = new Vector3(0f, immediate ? 0f : 18f, 0f) };
             root.AddChild(crateRig);
-            AddBox(crateRig, "CrateBody", new Vector3(1.55f, 1.05f, 1.15f), new Vector3(0f, 0.54f, 0f), _matCrateOlive);
-            AddBox(crateRig, "SteelLid", new Vector3(1.64f, 0.14f, 1.24f), new Vector3(0f, 1.08f, 0f), _matCrateSteel);
+            AddBox(crateRig, "CrateBody", new Vector3(1.55f, 1.00f, 1.15f), new Vector3(0f, 0.52f, 0f), _matCrateOlive);
+            AddBox(crateRig, "CrateInterior", new Vector3(1.38f, 0.08f, 0.98f), new Vector3(0f, 1.00f, 0f), _matCrateDark);
             AddBox(crateRig, "SteelBase", new Vector3(1.64f, 0.12f, 1.24f), new Vector3(0f, 0.06f, 0f), _matCrateSteel);
-            AddBox(crateRig, "HazardStripe", new Vector3(1.58f, 0.14f, 1.18f), new Vector3(0f, 0.56f, 0f), _matCrateStripe);
-            AddBox(crateRig, "MedCrossH", new Vector3(0.42f, 0.12f, 1.20f), new Vector3(0f, 0.78f, 0f), _matCrossWhite);
-            AddBox(crateRig, "MedCrossV", new Vector3(0.12f, 0.36f, 1.20f), new Vector3(0f, 0.78f, 0f), _matCrossWhite);
+            AddBox(crateRig, "HazardStripe", new Vector3(1.58f, 0.14f, 1.18f), new Vector3(0f, 0.54f, 0f), _matCrateStripe);
+            AddBox(crateRig, "MedCrossH", new Vector3(0.42f, 0.12f, 1.20f), new Vector3(0f, 0.76f, 0f), _matCrossWhite);
+            AddBox(crateRig, "MedCrossV", new Vector3(0.12f, 0.36f, 1.20f), new Vector3(0f, 0.76f, 0f), _matCrossWhite);
+
+            var interiorLoot = new Node3D { Name = "InteriorLoot" };
+            crateRig.AddChild(interiorLoot);
+            AddBox(interiorLoot, "MedPackA", new Vector3(0.44f, 0.20f, 0.36f), new Vector3(-0.34f, 1.08f, 0.14f), _matPackMed);
+            AddBox(interiorLoot, "AmmoBoxA", new Vector3(0.52f, 0.22f, 0.34f), new Vector3(0.32f, 1.09f, -0.10f), _matPackAmmo);
+
+            var lidPivot = new Node3D { Name = "LidPivot", Position = new Vector3(0f, 1.04f, -0.58f) };
+            crateRig.AddChild(lidPivot);
+            AddBox(lidPivot, "SteelLid", new Vector3(1.64f, 0.14f, 1.24f), new Vector3(0f, 0.05f, 0.58f), _matCrateSteel);
+            AddBox(lidPivot, "LidTrim", new Vector3(1.56f, 0.04f, 0.18f), new Vector3(0f, 0.13f, 0.58f), _matCrateStripe);
 
             var chuteRig = new Node3D { Name = "ParachuteRig", Visible = !immediate };
             crateRig.AddChild(chuteRig);
-            var canopy = new MeshInstance3D { Mesh = new SphereMesh { Radius = 2.4f, Height = 2.2f, IsHemisphere = true }, MaterialOverride = _matChute, Position = new Vector3(0f, 4.2f, 0f) };
-            chuteRig.AddChild(canopy);
+            chuteRig.AddChild(new MeshInstance3D { Mesh = new SphereMesh { Radius = 2.4f, Height = 2.2f, IsHemisphere = true }, MaterialOverride = _matChute, Position = new Vector3(0f, 4.2f, 0f) });
 
             var groundCanopy = new Node3D { Name = "CollapsedChute", Visible = immediate };
             root.AddChild(groundCanopy);
@@ -312,8 +329,10 @@ namespace Zombera.GodotSpike
 
             // Signal flare canister + wispy rising crimson smoke column
             root.AddChild(new MeshInstance3D { Mesh = new CylinderMesh { TopRadius = 0.08f, BottomRadius = 0.10f, Height = 0.36f }, MaterialOverride = _matFlareBrass, Position = new Vector3(1.12f, 0.18f, 0.32f) });
-            root.AddChild(new MeshInstance3D { Mesh = new SphereMesh { Radius = 0.13f, Height = 0.26f }, MaterialOverride = _matFlareTip, Position = new Vector3(1.12f, 0.40f, 0.32f) });
-            root.AddChild(new MeshInstance3D { Mesh = new CylinderMesh { TopRadius = 0.14f, BottomRadius = 0.05f, Height = 12.5f }, MaterialOverride = _matSmokeCore, Position = new Vector3(1.12f, 6.65f, 0.32f), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
+            var flareTip = new MeshInstance3D { Name = "FlareTip", Mesh = new SphereMesh { Radius = 0.13f, Height = 0.26f }, MaterialOverride = _matFlareTip, Position = new Vector3(1.12f, 0.40f, 0.32f) };
+            root.AddChild(flareTip);
+            var flareBeam = new MeshInstance3D { Name = "FlareBeam", Mesh = new CylinderMesh { TopRadius = 0.14f, BottomRadius = 0.05f, Height = 12.5f }, MaterialOverride = _matSmokeCore, Position = new Vector3(1.12f, 6.65f, 0.32f), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+            root.AddChild(flareBeam);
 
             var puffs = new MeshInstance3D[9];
             for (var i = 0; i < puffs.Length; i++)
@@ -326,7 +345,21 @@ namespace Zombera.GodotSpike
             var light = new OmniLight3D { Position = new Vector3(1.12f, 1.15f, 0.32f), LightColor = new Color(1.0f, 0.26f, 0.20f), LightEnergy = 3.0f, OmniRange = 13f, ShadowEnabled = false };
             root.AddChild(light);
 
-            _drops.Add(new SupplyDropVisual { Meta = meta, Root = root, CrateRig = crateRig, ParachuteRig = chuteRig, GroundCanopy = groundCanopy, SmokePuffs = puffs, FlareLight = light, DropAltitude = immediate ? 0f : 18f });
+            var prompt = new Label3D
+            {
+                Name = "ClaimPrompt3D", Position = new Vector3(0f, 2.35f, 0f), Visible = false,
+                Text = "[F] CLAIM SUPPLY DROP — MEDKITS & AMMO", FontSize = 36, OutlineSize = 10, PixelSize = 0.0065f,
+                Billboard = BaseMaterial3D.BillboardModeEnum.Enabled, NoDepthTest = true,
+                Modulate = new Color(0.97f, 0.94f, 0.88f), OutlineModulate = new Color(0.55f, 0.09f, 0.12f)
+            };
+            root.AddChild(prompt);
+
+            _drops.Add(new SupplyDropVisual
+            {
+                Meta = meta, Root = root, CrateRig = crateRig, LidPivot = lidPivot, InteriorLoot = interiorLoot,
+                ParachuteRig = chuteRig, GroundCanopy = groundCanopy, FlareBeam = flareBeam, FlareTip = flareTip,
+                SmokePuffs = puffs, FlareLight = light, PromptLabel = prompt, DropAltitude = immediate ? 0f : 18f
+            });
         }
 
         private void AnimateSupplyDrops(float dt)
@@ -342,6 +375,14 @@ namespace Zombera.GodotSpike
                     d.CrateRig.Position = new Vector3(0f, d.DropAltitude, 0f);
                     if (d.DropAltitude <= 0f) { d.ParachuteRig.Visible = false; d.GroundCanopy.Visible = true; }
                 }
+                if (MathF.Abs(d.LidAngleDeg - d.LidTargetDeg) > 0.25f)
+                {
+                    var step = MathF.Sign(d.LidTargetDeg - d.LidAngleDeg) * MathF.Min(MathF.Abs(d.LidTargetDeg - d.LidAngleDeg), dt * 260f);
+                    d.LidAngleDeg += step;
+                    d.LidPivot.RotationDegrees = new Vector3(d.LidAngleDeg, 0f, 0f);
+                }
+                if (d.Meta.IsLooted) continue;
+
                 d.FlareLight.LightEnergy = 2.6f + MathF.Sin(d.Phase * 9.5f) * 0.55f;
                 for (var p = 0; p < d.SmokePuffs.Length; p++)
                 {
@@ -361,6 +402,9 @@ namespace Zombera.GodotSpike
         {
             _matCrateOlive = new StandardMaterial3D { AlbedoColor = new Color(0.24f, 0.31f, 0.20f), Roughness = 0.72f, Metallic = 0.18f };
             _matCrateSteel = new StandardMaterial3D { AlbedoColor = new Color(0.18f, 0.20f, 0.23f), Roughness = 0.45f, Metallic = 0.65f };
+            _matCrateDark = new StandardMaterial3D { AlbedoColor = new Color(0.08f, 0.09f, 0.10f), Roughness = 0.90f };
+            _matPackMed = new StandardMaterial3D { AlbedoColor = new Color(0.20f, 0.64f, 0.38f), Roughness = 0.58f };
+            _matPackAmmo = new StandardMaterial3D { AlbedoColor = new Color(0.68f, 0.54f, 0.22f), Roughness = 0.44f, Metallic = 0.55f };
             _matCrateStripe = new StandardMaterial3D { AlbedoColor = new Color(0.86f, 0.17f, 0.21f), Roughness = 0.55f, EmissionEnabled = true, Emission = new Color(0.55f, 0.08f, 0.10f), EmissionEnergyMultiplier = 0.5f };
             _matCrossWhite = new StandardMaterial3D { AlbedoColor = new Color(0.93f, 0.92f, 0.89f), Roughness = 0.65f };
             _matChute = new StandardMaterial3D { AlbedoColor = new Color(0.68f, 0.60f, 0.44f), Roughness = 0.88f, CullMode = BaseMaterial3D.CullModeEnum.Disabled };

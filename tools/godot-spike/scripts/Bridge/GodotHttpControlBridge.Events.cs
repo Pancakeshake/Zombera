@@ -52,6 +52,33 @@ namespace Zombera.GodotSpike
                 return true;
             }
 
+            if (req.Method == "POST" && req.Path == "/events/claim-drop")
+            {
+                using var doc = JsonDocument.Parse(string.IsNullOrWhiteSpace(req.Body) ? "{}" : req.Body);
+                var root = doc.RootElement;
+                int? dropId = root.TryGetProperty("id", out _) ? ReadInt(root, "id", 0) : null;
+                float? x = root.TryGetProperty("x", out _) ? ReadFloat(root, "x", 0f) : null;
+                float? z = root.TryGetProperty("z", out _) ? ReadFloat(root, "z", 0f) : null;
+                var force = ReadBool(root, "force", true);
+                var immediate = ReadBool(root, "immediate", false);
+                var audio = (_host.Subsystems.GameplaySystem as GodotPlaytestController)?.AudioBridge;
+                var res = events.ClaimSupplyDrop(dropId, x, z, ignoreRange: force, immediate: immediate, audio: audio);
+
+                req.CompleteJson(200, JsonSerializer.Serialize(new
+                {
+                    ok = res.Ok,
+                    claimed = res.Claimed,
+                    dropId = res.DropId,
+                    lidAngleDeg = res.LidAngleDeg,
+                    flareExtinguished = res.FlareExtinguished,
+                    itemsTransferred = res.ItemsTransferred,
+                    summary = res.Summary,
+                    dispatch = res.Dispatch,
+                    feed = events.GetFeedSnapshot()
+                }, CoopJsonOpts));
+                return true;
+            }
+
             req.CompleteJson(404, "{\"ok\":false,\"error\":\"unknown events endpoint\"}");
             return true;
         }
