@@ -31,7 +31,7 @@ namespace Zombera.GodotSpike
                 Current = true,
                 Fov = 54f,
                 Near = 0.4f,
-                Far = 2200f
+                Far = 8500f
             };
             parent.AddChild(Camera);
             UpdateTransform();
