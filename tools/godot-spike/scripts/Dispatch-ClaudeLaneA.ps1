@@ -69,7 +69,43 @@ function Stop-ProcessTree([int]$RootProcId) {
     try { Stop-Process -Id $RootProcId -Force -ErrorAction SilentlyContinue } catch {}
 }
 
+function Test-WorktreeHasHttpQaPlan([string]$RepoRoot) {
+    $searchDir = Join-Path $RepoRoot 'tools\godot-spike\scripts'
+    if (-not (Test-Path -LiteralPath $searchDir)) { return $false }
+    foreach ($bf in [System.IO.Directory]::EnumerateFiles($searchDir, 'GodotHttpControlBridge*.cs', [System.IO.SearchOption]::AllDirectories)) {
+        try {
+            if ([System.IO.File]::ReadAllText($bf).IndexOf('/qa/plan', [System.StringComparison]::Ordinal) -ge 0) { return $true }
+        } catch {}
+    }
+    return $false
+}
+
+function Resolve-VisualInvariantsScript([string]$RepoRoot) {
+    $cands = @(
+        (Join-Path $RepoRoot 'tools\godot-spike\scripts\Verify-GodotVisualInvariants.ps1'),
+        (Join-Path $PSScriptRoot 'Verify-GodotVisualInvariants.ps1'),
+        'A:\ZomberaTemp\wt-godot-agy\tools\godot-spike\scripts\Verify-GodotVisualInvariants.ps1'
+    )
+    foreach ($c in $cands) { if (Test-Path -LiteralPath $c) { return $c } }
+    return ''
+}
+
 $visualCheckFrames = if ($FastVisualFrames -gt 0) { $FastVisualFrames } else { 15 }
+$hasHttpQaPlan = Test-WorktreeHasHttpQaPlan $worktree
+$visualCheckMode = if ($hasHttpQaPlan) { 'fast-http-single-shot' } else { 'qa-suite-fast-frames' }
+$invScriptResolved = Resolve-VisualInvariantsScript $worktree
+
+$rule6Text = if ($hasHttpQaPlan) {
+    "6. FAST INTERMEDIATE VISUAL CHECKS (EXP-016 / EXP-027 / EXP-034): This worktree supports HTTP /qa/plan. For quick 1-3 shot checks (e.g. shots 02, 03, 08), PREFER powershell -NoProfile -ExecutionPolicy Bypass -File tools/godot-spike/scripts/Capture-GodotSingleShotFast.ps1 -Shots 02,03,08 -OutDir <dir> (~5-8 s warm HTTP vs ~95 s cold, 15x+ faster!). When you need all 8 shots for an intermediate check, run Capture-GodotQaSuite.ps1 -NoBuild -Frames $visualCheckFrames -OutDir <dir>, and run -Frames 120 ONLY ONCE on your final pre-commit capture!"
+} else {
+    "6. FAST INTERMEDIATE VISUAL CHECKS (EXP-016 / EXP-034): This worktree does NOT expose HTTP /qa/plan yet, so DO NOT call Capture-GodotSingleShotFast.ps1 (it will fail fast to avoid hanging). Instead, for fast intermediate visual checks, run powershell -NoProfile -ExecutionPolicy Bypass -File tools/godot-spike/scripts/Capture-GodotQaSuite.ps1 -NoBuild -Frames $visualCheckFrames -OutDir <dir> (~25 s), and run -Frames 120 ONLY ONCE on your final pre-commit capture!"
+}
+$rule8Text = if (-not [string]::IsNullOrWhiteSpace($invScriptResolved)) {
+    "8. PRE-COMMIT VISUAL & SHADER INVARIANTS (EXP-032 / EXP-034): Before committing shader, MultiMesh, or lighting edits, run: powershell -NoProfile -ExecutionPolicy Bypass -File `"$invScriptResolved`" -Worktree $worktree (checks float32 world-coord wrapping in .gdshader, .SrgbToLinear() on MultiMesh SetInstanceColor, and active night OmniLight cap <= 6)."
+} else {
+    "8. PRE-COMMIT VISUAL & SHADER INVARIANTS (EXP-032): Verify float32 world-coord wrapping in .gdshader, .SrgbToLinear() on MultiMesh SetInstanceColor, and active night OmniLight cap <= 6 before committing."
+}
+
 $stamp = (Get-Date).ToString('yyyyMMdd-HHmmss')
 $promptPath = Join-Path $logRoot "$stamp-$TaskId.prompt.txt"
 $outLog = Join-Path $logRoot "$stamp-$TaskId.stream.jsonl"
@@ -86,9 +122,9 @@ HARD RULES:
 3. Keep all .cs files < 500 lines, 0 warnings, 0 errors.
 4. Update A:\Zombera\artifacts\godot-factory\claude\state.json and commit cleanly on godot/claude-world-gfx when verified.
 5. NON-INTERACTIVE HEADLESS CLI RULE: You are running under claude -p. NEVER launch long commands with run_in_background and end your turn to wait — claude -p exits immediately and kills background jobs! Always execute dotnet build, Capture-GodotQaSuite.ps1, visual checks, and git commit SYNCHRONOUSLY before your final message.
-6. FAST INTERMEDIATE VISUAL CHECKS (EXP-016 / EXP-027): For quick 1-3 shot checks (e.g. shots 02, 03, 08), PREFER tools/godot-spike/scripts/Capture-GodotSingleShotFast.ps1 -Shots 02,03,08 -OutDir <dir> (~5-8 s warm HTTP vs ~95 s cold per check, 15x+ faster!). When you need all 8 shots for an intermediate check, pass -Frames $visualCheckFrames to Capture-GodotQaSuite.ps1 (~25 s vs 145 s), and run -Frames 120 ONLY ONCE on your final pre-commit capture!
+$rule6Text
 7. NEVER POLL OR WAIT FOR BACKGROUND PROCESSES (EXP-028): NEVER poll, sleep, ping-sleep, or wait for external background processes (blender, stremio-shell, Unity, etc.) to go idle — Blender CPU bakes and stremio-shell run 24/7 on this PC. Tag background contention honestly and commit immediately once build + visual check pass; official perf is measured by Invoke-GodotGate3MergeAndRun.ps1. Watchdog enforces a hard $MaxMinutes-minute wall-clock limit and $IdleBashLimitMinutes-minute no-edit loop kill.
-8. PRE-COMMIT VISUAL & SHADER INVARIANTS (EXP-032): Before committing shader, MultiMesh, or lighting edits, run `powershell -NoProfile -ExecutionPolicy Bypass -File A:\ZomberaTemp\wt-godot-agy\tools\godot-spike\scripts\Verify-GodotVisualInvariants.ps1 -Worktree A:\ZomberaTemp\wt-godot-claude` (checks float32 world-coord wrapping in `.gdshader`, `.SrgbToLinear()` on MultiMesh `SetInstanceColor`, and active night OmniLight cap <= 6).
+$rule8Text
 
 ASSIGNED TASK ($TaskId):
 $Brief
@@ -105,6 +141,8 @@ if ($dirty.Count -gt 0 -and -not $Force) {
         [ordered]@{
             ok = $true; dryRun = $true; readyToDispatch = $false; reason = $msg
             authEmail = $authJson.email; dirtyCount = $dirty.Count
+            worktreeHasHttpQaPlan = $hasHttpQaPlan; visualCheckMode = $visualCheckMode
+            visualInvariantsScript = $invScriptResolved
             maxMinutes = $MaxMinutes; idleBashLimitMinutes = $IdleBashLimitMinutes
             autoSalvageCommit = $AutoSalvageCommit; antiBlenderPollRule = $true; promptPath = $promptPath
         } | ConvertTo-Json -Compress
@@ -124,9 +162,11 @@ if ($DryRun) {
         ok = $true; dryRun = $true; readyToDispatch = $true
         claudeExe = $claudeExe; authEmail = $authJson.email; subscription = $authJson.subscriptionType
         worktree = $worktree; fastVisualFrames = $visualCheckFrames
+        worktreeHasHttpQaPlan = $hasHttpQaPlan; visualCheckMode = $visualCheckMode
+        visualInvariantsScript = $invScriptResolved
         maxMinutes = $MaxMinutes; idleBashLimitMinutes = $IdleBashLimitMinutes
         heartbeatSeconds = $HeartbeatSeconds; autoSalvageCommit = $AutoSalvageCommit
-        antiBlenderPollRule = $true; visualInvariantsRule = $true
+        antiBlenderPollRule = $true; visualInvariantsRule = ($invScriptResolved -ne '')
         dispatchMetricsPath = $dispatchMetricsPath; promptPath = $promptPath
         streamLog = $outLog; liveHeartbeat = $liveFile
     } | ConvertTo-Json -Compress
