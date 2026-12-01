@@ -38,7 +38,7 @@ namespace Zombera.GodotSpike
             var plazaMat = new StandardMaterial3D { AlbedoColor = new Color(0.49f, 0.48f, 0.45f), Roughness = 0.93f };
             var runnerMat = new StandardMaterial3D { AlbedoColor = new Color(0.42f, 0.41f, 0.38f), Roughness = 0.94f };
             // Soft cohesive mid-warm-gray joint (never stark thin black) so joints read as clean strips, not aliased strokes.
-            var jointMat = new StandardMaterial3D { AlbedoColor = new Color(0.54f, 0.53f, 0.51f), Roughness = 0.96f };
+            var jointMat = new StandardMaterial3D { AlbedoColor = new Color(0.48f, 0.47f, 0.45f), Roughness = 0.96f };
             float lift0 = ApronLiftM + 0.03f;
             float lift1 = SidewalkOverpassLiftM - 0.02f;
 
@@ -205,13 +205,17 @@ namespace Zombera.GodotSpike
             float segLen = (vEnd - vStart) / segs;
             for (var s = 0; s < segs; s++)
             {
-                float vm = vStart + (s + 0.5f) * segLen;
+                float vA = vStart + s * segLen, vB = vStart + (s + 1) * segLen, vm = (vA + vB) * 0.5f;
                 float tv = Math.Clamp((vm - vOrigin) / spanV, 0f, 1f);
-                float lift = Mathf.Lerp(lift0, lift1, tv * tv) + 0.014f;
-                var p = _carparkOrigin + _carparkAxisU * u + _carparkAxisV * vm;
+                float lift = Mathf.Lerp(lift0, lift1, tv * tv) + 0.012f;
+                var pa = _carparkOrigin + _carparkAxisU * u + _carparkAxisV * vA;
+                var pb = _carparkOrigin + _carparkAxisU * u + _carparkAxisV * vB;
+                var pm = _carparkOrigin + _carparkAxisU * u + _carparkAxisV * vm;
+                // Sample the slab at both endpoints and sit on the higher one so no flat segment dips under the sloped apron.
+                float yTop = MathF.Max(_ground.Sample(pa.X, pa.Y), _ground.Sample(pb.X, pb.Y)) + lift;
                 dst.Add(new Transform3D(
-                    new Basis(Vector3.Up, rotV) * Basis.FromScale(new Vector3(0.10f, 0.016f, segLen + 0.04f)),
-                    new Vector3(p.X, _ground.Sample(p.X, p.Y) + lift, p.Y)));
+                    new Basis(Vector3.Up, rotV) * Basis.FromScale(new Vector3(0.13f, 0.016f, segLen + 0.04f)),
+                    new Vector3(pm.X, yTop, pm.Y)));
             }
         }
 
