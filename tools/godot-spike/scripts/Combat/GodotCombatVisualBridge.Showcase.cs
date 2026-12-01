@@ -41,6 +41,8 @@ namespace Zombera.GodotSpike
         private Node3D _showcaseStruckZombie;
         private Vector3 _showcaseHeroLocal;
         private Vector3 _showcaseTargetLocal;
+        private Vector3 _showcasePoleLocal;
+        private Vector3 _showcaseZombieBLocal;
         private float _showcaseStruckYaw;
         private int _lastIndexedRoadTris = -1;
 
@@ -136,12 +138,12 @@ namespace Zombera.GodotSpike
 
         private void BuildMeleeShowcase()
         {
-            // Wide camera-perpendicular (yaw=118 deg) silhouette spacing so central strike & flank skirmish read with zero overlap.
+            // Wide camera-perpendicular (yaw=118 deg) silhouette spacing with focused on-axis katana & polearm exchanges.
             _showcaseHeroLocal = new Vector3(-1.05f, 0f, -0.52f);
             _showcaseTargetLocal = new Vector3(0.95f, 0f, 0.48f);
-            var allyShieldPos = new Vector3(-0.15f, 0f, -2.55f);
-            var allyPolePos = new Vector3(-2.65f, 0f, -3.25f);
-            var zombieBPos = new Vector3(0.55f, 0f, -3.72f);
+            var allyShieldPos = new Vector3(-0.30f, 0f, -2.35f);
+            _showcasePoleLocal = new Vector3(-1.25f, 0f, -4.40f);
+            _showcaseZombieBLocal = new Vector3(0.40f, 0f, -3.55f);
             var supinePos = new Vector3(0.55f, 0f, 3.05f);
 
             var heroYaw = FaceYaw(_showcaseHeroLocal, _showcaseTargetLocal);
@@ -150,14 +152,14 @@ namespace Zombera.GodotSpike
             _showcaseKatanaWeapon = AddDressedShowcaseActor("PlayerKatana", _showcaseHeroLocal,
                 HeroOutfit, null, false, false, "katana", HeroSlashClips, 0.45f, heroYaw, 0.08f, 0f, out _);
             AddDressedShowcaseActor("FrontShieldAlly", allyShieldPos,
-                ShieldAllyOutfit, null, false, false, "shield", ShieldGuardClips, 0.35f, FaceYaw(allyShieldPos, zombieBPos), 0.04f, 0f, out _);
-            _showcasePolearmWeapon = AddDressedShowcaseActor("SecondRankPolearm", allyPolePos,
-                PolearmAllyOutfit, null, false, false, "polearm", PolearmClips, 0.40f, FaceYaw(allyPolePos, zombieBPos), 0.04f, 0f, out _);
+                ShieldAllyOutfit, null, false, false, "shield", ShieldGuardClips, 0.35f, FaceYaw(allyShieldPos, _showcaseZombieBLocal), 0.04f, 0f, out _);
+            _showcasePolearmWeapon = AddDressedShowcaseActor("SecondRankPolearm", _showcasePoleLocal,
+                PolearmAllyOutfit, null, false, false, "polearm", PolearmClips, 0.46f, FaceYaw(_showcasePoleLocal, _showcaseZombieBLocal), 0.08f, 0f, out _);
 
             AddDressedShowcaseActor("StandingZombieA", _showcaseTargetLocal,
                 ZombieAOutfit, new Color(0.28f, 0.31f, 0.24f), true, false, null, ZombieHitClips, 0.38f, _showcaseStruckYaw, -0.22f, 0.12f, out _showcaseStruckZombie);
-            AddDressedShowcaseActor("StandingZombieB", zombieBPos,
-                ZombieBOutfit, new Color(0.32f, 0.26f, 0.21f), true, false, null, ZombieAttackClips, 0.52f, FaceYaw(zombieBPos, allyShieldPos), 0.08f, 0f, out _);
+            AddDressedShowcaseActor("StandingZombieB", _showcaseZombieBLocal,
+                ZombieBOutfit, new Color(0.32f, 0.26f, 0.21f), true, false, null, ZombieAttackClips, 0.52f, FaceYaw(_showcaseZombieBLocal, _showcasePoleLocal), 0.08f, 0f, out _);
             AddDressedShowcaseActor("SupineKnockdownZombie", supinePos,
                 ZombieDownOutfit, new Color(0.25f, 0.28f, 0.30f), true, true, null, ZombieDeathClips, 0.85f, 0.55f, 0f, 0f, out _);
 
@@ -230,9 +232,22 @@ namespace Zombera.GodotSpike
             var dir = new Vector3(Mathf.Sin(sweep), -0.10f * Mathf.Sin(phase01 * Mathf.Pi), Mathf.Cos(sweep)).Normalized();
             var b = heroW + new Vector3(0f, 1.18f, 0f) + dir * 0.24f;
             var t = b + dir * 0.94f;
-            // Keep melee showcase 100% clear of opaque ribbon wedges so real katana, hands, and struck target read cleanly.
+            // Keep melee showcase 100% clear of opaque ribbon wedges so real katana, polearm thrust, and struck targets read cleanly.
             _swingRibbonMesh?.ClearSurfaces();
             OrientNodeAlongSegment(_showcaseKatanaWeapon, b, t);
+
+            if (_showcasePolearmWeapon != null)
+            {
+                var poleW = _showcaseAnchor + _showcasePoleLocal;
+                var zBW = _showcaseAnchor + _showcaseZombieBLocal;
+                poleW.Y = SampleWalkableY(poleW.X, poleW.Z, poleW.Y);
+                zBW.Y = SampleWalkableY(zBW.X, zBW.Z, zBW.Y);
+                var pDir = (zBW - poleW).Normalized();
+                var lunge = 0.20f * Mathf.Sin(phase01 * Mathf.Pi);
+                var pBase = poleW + new Vector3(0f, 1.08f, 0f) - pDir * (0.28f - lunge);
+                var pTip = pBase + pDir * 1.95f + new Vector3(0f, 0.16f, 0f);
+                OrientNodeAlongSegment(_showcasePolearmWeapon, (pBase + pTip) * 0.5f, pTip);
+            }
 
             if (_showcaseStruckZombie != null)
             {
@@ -395,10 +410,16 @@ namespace Zombera.GodotSpike
             }
             var mat = weaponKey == "katana"
                 ? new StandardMaterial3D { AlbedoColor = new Color(0.78f, 0.81f, 0.86f), Metallic = 0.86f, Roughness = 0.22f }
-                : new StandardMaterial3D { AlbedoColor = new Color(0.32f, 0.24f, 0.16f), Metallic = 0.24f, Roughness = 0.68f };
-            var cyl = weaponKey == "polearm"
-                ? new CylinderMesh { TopRadius = 0.022f, BottomRadius = 0.024f, Height = 2.05f, RadialSegments = 8 }
-                : new CylinderMesh { TopRadius = 0.018f, BottomRadius = 0.024f, Height = 0.96f, RadialSegments = 8 };
+                : new StandardMaterial3D { AlbedoColor = new Color(0.38f, 0.28f, 0.18f), Metallic = 0.18f, Roughness = 0.64f };
+            if (weaponKey == "polearm")
+            {
+                var spear = new Node3D { Name = "SculptedPolearm" };
+                spear.AddChild(new MeshInstance3D { Mesh = new CylinderMesh { TopRadius = 0.024f, BottomRadius = 0.026f, Height = 1.75f, RadialSegments = 8 }, MaterialOverride = mat });
+                var tipMat = new StandardMaterial3D { AlbedoColor = new Color(0.80f, 0.83f, 0.88f), Metallic = 0.86f, Roughness = 0.24f };
+                spear.AddChild(new MeshInstance3D { Mesh = new CylinderMesh { TopRadius = 0.004f, BottomRadius = 0.042f, Height = 0.34f, RadialSegments = 6 }, Position = new Vector3(0f, 1.02f, 0f), MaterialOverride = tipMat });
+                return spear;
+            }
+            var cyl = new CylinderMesh { TopRadius = 0.018f, BottomRadius = 0.024f, Height = 0.96f, RadialSegments = 8 };
             return new MeshInstance3D { Mesh = cyl, Position = new Vector3(0f, cyl.Height * 0.5f, 0f), MaterialOverride = mat };
         }
 

@@ -224,11 +224,11 @@ namespace Zombera.GodotSpike
                 TryPushOutsideBuildings(_nearbyBuildings, ref wx, ref wz, 2.0f, z.Id);
                 var dx = focusX - wx; var dz = focusZ - wz;
                 var dSq = dx * dx + dz * dz;
-                // Keep ambient zombies outside the 4.9 m central showcase skirmish arena so silhouettes stay crisp!
-                if (totalTarget < 100 && dSq < 4.9f * 4.9f)
+                // Keep ambient zombies outside the 6.4 m showcase skirmish ring so bystanders never crowd the melee exchanges.
+                if (totalTarget < 100 && dSq < 6.4f * 6.4f)
                 {
                     var ang = dSq > 1e-3f ? MathF.Atan2(-dz, -dx) : Hash01(z.Id) * MathF.PI * 2f;
-                    var r = 5.2f + Hash01(z.Id + 29) * 1.6f;
+                    var r = 6.7f + Hash01(z.Id + 29) * 2.2f;
                     wx = focusX + MathF.Cos(ang) * r; wz = focusZ + MathF.Sin(ang) * r;
                     dx = focusX - wx; dz = focusZ - wz; dSq = dx * dx + dz * dz;
                 }
@@ -257,10 +257,10 @@ namespace Zombera.GodotSpike
                 if (totalTarget < 100)
                 {
                     var ex = wx - focusX; var ez = wz - focusZ;
-                    if (ex * ex + ez * ez < 4.9f * 4.9f)
+                    if (ex * ex + ez * ez < 6.4f * 6.4f)
                     {
                         var ang = (ex * ex + ez * ez > 1e-3f) ? MathF.Atan2(ez, ex) : Hash01(id) * MathF.PI * 2f;
-                        var r = 5.3f + Hash01(id + 37) * 2.2f;
+                        var r = 6.7f + Hash01(id + 37) * 2.4f;
                         wx = focusX + MathF.Cos(ang) * r; wz = focusZ + MathF.Sin(ang) * r;
                     }
                     RepelForegroundZombie(ref wx, ref wz, fgCount, id);

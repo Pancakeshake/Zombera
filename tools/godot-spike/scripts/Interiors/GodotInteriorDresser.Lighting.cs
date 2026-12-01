@@ -11,11 +11,11 @@ namespace Zombera.GodotSpike
     public sealed partial class GodotInteriorDresser
     {
         private const float CutawayRoofProxyHeightM = 3.05f;
-        private const float CutawayCeilingLightHeightM = 2.52f;
+        private const float CutawayCeilingLightHeightM = 2.18f;
         private const float CutawayWindowDaylightInsetM = 1.50f;
 
         private MeshInstance3D _roofShadowProxy;
-        private readonly OmniLight3D[] _indoorLights = new OmniLight3D[3];
+        private readonly OmniLight3D[] _indoorLights = new OmniLight3D[5];
 
         private void BuildCutawayLightingNodes()
         {
@@ -32,8 +32,10 @@ namespace Zombera.GodotSpike
             var lightSpecs = new (string Name, Color Col, float Energy, float Range)[]
             {
                 ("CutawayAisleLightA", new Color(1.00f, 0.94f, 0.84f), 2.15f, 11.5f),
-                ("CutawayAisleLightB", new Color(1.00f, 0.93f, 0.82f), 1.85f, 10.5f),
-                ("CutawayBackRoomLight", new Color(1.00f, 0.90f, 0.78f), 1.65f, 10.0f)
+                ("CutawayAisleLightB", new Color(1.00f, 0.93f, 0.82f), 1.90f, 10.5f),
+                ("CutawayRearStockLight", new Color(1.00f, 0.94f, 0.85f), 2.70f, 10.5f),
+                ("CutawayRearCenterLight", new Color(1.00f, 0.93f, 0.82f), 2.85f, 10.5f),
+                ("CutawayRearOfficeLight", new Color(1.00f, 0.92f, 0.80f), 2.95f, 11.0f)
             };
 
             for (var i = 0; i < _indoorLights.Length; i++)
@@ -70,9 +72,11 @@ namespace Zombera.GodotSpike
             var ceilY = _activeFloorDeckRelY + CutawayCeilingLightHeightM;
             var offsets = new[]
             {
-                new Vector3(w * 0.16f, ceilY, d * 0.16f),
-                new Vector3(-w * 0.15f, ceilY, d * 0.12f),
-                new Vector3(-w * 0.10f, ceilY, -d * 0.24f)
+                new Vector3(w * 0.18f, ceilY, d * 0.18f),
+                new Vector3(-w * 0.16f, ceilY, d * 0.14f),
+                new Vector3(-w * 0.30f, ceilY, -d * 0.14f),
+                new Vector3(-w * 0.04f, ceilY, -d * 0.26f),
+                new Vector3(w * 0.24f, ceilY, -d * 0.28f)
             };
             for (var i = 0; i < _indoorLights.Length; i++)
             {
