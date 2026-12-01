@@ -377,7 +377,8 @@ namespace Zombera.GodotSpike
             if (segLen < 0.8f) return;
             float tx = dx / segLen, tz = dz / segLen;
             float rx = tz, rz = -tx; // right-handed perpendicular: det(right, up, fwd) = +1
-            int steps = Math.Max(1, (int)MathF.Ceiling(segLen / 3.4f));
+            float stepTarget = _hasCarpark && IsSegNearCarparkMouth(ax, az, bx, bz, carparkDriveU) ? 0.85f : 3.4f;
+            int steps = Math.Max(1, (int)MathF.Ceiling(segLen / stepTarget));
             float stepLen = segLen / steps;
             bool hasProf = profY0 > -1e8f && profY1 > -1e8f;
 
@@ -437,8 +438,8 @@ namespace Zombera.GodotSpike
             for (int side = -1; side <= 1; side += 2)
             {
                 float edgeX = cx + rx * (side * hw), edgeZ = cz + rz * (side * hw);
-                // R34-A2 (03 #5): skip road curb/gutter/fog across carpark mouth; EmitCarparkDroppedKerbApron bridges seamlessly!
-                if (_hasCarpark && IsInCarparkDrivewayMouth(edgeX, edgeZ, carparkDriveU, 2.0f, 3.5f)) continue;
+                // R35-A3 (03 #7): skip road curb/gutter/fog across exact 7.0m carpark mouth using 0.85m micro-step padU (zero kerb gap!)
+                if (_hasCarpark && IsInCarparkDrivewayMouth(edgeX, edgeZ, carparkDriveU, stepLen * 0.52f + 0.08f, 3.5f)) continue;
 
                 float fogOff = hw - 0.36f;
                 float fx = cx + rx * (side * fogOff), fz = cz + rz * (side * fogOff);
