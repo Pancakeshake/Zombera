@@ -20,6 +20,13 @@ namespace Zombera.GodotSpike
         partial void InputParityG58(InputEvent @event, bool isPlaying, ref bool handled)
         {
             if (!isPlaying || handled || ExtendedVehicles == null) return;
+            if (@event is InputEventKey { Pressed: true, Echo: false, Keycode: Key.N })
+            {
+                ExtendedVehicles.ToggleSiren();
+                GD.Print($"[ExtendedVehicles] Police siren {(ExtendedVehicles.SirenOn ? "ON" : "OFF")}");
+                handled = true;
+                return;
+            }
             if (@event is InputEventKey { Pressed: true, Echo: false, Keycode: Key.F })
             {
                 ExtendedVehicles.FireCannon();

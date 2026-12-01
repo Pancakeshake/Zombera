@@ -16,13 +16,14 @@ namespace Zombera.GodotSpike
         public readonly bool MotoLeanOk;
         public readonly bool TrailerHitchOk;
         public readonly bool TankTurretOk;
+        public readonly bool SirenOk;
         public readonly int Roadblocks;
         public readonly string Error;
 
-        public ExtendedVehiclesSelfTestReport(bool ok, int archetypes, bool heli, bool moto, bool trailer, bool tank, int roadblocks, string error = "")
+        public ExtendedVehiclesSelfTestReport(bool ok, int archetypes, bool heli, bool moto, bool trailer, bool tank, bool siren, int roadblocks, string error = "")
         {
             Ok = ok; Archetypes = archetypes; HeliFlightOk = heli; MotoLeanOk = moto;
-            TrailerHitchOk = trailer; TankTurretOk = tank; Roadblocks = roadblocks; Error = error ?? "";
+            TrailerHitchOk = trailer; TankTurretOk = tank; SirenOk = siren; Roadblocks = roadblocks; Error = error ?? "";
         }
 
         public string FormatSmokeLine()
@@ -30,7 +31,7 @@ namespace Zombera.GodotSpike
             var err = string.IsNullOrEmpty(Error) ? "" : $" Error={Error}";
             return $"[ExtendedVehicles] SelfTest={(Ok ? "PASS" : "FAIL")} Archetypes={Archetypes} " +
                    $"HeliFlightOk={HeliFlightOk} MotoLeanOk={MotoLeanOk} TrailerHitchOk={TrailerHitchOk} " +
-                   $"TankTurretOk={TankTurretOk} Roadblocks={Roadblocks}{err}";
+                   $"TankTurretOk={TankTurretOk} SirenOk={SirenOk} Roadblocks={Roadblocks}{err}";
         }
     }
 
@@ -53,8 +54,12 @@ namespace Zombera.GodotSpike
         public int ShellsFired { get; private set; }
         public int RoadblockCount { get; private set; }
         public float TramT { get; private set; }
+        public bool SirenOn { get; private set; }
+        public float RotorAngle { get; private set; }
 
         private float _heliVertVel;
+        private float _sirenT, _motoLeanT;
+        private MultiMeshInstance3D _heliRotor, _tankTurret, _policeLight, _moto;
         private readonly Vector3 _tramA = new(-120f, 0f, 40f);   // G29 rail corridor endpoints
         private readonly Vector3 _tramB = new(120f, 0f, 40f);
 
@@ -64,6 +69,7 @@ namespace Zombera.GodotSpike
             var sites = ExtendedVehicleCatalog.RoadblockSites(6);
             RoadblockCount = sites.Count;
             BuildVisuals(sites);
+            BuildVehicleVisuals();
         }
 
         private void BuildVisuals(IReadOnlyList<(float X, float Z, float Yaw)> sites)
@@ -84,6 +90,40 @@ namespace Zombera.GodotSpike
 
         private float GroundAt(float x, float z) => _host?.WorldScene?.Terrain?.Sample(x, z) ?? 0f;
 
+        // Procedural multi-part pip meshes for the called-out extended vehicles, grounded on terrain,
+        // CastShadow Off, colors via the SrgbToLinear pip helper (no direct SetInstanceColor, no lights).
+        private void BuildVehicleVisuals()
+        {
+            if (_host == null) return;
+            BuildPart("G58_Helipad", 1, 3f, new Color(0.90f, 0.90f, 0.90f), true, new Vector3(60f, 0f, 60f), 0.05f, false);
+            BuildPart("G58_HeliBody", 5, 0.8f, new Color(0.15f, 0.18f, 0.22f), false, new Vector3(60f, 0f, 60f), 1.2f, false);
+            _heliRotor = BuildPart("G58_HeliRotor", 4, 0.5f, new Color(0.08f, 0.08f, 0.08f), false, new Vector3(60f, 0f, 60f), 3f, true);
+            BuildPart("G58_TankHull", 4, 0.9f, new Color(0.20f, 0.24f, 0.15f), false, new Vector3(-40f, 0f, -20f), 0.7f, false);
+            _tankTurret = BuildPart("G58_TankTurret", 3, 0.7f, new Color(0.22f, 0.26f, 0.16f), false, new Vector3(-40f, 0f, -20f), 1.6f, false);
+            BuildPart("G58_PoliceBody", 4, 0.5f, new Color(0.08f, 0.08f, 0.10f), false, new Vector3(20f, 0f, 10f), 0.6f, false);
+            _policeLight = BuildPart("G58_PoliceLightbar", 2, 0.35f, new Color(0.90f, 0.10f, 0.10f), true, new Vector3(20f, 0f, 10f), 1.3f, false);
+            _moto = BuildPart("G58_Motorcycle", 3, 0.4f, new Color(0.10f, 0.10f, 0.12f), false, new Vector3(0f, 0f, -30f), 0.6f, false);
+        }
+
+        // Builds one pooled pip cluster at (x, terrain+height, z); blades radiate when cross, else parts sit in a row.
+        private MultiMeshInstance3D BuildPart(string name, int n, float r, Color srgb, bool unshaded, Vector3 pos, float height, bool cross)
+        {
+            var mm = GodotCompanionVisuals.CreateColoredPipMultiMesh(_host, name, n, r, srgb, unshaded, out var inst);
+            if (inst != null) inst.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
+            pos.Y = GroundAt(pos.X, pos.Z) + height;
+            if (inst != null) inst.Position = pos;
+            for (int i = 0; i < n; i++)
+            {
+                var local = cross
+                    ? new Vector3(MathF.Cos(i * MathF.Tau / n), 0f, MathF.Sin(i * MathF.Tau / n)) * (r * 4f)
+                    : new Vector3((i - (n - 1) * 0.5f) * r * 1.6f, 0f, 0f);
+                mm?.SetInstanceTransform(i, new Transform3D(Basis.Identity, local));
+            }
+            return inst;
+        }
+
+        public void ToggleSiren() => SirenOn = !SirenOn;
+
         public void Tick(float dt)
         {
             // Rail-guided tram shuttle ping-pongs along the G29 corridor; turret idles a slow sweep.
@@ -97,6 +137,23 @@ namespace Zombera.GodotSpike
             }
             TurretAzimuth += dt * 0.2f;
             if (TurretAzimuth > MathF.Tau) TurretAzimuth -= MathF.Tau;
+
+            // Spin main rotor (RPM ramps with altitude), aim turret, bank the bike to ±38°, flash the lightbar.
+            RotorAngle += dt * (6f + HeliAltitude * 0.5f);
+            if (RotorAngle > MathF.Tau) RotorAngle -= MathF.Tau;
+            if (_heliRotor != null) _heliRotor.Rotation = new Vector3(0f, RotorAngle, 0f);
+            if (_tankTurret != null) _tankTurret.Rotation = new Vector3(0f, TurretAzimuth, 0f);
+            _motoLeanT += dt;
+            if (_moto != null)
+            {
+                float leanRad = ExtendedVehicleCatalog.VehicleMath.LeanDegrees(18f, 0.5f) * MathF.Sin(_motoLeanT) * (MathF.PI / 180f);
+                _moto.Rotation = new Vector3(0f, 0f, leanRad);
+            }
+            if (_policeLight != null)
+            {
+                _sirenT += dt;
+                _policeLight.Visible = !SirenOn || ((int)(_sirenT * 6f) & 1) == 0;
+            }
         }
 
         private static float PingPong(float t) => 1f - MathF.Abs(2f * t - 1f);
@@ -167,8 +224,10 @@ namespace Zombera.GodotSpike
             bool turretOk = MathF.Abs(Wrap(targetBearing - az)) < 0.05f && sim.ShellsFired > 0;
 
             int roadblocks = ExtendedVehicleCatalog.RoadblockSites(6).Count;
-            bool ok = archetypes == 8 && heliOk && motoOk && trailerOk && turretOk && roadblocks == 6;
-            return new ExtendedVehiclesSelfTestReport(ok, archetypes, heliOk, motoOk, trailerOk, turretOk, roadblocks);
+            // 5) Police siren toggles on then back off deterministically.
+            sim.ToggleSiren(); bool sirenOn1 = sim.SirenOn; sim.ToggleSiren(); bool sirenOk = sirenOn1 && !sim.SirenOn;
+            bool ok = archetypes == 8 && heliOk && motoOk && trailerOk && turretOk && sirenOk && roadblocks == 6;
+            return new ExtendedVehiclesSelfTestReport(ok, archetypes, heliOk, motoOk, trailerOk, turretOk, sirenOk, roadblocks);
         }
 
         public void FireCannon() => ShellsFired++;
@@ -177,6 +236,8 @@ namespace Zombera.GodotSpike
         {
             _roadblockVis?.QueueFree(); _roadblockVis = null; _roadblockMm = null;
             _tramVis?.QueueFree(); _tramVis = null; _tramMm = null;
+            _heliRotor?.QueueFree(); _tankTurret?.QueueFree(); _policeLight?.QueueFree(); _moto?.QueueFree();
+            _heliRotor = _tankTurret = _policeLight = _moto = null;
             _host = null;
         }
 
