@@ -1,6 +1,6 @@
-// GodotDiagnosticsAndHelpOverlay.cs — Milestone G22: [F10] Crimson Tactical Keybind
-// Quick-Reference Modal (3-column) and [F11] Live Engine Performance & Network Diagnostics
-// Strip (4 Hz, zero idle cost when hidden). Mounted on CanvasLayer 9, OFF by default on boot.
+// GodotDiagnosticsAndHelpOverlay.cs — Milestone G22 + Lane A23: [F10] Crimson Field Manual
+// delegation (CanvasLayer 12 via GodotFieldManualOverlay) and [F11] Live Engine Performance &
+// Network Diagnostics Strip (4 Hz, zero idle cost when hidden, CanvasLayer 9, OFF on boot).
 
 using System;
 using System.Globalization;
@@ -20,54 +20,26 @@ namespace Zombera.GodotSpike
     {
         private const float PerfUpdateIntervalSec = 0.25f;
 
-        private static readonly (string Title, (string Key, string Desc)[] Entries)[] ControlColumns =
-        {
-            ("COMBAT & SQUAD", new[]
-            {
-                ("LMB / RMB", "Attack / Fire · RTS Squad Move Order"),
-                ("1 – 4", "Select Squad Member & Hotbar Slot"),
-                ("SPACE", "Tactical Pause / Resume (|| / 1x)"),
-                ("Q / G", "Melee Block · Evasive Dodge Roll"),
-                ("R / H", "Reload Weapon · Apply Bandage Heal"),
-                ("U", "Cycle Squad Formation & Combat Stance")
-            }),
-            ("WORLD & BASE", new[]
-            {
-                ("B", "Base Build Mode (Tab Cycle, R Rotate)"),
-                ("T", "Trade Panel · Terrain Sculpt / Trench"),
-                ("F", "Claim Supply Drop / Loot Container"),
-                ("E / M", "Enter Vehicle · Mount / Dismount Horse"),
-                ("L / K", "Vehicle Headlights · Field Repair"),
-                ("V", "Toggle Follow-Player / Tactical RTS Cam")
-            }),
-            ("PANELS & MULTIPLAYER", new[]
-            {
-                ("F1 – F8", "Squad, Inv, Craft, Map, Ops, Form, Jobs, Factions"),
-                ("F9", "Co-op Lobby (Steamworks SDR / ENet LAN)"),
-                ("N", "Toggle Tactical Minimap & Compass"),
-                ("J", "Toggle Emergency Radio Feed (CH 104.7)"),
-                ("F10", "Toggle Tactical Controls Quick-Reference"),
-                ("F11 / F12", "Live Perf Strip · Red-Pen QA Annotator")
-            })
-        };
-
         private readonly StringBuilder _perfSb = new(256);
         private CanvasLayer _layer;
-        private Control _controlsModal;
         private PanelContainer _perfStrip;
         private Label _perfLineEngine, _perfLineNet;
+        private GodotFieldManualOverlay _fieldManual;
         private ZomberaMain _host;
 
-        private bool _controlsOpen, _perfOpen, _explicitScreenOverride;
-        private int _controlsEntryCount;
+        private bool _perfOpen, _explicitScreenOverride;
         private float _perfAccum;
 
-        public bool IsControlsOpen => _controlsOpen;
+        public bool IsControlsOpen => _fieldManual?.IsOpen == true;
         public bool IsPerfOpen => _perfOpen;
+        public GodotFieldManualOverlay FieldManual => _fieldManual;
 
         public void Initialize(Node3D parent, ZomberaMain host)
         {
             _host = host;
+            _fieldManual = GodotFieldManualOverlay.Shared ?? new GodotFieldManualOverlay();
+            _fieldManual.Initialize(parent, host);
+
             _layer = new CanvasLayer { Name = "CrimsonDiagHelpLayer", Layer = 9, Visible = false };
             parent?.AddChild(_layer);
 
@@ -75,7 +47,6 @@ namespace Zombera.GodotSpike
             root.SetAnchorsPreset(Control.LayoutPreset.FullRect);
             _layer.AddChild(root);
 
-            BuildControlsModal(root);
             BuildPerfStrip(root);
             SyncVisibility();
         }
@@ -84,18 +55,18 @@ namespace Zombera.GodotSpike
         {
             if (key == Key.F10) { ToggleControls(); return true; }
             if (key == Key.F11) { TogglePerf(); return true; }
-            if (key == Key.Escape && _controlsOpen) { SetControlsOpen(false); return true; }
+            if (key == Key.Escape && IsControlsOpen) { SetControlsOpen(false); return true; }
             return false;
         }
 
         public bool TryHandleUiScreen(string screenKey, Action ensurePlaying, Action closePanels)
         {
-            if (screenKey == "controls" || screenKey == "help" || screenKey == "f10")
+            if (screenKey == "controls" || screenKey == "help" || screenKey == "f10" || screenKey == "manual")
             {
                 ensurePlaying?.Invoke();
                 closePanels?.Invoke();
                 _explicitScreenOverride = true;
-                SetControlsOpen(true);
+                _fieldManual?.SetOpen(true, explicitOverride: true);
                 return true;
             }
             if (screenKey == "perf_hud" || screenKey == "perf" || screenKey == "f11")
@@ -110,14 +81,11 @@ namespace Zombera.GodotSpike
             return false;
         }
 
-        public void ToggleControls() => SetControlsOpen(!_controlsOpen);
+        public void ToggleControls() => _fieldManual?.Toggle();
         public void TogglePerf() => SetPerfOpen(!_perfOpen);
 
-        public void SetControlsOpen(bool open)
-        {
-            _controlsOpen = open;
-            SyncVisibility();
-        }
+        public void SetControlsOpen(bool open, bool explicitOverride = false) =>
+            _fieldManual?.SetOpen(open, explicitOverride);
 
         public void SetPerfOpen(bool open)
         {
@@ -128,13 +96,13 @@ namespace Zombera.GodotSpike
 
         public void Update(float dt, bool qaHudHidden)
         {
+            _fieldManual?.SetQaHudHidden(qaHudHidden);
             if (_layer == null) return;
             if (qaHudHidden && !_explicitScreenOverride)
             {
                 if (_layer.Visible) _layer.Visible = false;
                 return;
             }
-            if (!_controlsOpen && !_perfOpen) return;
             if (!_perfOpen) return;
 
             _perfAccum += dt;
@@ -145,23 +113,24 @@ namespace Zombera.GodotSpike
 
         public DiagHelpSelfTestResult RunHeadlessSelfTest()
         {
-            var prevCtrl = _controlsOpen;
+            var prevCtrl = IsControlsOpen;
             var prevPerf = _perfOpen;
-            SetControlsOpen(true);
+            SetControlsOpen(true, explicitOverride: true);
             SetPerfOpen(true);
             var perfReady = _perfStrip != null && _perfLineEngine != null && !string.IsNullOrWhiteSpace(_perfLineEngine.Text)
                 && _perfLineNet != null && !string.IsNullOrWhiteSpace(_perfLineNet.Text);
-            var ok = _controlsModal != null && _controlsEntryCount >= 18 && perfReady;
+            var entries = _fieldManual?.EntryCount ?? 0;
+            var ok = _fieldManual != null && _fieldManual.IsOpen && entries >= 24 &&
+                     _fieldManual.LiveBadgeCount >= 6 && perfReady;
             SetControlsOpen(prevCtrl);
             SetPerfOpen(prevPerf);
-            return new DiagHelpSelfTestResult(ok, _controlsEntryCount, perfReady);
+            return new DiagHelpSelfTestResult(ok, entries, perfReady);
         }
 
         private void SyncVisibility()
         {
-            if (_controlsModal != null) _controlsModal.Visible = _controlsOpen;
             if (_perfStrip != null) _perfStrip.Visible = _perfOpen;
-            if (_layer != null) _layer.Visible = _controlsOpen || _perfOpen;
+            if (_layer != null) _layer.Visible = _perfOpen;
         }
 
         private void RefreshPerfNow()
@@ -231,102 +200,6 @@ namespace Zombera.GodotSpike
 
             _perfLineNet = CT.MakeLabel("NET STANDBY (ENet · 0.0 ms) | MODE Dev", 10, CT.Muted);
             col.AddChild(_perfLineNet);
-        }
-
-        private void BuildControlsModal(Control root)
-        {
-            var backdrop = new ColorRect
-            {
-                Name = "ControlsQuickRefBackdrop",
-                Color = new Color(0.02f, 0.02f, 0.03f, 0.62f),
-                MouseFilter = Control.MouseFilterEnum.Stop,
-                Visible = false
-            };
-            backdrop.SetAnchorsPreset(Control.LayoutPreset.FullRect);
-            root.AddChild(backdrop);
-            _controlsModal = backdrop;
-
-            var center = new CenterContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
-            center.SetAnchorsPreset(Control.LayoutPreset.FullRect);
-            backdrop.AddChild(center);
-
-            var card = new PanelContainer { CustomMinimumSize = new Vector2(1240f, 520f) };
-            card.AddThemeStyleboxOverride("panel",
-                CT.MakeBox(new Color(0.043f, 0.047f, 0.059f, 0.96f), CT.Crimson, 1, 2, 18, 16, leftSlashW: 4));
-            center.AddChild(card);
-
-            var vbox = new VBoxContainer();
-            vbox.AddThemeConstantOverride("separation", 12);
-            card.AddChild(vbox);
-
-            BuildControlsHeader(vbox);
-
-            var colsRow = new HBoxContainer { SizeFlagsVertical = Control.SizeFlags.ExpandFill };
-            colsRow.AddThemeConstantOverride("separation", 12);
-            vbox.AddChild(colsRow);
-
-            _controlsEntryCount = 0;
-            for (var c = 0; c < ControlColumns.Length; c++)
-                colsRow.AddChild(BuildControlColumn(ControlColumns[c].Title, ControlColumns[c].Entries));
-
-            var foot = CT.MakeLabel("GODOT 4.7.2 FORWARD+ D3D12  ·  JOLT PHYSICS  ·  TIER-1 ZOMBERA.SIM  ·  PRESS [F10] OR [ESC] TO CLOSE", 10, CT.Muted);
-            foot.HorizontalAlignment = HorizontalAlignment.Center;
-            vbox.AddChild(foot);
-        }
-
-        private void BuildControlsHeader(VBoxContainer parent)
-        {
-            var hdr = new HBoxContainer();
-            hdr.AddThemeConstantOverride("separation", 10);
-            parent.AddChild(hdr);
-
-            var titleCol = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
-            titleCol.AddThemeConstantOverride("separation", 2);
-            titleCol.AddChild(CT.MakeLabel("F10 // TACTICAL KEYBIND & CONTROLS QUICK-REFERENCE", 16, CT.Bone));
-            titleCol.AddChild(CT.MakeLabel("Complete Zombera combat, RTS squad, base-building, landscaping, vehicle & multiplayer bindings", 11, CT.Muted));
-            hdr.AddChild(titleCol);
-
-            var closeBtn = CT.MakeCompactButton("CLOSE [F10 / ESC]", true, 11, 30);
-            closeBtn.Pressed += () => SetControlsOpen(false);
-            hdr.AddChild(closeBtn);
-        }
-
-        private PanelContainer BuildControlColumn(string title, (string Key, string Desc)[] entries)
-        {
-            var box = new PanelContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, SizeFlagsVertical = Control.SizeFlags.ExpandFill };
-            box.AddThemeStyleboxOverride("panel",
-                CT.MakeBox(new Color(0.067f, 0.067f, 0.082f, 0.94f), CT.Hairline, 1, 2, 12, 10));
-
-            var col = new VBoxContainer();
-            col.AddThemeConstantOverride("separation", 8);
-            box.AddChild(col);
-
-            var hdrLbl = CT.MakeLabel(title, 12, CT.CrimsonBright);
-            col.AddChild(hdrLbl);
-            col.AddChild(new ColorRect { CustomMinimumSize = new Vector2(0f, 1f), Color = CT.Hairline });
-
-            for (var i = 0; i < entries.Length; i++)
-            {
-                var row = new HBoxContainer();
-                row.AddThemeConstantOverride("separation", 10);
-                col.AddChild(row);
-
-                var cap = new PanelContainer { CustomMinimumSize = new Vector2(88f, 26f) };
-                cap.AddThemeStyleboxOverride("panel",
-                    CT.MakeBox(new Color(0.11f, 0.11f, 0.14f, 0.96f), CT.Crimson, 1, 2, 6, 3));
-                var capLbl = CT.MakeLabel(entries[i].Key, 10, CT.Bone);
-                capLbl.HorizontalAlignment = HorizontalAlignment.Center;
-                cap.AddChild(capLbl);
-                row.AddChild(cap);
-
-                var desc = CT.MakeLabel(entries[i].Desc, 11, new Color(0.86f, 0.85f, 0.82f, 0.96f));
-                desc.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
-                desc.VerticalAlignment = VerticalAlignment.Center;
-                desc.AutowrapMode = TextServer.AutowrapMode.WordSmart;
-                row.AddChild(desc);
-                _controlsEntryCount++;
-            }
-            return box;
         }
     }
 }
