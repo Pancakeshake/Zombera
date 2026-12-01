@@ -274,19 +274,49 @@ if (Test-Path -LiteralPath $runnerFull) {
     }
 }
 
-$criticWallByShot = @{}; $orderSource = 'default'
+$criticWallByShot = @{}; $criticPriorityByShot = @{}; $orderSource = 'default'
 if (-not [string]::IsNullOrWhiteSpace($PrevCritiquePath) -and (Test-Path -LiteralPath $PrevCritiquePath -PathType Leaf)) {
     try {
-        $pc = [System.IO.File]::ReadAllText($PrevCritiquePath) | ConvertFrom-Json
-        if ($null -ne $pc.PSObject.Properties['meta'] -and $null -ne $pc.meta -and $null -ne $pc.meta.PSObject.Properties['streamTimings']) {
-            foreach ($st in @($pc.meta.streamTimings)) {
-                if ($null -eq $st -or [string]::IsNullOrWhiteSpace([string]$st.image)) { continue }
-                $stem = ([string]$st.image) -replace '\.png$', ''
-                $ms = if ($null -ne $st.criticWallMs) { [int]$st.criticWallMs } else { 0 }
-                if ($ms -gt 0 -and (-not $criticWallByShot.ContainsKey($stem) -or $ms -gt $criticWallByShot[$stem])) { $criticWallByShot[$stem] = $ms }
+        # EXP-068: Multi-round EWMA (last 3 gate-3-r* critiques) + defect-density & score-gap weighting so
+        # heavy/slow shots (01-day-overview, 02-street-closeup) ALWAYS capture early and fast clean shots last.
+        $critFiles = New-Object System.Collections.ArrayList; [void]$critFiles.Add((Get-Item -LiteralPath $PrevCritiquePath))
+        $roundDir = Split-Path -Parent $PrevCritiquePath; $intRoot = if ($roundDir) { Split-Path -Parent $roundDir } else { '' }
+        $mPrev = if ($roundDir) { [regex]::Match((Split-Path -Leaf $roundDir), '^gate-3-r(\d+)$') } else { $null }
+        if ($intRoot -and $null -ne $mPrev -and $mPrev.Success) {
+            foreach ($back in @(1, 2)) {
+                $n = [int]$mPrev.Groups[1].Value - $back; if ($n -le 0) { continue }
+                $older = Join-Path $intRoot "gate-3-r$n\critique.json"
+                if (Test-Path -LiteralPath $older -PathType Leaf) { [void]$critFiles.Add((Get-Item -LiteralPath $older)) }
             }
-            if ($criticWallByShot.Count -gt 0) { $orderSource = 'streamTimings' }
         }
+        $weights = @(0.50, 0.30, 0.20); $wSum = @{}; $wDen = @{}
+        for ($ci = 0; $ci -lt [math]::Min($critFiles.Count, $weights.Count); $ci++) {
+            $cObj = [System.IO.File]::ReadAllText($critFiles[$ci].FullName) | ConvertFrom-Json; $w = $weights[$ci]
+            if ($null -eq $cObj.PSObject.Properties['meta'] -or $null -eq $cObj.meta -or $null -eq $cObj.meta.PSObject.Properties['streamTimings']) { continue }
+            foreach ($st in @($cObj.meta.streamTimings)) {
+                if ($null -eq $st -or [string]::IsNullOrWhiteSpace([string]$st.image) -or [double]$st.criticWallMs -le 0) { continue }
+                $stem = ([string]$st.image) -replace '\.png$', ''
+                $wSum[$stem] = $(if ($wSum.ContainsKey($stem)) { $wSum[$stem] } else { 0.0 }) + ([double]$st.criticWallMs * $w)
+                $wDen[$stem] = $(if ($wDen.ContainsKey($stem)) { $wDen[$stem] } else { 0.0 }) + $w
+            }
+        }
+        foreach ($stem in $wSum.Keys) { $criticWallByShot[$stem] = [int][math]::Round($wSum[$stem] / [math]::Max(0.01, $wDen[$stem])) }
+        $pc = [System.IO.File]::ReadAllText($PrevCritiquePath) | ConvertFrom-Json; $defectWeightByShot = @{}
+        foreach ($df in @(if ($null -ne $pc.PSObject.Properties['defects']) { $pc.defects })) {
+            if ($null -eq $df -or [string]::IsNullOrWhiteSpace([string]$df.image)) { continue }
+            $stem = ([string]$df.image) -replace '\.png$', ''
+            $add = switch (([string]$df.severity).ToLowerInvariant()) { 'critical' { 2000 } 'major' { 1000 } default { 400 } }
+            $defectWeightByShot[$stem] = $(if ($defectWeightByShot.ContainsKey($stem)) { $defectWeightByShot[$stem] } else { 0 }) + $add
+        }
+        foreach ($ss in @(if ($null -ne $pc.PSObject.Properties['shotScores']) { $pc.shotScores })) {
+            if ($null -eq $ss -or [string]::IsNullOrWhiteSpace([string]$ss.image)) { continue }
+            $stem = ([string]$ss.image) -replace '\.png$', ''
+            $defectWeightByShot[$stem] = $(if ($defectWeightByShot.ContainsKey($stem)) { $defectWeightByShot[$stem] } else { 0 }) + ([math]::Max(0, 100 - [int]$ss.score) * 120)
+        }
+        foreach ($stem in @($criticWallByShot.Keys) + @($defectWeightByShot.Keys)) {
+            $criticPriorityByShot[$stem] = $(if ($criticWallByShot.ContainsKey($stem)) { [int]$criticWallByShot[$stem] } else { 15000 }) + $(if ($defectWeightByShot.ContainsKey($stem)) { [int]$defectWeightByShot[$stem] } else { 0 })
+        }
+        if ($criticPriorityByShot.Count -gt 0) { $orderSource = if ($defectWeightByShot.Count -gt 0) { 'streamTimingsWeighted' } else { 'streamTimings' } }
     } catch {}
 }
 
@@ -310,14 +340,14 @@ if (Test-Path -LiteralPath $planFull) {
         if ($allValid -and $parsedShots.Count -ge 2) {
             $defaultRank = @{
                 '03-commercial-carpark' = 0; '01-day-overview' = 1; '02-street-closeup' = 2
-                '04-interior-cutaway' = 3; '05-combat-action' = 4; '08-night-horde-260' = 5
-                '06-golden-hour' = 6; '07-storm-rain' = 7
+                '06-golden-hour' = 3; '07-storm-rain' = 4; '08-night-horde-260' = 5
+                '05-combat-action' = 6; '04-interior-cutaway' = 7
             }
             $firstSlot = @($parsedShots.ToArray() | Where-Object { $_.Name -eq '03-commercial-carpark' })
             $restShots = @($parsedShots.ToArray() | Where-Object { $_.Name -ne '03-commercial-carpark' })
-            $sortedRest = if ($orderSource -eq 'streamTimings') {
+            $sortedRest = if ($orderSource -like 'streamTimings*') {
                 @($restShots | Sort-Object `
-                    @{ Expression = { if ($criticWallByShot.ContainsKey($_.Name)) { -1 * $criticWallByShot[$_.Name] } else { 0 } } }, `
+                    @{ Expression = { if ($criticPriorityByShot.ContainsKey($_.Name)) { -1 * $criticPriorityByShot[$_.Name] } else { 0 } } }, `
                     @{ Expression = { if ($defaultRank.ContainsKey($_.Name)) { $defaultRank[$_.Name] } else { 99 } } }, `
                     @{ Expression = { $_.Name } })
             } else {

@@ -288,6 +288,9 @@ if ((Test-Path -LiteralPath $qaTuneInv -PathType Leaf) -and (Test-Path -LiteralP
     $bsOk = ($qtT -match 'BimodalFastSettleFrames\s*=\s*22') -and ($qtT -match '_hostBimodalContentionDetected\s*&&\s*_shotIndex\s*>\s*0') -and ($qtT -match 'bimodalSettleFastCapPatched')
     if (-not $bsOk) { [void]$failures.Add('[BIMODAL_SETTLE_FAST_CAP] Missing EXP-067 BimodalFastSettleFrames=22 fast settle cap in Ensure-Gate3QaTuning.ps1') }
     [void]$checks.Add([ordered]@{ name = 'bimodal_settle_fast_cap_guard'; ok = $bsOk; present = $true })
+    $stOk = ($cpT -match 'StreamLaunchStaggerMs\s*=\s*400') -and ($cpT -match 'MinStreamingWorkers\s*=\s*6') -and ($cpT -match '\$effectiveLaunchStaggerMs') -and ($qtT -match 'streamTimingsWeighted') -and ($qtT -match 'defectWeightByShot')
+    if (-not $stOk) { [void]$failures.Add('[STREAM_CRITIC_TAIL_OPT] Missing EXP-068 6w/400ms streaming critic tail optimization or weighted shot ordering') }
+    [void]$checks.Add([ordered]@{ name = 'stream_critic_tail_opt_guard'; ok = $stOk; present = $true })
 } else {
     [void]$checks.Add([ordered]@{ name = 'per_shot_stream_telemetry'; ok = $true; present = $false; note = 'Lane D critic scripts not on this branch' })
     [void]$checks.Add([ordered]@{ name = 'bimodal_vfx_spike_guard'; ok = $true; present = $false; note = 'Lane D critic scripts not on this branch' })
@@ -299,6 +302,7 @@ if ((Test-Path -LiteralPath $qaTuneInv -PathType Leaf) -and (Test-Path -LiteralP
     [void]$checks.Add([ordered]@{ name = 'host_bimodal_fastpath_guard'; ok = $true; present = $false; note = 'Lane D critic scripts not on this branch' })
     [void]$checks.Add([ordered]@{ name = 'unthrottled_perf_audit_guard'; ok = $true; present = $false; note = 'Lane D critic scripts not on this branch' })
     [void]$checks.Add([ordered]@{ name = 'bimodal_settle_fast_cap_guard'; ok = $true; present = $false; note = 'Lane D critic scripts not on this branch' })
+    [void]$checks.Add([ordered]@{ name = 'stream_critic_tail_opt_guard'; ok = $true; present = $false; note = 'Lane D critic scripts not on this branch' })
 }
 
 # 4. Optional Runtime Log Check (-LogPath)
