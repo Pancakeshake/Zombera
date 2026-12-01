@@ -82,6 +82,44 @@ if ($null -ne $tel -and $null -ne $tel.shots) { foreach ($ts in @($tel.shots)) {
 $shotsSorted = @($crit.shotScores | Sort-Object { [int]$_.score }, { [string]$_.image })
 $scoreByImg = @{}; foreach ($s in $shotsSorted) { $scoreByImg[[string]$s.image] = [int]$s.score }
 
+# EXP-042: Stagnant-shot detection (<85 score and <=0 net delta over last 2 consecutive rounds) & Critic tail
+$stagnantSet = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
+$stagnantNotes = New-Object System.Collections.ArrayList
+foreach ($s in $shotsSorted) {
+    $im = [string]$s.image; $curSc = [int]$s.score
+    $vArr = @(for ($i = 0; $i -lt $trajMaps.Count; $i++) { if ($trajMaps[$i].ContainsKey($im)) { [int]$trajMaps[$i][$im] } else { $null } })
+    $isStag = $false
+    if ($curSc -lt 85 -and $vArr.Count -ge 2 -and $null -ne $vArr[$vArr.Count - 1] -and $null -ne $vArr[$vArr.Count - 2]) {
+        $dLast = [int]$vArr[$vArr.Count - 1] - [int]$vArr[$vArr.Count - 2]
+        if ($vArr.Count -ge 3 -and $null -ne $vArr[$vArr.Count - 3]) {
+            $dPrev = [int]$vArr[$vArr.Count - 2] - [int]$vArr[$vArr.Count - 3]
+            if ($dLast -le 0 -and $dPrev -le 0) { $isStag = $true }
+        } elseif ($dLast -le 0) { $isStag = $true }
+    }
+    if ($isStag) {
+        [void]$stagnantSet.Add($im)
+        $seqStr = (@($vArr | ForEach-Object { if ($null -ne $_) { "$_" } else { '-' } }) -join '->')
+        [void]$stagnantNotes.Add("``$im`` ($seqStr)")
+    }
+}
+$slowShot = ''; $slowMs = 0; $criticTailLine = ''
+if ($null -ne $crit.PSObject.Properties['meta'] -and $null -ne $crit.meta) {
+    $mSlow = $crit.meta.PSObject.Properties['slowestShot']; $mMs = $crit.meta.PSObject.Properties['slowestCriticWallMs']
+    $mTim = $crit.meta.PSObject.Properties['streamTimings']
+    if ($null -ne $mSlow -and -not [string]::IsNullOrWhiteSpace([string]$mSlow.Value)) {
+        $slowShot = [string]$mSlow.Value; $slowMs = if ($null -ne $mMs -and $null -ne $mMs.Value) { [int]$mMs.Value } else { 0 }
+    } elseif ($null -ne $mTim -and @($mTim.Value).Count -gt 0) {
+        $topT = @($mTim.Value | Sort-Object { [int]$_.criticWallMs } -Descending | Select-Object -First 1)
+        if ($topT.Count -gt 0) { $slowShot = [string]$topT[0].image; $slowMs = [int]$topT[0].criticWallMs }
+    }
+    if ($slowShot -ne '') {
+        $top3T = if ($null -ne $mTim -and @($mTim.Value).Count -gt 0) {
+            (@($mTim.Value | Sort-Object { [int]$_.criticWallMs } -Descending | Select-Object -First 3 | ForEach-Object { "$($_.image)=$([math]::Round([double]$_.criticWallMs/1000.0,1))s" }) -join ', ')
+        } else { "$slowShot=$([math]::Round($slowMs/1000.0,1))s" }
+        $criticTailLine = "- **Critic Tail Bottleneck:** slowest=``$slowShot`` ($([math]::Round($slowMs/1000.0,1))s; top3: $top3T) - auto-prioritized early in next Gate 3 capture order."
+    }
+}
+
 $trackADefs = New-Object System.Collections.ArrayList
 foreach ($d in @($crit.defects)) {
     $ln = if ($null -ne $d.lane) { ([string]$d.lane).Trim().ToLowerInvariant() } else { '' }
@@ -208,11 +246,14 @@ foreach ($s in $shotsSorted) {
     $deltaStr = if ($vals.Count -ge 2 -and $vals[0] -is [int] -and $vals[$vals.Count - 1] -is [int]) {
         $dv = [int]$vals[$vals.Count - 1] - [int]$vals[0]; if ($dv -gt 0) { "+$dv" } else { "$dv" }
     } else { '0' }
+    if ($stagnantSet.Contains($im)) { $deltaStr = "$deltaStr [STAGNANT]" }
     $ts = if ($telByShot.ContainsKey($im)) { $telByShot[$im] } else { $null }
     $fpsS = if ($null -ne $ts) { "$([math]::Round([double]$ts.avgFps, 1))" } else { '-' }
     $gpuS = if ($null -ne $ts -and $null -ne $ts.gpuP99Ms) { "$([math]::Round([double]$ts.gpuP99Ms, 1))ms" } else { '-' }
     [void]$md.Add("| ``$im`` | $($vals -join ' | ') | $deltaStr | $fpsS | $gpuS | $(Trunc-Str ([string]$s.verdict) 64) |")
 }
+if ($stagnantNotes.Count -gt 0) { [void]$md.Add("- **Priority Stagnant Shots (<85 & <=0 delta x2):** $($stagnantNotes.ToArray() -join ', ') - escalate root-cause visual fix now!") }
+if ($criticTailLine -ne '') { [void]$md.Add($criticTailLine) }
 [void]$md.Add("")
 [void]$md.Add("## 2. Top Weak Shots - Exact Track A Defects & Red-Pen BBoxes")
 $shownDefs = 0
@@ -272,6 +313,7 @@ $sw.Stop()
 [ordered]@{
     ok = $true; roundTag = $roundTag; roundDir = $RoundDir; outPath = $OutPath
     lineCount = $md.Count; trajectoryRounds = @($trajTags.ToArray()); weakShots = @($weakShots | ForEach-Object { [string]$_.image })
+    stagnantShots = @($stagnantSet); slowestCriticShot = $slowShot; slowestCriticWallMs = $slowMs
     defectCount = $trackADefsSorted.Count; shownDefects = $shownDefs; invariantFailures = $invFailures.Count
     anchorFileCount = $anchorLines.Count; ownerFileCount = ($anchorLines.Count + $extraBudgets.Count)
     worktreeHasHttpQaPlan = $hasQaPlan; elapsedMs = [int]$sw.ElapsedMilliseconds

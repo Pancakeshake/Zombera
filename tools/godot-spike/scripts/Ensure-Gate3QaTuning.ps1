@@ -1,19 +1,21 @@
 <#
 .SYNOPSIS
-  Idempotent Gate 3 integrated-branch QA capture tuner (EXP-036).
+  Idempotent Gate 3 integrated-branch QA capture tuner (EXP-036 / EXP-042).
   Applied ONLY on the ephemeral godot/integrated-gate3 merge branch right after merging Track A
   (never modifies wt-godot-claude or Track A branch history):
     1. GodotBenchmarkRunner.cs: lower non-teleport SettleFrames (60 -> 20, teleport 60 -> 40,
        StableWindow 24 -> 16) while keeping 120 BenchmarkFrames untouched, and call
        _host.FlushPendingPngSaves() before WriteTelemetry() so all async atomic PNGs land first.
-    2. GodotQaShotPlan.cs: capture 08-night-horde-260 right after 05-combat-action (same street
-       coords, zero teleport) before 06-golden-hour & 07-storm-rain so its Codex review overlaps
-       ~5s earlier (WriteTelemetry still sorts stats 01..08).
+    2. GodotQaShotPlan.cs: keep 03-commercial-carpark #1 (boot CityCenter, zero extra teleport);
+       when -PrevCritiquePath contains meta.streamTimings, sort the 7 DensestCluster shots descending
+       by prior criticWallMs so the slowest Codex review overlaps 100% with remaining Godot shots.
+       Falls back to proven order (03, 01, 02, 04, 05, 08, 06, 07) when streamTimings is absent.
   Windows PowerShell 5.1 compatible.
 #>
 [CmdletBinding()]
 param(
     [Parameter(Mandatory = $true)][string]$WorktreeDir,
+    [string]$PrevCritiquePath = '',
     [switch]$NoCommit
 )
 
@@ -55,28 +57,66 @@ if (Test-Path -LiteralPath $runnerFull) {
     }
 }
 
+$criticWallByShot = @{}; $orderSource = 'default'
+if (-not [string]::IsNullOrWhiteSpace($PrevCritiquePath) -and (Test-Path -LiteralPath $PrevCritiquePath -PathType Leaf)) {
+    try {
+        $pc = [System.IO.File]::ReadAllText($PrevCritiquePath) | ConvertFrom-Json
+        if ($null -ne $pc.PSObject.Properties['meta'] -and $null -ne $pc.meta -and $null -ne $pc.meta.PSObject.Properties['streamTimings']) {
+            foreach ($st in @($pc.meta.streamTimings)) {
+                if ($null -eq $st -or [string]::IsNullOrWhiteSpace([string]$st.image)) { continue }
+                $stem = ([string]$st.image) -replace '\.png$', ''
+                $ms = if ($null -ne $st.criticWallMs) { [int]$st.criticWallMs } else { 0 }
+                if ($ms -gt 0 -and (-not $criticWallByShot.ContainsKey($stem) -or $ms -gt $criticWallByShot[$stem])) { $criticWallByShot[$stem] = $ms }
+            }
+            if ($criticWallByShot.Count -gt 0) { $orderSource = 'streamTimings' }
+        }
+    } catch {}
+}
+
 $planRel = 'tools/godot-spike/scripts/Qa/GodotQaShotPlan.cs'
 $planFull = Join-Path $WorktreeDir ($planRel -replace '/', '\')
+$finalShotOrder = New-Object System.Collections.ArrayList
 if (Test-Path -LiteralPath $planFull) {
     $rawP = [System.IO.File]::ReadAllText($planFull)
     $normP = $rawP.Replace("`r`n", "`n")
     $origP = $normP
-    $oldOrder = @(
-        '                new GodotQaShot("05-combat-action", street.X, street.Y, 118f, 24f, 13f, 15f, WeatherPreset.Overcast, 24, "combat", -1),',
-        '                new GodotQaShot("06-golden-hour", t.X, t.Y, 250f, 16f, 200f, 17.33f, WeatherPreset.Clear, 0, "", -1),',
-        '                new GodotQaShot("07-storm-rain", t.X, t.Y, 300f, 18f, 110f, 14f, WeatherPreset.Storm, 0, "", -1),',
-        '                new GodotQaShot("08-night-horde-260", street.X, street.Y, 200f, 32f, 34f, 22.5f, WeatherPreset.Clear, 260, "", -1),'
-    ) -join "`n"
-    $newOrder = @(
-        '                new GodotQaShot("05-combat-action", street.X, street.Y, 118f, 24f, 13f, 15f, WeatherPreset.Overcast, 24, "combat", -1),',
-        '                new GodotQaShot("08-night-horde-260", street.X, street.Y, 200f, 32f, 34f, 22.5f, WeatherPreset.Clear, 260, "", -1),',
-        '                new GodotQaShot("06-golden-hour", t.X, t.Y, 250f, 16f, 200f, 17.33f, WeatherPreset.Clear, 0, "", -1),',
-        '                new GodotQaShot("07-storm-rain", t.X, t.Y, 300f, 18f, 110f, 14f, WeatherPreset.Storm, 0, "", -1),'
-    ) -join "`n"
-    if ($normP.Contains($oldOrder)) {
-        $normP = $normP.Replace($oldOrder, $newOrder)
-        [System.IO.File]::WriteAllText($planFull, $normP.Replace("`n", "`r`n"), $utf8NoBom)
-        [void]$changed.Add($planRel)
+    $arrMatch = [regex]::Match($normP, '(?s)(return\s+new\[\]\s*\n\s*\{\n)(.*?)(\n\s*\};)')
+    if ($arrMatch.Success) {
+        $rawLines = @($arrMatch.Groups[2].Value -split "`n" | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
+        $parsedShots = New-Object System.Collections.ArrayList
+        $allValid = $true
+        foreach ($rl in $rawLines) {
+            $sm = [regex]::Match($rl, 'new\s+GodotQaShot\("([^"]+)"')
+            if (-not $sm.Success) { $allValid = $false; break }
+            [void]$parsedShots.Add([pscustomobject]@{ Name = $sm.Groups[1].Value; Line = $rl })
+        }
+        if ($allValid -and $parsedShots.Count -ge 2) {
+            $defaultRank = @{
+                '03-commercial-carpark' = 0; '01-day-overview' = 1; '02-street-closeup' = 2
+                '04-interior-cutaway' = 3; '05-combat-action' = 4; '08-night-horde-260' = 5
+                '06-golden-hour' = 6; '07-storm-rain' = 7
+            }
+            $firstSlot = @($parsedShots.ToArray() | Where-Object { $_.Name -eq '03-commercial-carpark' })
+            $restShots = @($parsedShots.ToArray() | Where-Object { $_.Name -ne '03-commercial-carpark' })
+            $sortedRest = if ($orderSource -eq 'streamTimings') {
+                @($restShots | Sort-Object `
+                    @{ Expression = { if ($criticWallByShot.ContainsKey($_.Name)) { -1 * $criticWallByShot[$_.Name] } else { 0 } } }, `
+                    @{ Expression = { if ($defaultRank.ContainsKey($_.Name)) { $defaultRank[$_.Name] } else { 99 } } }, `
+                    @{ Expression = { $_.Name } })
+            } else {
+                @($restShots | Sort-Object `
+                    @{ Expression = { if ($defaultRank.ContainsKey($_.Name)) { $defaultRank[$_.Name] } else { 99 } } }, `
+                    @{ Expression = { $_.Name } })
+            }
+            $ordered = @($firstSlot) + @($sortedRest)
+            foreach ($o in $ordered) { [void]$finalShotOrder.Add($o.Name) }
+            $newBody = ($ordered | ForEach-Object { $_.Line }) -join "`n"
+            $normP = $normP.Substring(0, $arrMatch.Groups[2].Index) + $newBody + $normP.Substring($arrMatch.Groups[2].Index + $arrMatch.Groups[2].Length)
+            if ($normP -ne $origP) {
+                [System.IO.File]::WriteAllText($planFull, $normP.Replace("`n", "`r`n"), $utf8NoBom)
+                [void]$changed.Add($planRel)
+            }
+        }
     }
 }
 
@@ -84,10 +124,11 @@ if ($changed.Count -gt 0 -and -not $NoCommit) {
     $prevEap = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
     try {
         foreach ($rel in $changed) { $null = & git -C $WorktreeDir add -- $rel 2>&1 }
-        $null = & git -C $WorktreeDir commit -m 'chore(godot-qa): EXP-036 non-teleport settle=20, async PNG flush & early 08-night shot' 2>&1
+        $null = & git -C $WorktreeDir commit -m 'chore(godot-qa): EXP-042 self-tuning shot order, settle=20 & async PNG flush' 2>&1
     } finally { $ErrorActionPreference = $prevEap }
 }
 
 [ordered]@{
     ok = $true; worktree = $WorktreeDir; patchedCount = $changed.Count; patchedFiles = @($changed.ToArray())
+    orderSource = $orderSource; prevCritiquePath = $PrevCritiquePath; shotOrder = @($finalShotOrder.ToArray())
 } | ConvertTo-Json -Compress
