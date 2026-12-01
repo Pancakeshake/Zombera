@@ -39,6 +39,7 @@ namespace Zombera.GodotSpike
             var p = _liveHost.LastFrame?.Player;
             Vector2? playerXZ = p != null ? new Vector2(p.X, p.Z) : null;
             _seedMap.BindLiveWorldScene(_liveHost.WorldScene, _liveHost.GameStartApplier?.ActiveGameStart, playerXZ);
+            _seedMap.BindWaypointSystem(_liveHost.Waypoints);
             SyncSiteIndex();
         }
 

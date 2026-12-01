@@ -9,6 +9,8 @@ namespace Zombera.GodotSpike
 {
     public sealed partial class GodotSeedMapControl
     {
+        private readonly Vector2[] _wpDiamond = new Vector2[4];
+
         private void DrawWaterLayer(Rect2 rect)
         {
             var waterCol = _mapStyle == 1 ? new Color(0.20f, 0.42f, 0.62f, 0.85f) : new Color(0.24f, 0.50f, 0.72f, 0.90f);
@@ -145,6 +147,48 @@ namespace Zombera.GodotSpike
             DrawLine(pt + new Vector2(7f, 0f), pt + new Vector2(15f, 0f), GodotCrimsonTheme.CrimsonBright, 1.8f, true);
             DrawLine(pt + new Vector2(0f, -15f), pt + new Vector2(0f, -7f), GodotCrimsonTheme.CrimsonBright, 1.8f, true);
             DrawLine(pt + new Vector2(0f, 7f), pt + new Vector2(0f, 15f), GodotCrimsonTheme.CrimsonBright, 1.8f, true);
+        }
+
+        private void DrawGpsWaypointRoute(Rect2 rect)
+        {
+            if (_waypoints is not { HasWaypoint: true }) return;
+            var wpNx = Math.Clamp(_waypoints.WorldPos.X / _worldW, 0.01f, 0.99f);
+            var wpNz = Math.Clamp(_waypoints.WorldPos.Z / _worldH, 0.01f, 0.99f);
+            var wpPt = NormToScreen(rect, wpNx, wpNz);
+            var originXZ = _livePlayerXZ ?? new Vector2(_worldW * 0.5f, _worldH * 0.5f);
+            var fromPt = NormToScreen(rect, Math.Clamp(originXZ.X / _worldW, 0.01f, 0.99f), Math.Clamp(originXZ.Y / _worldH, 0.01f, 0.99f));
+
+            var crimson = GodotCrimsonTheme.CrimsonBright;
+            DrawDashedLineSegment(fromPt, wpPt, GodotCrimsonTheme.Obsidian, 4.2f, 9f, 6f);
+            DrawDashedLineSegment(fromPt, wpPt, crimson, 2.2f, 9f, 6f);
+
+            var pulse = 9f + 4.5f * (MathF.Sin(_pulsePhase * 1.4f) * 0.5f + 0.5f);
+            DrawArc(wpPt, pulse, 0f, Mathf.Tau, 28, new Color(crimson.R, crimson.G, crimson.B, 0.85f), 2.0f, true);
+            _wpDiamond[0] = wpPt + new Vector2(0f, -7.5f); _wpDiamond[1] = wpPt + new Vector2(7.5f, 0f);
+            _wpDiamond[2] = wpPt + new Vector2(0f, 7.5f); _wpDiamond[3] = wpPt + new Vector2(-7.5f, 0f);
+            DrawColoredPolygon(_wpDiamond, crimson);
+            DrawCircle(wpPt, 2.6f, Colors.White);
+
+            var font = ThemeDB.FallbackFont;
+            if (font == null) return;
+            var distStr = GodotWaypointSystem.FormatDistance(_waypoints.ComputeDistanceMetersXZ(originXZ));
+            var tag = $"◆ {_waypoints.Label.ToUpperInvariant()} · {distStr}";
+            var tw = font.GetStringSize(tag, HorizontalAlignment.Left, -1, 10).X + 12f;
+            var bx = Math.Clamp(wpPt.X + 12f, rect.Position.X + 6f, rect.End.X - tw - 6f);
+            var by = Math.Clamp(wpPt.Y - 12f, rect.Position.Y + 6f, rect.End.Y - 22f);
+            DrawRect(new Rect2(bx, by, tw, 18f), new Color(0.06f, 0.03f, 0.05f, 0.92f), true);
+            DrawRect(new Rect2(bx, by, tw, 18f), crimson, false, 1.2f);
+            DrawString(font, new Vector2(bx + 6f, by + 13f), tag, HorizontalAlignment.Left, -1f, 10, Colors.White);
+        }
+
+        private void DrawDashedLineSegment(Vector2 a, Vector2 b, Color col, float width, float dashPx, float gapPx)
+        {
+            var len = a.DistanceTo(b);
+            if (len < 1f) return;
+            var dir = (b - a) / len;
+            var step = dashPx + gapPx;
+            for (var d = 0f; d < len; d += step)
+                DrawLine(a + dir * d, a + dir * MathF.Min(len, d + dashPx), col, width, true);
         }
 
         private void DrawLegendOverlay()

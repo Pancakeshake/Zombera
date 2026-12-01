@@ -32,6 +32,7 @@ namespace Zombera.GodotSpike
         {
             public readonly string Method;
             public readonly string Path;
+            public readonly string Query;
             public readonly string Body;
             public readonly ManualResetEventSlim Done = new(false);
 
@@ -39,7 +40,7 @@ namespace Zombera.GodotSpike
             public string ContentType = JsonType;
             public byte[] Payload = Array.Empty<byte>();
 
-            public PendingRequest(string method, string path, string body) { Method = method; Path = path; Body = body; }
+            public PendingRequest(string method, string path, string query, string body) { Method = method; Path = path; Query = query; Body = body; }
 
             public void CompleteJson(int status, string json)
             {
@@ -128,7 +129,7 @@ namespace Zombera.GodotSpike
                 var path = (ctx.Request.Url?.AbsolutePath ?? "/").TrimEnd('/').ToLowerInvariant();
                 if (string.IsNullOrEmpty(path)) path = "/";
 
-                var pending = new PendingRequest(method, path, method == "POST" ? ReadBoundedBody(ctx.Request) : "");
+                var pending = new PendingRequest(method, path, ctx.Request.Url?.Query ?? "", method == "POST" ? ReadBoundedBody(ctx.Request) : "");
                 _queue.Enqueue(pending);
 
                 if (pending.Done.Wait(MainThreadTimeoutMs))
@@ -173,6 +174,7 @@ namespace Zombera.GodotSpike
             if (TryHandleEventsRoute(req)) return;
             if (TryHandleDestructionRoute(req)) return;
             if (TryHandleLootRoute(req)) return;
+            if (TryHandleWaypointRoute(req)) return;
             req.CompleteJson(404, "{\"ok\":false,\"error\":\"not found\"}");
         }
 
@@ -195,7 +197,8 @@ namespace Zombera.GodotSpike
                 "world/save", "world/load", "world/saves", "world/delete",
                 "events/feed", "events/trigger", "events/claim-drop",
                 "destruction/state", "destruction/damage", "destruction/evict", "destruction/clear",
-                "loot/state", "loot/open", "loot/take-all"
+                "loot/state", "loot/open", "loot/take-all",
+                "waypoint/state", "waypoint/set", "waypoint/clear", "waypoint/rally", "waypoint/quick-travel"
             };
             req.CompleteJson(200, JsonSerializer.Serialize(new { ok = true, engine = "godot-4.7.2", pid, port = _port, capabilities = caps }));
         }

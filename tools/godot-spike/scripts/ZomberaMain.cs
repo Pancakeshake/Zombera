@@ -29,6 +29,7 @@ namespace Zombera.GodotSpike
         private readonly GodotDestructibleBuildingSystem _destruction = new();
         private readonly GodotWorldLootSystem _worldLoot = new();
         private readonly GodotWorldRouteLandmarks _routeLandmarks = new();
+        private readonly GodotWaypointSystem _waypoints = new();
         private GodotTacticalMinimap _tacticalMinimap;
         private GodotCompassBarWidget _compassBar;
 
@@ -76,6 +77,7 @@ namespace Zombera.GodotSpike
         public GodotDestructibleBuildingSystem DestructibleBuildings => _destruction;
         public GodotWorldLootSystem WorldLoot => _worldLoot;
         public GodotWorldRouteLandmarks RouteLandmarks => _routeLandmarks;
+        public GodotWaypointSystem Waypoints => _waypoints;
         public GodotTacticalMinimap TacticalMinimap => _tacticalMinimap;
         public GodotCompassBarWidget CompassBar => _compassBar;
         public WeatherPreset CurrentWeather => _weather;
@@ -126,6 +128,7 @@ namespace Zombera.GodotSpike
                 _worldSaveArchive.Initialize(this);
                 _gameStartApplier.Initialize(this);
                 _worldLoot.Initialize(this);
+                _waypoints.Initialize(this);
                 if (!_options.FastPlaytest) _routeLandmarks.Initialize(this, _worldScene, _paths);
                 _subsystems.GameplaySystem.Initialize(this, _worldScene, _simHost, _camera, _subsystems.ActorSystem);
                 var ptCtrl = _subsystems.GameplaySystem as GodotPlaytestController;
@@ -476,6 +479,7 @@ namespace Zombera.GodotSpike
             GD.Print(routeTest.FormatSmokeLine());
             var mapRoutesTest = GodotSeedMapControl.RunHeadlessSelfTest(_paths?.RepoRoot ?? @"A:\Zombera", _paths?.SeedLabel ?? "wb-par-seed-1", _worldScene);
             GD.Print(mapRoutesTest.FormatSmokeLine());
+            var wpTest = _waypoints.RunHeadlessSelfTest(); GD.Print(wpTest.FormatSmokeLine());
             GD.Print(
                 $"[SMOKE_OK] Tick={s.FixedTick} StepMs={s.SimStepMs:F2} " +
                 $"Buildings={s.Buildings} Kits={s.LoadedKits} RoadTris={s.RoadTris} " +
@@ -483,7 +487,7 @@ namespace Zombera.GodotSpike
                 $"Props={s.InteriorProps} Sockets={s.InteriorSockets} Jolt={s.JoltColliders} " +
                 $"NavMs={s.LastNavBakeMs:F1} PlayerGlb={s.PlayerGlbLoaded}");
             _coop.Dispose();
-            GetTree().Quit(coop.Ok && saveTest.Ok && minimapTest.Ok && compassTest.Ok && combatFbOk && unitBarsOk && pathsTest.Ok && streetCacheTest.Ok && kitCacheTest.Ok && terrainFastTest.Ok && roadCacheTest.Ok && eventsTest.Ok && destructTest.Ok && lootTest.Ok && routeTest.Ok && mapRoutesTest.Ok && (diagTest?.Ok != false) && startsTest.Ok && redPenTest.Ok ? 0 : 1);
+            GetTree().Quit(coop.Ok && saveTest.Ok && minimapTest.Ok && compassTest.Ok && combatFbOk && unitBarsOk && pathsTest.Ok && streetCacheTest.Ok && kitCacheTest.Ok && terrainFastTest.Ok && roadCacheTest.Ok && eventsTest.Ok && destructTest.Ok && lootTest.Ok && routeTest.Ok && mapRoutesTest.Ok && wpTest.Ok && (diagTest?.Ok != false) && startsTest.Ok && redPenTest.Ok ? 0 : 1);
         }
     }
 }

@@ -26,7 +26,7 @@ namespace Zombera.GodotSpike
         private static readonly Color ColWp = new(0.18f, 0.94f, 0.58f, 1f), ColBnk = new(1.0f, 0.56f, 0.16f, 1f);
         private static readonly Color ColBase = new(0.96f, 0.76f, 0.24f, 1f), ColOutbreak = new(0.95f, 0.22f, 0.28f, 1f);
 
-        private enum PoiKind : byte { Waypoint, Bunker, Base, Outbreak }
+        private enum PoiKind : byte { GpsWaypoint, Waypoint, Bunker, Base, Outbreak }
         private readonly struct PoiMarker
         {
             public readonly PoiKind Kind; public readonly float BearingDeg; public readonly string Tag;
@@ -100,6 +100,14 @@ namespace Zombera.GodotSpike
         {
             _pois.Clear();
             var origin = _host?.CameraController?.TargetXZ ?? _host?.CityCenter ?? Vector2.Zero;
+            var gps = _host?.Waypoints;
+            if (gps is { HasWaypoint: true })
+            {
+                var d = gps.WorldXZ - origin;
+                var distStr = GodotWaypointSystem.FormatDistance(d.Length());
+                var nm = gps.Label.Length > 16 ? gps.Label.Substring(0, 16).TrimEnd() : gps.Label;
+                _pois.Add(new PoiMarker(PoiKind.GpsWaypoint, BearingToXZ(d.X, d.Y), $"{nm.ToUpperInvariant()} {distStr}"));
+            }
             var rts = (_host?.Subsystems?.GameplaySystem as GodotPlaytestController)?.RtsOverlay;
             if (rts is { MarkerActive: true }) AddPoi(PoiKind.Waypoint, origin, rts.ActiveTargetXZ, "WP");
 
@@ -191,8 +199,20 @@ namespace Zombera.GodotSpike
                 var delta = WrapSigned180(p.BearingDeg - _bearingDeg);
                 var offEdge = MathF.Abs(delta) > HalfFovDeg - 4f;
                 var x = HalfW + Math.Clamp(delta, -(HalfFovDeg - 4f), HalfFovDeg - 4f) * PxPerDeg;
-                var col = p.Kind switch { PoiKind.Waypoint => ColWp, PoiKind.Bunker => ColBnk, PoiKind.Base => ColBase, _ => ColOutbreak };
-                if (offEdge) { DrawPoiGlyph(c, p.Kind, new Vector2(x, 7.5f), new Color(col.R, col.G, col.B, 0.62f)); continue; }
+                var col = p.Kind switch { PoiKind.GpsWaypoint => CT.CrimsonBright, PoiKind.Waypoint => ColWp, PoiKind.Bunker => ColBnk, PoiKind.Base => ColBase, _ => ColOutbreak };
+                if (offEdge)
+                {
+                    DrawPoiGlyph(c, p.Kind, new Vector2(x, 7.5f), new Color(col.R, col.G, col.B, p.Kind == PoiKind.GpsWaypoint ? 0.96f : 0.62f));
+                    if (p.Kind == PoiKind.GpsWaypoint)
+                    {
+                        var edgeLbl = delta > 0f ? $"{p.Tag} ▶" : $"◀ {p.Tag}";
+                        var ew = font.GetStringSize(edgeLbl, HorizontalAlignment.Left, -1, 9).X;
+                        var ex = delta > 0f ? BarW - ew - 14f : 14f;
+                        c.DrawString(font, new Vector2(ex, 11f), edgeLbl, HorizontalAlignment.Left, -1, 9, col);
+                        if (usedCount < _usedL.Length) { _usedL[usedCount] = ex - 4f; _usedR[usedCount] = ex + ew + 4f; usedCount++; }
+                    }
+                    continue;
+                }
 
                 var totalW = 14f + font.GetStringSize(p.Tag, HorizontalAlignment.Left, -1, 9).X;
                 var bx = ResolveBadgeX(x - totalW * 0.5f, totalW, usedCount, out var hasRoom);
@@ -227,11 +247,13 @@ namespace Zombera.GodotSpike
 
         private void DrawPoiGlyph(Control c, PoiKind kind, Vector2 pt, Color col)
         {
-            if (kind == PoiKind.Waypoint)
+            if (kind == PoiKind.Waypoint || kind == PoiKind.GpsWaypoint)
             {
-                _diamond[0] = pt + new Vector2(0, -4.2f); _diamond[1] = pt + new Vector2(4.2f, 0);
-                _diamond[2] = pt + new Vector2(0, 4.2f); _diamond[3] = pt + new Vector2(-4.2f, 0);
+                var r = kind == PoiKind.GpsWaypoint ? 4.8f : 4.2f;
+                _diamond[0] = pt + new Vector2(0, -r); _diamond[1] = pt + new Vector2(r, 0);
+                _diamond[2] = pt + new Vector2(0, r); _diamond[3] = pt + new Vector2(-r, 0);
                 c.DrawColoredPolygon(_diamond, col);
+                if (kind == PoiKind.GpsWaypoint) c.DrawCircle(pt, 1.5f, Colors.White);
             }
             else if (kind == PoiKind.Bunker)
             {
