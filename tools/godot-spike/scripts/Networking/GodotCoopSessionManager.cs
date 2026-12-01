@@ -36,6 +36,8 @@ namespace Zombera.GodotSpike.Networking
         private CoopActionAckPacket _lastActionAck;
 
         public bool IsActive => _transport != null && (_transport.IsHost || _transport.IsConnected);
+        public event Action<int> PeerJoined;
+        public event Action<int> PeerLeft;
         public CoopWorldStatePacket LastReceivedState => _lastReceivedState;
         public CoopActionAckPacket LastActionAck => _lastActionAck;
         public int DroppedStalePackets => _droppedStalePackets;
@@ -96,7 +98,7 @@ namespace Zombera.GodotSpike.Networking
             _transport.Poll();
             if (!_transport.IsHost || _transport.ConnectedPeers.Count == 0) return;
 
-            _syncAccum += dt;
+            _syncAccum += Math.Clamp(dt, 0f, 0.25f);
             if (_syncAccum >= DeltaSyncIntervalSec)
             {
                 _syncAccum = 0f;
@@ -190,11 +192,12 @@ namespace Zombera.GodotSpike.Networking
 
         private void OnPeerConnected(int peerId)
         {
+            PeerJoined?.Invoke(peerId);
             if (_transport != null && _transport.IsHost)
                 BroadcastState(fullSnapshot: true, targetPeerId: peerId);
         }
 
-        private void OnPeerDisconnected(int peerId) { }
+        private void OnPeerDisconnected(int peerId) => PeerLeft?.Invoke(peerId);
 
         private void BroadcastState(bool fullSnapshot, int targetPeerId)
         {
