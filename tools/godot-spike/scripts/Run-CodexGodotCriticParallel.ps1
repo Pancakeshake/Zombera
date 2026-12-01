@@ -16,7 +16,7 @@ param(
     [int]$PollIntervalMs = 200,
     [int]$StreamWatchdogSeconds = 300,
     [string]$Model = 'gpt-6.2-astra',
-    [ValidateSet('low', 'medium', 'high')][string]$Effort = 'medium',
+    [ValidateSet('low', 'medium', 'high')][string]$Effort = 'low',
     [int]$Gate = 3,
     [int]$Workers = 4,
     [int]$StreamWorkers = 6,
