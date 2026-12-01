@@ -32,6 +32,7 @@ namespace Zombera.GodotSpike
             ref int cursor, Basis bRot, Vector3 origin, float w, float d,
             IReadOnlyDictionary<string, InteriorRectXZ[]> rects, Vector2 centerXZ, string archetype)
         {
+            if (_salesFloorTileMesh != null) _salesFloorTileMesh.Visible = false;
             var floorY = GetRoomFloorSurfaceY();
             var limX = w * 0.5f - 0.28f; var limZ = d * 0.5f - 0.28f;
             var isShop = archetype == "corner-shop" || archetype == "clinic";
@@ -73,24 +74,20 @@ namespace Zombera.GodotSpike
             ref int cursor, Basis bRot, Vector3 origin, float cx, float cz, float rw, float rd,
             float floorY, float limX, float limZ)
         {
-            EmitClampedFloorSlab(ref cursor, bRot, origin, cx, floorY, cz, rw, 0.016f, rd, TerrazzoBase, limX, limZ);
-            // Crisp commercial terrazzo checkerboard tile grid with subtle grout contrast.
-            var cols = Math.Clamp((int)MathF.Round(rw / 1.45f), 3, 6);
-            var rows = Math.Clamp((int)MathF.Round(rd / 1.45f), 3, 6);
-            var tw = rw / cols; var td = rd / rows;
-            for (var c = 0; c < cols; c++)
-                for (var r = 0; r < rows; r++)
-                {
-                    var tx = cx - rw * 0.5f + (c + 0.5f) * tw;
-                    var tz = cz - rd * 0.5f + (r + 0.5f) * td;
-                    var col = ((c + r) & 1) == 0 ? TerrazzoLight : TerrazzoMid;
-                    EmitClampedFloorSlab(ref cursor, bRot, origin, tx, floorY + 0.007f, tz, tw - 0.06f, 0.010f, td - 0.06f, col, limX, limZ);
-                }
-            // Dark charcoal rubber entrance doormat (with ribbed dark insert) + checkout anti-fatigue mat.
+            var x0 = MathF.Max(-limX, cx - rw * 0.5f); var x1 = MathF.Min(limX, cx + rw * 0.5f);
+            var z0 = MathF.Max(-limZ, cz - rd * 0.5f); var z1 = MathF.Min(limZ, cz + rd * 0.5f);
+            var cw = x1 - x0; var cd = z1 - z0;
+            if (cw >= 0.4f && cd >= 0.4f)
+            {
+                var midX = (x0 + x1) * 0.5f; var midZ = (z0 + z1) * 0.5f;
+                EmitSlab(ref cursor, bRot, origin, new Vector3(midX, floorY, midZ), new Vector3(cw, 0.014f, cd), TerrazzoLight);
+                PlaceSalesFloorTiledOverlay(bRot, origin, new Vector3(midX, floorY + 0.011f, midZ), cw, cd);
+            }
+            // Dark charcoal rubber entrance doormat (with ribbed insert) + checkout anti-fatigue mat.
             var matW = MathF.Min(1.72f, rw * 0.30f);
-            EmitClampedFloorSlab(ref cursor, bRot, origin, cx, floorY + 0.014f, cz - rd * 0.42f, matW, 0.011f, 0.86f, EntryMatCharcoal, limX, limZ);
-            EmitClampedFloorSlab(ref cursor, bRot, origin, cx, floorY + 0.017f, cz - rd * 0.42f, matW - 0.14f, 0.008f, 0.72f, ConveyorRubber, limX, limZ);
-            EmitClampedFloorSlab(ref cursor, bRot, origin, cx + rw * 0.25f, floorY + 0.014f, cz + rd * 0.36f, MathF.Min(1.60f, rw * 0.28f), 0.011f, 0.72f, ConveyorRubber, limX, limZ);
+            EmitClampedFloorSlab(ref cursor, bRot, origin, cx, floorY + 0.018f, cz - rd * 0.42f, matW, 0.010f, 0.84f, EntryMatCharcoal, limX, limZ);
+            EmitClampedFloorSlab(ref cursor, bRot, origin, cx, floorY + 0.021f, cz - rd * 0.42f, matW - 0.14f, 0.007f, 0.70f, ConveyorRubber, limX, limZ);
+            EmitClampedFloorSlab(ref cursor, bRot, origin, cx + rw * 0.25f, floorY + 0.018f, cz + rd * 0.36f, MathF.Min(1.60f, rw * 0.28f), 0.010f, 0.70f, ConveyorRubber, limX, limZ);
         }
 
         private void EmitCorridorLinoleum(
@@ -404,11 +401,11 @@ namespace Zombera.GodotSpike
 
         private static (Color Floor, Color Carpet) PickRoomFloorColors(RoomFunction fn) => fn switch
         {
-            RoomFunction.Study => (new Color(0.30f, 0.26f, 0.22f), OfficeCarpetBlue),
-            RoomFunction.Living => (new Color(0.32f, 0.24f, 0.18f), new Color(0.34f, 0.15f, 0.14f)),
-            RoomFunction.BedroomA => (new Color(0.28f, 0.22f, 0.17f), new Color(0.18f, 0.23f, 0.30f)),
-            RoomFunction.BedroomB => (new Color(0.32f, 0.26f, 0.20f), new Color(0.20f, 0.27f, 0.22f)),
-            RoomFunction.Kitchen => (new Color(0.34f, 0.35f, 0.33f), Colors.Transparent),
+            RoomFunction.Study => (new Color(0.38f, 0.30f, 0.21f), OfficeCarpetBlue),
+            RoomFunction.Living => (new Color(0.34f, 0.25f, 0.18f), new Color(0.34f, 0.15f, 0.14f)),
+            RoomFunction.BedroomA => (new Color(0.31f, 0.24f, 0.17f), new Color(0.18f, 0.23f, 0.30f)),
+            RoomFunction.BedroomB => (new Color(0.34f, 0.27f, 0.20f), new Color(0.20f, 0.27f, 0.22f)),
+            RoomFunction.Kitchen => (new Color(0.38f, 0.39f, 0.37f), Colors.Transparent),
             _ => (StorageConcrete, Colors.Transparent)
         };
     }

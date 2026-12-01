@@ -15,7 +15,8 @@ namespace Zombera.GodotSpike
         private const float CutawayCeilingLightHeightM = 2.18f;
         private const float CutawayWindowDaylightInsetM = 1.50f;
 
-        private MeshInstance3D _roofShadowProxy, _entryApron, _entryLanding, _entryCurb;
+        private MeshInstance3D _roofShadowProxy, _entryApron, _entryLanding, _entryCurb, _entrySideWalk, _salesFloorTileMesh;
+        private StandardMaterial3D _salesFloorTileMat;
         private readonly OmniLight3D[] _indoorLights = new OmniLight3D[6];
 
         private void BuildCutawayLightingNodes()
@@ -53,9 +54,74 @@ namespace Zombera.GodotSpike
                 _indoorLights[i] = light;
             }
 
-            _entryApron = CreateWalkwaySlab("CutawayConcreteApron", new Color(0.41f, 0.42f, 0.41f), 0.92f);
-            _entryLanding = CreateWalkwaySlab("CutawayEntryLanding", new Color(0.47f, 0.47f, 0.45f), 0.88f);
-            _entryCurb = CreateWalkwaySlab("CutawayConcreteCurb", new Color(0.33f, 0.34f, 0.33f), 0.94f);
+            _entryApron = CreateWalkwaySlab("CutawayConcreteApron", new Color(0.55f, 0.55f, 0.52f), 0.90f);
+            _entryLanding = CreateWalkwaySlab("CutawayEntryLanding", new Color(0.60f, 0.59f, 0.56f), 0.86f);
+            _entryCurb = CreateWalkwaySlab("CutawayConcreteCurb", new Color(0.45f, 0.45f, 0.43f), 0.92f);
+            _entrySideWalk = CreateWalkwaySlab("CutawaySideApproachWalk", new Color(0.57f, 0.57f, 0.54f), 0.90f);
+            BuildSalesFloorTiledOverlayNode();
+        }
+
+        private void BuildSalesFloorTiledOverlayNode()
+        {
+            _salesFloorTileMat = CreateCeramicRetailTileMaterial();
+            _salesFloorTileMesh = new MeshInstance3D
+            {
+                Name = "SalesFloorCeramicTileOverlay",
+                Mesh = new PlaneMesh { Size = Vector2.One },
+                MaterialOverride = _salesFloorTileMat,
+                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+                Visible = false
+            };
+            _interiorsRoot.AddChild(_salesFloorTileMesh);
+        }
+
+        private static StandardMaterial3D CreateCeramicRetailTileMaterial()
+        {
+            const int dim = 256;
+            const int cells = 4; // 4x4 tiles per texture repeat => 2.20m / 4 = 0.55m real retail tiles
+            const int cellPx = dim / cells;
+            var img = Image.CreateEmpty(dim, dim, false, Image.Format.Rgb8);
+            var rng = new Random(2104);
+            var cellShade = new float[cells * cells];
+            for (var i = 0; i < cellShade.Length; i++) cellShade[i] = (float)(rng.NextDouble() * 0.044 - 0.022);
+
+            for (var y = 0; y < dim; y++)
+            {
+                var cy = y / cellPx; var ly = y % cellPx;
+                for (var x = 0; x < dim; x++)
+                {
+                    var cx = x / cellPx; var lx = x % cellPx;
+                    var isGrout = lx <= 2 || ly <= 2 || lx == cellPx - 1 || ly == cellPx - 1;
+                    var isBevel = !isGrout && (lx == 3 || ly == 3 || lx == cellPx - 2 || ly == cellPx - 2);
+                    if (isGrout) { img.SetPixel(x, y, new Color(0.30f, 0.30f, 0.28f)); continue; }
+                    var checker = ((cx + cy) & 1) == 0 ? 0.042f : -0.042f;
+                    var speck = (((x * 37 + y * 91) ^ (x * 13 - y * 29)) & 15) * (0.022f / 15f) - 0.011f;
+                    var delta = cellShade[cy * cells + cx] + checker + speck + (isBevel ? -0.045f : 0f);
+                    img.SetPixel(x, y, new Color(
+                        Math.Clamp(0.75f + delta, 0.56f, 0.88f),
+                        Math.Clamp(0.74f + delta, 0.55f, 0.87f),
+                        Math.Clamp(0.70f + delta, 0.52f, 0.83f)));
+                }
+            }
+            img.GenerateMipmaps();
+            return new StandardMaterial3D
+            {
+                AlbedoTexture = ImageTexture.CreateFromImage(img),
+                Roughness = 0.65f, Metallic = 0.02f,
+                TextureFilter = BaseMaterial3D.TextureFilterEnum.LinearWithMipmapsAnisotropic,
+                TextureRepeat = true
+            };
+        }
+
+        private void PlaceSalesFloorTiledOverlay(Basis bRot, Vector3 origin, Vector3 localCenter, float widthM, float depthM)
+        {
+            if (_salesFloorTileMesh == null || _salesFloorTileMat == null) return;
+            if (_salesFloorTileMesh.Visible && _salesFloorTileMesh.Scale.X * _salesFloorTileMesh.Scale.Z > widthM * depthM) return;
+            _salesFloorTileMat.Uv1Scale = new Vector3(MathF.Max(1f, widthM / 2.20f), MathF.Max(1f, depthM / 2.20f), 1f);
+            _salesFloorTileMesh.GlobalTransform = new Transform3D(
+                bRot * Basis.FromScale(new Vector3(widthM, 1f, depthM)),
+                origin + bRot * localCenter);
+            _salesFloorTileMesh.Visible = true;
         }
 
         private MeshInstance3D CreateWalkwaySlab(string name, Color col, float roughness)
@@ -125,25 +191,70 @@ namespace Zombera.GodotSpike
             var useZFace = MathF.Abs(localRoad.Z) / MathF.Max(1f, d) >= MathF.Abs(localRoad.X) / MathF.Max(1f, w);
             var sign = useZFace ? (localRoad.Z >= 0f ? 1f : -1f) : (localRoad.X >= 0f ? 1f : -1f);
             var wallHalf = (useZFace ? d : w) * 0.5f;
-            var faceSpan = (useZFace ? w : d) + 2.4f;
-            var distToAsphalt = MathF.Max(1.6f, (useZFace ? MathF.Abs(localRoad.Z) : MathF.Abs(localRoad.X)) - wallHalf - bestHalfW + 0.55f);
-            var apronDepth = Math.Clamp(distToAsphalt, 1.8f, 6.2f);
-            var apronOffset = wallHalf + apronDepth * 0.5f - 0.12f;
+            var faceLen = useZFace ? w : d;
+            var faceSpan = faceLen + 4.4f;
+            var distToAsphalt = MathF.Max(2.4f, (useZFace ? MathF.Abs(localRoad.Z) : MathF.Abs(localRoad.X)) - wallHalf - bestHalfW + 1.55f);
+            var apronDepth = Math.Clamp(distToAsphalt, 2.4f, 11.2f);
+            var apronOffset = wallHalf + apronDepth * 0.5f - 0.02f;
 
-            PlaceWalkwaySlab(_entryApron, groundOrigin, bRot, useZFace, sign * apronOffset, faceSpan, apronDepth, 0.08f, 0.03f);
-            PlaceWalkwaySlab(_entryLanding, groundOrigin, bRot, useZFace, sign * (wallHalf + 0.72f), 3.6f, 1.55f, 0.10f, 0.055f);
-            PlaceWalkwaySlab(_entryCurb, groundOrigin, bRot, useZFace, sign * (wallHalf + apronDepth - 0.14f), faceSpan + 0.2f, 0.28f, 0.12f, 0.06f);
+            PlaceWalkwaySlab(_entryApron, groundOrigin, bRot, useZFace, 0f, sign * apronOffset, faceSpan, apronDepth, 0.42f, 0.055f);
+            PlaceWalkwaySlab(_entryLanding, groundOrigin, bRot, useZFace, 0f, sign * (wallHalf + 0.84f), 3.8f, 1.56f, 0.44f, 0.072f);
+            PlaceWalkwaySlab(_entryCurb, groundOrigin, bRot, useZFace, 0f, sign * (wallHalf + apronDepth - 0.16f), faceSpan + 0.2f, 0.30f, 0.46f, 0.070f);
+            // Place side-approach concrete path ONLY along an open side alley (never clipping an adjacent building).
+            var sideWallHalf = (useZFace ? w : d) * 0.5f;
+            var openSide = PickOpenSideAlleySign(groundOrigin, bRot, useZFace, sideWallHalf, sign * (wallHalf + 1.2f));
+            if (openSide != 0f)
+            {
+                var sideDepth = 2.6f;
+                var sideSpan = apronDepth + 3.8f;
+                var sideAlong = sign * (wallHalf + apronDepth * 0.5f - 1.9f);
+                PlaceWalkwaySlab(_entrySideWalk, groundOrigin, bRot, !useZFace, sideAlong, openSide * (sideWallHalf + sideDepth * 0.5f - 0.02f), sideSpan, sideDepth, 0.42f, 0.058f);
+            }
+            else if (_entrySideWalk != null) _entrySideWalk.Visible = false;
+        }
+
+        private float PickOpenSideAlleySign(Vector3 groundOrigin, Basis bRot, bool useZFace, float sideWallHalf, float roadSideOff)
+        {
+            var clearNeg = IsSideClearOfBuildings(groundOrigin, bRot, useZFace, -(sideWallHalf + 2.2f), roadSideOff);
+            var clearPos = IsSideClearOfBuildings(groundOrigin, bRot, useZFace, sideWallHalf + 2.2f, roadSideOff);
+            if (clearNeg && !clearPos) return -1f;
+            if (clearPos && !clearNeg) return 1f;
+            return clearNeg ? -1f : 0f;
+        }
+
+        private bool IsSideClearOfBuildings(Vector3 groundOrigin, Basis bRot, bool useZFace, float sideOff, float roadOff)
+        {
+            if (_scene?.Buildings == null) return false;
+            var probe = groundOrigin + bRot * (useZFace ? new Vector3(sideOff, 0f, roadOff) : new Vector3(roadOff, 0f, sideOff));
+            for (var i = 0; i < _scene.Buildings.Count; i++)
+            {
+                if (i == ActiveCutawayBuildingIndex) continue;
+                var b = _scene.Buildings[i];
+                var r = MathF.Max(b.Width, b.Depth) * 0.5f + 1.8f;
+                var dx = b.X - probe.X; var dz = b.Z - probe.Z;
+                if (dx * dx + dz * dz < r * r) return false;
+            }
+            return true;
         }
 
         private void PlaceWalkwaySlab(
             MeshInstance3D slab, Vector3 groundOrigin, Basis bRot, bool useZFace,
-            float normalOff, float span, float depth, float height, float liftY)
+            float alongOff, float normalOff, float span, float depth, float height, float liftY)
         {
-            var localOff = useZFace ? new Vector3(0f, 0f, normalOff) : new Vector3(normalOff, 0f, 0f);
+            if (slab == null) return;
+            var localOff = useZFace ? new Vector3(alongOff, 0f, normalOff) : new Vector3(normalOff, 0f, alongOff);
             var wPos = groundOrigin + bRot * localOff;
-            var ty = SampleTerrain(wPos.X, wPos.Z);
+            var halfS = span * 0.42f; var halfD = depth * 0.42f;
+            var pA = groundOrigin + bRot * (localOff + (useZFace ? new Vector3(-halfS, 0f, -halfD) : new Vector3(-halfD, 0f, -halfS)));
+            var pB = groundOrigin + bRot * (localOff + (useZFace ? new Vector3(halfS, 0f, halfD) : new Vector3(halfD, 0f, halfS)));
+            var pC = groundOrigin + bRot * (localOff + (useZFace ? new Vector3(-halfS, 0f, halfD) : new Vector3(halfD, 0f, -halfS)));
+            var pD = groundOrigin + bRot * (localOff + (useZFace ? new Vector3(halfS, 0f, -halfD) : new Vector3(-halfD, 0f, halfS)));
+            var maxTy = MathF.Max(SampleTerrain(wPos.X, wPos.Z),
+                MathF.Max(MathF.Max(SampleTerrain(pA.X, pA.Z), SampleTerrain(pB.X, pB.Z)),
+                          MathF.Max(SampleTerrain(pC.X, pC.Z), SampleTerrain(pD.X, pD.Z))));
+            var topY = maxTy + liftY;
             var scale = useZFace ? new Vector3(span, height, depth) : new Vector3(depth, height, span);
-            slab.GlobalTransform = new Transform3D(bRot * Basis.FromScale(scale), new Vector3(wPos.X, ty + liftY, wPos.Z));
+            slab.GlobalTransform = new Transform3D(bRot * Basis.FromScale(scale), new Vector3(wPos.X, topY - height * 0.5f, wPos.Z));
             slab.Visible = true;
         }
 
@@ -152,11 +263,13 @@ namespace Zombera.GodotSpike
             if (_entryApron != null) _entryApron.Visible = false;
             if (_entryLanding != null) _entryLanding.Visible = false;
             if (_entryCurb != null) _entryCurb.Visible = false;
+            if (_entrySideWalk != null) _entrySideWalk.Visible = false;
         }
 
         private void ClearCutawayLighting()
         {
             if (_roofShadowProxy != null) _roofShadowProxy.Visible = false;
+            if (_salesFloorTileMesh != null) _salesFloorTileMesh.Visible = false;
             HideWalkwaySlabs();
             for (var i = 0; i < _indoorLights.Length; i++)
                 if (_indoorLights[i] != null) _indoorLights[i].Visible = false;
