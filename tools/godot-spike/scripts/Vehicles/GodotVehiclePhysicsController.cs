@@ -224,6 +224,11 @@ namespace Zombera.GodotSpike
             _sirenRedMesh = CreateSirenMesh("SirenRed", box, new Color(0.95f, 0.12f, 0.14f), new Vector3(-0.34f, 1.62f, 0.12f));
             _sirenBlueMesh = CreateSirenMesh("SirenBlue", box, new Color(0.14f, 0.42f, 0.98f), new Vector3(0.34f, 1.62f, 0.12f));
             _rigRoot.AddChild(_sirenRedMesh); _rigRoot.AddChild(_sirenBlueMesh);
+            var actorSys = _host?.Subsystems?.ActorSystem as GodotRealActorSystem;
+            Mesh bodyMesh = null; float bodyY = 0f;
+            if (actorSys != null) { bodyMesh = actorSys.GetVehicleMesh("svp_car1", out var bodyBottomY, out _); bodyY = -bodyBottomY; }
+            if (bodyMesh == null) { bodyMesh = new BoxMesh { Size = new Vector3(1.82f, 1.12f, 4.1f) }; bodyY = 0.56f; }
+            _rigRoot.AddChild(new MeshInstance3D { Name = "Body", Mesh = bodyMesh, Position = new Vector3(0f, bodyY, 0f), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
         }
 
         private static SpotLight3D CreateHeadlight(string name, Vector3 pos) => new()
