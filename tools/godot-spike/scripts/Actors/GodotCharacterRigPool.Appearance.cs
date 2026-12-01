@@ -249,6 +249,32 @@ namespace Zombera.GodotSpike
             }
         }
 
+        public static void ApplyRigShadowPolicy(Node node, bool castPrimaryShadow)
+        {
+            if (node == null) return;
+            if (node is MeshInstance3D mi)
+            {
+                var n = mi.Name.ToString();
+                var skip = !castPrimaryShadow
+                    || n.StartsWith("G_", StringComparison.OrdinalIgnoreCase)
+                    || IsMinorShadowSkipPart(n);
+                mi.CastShadow = skip ? GeometryInstance3D.ShadowCastingSetting.Off : GeometryInstance3D.ShadowCastingSetting.On;
+            }
+            for (var i = 0; i < node.GetChildCount(); i++) ApplyRigShadowPolicy(node.GetChild(i), castPrimaryShadow);
+        }
+
+        private static bool IsMinorShadowSkipPart(string name) =>
+            name.Contains("Hand", StringComparison.OrdinalIgnoreCase)
+            || name.Contains("Foot", StringComparison.OrdinalIgnoreCase)
+            || name.Contains("Feet", StringComparison.OrdinalIgnoreCase)
+            || name.Contains("Eye", StringComparison.OrdinalIgnoreCase)
+            || name.Contains("Teeth", StringComparison.OrdinalIgnoreCase)
+            || name.Contains("Tongue", StringComparison.OrdinalIgnoreCase)
+            || name.Contains("Lash", StringComparison.OrdinalIgnoreCase)
+            || name.Contains("Brow", StringComparison.OrdinalIgnoreCase)
+            || name.Contains("Hair", StringComparison.OrdinalIgnoreCase)
+            || name.Contains("Beard", StringComparison.OrdinalIgnoreCase);
+
         private void ApplyTier0RoleOutfit(SkinnedSlot slot, int role, int key)
         {
             if (slot.Skeleton == null) return;

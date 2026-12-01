@@ -1,6 +1,6 @@
 // GodotVehiclePool.cs — Pooled MultiMesh renderer for all 56 real svp_* and mil_* vehicle GLBs.
-// Splits primary shadow-casting body/chassis (surface 0, VisibilityRangeEnd=420m) from non-shadow
-// trim/light sub-surfaces (CastShadow=Off, VisibilityRangeEnd=260m), hides unused pools (Visible=false),
+// Splits primary shadow-casting body/chassis (surface 0, VisibilityRangeEnd=520m) from non-shadow
+// trim/light sub-surfaces (CastShadow=Off, VisibilityRangeEnd=200m), hides unused pools (Visible=false),
 // and aligns every moving vehicle flush to terrain with 2-point pitch/roll slope (zero GC in SyncCars).
 
 using System;
@@ -15,8 +15,8 @@ namespace Zombera.GodotSpike
     {
         private const int DefaultPoolCapacity = 32;
         private const float GroundLiftBias = 0.02f;
-        private const float BodyCullRangeM = 420f;
-        private const float TrimCullRangeM = 260f;
+        private const float BodyCullRangeM = 520f;
+        private const float TrimCullRangeM = 200f;
 
         private static readonly string[] CommonArchetypes =
         {

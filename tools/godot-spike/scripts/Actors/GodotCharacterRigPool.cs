@@ -13,7 +13,7 @@ namespace Zombera.GodotSpike
     public sealed partial class GodotCharacterRigPool
     {
         private const int MaxTier0Slots = 10;
-        private const int MaxShowcaseTier0Zombies = 6;
+        private const int MaxShowcaseTier0Zombies = 5;
         private const int PrewarmTier0Slots = 6;
         private const float Tier0RadiusSq = 28f * 28f;
         private const int RoleSquad = 1, RolePed = 2, RoleZombie = 3;
@@ -150,6 +150,7 @@ namespace Zombera.GodotSpike
             for (var i = 0; i < meshes.Count; i++)
                 if (!meshes[i].Name.ToString().StartsWith("G_", StringComparison.OrdinalIgnoreCase))
                     meshes[i].MaterialOverride = isZombie ? _zombieBodyMat : null;
+            ApplyRigShadowPolicy(clone, castPrimaryShadow: true);
             anim = GodotGlbMeshExtractor.FindFirst<AnimationPlayer>(clone);
             if (anim != null)
             {
@@ -276,6 +277,7 @@ namespace Zombera.GodotSpike
             root.AddChild(model); PlayerGlbLoaded = true;
             _playerSkeleton = GodotGlbMeshExtractor.FindFirst<Skeleton3D>(model);
             if (_playerSkeleton != null) { _garments.AttachOutfit(_playerSkeleton, isFemale: false, PlayerGarments, _playerGarments); ApplyPlayerOutfitPolish(null); }
+            ApplyRigShadowPolicy(model, castPrimaryShadow: true);
             BindPlayerAnimation(model);
             return root;
         }
@@ -302,6 +304,7 @@ namespace Zombera.GodotSpike
             model.Name = name;
             var skel = GodotGlbMeshExtractor.FindFirst<Skeleton3D>(model);
             if (skel != null) _garments.AttachOutfit(skel, isFemale, Tier0Garments);
+            ApplyRigShadowPolicy(model, castPrimaryShadow: true);
             var anim = GodotGlbMeshExtractor.FindFirst<AnimationPlayer>(model);
             if (anim != null) { ConfigureLocomotionLoops(anim); anim.Active = false; }
             _templatesHost.AddChild(model);

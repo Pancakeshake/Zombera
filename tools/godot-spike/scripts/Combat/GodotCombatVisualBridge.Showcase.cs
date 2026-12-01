@@ -375,13 +375,12 @@ namespace Zombera.GodotSpike
                 }
             }
 
-            var shadowMode = supine ? GeometryInstance3D.ShadowCastingSetting.Off : GeometryInstance3D.ShadowCastingSetting.On;
-            SetShadowCastingRecursive(root, shadowMode);
+            GodotCharacterRigPool.ApplyRigShadowPolicy(root, castPrimaryShadow: !supine);
             RegisterShowcaseShadowActor(root, supine);
 
             if (string.IsNullOrEmpty(weaponKey)) return null;
             var weaponNode = CreateShowcaseWeapon(weaponKey);
-            SetShadowCastingRecursive(weaponNode, shadowMode);
+            SetShadowCastingRecursive(weaponNode, GeometryInstance3D.ShadowCastingSetting.Off);
             weaponNode.Position = supine ? new Vector3(0.22f, 0.28f, 0.45f)
                 : (weaponKey == "shield" ? new Vector3(-0.30f, 0.94f, 0.34f) : new Vector3(0.26f, 1.08f, 0.42f));
             if (weaponKey == "shield")
