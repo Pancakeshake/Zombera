@@ -228,7 +228,7 @@ namespace Zombera.GodotSpike
         }
 
         private const float WildJitterM = 4.8f;
-        private const float OpenHillJitterM = 34.0f;  // uniform-disk radius > WorldSim ~30 m contour spacing: dissolves row stripes (06)
+        private const float OpenHillJitterM = 58.0f;  // uniform-disk radius > WorldSim ~30 m contour spacing: dissolves row stripes (06)
         private const float RoadsideJitterM = 1.8f;
         private const float RoadSatM = 5.0f;          // RoadEdgeDist saturates at 5.1 m; >= this means "far from any road"
 
@@ -239,13 +239,22 @@ namespace Zombera.GodotSpike
             bool open = _fields.RoadEdgeDist(it.X, it.Z) >= RoadSatM;
             float jx, jz;
             if (open) { if (!OpenHillSeat(it.X, it.Z, out jx, out jz)) { Skip("wild-jitter-road"); return; } }  // never fall back onto the raw contour row
-            else RoadsideJitter(it.X, it.Z, out jx, out jz);
+            else
+            {
+                if (_fields.NearestLowBuildingH(it.X, it.Z, 40f, 12f) < 0) // wilderness hillside road, no low building near
+                {
+                    if (WarpedClearingMask(it.X, it.Z) < 0.48f) { Skip("wild-clearing-road"); return; }
+                    jx = it.X + (Hash2(it.X * 1.7f, it.Z * 0.9f) - 0.5f) * 24f;
+                    jz = it.Z + (Hash2(it.Z * 1.3f, it.X * 2.1f) - 0.5f) * 24f;
+                }
+                else RoadsideJitter(it.X, it.Z, out jx, out jz);
+            }
             if (!SeatClear(ref jx, ref jz, it.X, it.Z)) { Skip("wild-jitter-blocked"); return; }
             bool openSeated = _fields.RoadEdgeDist(jx, jz) >= RoadSatM;
             float mask = WarpedClearingMask(jx, jz);
             if (openSeated && mask < 0.44f && Hash2(jx * 2.3f, jz * 2.9f) < 0.90f) { Skip("wild-clearing"); return; }  // bold irregular glades
             EmitWildTree(jx, jz, WildSpeciesProto(jx, jz, streetProto), roadside: !openSeated);
-            if (openSeated && mask > 0.54f) EmitGroveCompanions(jx, jz, streetProto);
+            if (openSeated && mask > 0.53f) EmitGroveCompanions(jx, jz, streetProto);
         }
 
         // Uniform-disk polar offset (angle, sqrt radius over 0..34 m) fills the row gaps evenly instead of clustering on
@@ -255,7 +264,7 @@ namespace Zombera.GodotSpike
             float baseAng = Hash2(x * 1.3f, z * 0.7f) * (2f * MathF.PI);
             for (int i = 0; i < 5; i++)
             {
-                float rad = MathF.Sqrt(Hash2(x * 1.9f + i * 4.1f, z * 1.1f - i * 2.3f)) * OpenHillJitterM;
+                float rad = 6f + MathF.Sqrt(Hash2(x * 1.9f + i * 4.1f, z * 1.1f - i * 2.3f)) * (OpenHillJitterM - 6f);
                 float ang = baseAng + i * 2.39996323f; // golden angle: each retry lands a fresh sector, never the grid row
                 jx = x + MathF.Cos(ang) * rad;
                 jz = z + MathF.Sin(ang) * rad;
@@ -275,11 +284,11 @@ namespace Zombera.GodotSpike
         // meadows instead of parallel contour bands (06). Returns ~[0,1).
         private float WarpedClearingMask(float x, float z)
         {
-            float wx = x + (ValueNoise(x, z, 90f) - 0.5f) * 36f;
-            float wz = z + (ValueNoise(z + 120f, x - 80f, 90f) - 0.5f) * 36f;
+            float wx = x + (ValueNoise(x, z, 90f) - 0.5f) * 46f;
+            float wz = z + (ValueNoise(z + 120f, x - 80f, 90f) - 0.5f) * 46f;
             const float c = 0.843f, s = 0.537f;  // ~32.5 deg: non-axis-aligned so bands can't align to the row grid
             float rx = wx * c - wz * s, rz = wx * s + wz * c;
-            return ValueNoise(rx, rz, 70f) * 0.64f + ValueNoise(rz + 50f, rx - 30f, 32f) * 0.36f;
+            return ValueNoise(rx, rz, 130f) * 0.64f + ValueNoise(rz + 50f, rx - 30f, 55f) * 0.36f;
         }
 
         // Keep a jittered point off roads/carparks/buildings; try one alternate offset before giving up.
@@ -308,11 +317,11 @@ namespace Zombera.GodotSpike
         // 2-4 companions (4..14 m off; pine/broadleaf/eucalyptus-GLB mix, 0.60..1.60x) so groves read as lush woodland, not rows.
         private void EmitGroveCompanions(float cx, float cz, int streetProto)
         {
-            int n = 2 + (int)(Hash2(cx * 3.3f, cz * 2.7f) * 3f);  // 2..4 varied-scale companions
+            int n = 3 + (int)(Hash2(cx * 3.3f, cz * 2.7f) * 3f);  // 3..5 varied-scale companions
             for (var i = 0; i < n; i++)
             {
                 float ang = Hash2(cx * (1.3f + i), cz * (2.1f - i)) * (2f * MathF.PI);
-                float rad = 4.0f + Hash2(cz * (0.9f + i), cx * (1.7f + i)) * 10.0f;  // 4..14 m polar offset
+                float rad = 7.0f + Hash2(cz * (0.9f + i), cx * (1.7f + i)) * 15.0f;  // 7..22 m polar offset
                 float gx = cx + MathF.Cos(ang) * rad, gz = cz + MathF.Sin(ang) * rad;
                 if (!Clear(gx, gz)) continue;
                 int proto = GroveSpecies(gx, gz, streetProto);

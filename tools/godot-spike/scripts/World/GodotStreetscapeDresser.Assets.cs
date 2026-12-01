@@ -142,27 +142,27 @@ namespace Zombera.GodotSpike
             var mesh = new ArrayMesh();
             var ts = new SurfaceTool();
             ts.Begin(Mesh.PrimitiveType.Triangles);
-            ts.AppendFrom(new CylinderMesh { TopRadius = 0.14f, BottomRadius = 0.30f, Height = 2.8f, RadialSegments = 7 }, 0,
+            ts.AppendFrom(new CylinderMesh { TopRadius = 0.14f, BottomRadius = 0.30f, Height = 2.8f, RadialSegments = 6 }, 0,
                 new Transform3D(Basis.Identity, new Vector3(0f, 1.4f, 0f)));
-            for (var b = 0; b < 4; b++)  // 4 angled primary limbs reaching outward from the crown base
+            for (var b = 0; b < 3; b++)  // 3 short angled limbs feeding the airy crown
             {
-                float a = b * 1.5708f + 0.6f;
+                float a = b * 2.0944f + 0.6f;
                 var dir = new Vector3(MathF.Cos(a), 1.35f, MathF.Sin(a)).Normalized();
-                ts.AppendFrom(new CylinderMesh { TopRadius = 0.05f, BottomRadius = 0.12f, Height = 1.9f, RadialSegments = 5 }, 0,
-                    new Transform3D(BranchBasis(dir), new Vector3(0f, 2.7f, 0f) + dir * 0.9f));
+                ts.AppendFrom(new CylinderMesh { TopRadius = 0.05f, BottomRadius = 0.11f, Height = 1.4f, RadialSegments = 4 }, 0,
+                    new Transform3D(BranchBasis(dir), new Vector3(0f, 2.7f, 0f) + dir * 0.7f));
             }
             ts.Commit(mesh);
             mesh.SurfaceSetMaterial(0, bark);
             var fs = new SurfaceTool();
             fs.Begin(Mesh.PrimitiveType.Triangles);
-            for (var k = 0; k < 16; k++)  // 16 small faceted foliage sub-clusters with deliberate sky gaps between them
+            for (var k = 0; k < 5; k++)  // 5 airy faceted crown lobes with deliberate sky gaps between them (~165 tris total)
             {
                 float t = k * 2.39996323f;                       // golden-angle spread around the crown
-                float rad = 1.3f + 0.9f * ((k * 7 % 5) / 4f);
-                float cy = 3.2f + 1.3f * MathF.Sin(k * 1.3f);
-                float cr = 0.55f + 0.5f * ((k * 3 % 4) / 3f);     // 0.55..1.05 m clusters
-                var pos = new Vector3(MathF.Cos(t) * rad, cy, MathF.Sin(t) * rad);
-                fs.AppendFrom(new SphereMesh { Radius = cr, Height = cr * 1.9f, RadialSegments = 6, Rings = 4 }, 0,
+                float rad = 1.1f + 0.7f * ((k * 7 % 5) / 4f);
+                float cy = 3.3f + 1.0f * MathF.Sin(k * 1.3f);
+                float cr = 1.05f + 0.4f * ((k * 3 % 4) / 3f);    // 1.05..1.45 m lobes
+                var pos = new Vector3(MathF.Cos(t) * rad, cy, MathF.Sin(t) * rad) + Vector3.Up * 0.35f;  // lift undersides
+                fs.AppendFrom(new SphereMesh { Radius = cr, Height = cr * 1.9f, RadialSegments = 5, Rings = 3 }, 0,
                     new Transform3D(Basis.Identity, pos));
             }
             fs.Commit(mesh);
@@ -215,7 +215,7 @@ namespace Zombera.GodotSpike
             var id = family + (1 + (int)(Hash2(x, z) * 5f) % 5);
             if (_protoByKey.TryGetValue(id, out var cached)) return cached;
             var mesh = LoadMergedGlb(Path.Combine(_vehiclesDir ?? "", id + ".glb"));
-            return _protoByKey[id] = mesh == null ? -1 : AddProto(new ProtoMesh { Name = id, Mesh = mesh, VisibleM = 450f, BaseH = 1.5f });
+            return _protoByKey[id] = mesh == null ? -1 : AddProto(new ProtoMesh { Name = id, Mesh = mesh, VisibleM = 260f, BaseH = 1.5f });
         }
 
         private static ArrayMesh LoadMergedGlb(string path)
@@ -263,8 +263,8 @@ namespace Zombera.GodotSpike
         private void AddPost(int style, Vector3 at)
         {
             var h = _fenceStyles[style].H + 0.1f;
-            AddProp(_fenceStyles[style].Post, at.X, at.Y + h * 0.5f, at.Z, 0f, 0.18f, h, 0.18f);
-            AddProp(FencePostCapProto(), at.X, at.Y + h + 0.03f, at.Z, 0f, 0.22f, 0.06f, 0.22f);
+            AddProp(_fenceStyles[style].Post, at.X, at.Y + h * 0.5f, at.Z, 0f, 0.22f, h, 0.22f);
+            AddProp(FencePostCapProto(), at.X, at.Y + h + 0.035f, at.Z, 0f, 0.26f, 0.07f, 0.26f);
         }
 
         // Pale weathered-sandstone square cap on every fence post so ends read as a solid cap, not a tapering black spike.
@@ -290,7 +290,7 @@ namespace Zombera.GodotSpike
             mesh.SurfaceSetMaterial(0, body);
             var cs = new SurfaceTool();
             cs.Begin(Mesh.PrimitiveType.Triangles);
-            cs.AppendFrom(new BoxMesh { Size = new Vector3(1.45f, 0.12f, 1.04f) }, 0, new Transform3D(Basis.Identity, new Vector3(0f, 0.5f, 0f)));
+            cs.AppendFrom(new BoxMesh { Size = new Vector3(1.22f, 0.13f, 1.0f) }, 0, new Transform3D(Basis.Identity, new Vector3(0f, 0.5f, 0f)));
             cs.Commit(mesh);
             mesh.SurfaceSetMaterial(1, cap);
             return mesh;
@@ -311,7 +311,7 @@ namespace Zombera.GodotSpike
                 {
                     if (p.Style != s) continue;
                     var run = p.B - p.A;
-                    var side = new Vector3(run.Z, 0f, -run.X).Normalized() * 0.04f;
+                    var side = new Vector3(run.Z, 0f, -run.X).Normalized() * 0.18f;
                     var basis = new Basis(side, new Vector3(0f, def.H, 0f), run);
                     WriteRow(buf, j++ * 12, basis, (p.A + p.B) * 0.5f + new Vector3(0f, def.H * 0.5f, 0f));
                 }
