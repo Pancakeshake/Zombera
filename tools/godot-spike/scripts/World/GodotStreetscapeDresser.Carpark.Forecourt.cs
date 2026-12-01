@@ -38,7 +38,7 @@ namespace Zombera.GodotSpike
             var plazaMat = new StandardMaterial3D { AlbedoColor = new Color(0.49f, 0.48f, 0.45f), Roughness = 0.93f };
             var runnerMat = new StandardMaterial3D { AlbedoColor = new Color(0.42f, 0.41f, 0.38f), Roughness = 0.94f };
             // Soft cohesive mid-warm-gray joint (never stark thin black) so joints read as clean strips, not aliased strokes.
-            var jointMat = new StandardMaterial3D { AlbedoColor = new Color(0.56f, 0.55f, 0.53f), Roughness = 0.96f };
+            var jointMat = new StandardMaterial3D { AlbedoColor = new Color(0.54f, 0.53f, 0.51f), Roughness = 0.96f };
             float lift0 = ApronLiftM + 0.03f;
             float lift1 = SidewalkOverpassLiftM - 0.02f;
 
@@ -200,7 +200,8 @@ namespace Zombera.GodotSpike
         private void AppendSlopedJointLine(
             List<Transform3D> dst, float u, float vStart, float vEnd, float lift0, float lift1, float vOrigin, float spanV, float rotV)
         {
-            const int segs = 3;
+            // ~0.35 m segments so flat joint boxes hug the terrain-conformed slab edge-to-edge (no mid-slab clip/break).
+            int segs = Math.Max(3, (int)MathF.Ceiling((vEnd - vStart) / 0.35f));
             float segLen = (vEnd - vStart) / segs;
             for (var s = 0; s < segs; s++)
             {

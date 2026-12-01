@@ -337,12 +337,12 @@ namespace Zombera.GodotSpike
             if (_scene?.Buildings == null || _ground == null || _fields == null) return;
             int hubIdx = GodotQaShotPlan.FindCutaway(_scene.Buildings, _focus);
             var hub = hubIdx < 0 ? _focus : new Vector2(_scene.Buildings[hubIdx].X, _scene.Buildings[hubIdx].Z);
-            const float maxDist2 = 450f * 450f;
+            const float maxDist2 = 500f * 500f;
             int proto = EnsureWildBroadleafProto();
             foreach (var b in _scene.Buildings)
             {
                 if (!IsDetachedResidentialHouse(b, hub, maxDist2)) continue;
-                if (Hash2(b.X * 0.37f, b.Z * 0.37f) > 0.45f) continue; // alternate ~45% of lots
+                if ((int)(Hash2(b.X * 0.37f, b.Z * 0.37f) * 999f) % 3 != 0) continue; // ~1/3 of lots alternate: tree-lined vs garden vs garage
                 EmitYardTreeCluster(b.X, b.Z, b.YawRad, b.Depth * 0.5f + 2.4f, b.Width * 0.5f + 1.2f, proto);
             }
         }
@@ -357,19 +357,20 @@ namespace Zombera.GodotSpike
             for (int end = -1; end <= 1; end += 2)
                 foreach (float lat in YardTreeLats)
                 {
-                    if (placed >= 4) return;
+                    if (placed >= 5) return;
                     float x = bx + c * (end * outD) - s * (lat * latW);
                     float z = bz + s * (end * outD) + c * (lat * latW);
-                    if (_fields.InsideBuilding(x, z, 2.2f) || _fields.RoadEdgeDist(x, z) < 2.5f) continue;
-                    EmitWildTree(x, z, proto, false);
+                    if (_fields.InsideBuilding(x, z, 1.8f) || _fields.RoadEdgeDist(x, z) < 1.8f) continue;
+                    EmitWildTree(x, z, proto, false, mature: true);
                     placed++;
                 }
         }
 
-        private void EmitWildTree(float jx, float jz, int proto, bool roadside)
+        private void EmitWildTree(float jx, float jz, int proto, bool roadside, bool mature = false)
         {
             var p = _protos[proto];
-            float sy = roadside ? 0.85f + Hash2(jx * 0.5f, jz * 0.5f) * 0.50f   // 0.85x..1.35x staggered roadside canopy
+            float sy = mature   ? 1.10f + Hash2(jx * 0.5f, jz * 0.5f) * 0.40f   // 1.10x..1.50x mature yard shade tree
+                     : roadside ? 0.85f + Hash2(jx * 0.5f, jz * 0.5f) * 0.50f   // 0.85x..1.35x staggered roadside canopy
                                 : 0.62f + Hash2(jx * 0.5f, jz * 0.5f) * 1.03f;  // 0.62x..1.65x hillside height
             float sx = 0.72f + Hash2(jx * 0.9f + 1f, jz * 0.3f) * 0.63f;        // 0.72x..1.35x crown
             float sz = 0.72f + Hash2(jx * 0.4f, jz * 0.8f + 3f) * 0.63f;
