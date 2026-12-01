@@ -90,27 +90,23 @@ namespace Zombera.GodotSpike
             }
             PlaceWindowSpill(focus, !IsDay);
             if (_rearPool == null && _lamps.Length > 0 && _lamps[0] != null) {
-                _rearPool = new OmniLight3D { OmniRange = 24f, LightEnergy = 2.45f, LightColor = new Color(1f, 0.80f, 0.58f), LightVolumetricFogEnergy = 0f, ShadowEnabled = false, Visible = false };
+                _rearPool = new OmniLight3D { OmniRange = 26f, LightEnergy = 6.2f, LightColor = new Color(1.0f, 0.80f, 0.52f), LightVolumetricFogEnergy = 0f, ShadowEnabled = false, Visible = false };
                 _lamps[0].GetParent().AddChild(_rearPool);
-                _frontPool = new OmniLight3D { OmniRange = 22f, LightEnergy = 2.05f, LightColor = new Color(0.98f, 0.86f, 0.68f), LightVolumetricFogEnergy = 0f, ShadowEnabled = false, Visible = false };
+                _frontPool = new OmniLight3D { OmniRange = 26f, LightEnergy = 6.2f, LightColor = new Color(0.86f, 0.90f, 1.0f), LightVolumetricFogEnergy = 0f, ShadowEnabled = false, Visible = false };
                 _lamps[0].GetParent().AddChild(_frontPool);
             }
             if (_rearPool != null) {
                 _rearPool.Visible = _lightsOn && n > 0;
                 if (_frontPool != null) _frontPool.Visible = _lightsOn && n > 0;
                 if (_lightsOn && n > 0) {
-                    var far = new Vector2(_lampSources[_lampIdx[secondIdx < _lampIdx.Length ? secondIdx : 0]].X, _lampSources[_lampIdx[secondIdx < _lampIdx.Length ? secondIdx : 0]].Z);
-                    var rdir = far - focus;
-                    rdir = rdir.LengthSquared() > 0.01f ? rdir.Normalized() : new Vector2(0f, 1f);
                     var camV = _host?.CameraController?.Camera?.GlobalPosition ?? Vector3.Zero;
                     var toCam = new Vector2(camV.X, camV.Z) - focus;
                     toCam = toCam.LengthSquared() > 0.01f ? toCam.Normalized() : new Vector2(0f, -1f);
-                    var leftSide = new Vector2(toCam.Y, -toCam.X);
-                    var rp = focus + rdir * 25f + leftSide * 5.5f;
-                    var ry = (_ground?.Sample(rp.X, rp.Y) ?? 0f) + 4.8f;
+                    var rp = focus - toCam * 16f;
+                    var ry = (_ground?.Sample(rp.X, rp.Y) ?? 0f) + 4.4f;
                     _rearPool.Position = new Vector3(rp.X, ry, rp.Y);
-                    var fp = focus + toCam * 16f;
-                    var fy = (_ground?.Sample(fp.X, fp.Y) ?? 0f) + 4.0f;
+                    var fp = focus - toCam * 28f;
+                    var fy = (_ground?.Sample(fp.X, fp.Y) ?? 0f) + 4.4f;
                     if (_frontPool != null) _frontPool.Position = new Vector3(fp.X, fy, fp.Y);
                 }
             }
