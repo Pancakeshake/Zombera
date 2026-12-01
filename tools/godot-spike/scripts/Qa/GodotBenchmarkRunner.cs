@@ -124,6 +124,8 @@ namespace Zombera.GodotSpike
             _host.SetScenario(shot.Scenario);
             if (shot.CutawayBuilding >= 0)
                 _host.Subsystems.WorldBuilder.SetBuildingRoofCutaway(shot.CutawayBuilding, 0);
+            else // every non-cutaway shot: clear any roof cut a prior shot left open (fixes 08 exposed storefront)
+                _host.Subsystems.WorldBuilder.SetBuildingRoofCutaway(-1, int.MaxValue);
         }
 
         private void Record(double delta, in GodotPerfSnapshot snapshot)
