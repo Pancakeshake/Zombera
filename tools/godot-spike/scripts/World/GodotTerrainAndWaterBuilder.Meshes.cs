@@ -117,8 +117,9 @@ namespace Zombera.GodotSpike
             // R36-C1: one BOLD diagonal buttress spur + an adjacent incised shadow gully per far face,
             // ~750 m period at high amplitude so they read through golden-hour haze (720/360 m ridges washed out).
             float spur = MathF.Sin(az * (1f / 120f));
-            float bold = spur >= 0f ? spur * spur : -(spur * spur) * 1.2f; // gully carved deeper than the spur rises
-            return baseH + (ridge - 0.5f) * 70f * t + bold * 40f * t;
+            float bold = spur >= 0f ? spur * spur : -(spur * spur) * 1.5f; // gully carved deeper than the spur rises
+            // R37-C1: taller spur + deeper gully so the sunlit buttress and shadowed valley normals diverge sharply pre-fog.
+            return baseH + (ridge - 0.5f) * 70f * t + bold * 58f * t;
         }
 
         private static float Noise2(float x, float z)

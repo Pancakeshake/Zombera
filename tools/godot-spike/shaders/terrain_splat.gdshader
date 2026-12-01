@@ -74,6 +74,15 @@ void fragment() {
 		vec3 cliff = mix(alpine_rock * 0.62, far_sunlit * 1.12, ridge_lit);
 		fcol = mix(fcol, rock_color, alp * macro * 0.18);
 		fcol = mix(fcol, cliff, facet * mix(0.35, 0.85, macro));
+		// R37-C1: pre-fog side-lit alpine relief — deepen shadowed gullies to cool violet-slate and warm sunlit ridge
+		// spurs so the far mountain face punches through golden-hour haze while the base (y < 80 m) stays softly hazy.
+		float relief = smoothstep(80.0, 95.0, v_world_pos.y);
+		float side = dot(normalize(v_world_norm), normalize(vec3(0.45, 0.78, 0.35)));
+		float shade = smoothstep(0.15, -0.10, side) * relief;
+		float sunlit = smoothstep(0.35, 0.75, side) * relief;
+		fcol = mix(fcol, vec3(0.19, 0.17, 0.27), shade * 0.55);
+		fcol = mix(fcol, far_sunlit * 1.15, sunlit * 0.45);
+		EMISSION = far_sunlit * (sunlit * 0.10);
 		fcol *= mix(1.0, 0.68, wetness * 0.65);
 		ALBEDO = fcol;
 		ROUGHNESS = mix(0.90, 0.55, wetness * 0.65);
