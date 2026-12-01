@@ -45,6 +45,10 @@ void fragment() {
 		asph *= 0.94 + 0.12 * mottle;
 		asph = mix(asph, asph * 0.82, patch);
 		asph += (micro - 0.5) * 0.012;
+		// Break up flat grey: hairline tar cracks + broad worn darkening (isotropic — road mesh carries no lane UV).
+		float cracks = smoothstep(0.66, 0.74, fbm(w * 6.0)) * 0.12;
+		float wear = fbm(w * 0.9 + vec2(13.0, 7.0)) * 0.10;
+		asph *= 1.0 - cracks - wear;
 		asph = max(asph, srgb2lin(vec3(0.20))); // dark asphalt albedo floor >= 0.30 sRGB
 		float r = 0.86; float s = 0.5;
 		if (rain_wetness > 0.1) {

@@ -70,6 +70,9 @@ void fragment() {
 	// Animated foam: shoreline band + wave-crest lace + rain stipple.
 	float foam_n = noise2(wp * 1.7 + vec2(t * 0.4, -t * 0.3));
 	float shore_foam = step(0.001, thickness) * (1.0 - smoothstep(0.0, foam_width, thickness)) * (0.6 + 0.4 * foam_n);
+	// Elevated mountain streams render deep blue-teal, not solid white foam.
+	float coastal = 1.0 - smoothstep(1.5, 4.0, v_world.y);
+	shore_foam *= mix(0.18, 1.0, coastal);
 	float crest_foam = smoothstep(0.78, 1.05, h) * foam_n * 0.35;
 	float foam = clamp(shore_foam + crest_foam + rain * 0.25, 0.0, 1.0);
 	col = mix(col, foam_color, foam);

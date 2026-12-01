@@ -29,8 +29,8 @@ namespace Zombera.GodotSpike
                 Name = "TacticalCamera",
                 Current = true,
                 Fov = 54f,
-                Near = 0.4f,
-                Far = 2200f
+                Near = 0.25f,
+                Far = 8500f
             };
             parent.AddChild(Camera);
             UpdateTransform();

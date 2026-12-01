@@ -128,8 +128,11 @@ namespace Zombera.GodotSpike
                 var y = WaterLevelAt(gx, gz);
                 if (float.IsNaN(y)) continue;
                 float ax = d.OriginX + gx * d.Cell, az = d.OriginZ + gz * d.Cell, bx = ax + d.Cell, bz = az + d.Cell;
-                verts.Add(new Vector3(ax, y, az)); verts.Add(new Vector3(bx, y, az)); verts.Add(new Vector3(ax, y, bz));
-                verts.Add(new Vector3(bx, y, az)); verts.Add(new Vector3(bx, y, bz)); verts.Add(new Vector3(ax, y, bz));
+                // Above sea level, hug the slope so hillside creeks never cantilever flat quads over steep terrain.
+                float CY(float cx, float cz) => y > 2.5f ? MathF.Min(y, _scene.Terrain.Sample(cx, cz) + 0.10f) : y;
+                Vector3 aa = new(ax, CY(ax, az), az), ba = new(bx, CY(bx, az), az), ab = new(ax, CY(ax, bz), bz), bb = new(bx, CY(bx, bz), bz);
+                verts.Add(aa); verts.Add(ba); verts.Add(ab);
+                verts.Add(ba); verts.Add(bb); verts.Add(ab);
             }
             if (verts.Count == 0) return null;
             var arrays = new Godot.Collections.Array();
