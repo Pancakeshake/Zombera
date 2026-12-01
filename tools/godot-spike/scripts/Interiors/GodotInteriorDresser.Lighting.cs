@@ -198,12 +198,14 @@ namespace Zombera.GodotSpike
             var faceCenter = (faceMin + faceMax) * 0.5f;
             var faceSpan = MathF.Max(3.6f, (faceMax - faceMin) - 0.12f);
             var roadDistFromWall = (useZFace ? MathF.Abs(localRoad.Z) : MathF.Abs(localRoad.X)) - MathF.Abs(wallEdge);
-            var apronDepth = Math.Clamp(roadDistFromWall - bestHalfW + 0.90f, 1.9f, 7.6f);
+            // Clamp entry apron strictly to the inner edge of the street sidewalk (~2.65m outside road half-width)
+            // so it meets the sidewalk cleanly and never protrudes under the sidewalk onto the green verge/asphalt (04 #9).
+            var apronDepth = Math.Clamp(roadDistFromWall - bestHalfW - 2.65f, 1.15f, 3.8f);
             var apronNormal = wallEdge + sign * (apronDepth * 0.5f - 0.04f);
 
-            PlaceSlopedWalkwaySlab(_entryApron, groundOrigin, bRot, useZFace, sign, faceCenter, apronNormal, faceSpan, apronDepth, 0.56f, 0.085f);
-            PlaceSlopedWalkwaySlab(_entryLanding, groundOrigin, bRot, useZFace, sign, faceCenter, wallEdge + sign * 0.72f, MathF.Min(3.6f, faceSpan * 0.45f), 1.44f, 0.58f, 0.105f);
-            PlaceSlopedWalkwaySlab(_entryCurb, groundOrigin, bRot, useZFace, sign, faceCenter, wallEdge + sign * (apronDepth - 0.16f), faceSpan + 0.04f, 0.28f, 0.60f, 0.095f);
+            PlaceSlopedWalkwaySlab(_entryApron, groundOrigin, bRot, useZFace, sign, faceCenter, apronNormal, faceSpan, apronDepth, 0.56f, 0.14f);
+            PlaceSlopedWalkwaySlab(_entryLanding, groundOrigin, bRot, useZFace, sign, faceCenter, wallEdge + sign * MathF.Min(0.62f, apronDepth * 0.45f), MathF.Min(3.6f, faceSpan * 0.45f), MathF.Min(1.24f, apronDepth * 0.90f), 0.58f, 0.16f);
+            if (_entryCurb != null) _entryCurb.Visible = false;
             if (_entrySideWalk != null) _entrySideWalk.Visible = false;
         }
 
