@@ -15,7 +15,7 @@ namespace Zombera.GodotSpike
 
         private readonly record struct SurfacePart(
             Mesh Mesh, int SurfaceIndex, Transform3D Transform, Material Material,
-            Color? BakedColor = null, float OutwardInflateM = 0f, Color? BootColor = null, bool CullCoveredCore = false);
+            Color? BakedColor = null, float OutwardInflateM = 0f, Color? BootColor = null, float CullCoreMinY = -1f);
 
         private sealed class SurfaceBucket
         {
@@ -58,7 +58,8 @@ namespace Zombera.GodotSpike
 
         public static ArrayMesh ExtractClothedHumanoidMesh(
             Node3D bodyRoot, GodotGarmentLibrary garments, string[] garmentNames, int armMode,
-            Color skinCol, Color shirtCol, Color pantsCol, Color bootsCol, out float bottomY)
+            Color skinCol, Color shirtCol, Color pantsCol, Color bootsCol, out float bottomY,
+            bool isFemale = false, Color? hairCol = null)
         {
             bottomY = 0f;
             if (bodyRoot == null) return null;
@@ -67,23 +68,29 @@ namespace Zombera.GodotSpike
             if (rawBody.Count == 0) return null;
 
             var parts = new List<SurfacePart>(rawBody.Count + 8);
-            var hasChest = false; var hasLegs = false;
+            bool hasChest = false, hasAnyLegs = false, hasFullLegs = false;
             if (garments != null && garmentNames != null)
             {
                 for (var g = 0; g < garmentNames.Length; g++)
                 {
-                    if (!garments.TryGetTemplate(false, garmentNames[g], out var tpl)) continue;
+                    if (!garments.TryGetTemplate(isFemale, garmentNames[g], out var tpl)) continue;
                     if (tpl.MeshName.StartsWith("G_Chest", StringComparison.OrdinalIgnoreCase)) hasChest = true;
-                    if (tpl.MeshName.StartsWith("G_Legs", StringComparison.OrdinalIgnoreCase)) hasLegs = true;
+                    if (tpl.MeshName.StartsWith("G_Legs", StringComparison.OrdinalIgnoreCase))
+                    {
+                        hasAnyLegs = true;
+                        if (!tpl.MeshName.Contains("Shorts", StringComparison.OrdinalIgnoreCase)) hasFullLegs = true;
+                    }
                     var col = PickGarmentSlotColor(tpl.MeshName, shirtCol, pantsCol, bootsCol);
                     var xform = tpl.Skin != null ? Transform3D.Identity : tpl.Transform;
                     for (var s = 0; s < tpl.Mesh.GetSurfaceCount(); s++)
                         parts.Add(new SurfacePart(tpl.Mesh, s, xform, tpl.Material, col, 0.008f));
                 }
             }
-            var cullCore = hasChest && hasLegs;
+            if (hairCol.HasValue && GodotCharacterHairBuilder.TryComputeHeadRestTransform(bodyRoot, out var headXf))
+                parts.Add(new SurfacePart(GodotCharacterHairBuilder.BuildCrowdHairMesh(isFemale), 0, headXf, null, hairCol.Value, 0f));
+            var cullMinY = (hasChest && hasFullLegs) ? 0.24f : (hasChest && hasAnyLegs ? 0.80f : -1f);
             for (var i = 0; i < rawBody.Count; i++)
-                parts.Insert(i, rawBody[i] with { BakedColor = skinCol, BootColor = bootsCol, CullCoveredCore = cullCore });
+                parts.Insert(i, rawBody[i] with { BakedColor = skinCol, BootColor = bootsCol, CullCoreMinY = cullMinY });
             return BuildMergedArrayMesh(parts, armMode, out bottomY, out _, out _);
         }
 
@@ -243,7 +250,7 @@ namespace Zombera.GodotSpike
                 ? BuildBodyOrGarmentColors(verts, part.BakedColor.Value, part.BootColor)
                 : (src.Count > (int)Mesh.ArrayType.Color ? src[(int)Mesh.ArrayType.Color].AsColorArray() : null);
             var idx = src.Count > (int)Mesh.ArrayType.Index ? src[(int)Mesh.ArrayType.Index].AsInt32Array() : null;
-            if (part.CullCoveredCore) idx = FilterUncoveredCoreIndices(verts, idx);
+            if (part.CullCoreMinY >= 0f) idx = FilterUncoveredCoreIndices(verts, idx, part.CullCoreMinY);
             AppendGeometryToBucket(b, verts, normals, uvs, uv2s, cols, idx);
         }
 
@@ -346,24 +353,22 @@ namespace Zombera.GodotSpike
             return arr;
         }
 
-        private static int[] FilterUncoveredCoreIndices(Vector3[] verts, int[] srcIdx)
+        private static int[] FilterUncoveredCoreIndices(Vector3[] verts, int[] srcIdx, float minY)
         {
             var hasIdx = srcIdx != null && srcIdx.Length >= 3;
             var triCount = hasIdx ? srcIdx.Length / 3 : verts.Length / 3;
             var kept = new List<int>(triCount * 3);
             for (var t = 0; t < triCount; t++)
             {
-                var i0 = hasIdx ? srcIdx[t * 3] : t * 3;
-                var i1 = hasIdx ? srcIdx[t * 3 + 1] : t * 3 + 1;
-                var i2 = hasIdx ? srcIdx[t * 3 + 2] : t * 3 + 2;
-                if (IsCoveredCoreVert(verts[i0]) && IsCoveredCoreVert(verts[i1]) && IsCoveredCoreVert(verts[i2])) continue;
+                var i0 = hasIdx ? srcIdx[t * 3] : t * 3; var i1 = hasIdx ? srcIdx[t * 3 + 1] : t * 3 + 1; var i2 = hasIdx ? srcIdx[t * 3 + 2] : t * 3 + 2;
+                if (IsCoveredCoreVert(verts[i0], minY) && IsCoveredCoreVert(verts[i1], minY) && IsCoveredCoreVert(verts[i2], minY)) continue;
                 kept.Add(i0); kept.Add(i1); kept.Add(i2);
             }
             return kept.Count > 0 ? kept.ToArray() : srcIdx;
         }
 
-        private static bool IsCoveredCoreVert(Vector3 v) =>
-            v.Y > 0.24f && v.Y < 1.32f && MathF.Abs(v.X) < 0.19f;
+        private static bool IsCoveredCoreVert(Vector3 v, float minY) =>
+            v.Y > minY && v.Y < 1.32f && MathF.Abs(v.X) < 0.19f;
 
         private static void TransformGeometry(
             Vector3[] verts, Vector3[] normals, Transform3D xform, int armMode, float inflateM, ref Vector3 min, ref Vector3 max)
@@ -386,6 +391,7 @@ namespace Zombera.GodotSpike
 
         private static void PoseHumanoidVertex(ref Vector3 p, ref Vector3 n, int armMode)
         {
+            if (armMode >= 2) armMode = 2 + ((armMode - 2) % 6);
             // 1. Distinct torso hunch, side tilt, yaw twist, and stride across 6 zombie modes (2..7).
             if (armMode >= 2)
             {

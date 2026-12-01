@@ -117,6 +117,63 @@ namespace Zombera.GodotSpike
             return meshInst;
         }
 
+        public static ArrayMesh BuildCrowdHairMesh(bool isFemale)
+        {
+            var segU = isFemale ? 16 : 14;
+            var segV = isFemale ? 8 : 6;
+            var grid = new Vector3[segV + 1, segU + 1];
+            var cols = new Color[segV + 1, segU + 1];
+            for (var iv = 0; iv <= segV; iv++)
+            {
+                var v = (float)iv / segV;
+                for (var iu = 0; iu <= segU; iu++)
+                {
+                    var phi = ((float)iu / segU - 0.5f) * Mathf.Tau;
+                    grid[iv, iu] = isFemale ? EvalFemaleBobPoint(phi, v) : EvalMaleCropPoint(phi, v);
+                    cols[iv, iu] = EvalHairShade(phi, v);
+                }
+            }
+            var st = new SurfaceTool();
+            st.Begin(Mesh.PrimitiveType.Triangles);
+            for (var iv = 0; iv < segV; iv++)
+                for (var iu = 0; iu < segU; iu++)
+                {
+                    // Outward-facing Godot CW winding so single-sided Tier-1 MultiMesh never backface-culls hair.
+                    EmitTri(st, grid[iv, iu], cols[iv, iu], grid[iv, iu + 1], cols[iv, iu + 1], grid[iv + 1, iu + 1], cols[iv + 1, iu + 1]);
+                    EmitTri(st, grid[iv, iu], cols[iv, iu], grid[iv + 1, iu + 1], cols[iv + 1, iu + 1], grid[iv + 1, iu], cols[iv + 1, iu]);
+                }
+            st.GenerateNormals();
+            return st.Commit();
+        }
+
+        public static bool TryComputeHeadRestTransform(Node3D bodyRoot, out Transform3D headXform)
+        {
+            headXform = Transform3D.Identity;
+            if (bodyRoot == null) return false;
+            var skel = GodotGlbMeshExtractor.FindFirst<Skeleton3D>(bodyRoot);
+            if (skel == null) return false;
+            var headIdx = skel.FindBone("Head");
+            if (headIdx < 0) headIdx = skel.FindBone("HeadAdjust");
+            if (headIdx < 0) return false;
+
+            var acc = Transform3D.Identity;
+            Node cur = skel;
+            while (cur != null)
+            {
+                if (cur is Node3D n3) acc = n3.Transform * acc;
+                if (cur == bodyRoot) break;
+                cur = cur.GetParent();
+            }
+            var rawRest = skel.GetBoneGlobalRest(headIdx);
+            headXform = acc * rawRest;
+            if (headXform.Origin.Y > 10f)
+                headXform = new Transform3D(headXform.Basis.Scaled(Vector3.One * 0.01f), headXform.Origin * 0.01f);
+            var basisScale = headXform.Basis.Column0.Length();
+            if (basisScale > 0.05f || basisScale < 0.002f)
+                headXform = new Transform3D(headXform.Basis.Orthonormalized().Scaled(Vector3.One * 0.00833f), headXform.Origin);
+            return headXform.Origin.Y >= 1.10f && headXform.Origin.Y <= 1.95f;
+        }
+
         private static ArrayMesh BuildFemaleLayeredBobMesh()
         {
             // UMA Head bone local coordinates (1 unit ~= 8.33 mm):

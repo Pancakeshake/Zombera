@@ -14,8 +14,8 @@ namespace Zombera.GodotSpike
     {
         private const int MaxTier1Peds = 160;
         private const int MaxTier1Squad = 24;
-        private const int ZombieVariantCount = 6;
-        private const int MaxZombiesPerVariant = 110;
+        private const int ZombieVariantCount = 8;
+        private const int MaxZombiesPerVariant = 85;
         private const int MaxTier1Zombies = ZombieVariantCount * MaxZombiesPerVariant;
         private const int MaxContactShadows = MaxTier1Peds + MaxTier1Squad + MaxTier1Zombies;
         private const int MaxForegroundTracked = 180;

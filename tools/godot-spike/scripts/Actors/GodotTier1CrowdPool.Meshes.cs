@@ -15,15 +15,29 @@ namespace Zombera.GodotSpike
             { "G_Chest_Button_Up_Shirt", "G_Legs_Police_Pants" };
         private static readonly string[] SquadOutfit =
             { "G_Chest_Swat_Armour", "G_Legs_Swat_Pants", "G_Helmet_Swat_Helmet", "G_Cape_Backpack" };
-        // 6 distinct verified male garment silhouettes (headwear, backpack, coats, shirts) matching armModes 2..7.
-        private static readonly string[][] ZombieOutfits =
+        // 8 lightweight everyday civilian zombie silhouettes (4 Male + 4 Female, 2 parts + optional hair, zero tactical gear).
+        private readonly record struct ZombieVariantSpec(
+            string CacheKey, bool IsFemale, int ArmMode, string[] Outfits,
+            Color Skin, Color Shirt, Color Pants, Color? Hair);
+
+        private static readonly ZombieVariantSpec[] ZombieVariants =
         {
-            new[] { "G_Chest_Plaid_Jacket", "G_Legs_Police_Pants", "G_Helmet_Camo_Hat" },
-            new[] { "G_Chest_Long_shirt", "G_Legs_Camo_Pants", "G_Cape_Backpack" },
-            new[] { "G_Chest_Denim_Jacket", "G_Legs_Suit_Pants" },
-            new[] { "G_Chest_High_Collared_Jacket", "G_Legs_Leather_Pants", "G_Helmet_Police_Hat" },
-            new[] { "G_Chest_Brown_Leather_Jacket", "G_Legs_Swat_Pants" },
-            new[] { "G_Chest_Fur_Rimmed_Jacket", "G_Legs_Camo_Pants" }
+            new("zomb_v3_m0", false, 2, new[] { "G_Chest_Plaid_Jacket", "G_Legs_Police_Pants" },
+                new(0.46f, 0.51f, 0.42f), new(0.36f, 0.19f, 0.18f), new(0.16f, 0.18f, 0.22f), new Color(0.18f, 0.14f, 0.11f)),
+            new("zomb_v3_m1", false, 3, new[] { "G_Chest_Denim_Jacket", "G_Legs_Suit_Pants" },
+                new(0.44f, 0.48f, 0.44f), new(0.22f, 0.29f, 0.37f), new(0.28f, 0.26f, 0.21f), new Color(0.14f, 0.14f, 0.14f)),
+            new("zomb_v3_m2", false, 4, new[] { "G_Chest_Long_shirt", "G_Legs_Camo_Pants" },
+                new(0.49f, 0.46f, 0.40f), new(0.26f, 0.31f, 0.22f), new(0.17f, 0.17f, 0.16f), null),
+            new("zomb_v3_m3", false, 5, new[] { "G_Chest_White_Shirt", "G_Legs_Gym_Shorts" },
+                new(0.43f, 0.47f, 0.40f), new(0.46f, 0.44f, 0.39f), new(0.16f, 0.19f, 0.25f), new Color(0.34f, 0.26f, 0.18f)),
+            new("zomb_v3_f0", true,  6, new[] { "G_Chest_Button_Up_Shirt", "G_Legs_Denim_Shorts" },
+                new(0.47f, 0.50f, 0.43f), new(0.21f, 0.32f, 0.31f), new(0.20f, 0.25f, 0.32f), new Color(0.28f, 0.14f, 0.11f)),
+            new("zomb_v3_f1", true,  7, new[] { "G_Chest_Brown_Leather_Jacket", "G_Legs_Leather_Pants" },
+                new(0.45f, 0.46f, 0.41f), new(0.32f, 0.22f, 0.16f), new(0.15f, 0.15f, 0.16f), new Color(0.22f, 0.15f, 0.11f)),
+            new("zomb_v3_f2", true,  2, new[] { "G_Chest_Plaid_Jacket", "G_Legs_Suit_Pants" },
+                new(0.48f, 0.47f, 0.42f), new(0.40f, 0.33f, 0.19f), new(0.16f, 0.18f, 0.23f), new Color(0.46f, 0.39f, 0.26f)),
+            new("zomb_v3_f3", true,  3, new[] { "G_Chest_Singlet_Shirt", "G_Legs_Camo_Pants" },
+                new(0.43f, 0.49f, 0.42f), new(0.34f, 0.22f, 0.25f), new(0.20f, 0.22f, 0.18f), new Color(0.12f, 0.11f, 0.11f))
         };
 
         private static readonly Vector2[] HordePocketOffsets =
@@ -39,47 +53,56 @@ namespace Zombera.GodotSpike
             Node3D maleSourceScene, ZomberaAssetPaths paths, GodotGarmentLibrary garments,
             out ArrayMesh humanMesh, out ArrayMesh squadMesh, out ArrayMesh[] zombieMeshes)
         {
-            var bodyGlb = !string.IsNullOrEmpty(paths?.PlayerGlbPath) ? paths.PlayerGlbPath : paths?.FemaleGlbPath;
-            var garmGlb = paths?.MaleGarmentsGlbPath;
-            Node3D body = maleSourceScene;
-            var ownedBody = false;
-            Node3D GetBody()
+            var maleGlb = !string.IsNullOrEmpty(paths?.PlayerGlbPath) ? paths.PlayerGlbPath : paths?.FemaleGlbPath;
+            var femaleGlb = !string.IsNullOrEmpty(paths?.FemaleGlbPath) ? paths.FemaleGlbPath : maleGlb;
+            var maleGarmGlb = paths?.MaleGarmentsGlbPath;
+            var femaleGarmGlb = !string.IsNullOrEmpty(paths?.FemaleGarmentsGlbPath) ? paths.FemaleGarmentsGlbPath : maleGarmGlb;
+
+            Node3D maleBody = maleSourceScene, femaleBody = null;
+            bool ownedMale = false, ownedFemale = false;
+            Node3D GetBody(bool isFemale)
             {
-                if (body == null) { body = GodotGlbMeshExtractor.LoadScene(bodyGlb); ownedBody = body != null; }
-                return body;
+                if (isFemale)
+                {
+                    if (femaleBody == null) { femaleBody = GodotGlbMeshExtractor.LoadScene(femaleGlb); ownedFemale = femaleBody != null; }
+                    if (femaleBody != null) return femaleBody;
+                }
+                if (maleBody == null) { maleBody = GodotGlbMeshExtractor.LoadScene(maleGlb); ownedMale = maleBody != null; }
+                return maleBody;
             }
             zombieMeshes = new ArrayMesh[ZombieVariantCount];
 
             try
             {
-                humanMesh = GodotGlbMeshExtractor.GetOrBuildClothedCrowdMesh(bodyGlb, garmGlb, "civ_v1", () =>
+                humanMesh = GodotGlbMeshExtractor.GetOrBuildClothedCrowdMesh(maleGlb, maleGarmGlb, "civ_v1", () =>
                     GodotGlbMeshExtractor.ExtractClothedHumanoidMesh(
-                        GetBody(), garments, CivilianOutfit, 1,
+                        GetBody(false), garments, CivilianOutfit, 1,
                         new Color(0.66f, 0.50f, 0.41f), new Color(0.28f, 0.33f, 0.39f),
                         new Color(0.16f, 0.18f, 0.22f), new Color(0.11f, 0.10f, 0.10f), out _), out _humanBottomY);
 
-                squadMesh = GodotGlbMeshExtractor.GetOrBuildClothedCrowdMesh(bodyGlb, garmGlb, "squad_v1", () =>
+                squadMesh = GodotGlbMeshExtractor.GetOrBuildClothedCrowdMesh(maleGlb, maleGarmGlb, "squad_v1", () =>
                     GodotGlbMeshExtractor.ExtractClothedHumanoidMesh(
-                        GetBody(), garments, SquadOutfit, 1,
+                        GetBody(false), garments, SquadOutfit, 1,
                         new Color(0.66f, 0.50f, 0.41f), new Color(0.20f, 0.25f, 0.22f),
                         new Color(0.15f, 0.18f, 0.17f), new Color(0.10f, 0.10f, 0.10f), out _), out _);
 
-                // 6 distinct weathered zombie clothing palettes (olive, slate, rust-brown, charcoal, leather, khaki).
-                var zSkins = new[] { new Color(0.46f, 0.52f, 0.42f), new Color(0.44f, 0.48f, 0.45f), new Color(0.50f, 0.46f, 0.40f), new Color(0.42f, 0.46f, 0.39f), new Color(0.48f, 0.44f, 0.38f), new Color(0.43f, 0.49f, 0.43f) };
-                var zShirts = new[] { new Color(0.24f, 0.30f, 0.20f), new Color(0.22f, 0.25f, 0.30f), new Color(0.35f, 0.21f, 0.16f), new Color(0.18f, 0.20f, 0.22f), new Color(0.28f, 0.20f, 0.15f), new Color(0.26f, 0.28f, 0.23f) };
-                var zPants = new[] { new Color(0.15f, 0.16f, 0.19f), new Color(0.17f, 0.19f, 0.14f), new Color(0.14f, 0.13f, 0.13f), new Color(0.16f, 0.15f, 0.14f), new Color(0.14f, 0.16f, 0.18f), new Color(0.18f, 0.17f, 0.14f) };
-                var zBoots = new Color(0.10f, 0.09f, 0.09f);
-
+                var zBoots = new Color(0.11f, 0.10f, 0.10f);
                 for (var v = 0; v < ZombieVariantCount; v++)
                 {
-                    var idx = v;
-                    zombieMeshes[v] = GodotGlbMeshExtractor.GetOrBuildClothedCrowdMesh(bodyGlb, garmGlb, $"zomb_v1_{idx}", () =>
+                    var spec = ZombieVariants[v];
+                    var bGlb = spec.IsFemale ? femaleGlb : maleGlb;
+                    var gGlb = spec.IsFemale ? femaleGarmGlb : maleGarmGlb;
+                    zombieMeshes[v] = GodotGlbMeshExtractor.GetOrBuildClothedCrowdMesh(bGlb, gGlb, spec.CacheKey, () =>
                         GodotGlbMeshExtractor.ExtractClothedHumanoidMesh(
-                            GetBody(), garments, ZombieOutfits[idx], 2 + idx,
-                            zSkins[idx], zShirts[idx], zPants[idx], zBoots, out _), out _zombieBottomY[v]);
+                            GetBody(spec.IsFemale), garments, spec.Outfits, spec.ArmMode,
+                            spec.Skin, spec.Shirt, spec.Pants, zBoots, out _, spec.IsFemale, spec.Hair), out _zombieBottomY[v]);
                 }
             }
-            finally { if (ownedBody) body.Free(); }
+            finally
+            {
+                if (ownedMale) maleBody.Free();
+                if (ownedFemale) femaleBody.Free();
+            }
 
             if (humanMesh == null) humanMesh = BuildFallbackBoxHumanoid(out _humanBottomY);
             if (squadMesh == null) squadMesh = humanMesh;
