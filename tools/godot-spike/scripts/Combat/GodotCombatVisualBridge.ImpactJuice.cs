@@ -343,24 +343,43 @@ namespace Zombera.GodotSpike
             var dropCount = isSpear ? 4 : 5;
             for (var i = 0; i < dropCount && vis < MaxShowcaseFlecks; i++)
             {
-                var u = (i - (dropCount - 1) * 0.5f) * 0.045f;
-                var local = new Vector3(u * 1.4f, 0.02f + (i % 3) * 0.025f, ((i & 1) == 0 ? 1f : -1f) * 0.035f);
+                var u = (i - (dropCount - 1) * 0.5f) * (isSpear ? 0.028f : 0.045f);
+                var local = isSpear
+                    ? new Vector3(u * 1.15f, -0.01f + (i % 3) * 0.022f, ((i & 1) == 0 ? 1f : -1f) * 0.024f)
+                    : new Vector3(u * 1.4f, 0.02f + (i % 3) * 0.025f, ((i & 1) == 0 ? 1f : -1f) * 0.035f);
                 var rot = frame * Basis.FromEuler(new Vector3(0.35f * (i - 2), i * 0.85f, 1.15f + (i % 3) * 0.24f));
                 var sc = new Vector3(0.012f + (i % 2) * 0.005f, 0.042f + (i % 3) * 0.016f, 0.012f);
                 _showcaseFleckMm.SetInstanceTransform(vis, new Transform3D(rot * Basis.FromScale(sc), origin + frame * local));
                 _showcaseFleckMm.SetInstanceColor(vis++, ColMistArterial.SrgbToLinear());
             }
 
-            var sparkCount = isSpear ? 3 : 6;
+            var sparkCount = isSpear ? 4 : 6;
             for (var i = 0; i < sparkCount && vis < MaxShowcaseFlecks; i++)
             {
                 var ang = (i - (sparkCount - 1) * 0.5f) * 0.56f;
-                var local = new Vector3(MathF.Cos(ang) * 0.065f, 0.015f * ((i & 1) == 0 ? 1f : -1f), MathF.Sin(ang) * 0.055f);
+                var spread = isSpear ? 0.038f : 0.065f;
+                var local = new Vector3(MathF.Cos(ang) * spread, (isSpear ? 0.008f : 0.015f) * ((i & 1) == 0 ? 1f : -1f), MathF.Sin(ang) * spread * 0.85f);
                 var rot = frame * Basis.FromEuler(new Vector3(0.24f * ang, ang, 1.32f + ang * 0.42f));
-                var sc = new Vector3(0.011f, 0.115f + (i % 2) * 0.048f, 0.011f);
+                var sc = new Vector3(0.010f, (isSpear ? 0.088f : 0.115f) + (i % 2) * 0.036f, 0.010f);
                 _showcaseFleckMm.SetInstanceTransform(vis, new Transform3D(rot * Basis.FromScale(sc), origin + frame * local));
                 _showcaseFleckMm.SetInstanceColor(vis++, ((i & 1) == 0 ? ColMetalSparkHot : ColMetalSparkAmber).SrgbToLinear());
             }
+        }
+
+        private static Vector3 ResolvePolearmHandWorldPos(Skeleton3D skel, Vector3 fallbackWorld)
+        {
+            if (skel == null || !skel.IsInsideTree()) return fallbackWorld;
+            var rIdx = skel.FindBone("RightHand");
+            var lIdx = skel.FindBone("LeftHand");
+            if (rIdx < 0 && lIdx < 0) return fallbackWorld;
+
+            var xf = skel.GlobalTransform;
+            var grip = (rIdx >= 0 && lIdx >= 0)
+                ? (xf * skel.GetBoneGlobalPose(rIdx).Origin).Lerp(xf * skel.GetBoneGlobalPose(lIdx).Origin, 0.42f)
+                : xf * skel.GetBoneGlobalPose(rIdx >= 0 ? rIdx : lIdx).Origin;
+            var delta = grip - fallbackWorld;
+            if (delta.LengthSquared() > 0.36f * 0.36f) return fallbackWorld + delta.Normalized() * 0.36f;
+            return grip;
         }
 
         private void RebuildKatanaShowcaseArc(Vector3 hiltPos, Vector3 bladeDir, Vector3 contactPos, float phase01)
