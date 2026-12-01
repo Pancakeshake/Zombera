@@ -1,13 +1,14 @@
 <#
 .SYNOPSIS
-  Fast (< 8s) Warm HTTP Single/Subset-Shot Visual Verification Tool for Lane A & Gate 3 (EXP-027).
+  Fast (< 8s) Warm HTTP Single/Subset-Shot Visual Verification Tool for Lane A & Gate 3 (EXP-027 / EXP-034).
+  Pre-flights target project for HTTP /qa/plan capability (<1s fail-fast JSON fallback if missing).
   Boots ONE windowed D3D12 Godot process under .gpu.lock (using ZWS1/.scn/.res/YAML caches),
   applies any subset of Gate 3 shots 01..08 over localhost HTTP, captures PNGs, verifies 0
   runtime warnings, and emits structured JSON. Windows PowerShell 5.1 compatible.
 #>
 [CmdletBinding()]
 param(
-    [string]$Worktree = '',
+    [Alias('ProjectDir')][string]$Worktree = '',
     [string[]]$Shots = @('02'),
     [string]$OutDir = '',
     [string]$Resolution = '1920x1080',
@@ -19,21 +20,15 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-Add-Type -AssemblyName System.Net.Http
 $totalSw = [System.Diagnostics.Stopwatch]::StartNew()
 $spike = if (-not [string]::IsNullOrWhiteSpace($Worktree)) {
     $cand = Join-Path $Worktree 'tools\godot-spike'
     if (Test-Path -LiteralPath $cand) { $cand } else { $Worktree }
 } else { Split-Path -Parent $PSScriptRoot }
 
-$godot = Join-Path $env:LOCALAPPDATA 'Programs\Godot\Godot_v4.7.2-stable_mono_win64\Godot_v4.7.2-stable_mono_win64_console.exe'
-$lockScript = Join-Path $PSScriptRoot 'Acquire-GodotGpuLock.ps1'
-if (-not (Test-Path -LiteralPath $godot)) { throw "Godot executable not found: $godot" }
-if (-not (Test-Path -LiteralPath $lockScript)) { throw "GPU lock script missing: $lockScript" }
 if ([string]::IsNullOrWhiteSpace($OutDir)) {
     $OutDir = Join-Path 'A:\Zombera\artifacts\godot-factory\agy' ("fastshot-" + (Get-Date).ToString('yyyyMMdd-HHmmss'))
 }
-New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
 
 # Normalize shot tokens ("2", "02", "02-street-closeup", "02,08") -> ordered unique IDs
 $reqIds = New-Object System.Collections.ArrayList
@@ -48,6 +43,41 @@ foreach ($raw in @($Shots)) {
     }
 }
 if ($reqIds.Count -eq 0) { throw 'At least one shot id (01..08) must be specified.' }
+
+# EXP-034 Pre-flight capability check: fail fast (<1s, zero Godot boot / zero GPU lock) if worktree lacks /qa/plan
+$hasQaPlan = $false
+$bridgeSearchRoot = Join-Path $spike 'scripts'
+if (-not (Test-Path -LiteralPath $bridgeSearchRoot)) { $bridgeSearchRoot = $spike }
+if (Test-Path -LiteralPath $bridgeSearchRoot) {
+    foreach ($bf in [System.IO.Directory]::EnumerateFiles($bridgeSearchRoot, 'GodotHttpControlBridge*.cs', [System.IO.SearchOption]::AllDirectories)) {
+        try {
+            if ([System.IO.File]::ReadAllText($bf).IndexOf('/qa/plan', [System.StringComparison]::Ordinal) -ge 0) {
+                $hasQaPlan = $true; break
+            }
+        } catch {}
+    }
+}
+if (-not $hasQaPlan) {
+    $totalSw.Stop()
+    [ordered]@{
+        ok = $false
+        reason = 'http_qa_plan_not_present_in_worktree'
+        worktree = $spike
+        outDir = $OutDir
+        requestedShots = @($reqIds.ToArray())
+        elapsedMs = [int]$totalSw.ElapsedMilliseconds
+        fallbackCommand = "powershell -NoProfile -ExecutionPolicy Bypass -File Capture-GodotQaSuite.ps1 -NoBuild -Frames 15 -OutDir $OutDir"
+        detail = "Target project '$spike' does not expose HTTP /qa/plan in GodotHttpControlBridge*.cs; failing fast instead of launching Godot."
+    } | ConvertTo-Json -Depth 4 -Compress
+    exit 2
+}
+
+Add-Type -AssemblyName System.Net.Http
+$godot = Join-Path $env:LOCALAPPDATA 'Programs\Godot\Godot_v4.7.2-stable_mono_win64\Godot_v4.7.2-stable_mono_win64_console.exe'
+$lockScript = Join-Path $PSScriptRoot 'Acquire-GodotGpuLock.ps1'
+if (-not (Test-Path -LiteralPath $godot)) { throw "Godot executable not found: $godot" }
+if (-not (Test-Path -LiteralPath $lockScript)) { throw "GPU lock script missing: $lockScript" }
+New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
 
 $buildMs = 0
 if (-not $SkipBuild) {

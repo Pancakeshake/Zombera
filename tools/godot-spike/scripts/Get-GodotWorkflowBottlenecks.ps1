@@ -231,6 +231,11 @@ $recAction = if ($recMap.ContainsKey($topPhase)) { $recMap[$topPhase] } else { '
 
 $dispatches = @(Read-JsonLines $dispatchPath)
 $dispatchStats = [ordered]@{ count = $dispatches.Count; avgDurationSec = $null; latestTaskId = $null; latestDurationSec = $null; latestExitCode = $null }
+$recentDispatches = if ($dispatches.Count -gt 10) { @($dispatches[($dispatches.Count - 10)..($dispatches.Count - 1)]) } else { @($dispatches) }
+$laneADispatch = [ordered]@{
+    recentDispatches = $recentDispatches.Count; avgDurationSec = 0.0; successRatePct = 0.0
+    watchdogKills = 0; salvageCount = 0; lastTaskId = ''; lastDurationSec = 0.0; lastExitCode = $null
+}
 if ($dispatches.Count -gt 0) {
     $lastD = $dispatches[$dispatches.Count - 1]
     $dispatchStats.avgDurationSec = [math]::Round((($dispatches | ForEach-Object { Safe-Num $_.durationSec } | Measure-Object -Average).Average), 2)
@@ -238,6 +243,53 @@ if ($dispatches.Count -gt 0) {
     $dispatchStats.latestDurationSec = [math]::Round((Safe-Num $lastD.durationSec), 2)
     $dispatchStats.latestExitCode = [int]$lastD.exitCode
 }
+if ($recentDispatches.Count -gt 0) {
+    $rLast = $recentDispatches[$recentDispatches.Count - 1]
+    $rAvg = (($recentDispatches | ForEach-Object { Safe-Num $_.durationSec } | Measure-Object -Average).Average)
+    $rOk = @($recentDispatches | Where-Object { ([int]$_.exitCode -eq 0) -and -not ([bool]$_.timedOut) }).Count
+    $rKills = @($recentDispatches | Where-Object { ([bool]$_.timedOut) -or ([int]$_.exitCode -eq 124) }).Count
+    $rSalv = @($recentDispatches | Where-Object { [bool]$_.salvaged }).Count
+    $laneADispatch.avgDurationSec = [math]::Round($rAvg, 2)
+    $laneADispatch.successRatePct = [math]::Round(($rOk * 100.0) / $recentDispatches.Count, 1)
+    $laneADispatch.watchdogKills = $rKills
+    $laneADispatch.salvageCount = $rSalv
+    $laneADispatch.lastTaskId = [string]$rLast.taskId
+    $laneADispatch.lastDurationSec = [math]::Round((Safe-Num $rLast.durationSec), 2)
+    $laneADispatch.lastExitCode = [int]$rLast.exitCode
+}
+$latestGate3Sec = [math]::Round($totalGateMs / 1000.0, 2)
+$e2eTotalSec = [double]$laneADispatch.avgDurationSec + $latestGate3Sec
+$e2eRoundMin = [math]::Round($e2eTotalSec / 60.0, 2)
+$e2eDenomSec = if ($e2eTotalSec -gt 0.0) { $e2eTotalSec } else { 1.0 }
+$laneADispatch['latestGate3Sec'] = $latestGate3Sec
+$laneADispatch['e2eRoundMin'] = $e2eRoundMin
+$laneADispatch['laneASharePct'] = [math]::Round(([double]$laneADispatch.avgDurationSec * 100.0) / $e2eDenomSec, 1)
+
+$rankedRaw = New-Object System.Collections.ArrayList
+if ([double]$laneADispatch.avgDurationSec -gt 360.0) {
+    [void]$rankedRaw.Add([pscustomobject]@{
+        phase = 'laneAInnerLoop'; scope = 'laneA-e2e'; ms = [int][math]::Round([double]$laneADispatch.avgDurationSec * 1000.0)
+        sec = [math]::Round([double]$laneADispatch.avgDurationSec, 2)
+        pctOfE2e = $laneADispatch.laneASharePct
+        recommendation = 'EXP-034: Lane A dispatch dominates E2E round wall time (>6 min avg). Gate Capture-GodotSingleShotFast.ps1 on /qa/plan pre-flight, adapt Dispatch-ClaudeLaneA.ps1 Rule 6 dynamically, and sync HTTP /qa/plan into wt-godot-claude.'
+    })
+}
+foreach ($p in @($projPhases | Where-Object { $_.ms -gt 0 })) {
+    $pSec = [math]::Round($p.ms / 1000.0, 2)
+    [void]$rankedRaw.Add([pscustomobject]@{
+        phase = [string]$p.phase; scope = 'gate3'; ms = [int]$p.ms; sec = $pSec
+        pctOfE2e = [math]::Round(($pSec * 100.0) / $e2eDenomSec, 1)
+        recommendation = $(if ($recMap.ContainsKey([string]$p.phase)) { $recMap[[string]$p.phase] } else { '' })
+    })
+}
+$rankIdx = 0
+$rankedBottlenecks = @($rankedRaw.ToArray() | Sort-Object ms -Descending | ForEach-Object {
+    $rankIdx++
+    [ordered]@{
+        rank = $rankIdx; phase = $_.phase; scope = $_.scope
+        ms = $_.ms; sec = $_.sec; pctOfE2e = $_.pctOfE2e; recommendation = $_.recommendation
+    }
+})
 
 $fastLoop = $null
 $fastBenchPath = Join-Path $FactoryRoot 'agy\exp027-fastshot-bench.json'
@@ -256,7 +308,7 @@ if (Test-Path -LiteralPath $fastBenchPath) {
 }
 
 $dispatchScriptPath = Join-Path $PSScriptRoot 'Dispatch-ClaudeLaneA.ps1'
-$guardMaxMin = 25; $guardIdleMin = 15; $hasAntiPoll = $false; $hasFastShotRule = $false; $hasAutoSalvage = $false
+$guardMaxMin = 25; $guardIdleMin = 15; $hasAntiPoll = $false; $hasFastShotRule = $false; $hasAutoSalvage = $false; $hasDynamicRule6 = $false
 if (Test-Path -LiteralPath $dispatchScriptPath) {
     $dTxt = [System.IO.File]::ReadAllText($dispatchScriptPath)
     $mMax = [regex]::Match($dTxt, '\[int\]\$MaxMinutes\s*=\s*(\d+)')
@@ -266,21 +318,25 @@ if (Test-Path -LiteralPath $dispatchScriptPath) {
     $hasAntiPoll = ($dTxt -match 'NEVER POLL OR WAIT FOR BACKGROUND PROCESSES')
     $hasFastShotRule = ($dTxt -match 'Capture-GodotSingleShotFast\.ps1')
     $hasAutoSalvage = ($dTxt -match '\$AutoSalvageCommit')
+    $hasDynamicRule6 = ($dTxt -match 'Test-WorktreeHasHttpQaPlan')
 }
 $invScriptPath = Join-Path $PSScriptRoot 'Verify-GodotVisualInvariants.ps1'
 $mergeScriptPath = Join-Path $PSScriptRoot 'Invoke-GodotGate3MergeAndRun.ps1'
 $criticParPath = Join-Path $PSScriptRoot 'Run-CodexGodotCriticParallel.ps1'
+$fastShotPath = Join-Path $PSScriptRoot 'Capture-GodotSingleShotFast.ps1'
 $hasVisualInvGate = (Test-Path -LiteralPath $invScriptPath)
 $hasPerfRegGuard = (Test-Path -LiteralPath $mergeScriptPath) -and ([System.IO.File]::ReadAllText($mergeScriptPath) -match 'gate3-baseline\.json')
 $criticParTxt = if (Test-Path -LiteralPath $criticParPath) { [System.IO.File]::ReadAllText($criticParPath) } else { '' }
 $hasDeltaCritic = ($criticParTxt -match 'DELTA ANCHOR')
 $hasStreamCritic = ($criticParTxt -match '\$CaptureDoneFile')
+$hasFastShotPreflight = (Test-Path -LiteralPath $fastShotPath) -and ([System.IO.File]::ReadAllText($fastShotPath) -match 'http_qa_plan_not_present_in_worktree')
 
 $laneADispatchGuard = [ordered]@{
     maxMinutes = $guardMaxMin
     idleBashLimitMinutes = $guardIdleMin
     antiBlenderPollRule = $hasAntiPoll
     fastSingleShotRule = $hasFastShotRule
+    dynamicRule6CapabilityGate = $hasDynamicRule6
     watchdogAutoSalvage = $hasAutoSalvage
     fastSingleShotMs = $(if ($null -ne $fastLoop) { $fastLoop.fastSingleShotMs } else { $null })
     fastTwoShotMs = $(if ($null -ne $fastLoop) { $fastLoop.fastTwoShotMs } else { $null })
@@ -292,6 +348,8 @@ $autonomyGuards = [ordered]@{
     perfRegressionGuard = $hasPerfRegGuard
     deltaAnchoredCritic = $hasDeltaCritic
     streamingCriticPipeline = $hasStreamCritic
+    fastShotCapabilityGuard = $hasFastShotPreflight
+    e2eBottleneckTelemetry = $true
 }
 
 $sw.Stop()
@@ -299,6 +357,7 @@ $status = [ordered]@{
     schema = 'zombera-godot-workflow-optimizer-status/2'
     generatedUtc = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
     computeMs = [int]$sw.ElapsedMilliseconds
+    e2eRoundMin = $e2eRoundMin
     latestGate3 = [ordered]@{
         tag = $latestTag; tsUtc = $latestTs; smokeMode = $latestSmokeMode
         buildMs = $buildMs; smokeMs = $smokeMs; qaCaptureMs = $qaCaptureMs
@@ -306,10 +365,11 @@ $status = [ordered]@{
         qaPureGpuRenderMs = $qaPureGpuRenderMs; qaSettleStreamPngMs = $qaSettleStreamPngMs
         verifyPlaytestMs = $verifyPlaytestMs; criticMs = $criticMs; annotateMs = $annotateMs
         overlappedPostQaMs = $overlappedPostQaMs; gpuLockWaitMs = $gpuLockWaitMs; tier1ProbeMs = $tier1ProbeMs
-        totalGateMs = $totalGateMs; totalGateSec = [math]::Round($totalGateMs / 1000.0, 2)
+        totalGateMs = $totalGateMs; totalGateSec = $latestGate3Sec
         bootProfile = $bootProfile
     }
     top3Bottlenecks = @($top3)
+    rankedBottlenecks = @($rankedBottlenecks)
     projectedNextGate3 = [ordered]@{
         totalGateMs = $projTotalMs; totalGateSec = [math]::Round($projTotalMs / 1000.0, 2)
         projBuildMs = $projBuildMs; projQaColdBootMs = $projQaColdBootMs; projQaCaptureMs = $projQaCaptureMs
@@ -323,6 +383,7 @@ $status = [ordered]@{
         allPromotedTimeSavedMs = [math]::Round($allTimeSavedMs, 2); allPromotedTimeSavedSec = [math]::Round($allTimeSavedMs / 1000.0, 2)
         breakdown = @($savingsBreakdown.ToArray())
     }
+    laneADispatch = $laneADispatch
     laneADispatches = $dispatchStats
     laneADispatchGuard = $laneADispatchGuard
     autonomyGuards = $autonomyGuards
