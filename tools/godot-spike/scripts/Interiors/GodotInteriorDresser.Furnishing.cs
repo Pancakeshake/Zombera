@@ -14,7 +14,7 @@ namespace Zombera.GodotSpike
         private enum RoomFunction { Corridor, Living, BedroomA, BedroomB, Kitchen, Study, Storage, Restroom }
 
         private static readonly Color WoodEspresso = new(0.24f, 0.16f, 0.11f), WoodWalnut = new(0.32f, 0.21f, 0.14f), WoodOak = new(0.46f, 0.31f, 0.19f);
-        private static readonly Color CounterSlate = new(0.20f, 0.22f, 0.25f), GondolaSteel = new(0.17f, 0.19f, 0.21f), MetalDark = GondolaSteel, SteelTrim = new(0.50f, 0.54f, 0.58f);
+        private static readonly Color CounterSlate = new(0.24f, 0.27f, 0.31f), GondolaSteel = new(0.29f, 0.314f, 0.345f), MetalDark = new(0.20f, 0.22f, 0.25f), SteelTrim = new(0.38f, 0.42f, 0.46f);
         private static readonly Color EntryMatCharcoal = new(0.14f, 0.14f, 0.15f), TerrazzoBase = new(0.32f, 0.31f, 0.29f);
         private static readonly Color TerrazzoLight = new(0.45f, 0.44f, 0.41f), TerrazzoMid = new(0.36f, 0.36f, 0.34f);
         private static readonly Color CorridorSlate = new(0.29f, 0.31f, 0.35f), BaseboardDark = new(0.17f, 0.18f, 0.20f);

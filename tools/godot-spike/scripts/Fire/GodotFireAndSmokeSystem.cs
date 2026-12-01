@@ -74,11 +74,13 @@ namespace Zombera.GodotSpike.Fire
             _host = host;
             _walkable = (host?.Subsystems?.ActorSystem as GodotRealActorSystem)?.WalkableSurface;
             _vfxPool.Initialize(host);
+            if (host?.ShadersVfx != null) _vfxPool.BindShaderVfxSuite(host.ShadersVfx);
         }
 
         public void Update(float dt, GameSimFrame frame, WeatherPreset weather, Vector2 cameraXZ)
         {
             if (dt <= 0f) return;
+            if (!_vfxPool.VefectsFlipbookBound && _host?.ShadersVfx != null) _vfxPool.BindShaderVfxSuite(_host.ShadersVfx);
             var stepDt = Math.Min(dt, 0.35f);
             _clockSec += stepDt;
             var gameHoursDelta = stepDt / 300.0;

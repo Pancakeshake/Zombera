@@ -37,6 +37,6 @@ namespace Zombera.GodotSpike
             allOk = allOk && result.Ok;
         }
 
-        partial void DisposeParityG52() => Workbenches = null;
+        partial void DisposeParityG52() { Workbenches?.Dispose(); Workbenches = null; }
     }
 }

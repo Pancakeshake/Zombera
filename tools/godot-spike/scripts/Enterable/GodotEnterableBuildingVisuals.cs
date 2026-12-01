@@ -26,8 +26,16 @@ namespace Zombera.GodotSpike
         private static readonly Color ColGlassIntact = new(0.46f, 0.68f, 0.80f);
         private static readonly Color ColGlassShards = new(0.76f, 0.88f, 0.96f);
 
+        private static readonly string[] WoodDoorGlbCandidates =
+        {
+            "doors/wood_door_01.glb", "doors/wood_door_02.glb", "doors/wood_door_03.glb"
+        };
+
         private Node3D _root;
-        private MultiMesh _frameMesh, _doorMesh, _detailMesh;
+        private MultiMesh _frameMesh, _doorMesh, _realDoorMesh, _detailMesh;
+        private Aabb _realDoorBounds;
+
+        public bool HasRealWoodDoorGlb => _realDoorMesh != null;
 
         public void Initialize(Node3D parent)
         {
@@ -38,22 +46,30 @@ namespace Zombera.GodotSpike
             _frameMesh = CreatePool("EnterableFrames", MaxFrameInstances, 0.82f);
             _doorMesh = CreatePool("EnterableDoors", MaxDoorInstances, 0.72f);
             _detailMesh = CreatePool("EnterablePlanksGlass", MaxDetailInstances, 0.55f);
+
+            var woodDoor = GodotPackGlbCache.TryLoadFirstExisting("urban-packs", WoodDoorGlbCandidates);
+            if (woodDoor.HasValue)
+            {
+                _realDoorBounds = woodDoor.Value.Bounds;
+                _realDoorMesh = GodotPackGlbCache.CreateGroundedBatch(_root, "EnterableWoodDoorsGlb", woodDoor.Value, MaxDoorInstances, out _);
+            }
         }
 
         public void SyncProxies(IReadOnlyList<EnterableBuildingProxy> proxies)
         {
             if (_root == null || _frameMesh == null) return;
-            int fCur = 0, dCur = 0, detCur = 0;
+            int fCur = 0, dCur = 0, rdCur = 0, detCur = 0;
             for (var i = 0; i < proxies.Count; i++)
             {
                 var p = proxies[i];
                 var bRot = Basis.FromEuler(new Vector3(0f, -p.YawRad, 0f));
                 if (p.RoofCutawayActive) EmitCutawayWalls(p, bRot, ref fCur);
-                EmitDoors(p, bRot, ref fCur, ref dCur, ref detCur);
+                EmitDoors(p, bRot, ref fCur, ref dCur, ref rdCur, ref detCur);
                 EmitWindows(p, bRot, ref fCur, ref detCur);
             }
             _frameMesh.VisibleInstanceCount = Math.Min(fCur, MaxFrameInstances);
             _doorMesh.VisibleInstanceCount = Math.Min(dCur, MaxDoorInstances);
+            if (_realDoorMesh != null) _realDoorMesh.VisibleInstanceCount = Math.Min(rdCur, MaxDoorInstances);
             _detailMesh.VisibleInstanceCount = Math.Min(detCur, MaxDetailInstances);
         }
 
@@ -64,7 +80,7 @@ namespace Zombera.GodotSpike
                 _root.GetParent()?.RemoveChild(_root);
                 _root.QueueFree();
             }
-            _root = null; _frameMesh = null; _doorMesh = null; _detailMesh = null;
+            _root = null; _frameMesh = null; _doorMesh = null; _realDoorMesh = null; _detailMesh = null;
         }
 
         private void EmitCutawayWalls(EnterableBuildingProxy p, Basis bRot, ref int fCur)
@@ -82,7 +98,7 @@ namespace Zombera.GodotSpike
             EmitBox(_frameMesh, MaxFrameInstances, ref fCur, bRot, p.Origin, new Vector3(hw - segW * 0.5f, wy, hd - wt * 0.5f), new Vector3(segW, WallCutHeightM, wt), ColCutWall);
         }
 
-        private void EmitDoors(EnterableBuildingProxy p, Basis bRot, ref int fCur, ref int dCur, ref int detCur)
+        private void EmitDoors(EnterableBuildingProxy p, Basis bRot, ref int fCur, ref int dCur, ref int rdCur, ref int detCur)
         {
             for (var i = 0; i < p.Doors.Count; i++)
             {
@@ -99,14 +115,23 @@ namespace Zombera.GodotSpike
                 {
                     var hingeWorld = d.WorldPos + dRot * new Vector3(-hw, 0f, 0f);
                     var swingRot = dRot * Basis.FromEuler(new Vector3(0f, d.CurrentAngleRad, 0f));
-                    var leafCol = d.State switch
+                    if (_realDoorMesh != null && rdCur < MaxDoorInstances)
                     {
-                        EnterableDoorState.Open => ColDoorOpen,
-                        EnterableDoorState.Locked => ColDoorLocked,
-                        EnterableDoorState.Barricaded => ColDoorClosed,
-                        _ => ColDoorClosed
-                    };
-                    EmitBox(_doorMesh, MaxDoorInstances, ref dCur, swingRot, hingeWorld, new Vector3(hw, frameH * 0.5f, 0f), new Vector3(d.WidthM - 0.04f, frameH - 0.04f, 0.08f), leafCol);
+                        var fit = GodotPackGlbCache.ComputeFitScale(_realDoorBounds, new Vector3(d.WidthM - 0.04f, frameH - 0.04f, 0.08f));
+                        var leafWorld = hingeWorld + swingRot * new Vector3(hw, 0.02f, 0f);
+                        _realDoorMesh.SetInstanceTransform(rdCur++, new Transform3D(swingRot * Basis.FromScale(fit), leafWorld));
+                    }
+                    else
+                    {
+                        var leafCol = d.State switch
+                        {
+                            EnterableDoorState.Open => ColDoorOpen,
+                            EnterableDoorState.Locked => ColDoorLocked,
+                            EnterableDoorState.Barricaded => ColDoorClosed,
+                            _ => ColDoorClosed
+                        };
+                        EmitBox(_doorMesh, MaxDoorInstances, ref dCur, swingRot, hingeWorld, new Vector3(hw, frameH * 0.5f, 0f), new Vector3(d.WidthM - 0.04f, frameH - 0.04f, 0.08f), leafCol);
+                    }
                 }
                 else
                 {

@@ -15,6 +15,11 @@ namespace Zombera.GodotSpike
             { "shop_shelf_grocery", "shop_shelf_assorted", "shop_shelf_bagged", "shop_shelf_beverages" };
 
         private readonly GodotInteriorPropLibrary _propLibrary = new();
+        private readonly HashSet<ulong> _contrastTunedPropBatches = new();
+        private static readonly Color RetailFrameSlate = new(0.29f, 0.314f, 0.345f); // #4A5058 mid-dark slate metal
+        private static readonly Color RetailWarmTimber = new(0.46f, 0.33f, 0.21f);
+        private static readonly Color RetailTexturedFrameTint = new(0.42f, 0.45f, 0.49f);
+        private static readonly Color RetailTexturedShelfTint = new(0.56f, 0.52f, 0.47f);
         private int _placedFootprintCount;
         private int _realPropsMatched;
         private int _fallbackBoxProps;
@@ -80,11 +85,68 @@ namespace Zombera.GodotSpike
 
             EmitSupplementalRoomFurnishing(ref pCount, bRot, groundOrigin, w, d, maxX, maxZ, rects, centerXZ, archetype);
             _propLibrary.FlushBatches(out var totalReal, out var glbTypes);
+            EnsureRetailDisplayFixtureContrast();
             _realPropsMatched = totalReal;
             _propMesh.VisibleInstanceCount = pCount;
 
             GD.Print($"[Interiors] RealProps={totalReal}/{totalReal + _fallbackBoxProps} GlbTypes={glbTypes} FallbackBox={_fallbackBoxProps}");
             return _placedFootprintCount;
+        }
+
+        private void EnsureRetailDisplayFixtureContrast()
+        {
+            var container = _interiorsRoot?.GetNodeOrNull<Node3D>("InteriorRealProps");
+            if (container == null) return;
+
+            for (var i = 0; i < container.GetChildCount(); i++)
+            {
+                if (container.GetChild(i) is not MultiMeshInstance3D mmi || mmi.Multimesh?.Mesh is not ArrayMesh mesh)
+                    continue;
+                var id = mmi.GetInstanceId();
+                if (!_contrastTunedPropBatches.Add(id)) continue;
+
+                var lower = mmi.Name.ToString().ToLowerInvariant();
+                if (!IsRetailDisplayFixtureBatch(lower)) continue;
+                var isCoolerOrCounter = lower.Contains("cooler") || lower.Contains("freezer")
+                    || lower.Contains("counter") || lower.Contains("stand") || lower.Contains("case");
+                ApplyRetailDisplayContrastToMesh(mesh, isCoolerOrCounter);
+            }
+        }
+
+        private static bool IsRetailDisplayFixtureBatch(string lowerName) =>
+            lowerName.Contains("shelf") || lowerName.Contains("gondola") || lowerName.Contains("rack")
+            || lowerName.Contains("display") || lowerName.Contains("cooler") || lowerName.Contains("freezer")
+            || lowerName.Contains("counter") || lowerName.Contains("stand") || lowerName.Contains("shop_")
+            || lowerName.Contains("grocery") || lowerName.Contains("drinks") || lowerName.Contains("beverage");
+
+        private static void ApplyRetailDisplayContrastToMesh(ArrayMesh mesh, bool isCoolerOrCounter)
+        {
+            for (var s = 0; s < mesh.GetSurfaceCount(); s++)
+            {
+                if (mesh.SurfaceGetMaterial(s) is not StandardMaterial3D sm) continue;
+                var lum = sm.AlbedoColor.Luminance;
+                if (sm.AlbedoTexture == null)
+                {
+                    if (lum > 0.36f)
+                    {
+                        sm.AlbedoColor = (!isCoolerOrCounter && (s & 1) == 1) ? RetailWarmTimber : RetailFrameSlate;
+                        sm.Metallic = isCoolerOrCounter ? 0.32f : 0.24f;
+                        sm.Roughness = 0.56f;
+                    }
+                    continue;
+                }
+
+                if (lum > 0.65f)
+                {
+                    var tint = isCoolerOrCounter ? RetailTexturedFrameTint : RetailTexturedShelfTint;
+                    sm.AlbedoColor = new Color(
+                        sm.AlbedoColor.R * tint.R,
+                        sm.AlbedoColor.G * tint.G,
+                        sm.AlbedoColor.B * tint.B,
+                        sm.AlbedoColor.A);
+                }
+                sm.Roughness = Math.Clamp(sm.Roughness, 0.52f, 0.86f);
+            }
         }
 
         private bool TryEmitRealPropInRoom(

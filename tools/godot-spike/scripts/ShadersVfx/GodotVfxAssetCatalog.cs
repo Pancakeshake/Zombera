@@ -68,10 +68,35 @@ namespace Zombera.GodotSpike.ShadersVfx
 
         public string PickEffectTexture(string category)
         {
-            if (_effectBuckets.TryGetValue(category, out var list) && list.Count > 0) return list[0];
+            if (_effectBuckets.TryGetValue(category, out var list) && list.Count > 0)
+            {
+                var best = PickPreferredFlipbook(list, category);
+                if (!string.IsNullOrEmpty(best)) return best;
+                return list[0];
+            }
             if (_vefectsTextures.Count > 0) return _vefectsTextures[0];
             if (_warFxTextures.Count > 0) return _warFxTextures[0];
             return _kriptoFxTextures.Count > 0 ? _kriptoFxTextures[0] : "";
+        }
+
+        private static string PickPreferredFlipbook(List<string> candidates, string category)
+        {
+            var bestPath = "";
+            var bestScore = int.MinValue;
+            for (var i = 0; i < candidates.Count; i++)
+            {
+                var p = candidates[i];
+                var l = p.ToLowerInvariant();
+                var score = 0;
+                if (l.Contains("flipbook") || l.Contains(@"\flips\") || l.Contains("/flips/")) score += 40;
+                if (l.Contains("loop") || l.Contains("4frm")) score += 25;
+                if (category == "muzzleflash" && l.Contains("frontrear")) score += 35;
+                if (category == "fire" && (l.Contains("vefects_flipbook") || l.Contains("flames"))) score += 20;
+                if (category == "smoke" && (l.Contains("smokeloop") || l.Contains("thinsmoke"))) score += 25;
+                if (l.Contains("noise") || l.Contains("lut") || l.Contains("normal") || l.Contains("metrics")) score -= 35;
+                if (score > bestScore) { bestScore = score; bestPath = p; }
+            }
+            return bestPath;
         }
 
         public string PickBulletHoleTexture(string surfaceKind)

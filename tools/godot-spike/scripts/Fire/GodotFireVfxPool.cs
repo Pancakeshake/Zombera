@@ -5,6 +5,7 @@
 using System;
 using System.Collections.Generic;
 using Godot;
+using Zombera.GodotSpike.ShadersVfx;
 
 namespace Zombera.GodotSpike.Fire
 {
@@ -40,6 +41,7 @@ namespace Zombera.GodotSpike.Fire
         public int ActiveSmokeInstances => _smokeMm?.VisibleInstanceCount ?? 0;
         public int ActiveEmberInstances => _embersMm?.VisibleInstanceCount ?? 0;
         public int ActiveCharInstances => _charMm?.VisibleInstanceCount ?? 0;
+        public bool VefectsFlipbookBound { get; private set; }
 
         public void Initialize(Node3D parent)
         {
@@ -57,6 +59,33 @@ namespace Zombera.GodotSpike.Fire
             (_charNode, _charMm) = CreateBatch("FireCharDecalsBatch", MaxCharDecals, new CylinderMesh { TopRadius = 0.50f, BottomRadius = 0.50f, Height = 0.03f, RadialSegments = 10, Rings = 1 }, charMat);
 
             InitLightsAndProps();
+        }
+
+        public void BindShaderVfxSuite(GodotShaderVfxSuite suite)
+        {
+            if (VefectsFlipbookBound || suite == null || _flamesNode == null || _smokeNode == null) return;
+            var fireMat = suite.CreateVefectsFlipbookMaterial("fire");
+            var smokeMat = suite.CreateVefectsFlipbookMaterial("smoke");
+            var boundAny = false;
+            if (fireMat?.Shader != null)
+            {
+                fireMat.SetShaderParameter("tint_color", new Color(1.0f, 0.66f, 0.24f, 1.0f));
+                fireMat.SetShaderParameter("emission_boost", 2.65f);
+                fireMat.SetShaderParameter("soft_fade_dist", 0.55f);
+                _flamesMm.Mesh = new QuadMesh { Size = new Vector2(1.15f, 1.45f) };
+                _flamesNode.MaterialOverride = fireMat;
+                boundAny = true;
+            }
+            if (smokeMat?.Shader != null)
+            {
+                smokeMat.SetShaderParameter("tint_color", new Color(0.46f, 0.44f, 0.42f, 0.62f));
+                smokeMat.SetShaderParameter("emission_boost", 0.58f);
+                smokeMat.SetShaderParameter("soft_fade_dist", 1.05f);
+                _smokeMm.Mesh = new QuadMesh { Size = new Vector2(1.40f, 1.40f) };
+                _smokeNode.MaterialOverride = smokeMat;
+                boundAny = true;
+            }
+            VefectsFlipbookBound = boundAny;
         }
 
         public void Sync(float clockSec, IReadOnlyList<FireCell> cells, CharDecalRecord[] charRing, int charCount, ActiveMolotov[] molotovs, in SuppressionStreamState suppression, Vector2 windDir, Vector2 cameraXZ)

@@ -25,7 +25,8 @@ namespace Zombera.GodotSpike
         private static readonly Color BoxClay = new(0.45f, 0.31f, 0.26f);
         private static readonly Color BoxDenim = new(0.30f, 0.35f, 0.40f);
         private static readonly Color BoxCharcoal = new(0.25f, 0.25f, 0.26f);
-        private static readonly Color PriceRailGrey = new(0.52f, 0.53f, 0.52f);
+        private static readonly Color PriceRailSlate = new(0.22f, 0.25f, 0.28f);
+        private static readonly Color ShelfTimberDeck = new(0.45f, 0.32f, 0.20f);
         private static readonly Color ConveyorRubber = new(0.11f, 0.11f, 0.12f);
         private static readonly Color PalletWood = new(0.39f, 0.30f, 0.20f);
 
@@ -46,9 +47,9 @@ namespace Zombera.GodotSpike
 
         private void EmitShelfDeckWithRails(ref int pCount, Basis basis, Vector3 pos, float deckW, float deckD, float deckY, Vector3 local)
         {
-            EmitOrientedSubBox(ref pCount, basis, pos, new Vector3(0f, deckY, 0f), new Vector3(deckW, 0.036f, deckD), GondolaSteel, local);
-            EmitOrientedSubBox(ref pCount, basis, pos, new Vector3(0f, deckY, deckD * 0.5f + 0.008f), new Vector3(deckW, 0.024f, 0.014f), PriceRailGrey, local);
-            EmitOrientedSubBox(ref pCount, basis, pos, new Vector3(0f, deckY, -(deckD * 0.5f + 0.008f)), new Vector3(deckW, 0.024f, 0.014f), PriceRailGrey, local);
+            EmitOrientedSubBox(ref pCount, basis, pos, new Vector3(0f, deckY, 0f), new Vector3(deckW, 0.036f, deckD), ShelfTimberDeck, local);
+            EmitOrientedSubBox(ref pCount, basis, pos, new Vector3(0f, deckY, deckD * 0.5f + 0.008f), new Vector3(deckW, 0.024f, 0.014f), PriceRailSlate, local);
+            EmitOrientedSubBox(ref pCount, basis, pos, new Vector3(0f, deckY, -(deckD * 0.5f + 0.008f)), new Vector3(deckW, 0.024f, 0.014f), PriceRailSlate, local);
         }
 
         private void EmitOpenRetailGondola(

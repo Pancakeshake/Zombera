@@ -98,16 +98,16 @@ namespace Zombera.GodotSpike
                     var speck = (((x * 37 + y * 91) ^ (x * 13 - y * 29)) & 15) * (0.022f / 15f) - 0.011f;
                     var delta = cellShade[cy * cells + cx] + checker + speck + (isBevel ? -0.045f : 0f);
                     img.SetPixel(x, y, new Color(
-                        Math.Clamp(0.75f + delta, 0.56f, 0.88f),
-                        Math.Clamp(0.74f + delta, 0.55f, 0.87f),
-                        Math.Clamp(0.70f + delta, 0.52f, 0.83f)));
+                        Math.Clamp(0.68f + delta, 0.52f, 0.78f),
+                        Math.Clamp(0.67f + delta, 0.51f, 0.77f),
+                        Math.Clamp(0.63f + delta, 0.48f, 0.73f)));
                 }
             }
             img.GenerateMipmaps();
             return new StandardMaterial3D
             {
                 AlbedoTexture = ImageTexture.CreateFromImage(img),
-                Roughness = 0.65f, Metallic = 0.02f,
+                Roughness = 0.72f, Metallic = 0.02f,
                 TextureFilter = BaseMaterial3D.TextureFilterEnum.LinearWithMipmapsAnisotropic,
                 TextureRepeat = true
             };
