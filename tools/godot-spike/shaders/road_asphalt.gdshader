@@ -109,15 +109,16 @@ void fragment() {
 		asph = max(asph, srgb2lin(vec3(0.155)));
 
 		// Per-grain roughness variation + worn tire polish + glossy tar seams -> tactile daylight surface read.
-		float r = clamp(0.90 - oilWear * 0.10 + (0.5 - medAgg) * 0.10 - lightFleck * 0.12, 0.78, 0.96);
+		// Dry asphalt reads crisp matte-diffuse: tight high roughness kills grazing sky sheen on the dry road.
+		float r = clamp(0.88 + (0.5 - medAgg) * 0.05 - oilWear * 0.04, 0.84, 0.96);
 		r = mix(r, 0.36, tarCrack * 0.75);
 		r = mix(r, 0.74, repairPatch * 0.45);
-		float s = mix(0.32, 0.42, oilWear * 0.5 + lightFleck);
+		float s = mix(0.32, 0.26, oilWear * 0.5 + lightFleck);
 
 		// Subtle micro-aggregate normal bump around world-up (keeps flat horizon while giving closeup gravel depth).
 		float aggDx = pnoise((w + vec2(0.04, 0.0)) * 11.0, 2816.0) - pnoise((w - vec2(0.04, 0.0)) * 11.0, 2816.0);
 		float aggDz = pnoise((w + vec2(0.0, 0.04)) * 11.0, 2816.0) - pnoise((w - vec2(0.0, 0.04)) * 11.0, 2816.0);
-		float bumpScale = mix(0.065, 0.04, rain_wetness);
+		float bumpScale = mix(0.035, 0.04, rain_wetness);
 		vec3 bumpN = normalize(vec3(-aggDx * bumpScale, 1.0, -aggDz * bumpScale));
 		nWorld = normalize(mix(vec3(0.0, 1.0, 0.0), bumpN, isAsphalt));
 

@@ -205,8 +205,10 @@ namespace Zombera.GodotSpike
             _env.FogLightColor = storm ? StormFog : col;
             _env.FogSkyAffect = storm ? 0.12f : overcast ? 0.70f : 0.35f;
             // Height-stratified mist: luscious warm amber on the valley floor, upper ridges (y>140m) stand clear above it.
-            _env.FogHeight = storm ? 130f : 105f;
-            _env.FogHeightDensity = storm ? 0.0030f : (IsDay ? Mathf.Lerp(0.0010f, 0.0072f, sunset) : 0.0015f);
+            // Golden hour drops the mist base to the foothills (~88m) and inverts it (negative density) so haze stays rich
+            // at the valley floor & mountain base yet thins above ~110m, keeping sunlit-gold vs shadowed-slate slope contrast.
+            _env.FogHeight = storm ? 130f : Mathf.Lerp(105f, 88f, sunset);
+            _env.FogHeightDensity = storm ? 0.0030f : (IsDay ? Mathf.Lerp(0.0010f, -0.0018f, sunset) : 0.0015f);
             // Night froxel pass is the 08-horde cost: keep volumetric fog only by day or for storm god-rays.
             _env.VolumetricFogEnabled = IsDay || storm;
             if (!storm && !overcast)
