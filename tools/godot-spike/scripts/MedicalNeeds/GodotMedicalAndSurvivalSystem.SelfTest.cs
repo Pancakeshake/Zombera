@@ -1,0 +1,133 @@
+// GodotMedicalAndSurvivalSystem.SelfTest.cs — Isolated zero-GPU headless self-tests for G44
+// covering 6-zone treatments, storm/winter thermal & sleep recovery, cooking/boiling, and
+// G38 power-linked fridge spoilage ratios.
+using Godot;
+using Zombera.GodotSpike.WeatherWater;
+
+namespace Zombera.GodotSpike
+{
+    public sealed partial class GodotMedicalAndSurvivalSystem
+    {
+        public MedicalNeedsSelfTestResult RunHeadlessSelfTest()
+        {
+            bool treatmentsOk = VerifyZoneInjuriesAndTreatments();
+            bool needsSleepOk = VerifyNeedsThermalAndSleep();
+            bool cookBoilOk = VerifyCookingAndBoiling();
+            bool fridgeSpoilOk = VerifyPowerLinkedFridgeSpoilage();
+            bool ok = ZoneCount == 6 && treatmentsOk && needsSleepOk && cookBoilOk && fridgeSpoilOk;
+
+            return new MedicalNeedsSelfTestResult
+            {
+                Ok = ok,
+                Zones = ZoneCount,
+                TreatmentsOk = treatmentsOk,
+                NeedsSleepOk = needsSleepOk,
+                CookBoilOk = cookBoilOk,
+                FridgePowerSpoilOk = fridgeSpoilOk
+            };
+        }
+
+        private static bool VerifyZoneInjuriesAndTreatments()
+        {
+            var sim = new GodotMedicalAndSurvivalSystem();
+
+            // 1. Torso bleeding drains blood -> Bandage stops bleeding cleanly.
+            sim.ApplyZoneInjury(MedicalZone.Torso, MedicalCondition.Bleeding, 18f);
+            float bloodBefore = sim.Vitals.Blood;
+            sim.Tick(10f, 1.0f, WeatherPreset.Clear, gridPowerOn: true, Season.Spring);
+            bool bled = sim.Vitals.Blood < bloodBefore;
+            bool bandaged = sim.ApplyTreatment(MedicalZone.Torso, MedicalItemKind.Bandage);
+            bool bleedStopped = !sim.GetZone(MedicalZone.Torso).IsActivelyBleeding && sim.Vitals.BleedRate <= 0.001f;
+
+            // 2. Leg fracture caps move speed <= 0.55x -> Splint restores mobility.
+            sim.ApplyZoneInjury(MedicalZone.LeftLeg, MedicalCondition.Fracture, 22f);
+            float fracturedMove = sim.MoveSpeedMultiplier;
+            bool splinted = sim.ApplyTreatment(MedicalZone.LeftLeg, MedicalItemKind.Splint);
+            float splintedMove = sim.MoveSpeedMultiplier;
+            bool legOk = fracturedMove <= FracturedLegMoveCap + 0.01f && splinted && splintedMove >= SplintedLegMoveFloor - 0.01f;
+
+            // 3. Arm deep wound reduces melee speed + ZombieBite infection -> Antibiotics suppress infection.
+            sim.ApplyZoneInjury(MedicalZone.RightArm, MedicalCondition.DeepWound, 25f);
+            bool armPenalty = sim.MeleeSpeedMultiplier <= 0.75f;
+            sim.ApplyZoneInjury(MedicalZone.LeftArm, MedicalCondition.ZombieBite, 12f);
+            sim.ApplyTreatment(MedicalZone.LeftArm, MedicalItemKind.Bandage);
+            float infStart = sim.GetZone(MedicalZone.LeftArm).InfectionProgress;
+            sim.Tick(10f, 2.0f, WeatherPreset.Clear, gridPowerOn: true, Season.Spring);
+            float infGrew = sim.GetZone(MedicalZone.LeftArm).InfectionProgress;
+            bool abx = sim.ApplyTreatment(MedicalZone.LeftArm, MedicalItemKind.Antibiotics);
+            sim.Tick(10f, 2.0f, WeatherPreset.Clear, gridPowerOn: true, Season.Spring);
+            float infSuppressed = sim.GetZone(MedicalZone.LeftArm).InfectionProgress;
+            bool biteOk = infGrew > infStart && abx && infSuppressed < infGrew;
+
+            return bled && bandaged && bleedStopped && legOk && armPenalty && biteOk;
+        }
+
+        private static bool VerifyNeedsThermalAndSleep()
+        {
+            var sim = new GodotMedicalAndSurvivalSystem();
+            sim.ApplyZoneInjury(MedicalZone.Torso, MedicalCondition.Burn, 20f);
+            float hpBefore = sim.GetZone(MedicalZone.Torso).Hp;
+            float hungerBefore = sim.Needs.Hunger;
+            float thirstBefore = sim.Needs.Thirst;
+
+            sim.Tick(60f, 6.0f, WeatherPreset.Storm, gridPowerOn: true, Season.Winter, waterWetness: 0.6f);
+            bool drainedAndChilled = sim.Needs.Hunger < hungerBefore && sim.Needs.Thirst < thirstBefore
+                && sim.Needs.Fatigue > 30f && sim.Needs.BodyTempC < 35.5f;
+
+            float fatiguePeak = sim.Needs.Fatigue;
+            float coldTemp = sim.Needs.BodyTempC;
+            sim.SleepRest(6.0f, sheltered: true);
+            bool restedAndHealed = sim.Needs.Fatigue < fatiguePeak - 20f
+                && sim.Needs.BodyTempC > coldTemp + 0.8f
+                && sim.GetZone(MedicalZone.Torso).Hp > hpBefore + 10f;
+
+            return drainedAndChilled && restedAndHealed;
+        }
+
+        private static bool VerifyCookingAndBoiling()
+        {
+            var sim = new GodotMedicalAndSurvivalSystem();
+            sim.Tick(30f, 8.0f, WeatherPreset.Clear, gridPowerOn: true, Season.Spring);
+
+            var meat = sim.AddPantryItem("test_meat", FoodWaterKind.RawMeat);
+            float rawKcal = meat.ToFoodValue().Kcal;
+            bool noHeatRejected = !sim.CookFood(meat, nearHeatSource: false);
+            bool cooked = sim.CookFood(meat, nearHeatSource: true);
+            var cookedVal = meat.ToFoodValue();
+            bool tripleSafe = cooked && meat.Kind == FoodWaterKind.CookedMeat && !cookedVal.Dirty
+                && Mathf.Abs(cookedVal.Kcal - rawKcal * 3.0f) < 1f;
+
+            float hungerBefore = sim.Needs.Hunger;
+            sim.ConsumeItem(meat);
+            bool ateClean = sim.Needs.Hunger > hungerBefore && sim.Needs.FoodPoisoningSec <= 0f;
+
+            var water = sim.AddPantryItem("test_water", FoodWaterKind.DirtyWater);
+            bool boilNoHeatRejected = !sim.BoilWater(water, nearHeatSource: false);
+            bool boiled = sim.BoilWater(water, nearHeatSource: true);
+            float thirstBefore = sim.Needs.Thirst;
+            sim.ConsumeItem(water);
+            bool drankClean = boiled && water.Kind == FoodWaterKind.BoiledWater
+                && !water.ToFoodValue().Dirty && sim.Needs.Thirst > thirstBefore && sim.Needs.FoodPoisoningSec <= 0f;
+
+            return noHeatRejected && tripleSafe && ateClean && boilNoHeatRejected && drankClean;
+        }
+
+        private static bool VerifyPowerLinkedFridgeSpoilage()
+        {
+            var poweredSim = new GodotMedicalAndSurvivalSystem();
+            var unpoweredSim = new GodotMedicalAndSurvivalSystem();
+            var fridgeOn = poweredSim.AddPantryItem("fridge_on", FoodWaterKind.RawMeat, isRefrigerated: true);
+            var canned = poweredSim.AddPantryItem("can", FoodWaterKind.CannedFood, isRefrigerated: false);
+            var fridgeOff = unpoweredSim.AddPantryItem("fridge_off", FoodWaterKind.RawMeat, isRefrigerated: true);
+
+            poweredSim.Tick(10f, 5.0f, WeatherPreset.Clear, gridPowerOn: true, Season.Summer);
+            unpoweredSim.Tick(10f, 5.0f, WeatherPreset.Clear, gridPowerOn: false, Season.Summer);
+
+            float lossOn = 1.0f - fridgeOn.Freshness;
+            float lossOff = 1.0f - fridgeOff.Freshness;
+            float ratio = lossOn > 0.0001f ? lossOff / lossOn : 0f;
+
+            return lossOn > 0.01f && lossOff > lossOn && ratio >= 9.5f && ratio <= 10.5f && canned.Freshness >= 0.999f;
+        }
+    }
+}
