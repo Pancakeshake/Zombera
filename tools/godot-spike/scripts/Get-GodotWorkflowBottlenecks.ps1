@@ -15,6 +15,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $sw = [System.Diagnostics.Stopwatch]::StartNew()
 $cycleHelpersPath = Join-Path $PSScriptRoot 'GodotCycleHelpers.ps1'; if (Test-Path -LiteralPath $cycleHelpersPath) { . $cycleHelpersPath }
+$bnHelpersPath = Join-Path $PSScriptRoot 'GodotBottleneckHelpers.ps1'; if (Test-Path -LiteralPath $bnHelpersPath) { . $bnHelpersPath }
 if ([string]::IsNullOrWhiteSpace($OutPath)) { $OutPath = Join-Path $FactoryRoot 'workflow-optimizer-status.json' }
 $metricsPath = Join-Path $FactoryRoot 'workflow-metrics.jsonl'
 $expsPath = Join-Path $FactoryRoot 'workflow-experiments.json'
@@ -221,226 +222,28 @@ $projTop3 = @($projPhases | Where-Object { $_.ms -gt 0 } | Sort-Object ms -Desce
 $topPhase = if ($projTop3.Count -gt 0) { [string]$projTop3[0].phase } elseif ($top3.Count -gt 0) { [string]$top3[0].phase } else { 'unknown' }
 $topMs = if ($projTop3.Count -gt 0) { [int]$projTop3[0].ms } elseif ($top3.Count -gt 0) { [int]$top3[0].ms } else { 0 }
 $topPct = if ($projTop3.Count -gt 0) { [double]$projTop3[0].pctShare } elseif ($top3.Count -gt 0) { [double]$top3[0].pctShare } else { 0.0 }
-$promotedSet = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
-foreach ($pidItem in $promotedIds) { [void]$promotedSet.Add([string]$pidItem) }
-$hasColdBootCaches = $promotedSet.Contains('EXP-022') -or (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'WorldCache\GodotStreetscapeDiskCache.cs'))
-$hasActiveRenderOpt = $promotedSet.Contains('EXP-031') -or $promotedSet.Contains('EXP-036') -or (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'Ensure-Gate3QaTuning.ps1'))
-$hasFastPlaytestOpt = $promotedSet.Contains('EXP-020')
-$recMap = @{
-    qaColdBootMs     = $(if ($hasColdBootCaches) { 'Binary-cache GodotWorldSceneData (scene.json), pre-warm GodotKitLibrary GLB .res caches, and defer non-visible interior/vehicle init to trim remaining BuildWorldMs (<3s target).' } else { 'Binary-cache WorldSimSceneLoader.Load() + Streetscape/Kit/Road disk caches.' })
-    verifyPlaytestMs = $(if ($hasFastPlaytestOpt) { 'FastPlaytest (~6-7s) is already overlapped behind streaming critic tail; keep --fast-playtest active.' } else { 'Enable -FastPlaytest (--fast-playtest) to keep playtest <=10s hidden inside overlapped critic.' })
-    qaActiveRenderMs = $(if ($hasActiveRenderOpt) { 'Pre-warm interior/vehicle .res meshes on disk, trim teleport settle frames (40->24), and profile shot 07 storm rain GPU cost to push qaActiveRenderMs <14s.' } else { 'Reorder shot 03 first, enable async atomic PNG save, and cut non-teleport settle frames to 20.' })
-    criticMs         = 'Use 8-way zero-queue streaming (-StreamWorkers 8 on 16+ thread hosts) and move slowest straggler shot earlier using critique.json meta.streamTimings.'
-    buildMs          = 'Keep --no-restore -m parallel builds; split hot World/UI .csproj assemblies or skip upstream SimCore/WorldSim rebuilds when source hashes match.'
-}
+$recMap = Get-BottleneckRecMap $PSScriptRoot $promotedIds
 $recAction = if ($recMap.ContainsKey($topPhase)) { $recMap[$topPhase] } else { 'Profile latest Gate 3 run to identify dominant wall-clock phase.' }
 
 $dispatches = @(Read-JsonLines $dispatchPath)
-$dispatchStats = [ordered]@{ count = $dispatches.Count; avgDurationSec = $null; latestTaskId = $null; latestDurationSec = $null; latestExitCode = $null }
-$recentDispatches = if ($dispatches.Count -gt 10) { @($dispatches[($dispatches.Count - 10)..($dispatches.Count - 1)]) } else { @($dispatches) }
-$laneADispatch = [ordered]@{
-    recentDispatches = $recentDispatches.Count; avgDurationSec = 0.0; successRatePct = 0.0
-    watchdogKills = 0; salvageCount = 0; lastTaskId = ''; lastDurationSec = 0.0; lastExitCode = $null
-}
-if ($dispatches.Count -gt 0) {
-    $lastD = $dispatches[$dispatches.Count - 1]
-    $dispatchStats.avgDurationSec = [math]::Round((($dispatches | ForEach-Object { Safe-Num $_.durationSec } | Measure-Object -Average).Average), 2)
-    $dispatchStats.latestTaskId = [string]$lastD.taskId
-    $dispatchStats.latestDurationSec = [math]::Round((Safe-Num $lastD.durationSec), 2)
-    $dispatchStats.latestExitCode = [int]$lastD.exitCode
-}
-if ($recentDispatches.Count -gt 0) {
-    $rLast = $recentDispatches[$recentDispatches.Count - 1]
-    $rAvg = (($recentDispatches | ForEach-Object { Safe-Num $_.durationSec } | Measure-Object -Average).Average)
-    $rOk = @($recentDispatches | Where-Object { ([int]$_.exitCode -eq 0) -and -not ([bool]$_.timedOut) }).Count
-    $rKills = @($recentDispatches | Where-Object { ([bool]$_.timedOut) -or ([int]$_.exitCode -eq 124) }).Count
-    $rSalv = @($recentDispatches | Where-Object { [bool]$_.salvaged }).Count
-    $laneADispatch.avgDurationSec = [math]::Round($rAvg, 2)
-    $laneADispatch.successRatePct = [math]::Round(($rOk * 100.0) / $recentDispatches.Count, 1)
-    $laneADispatch.watchdogKills = $rKills
-    $laneADispatch.salvageCount = $rSalv
-    $laneADispatch.lastTaskId = [string]$rLast.taskId
-    $laneADispatch.lastDurationSec = [math]::Round((Safe-Num $rLast.durationSec), 2)
-    $laneADispatch.lastExitCode = [int]$rLast.exitCode
-}
-$latestGate3Sec = [math]::Round($totalGateMs / 1000.0, 2)
-$e2eTotalSec = [double]$laneADispatch.avgDurationSec + $latestGate3Sec
-$e2eRoundMin = [math]::Round($e2eTotalSec / 60.0, 2)
-$e2eDenomSec = if ($e2eTotalSec -gt 0.0) { $e2eTotalSec } else { 1.0 }
-$laneADispatch['latestGate3Sec'] = $latestGate3Sec
-$laneADispatch['e2eRoundMin'] = $e2eRoundMin
-$laneADispatch['laneASharePct'] = [math]::Round(([double]$laneADispatch.avgDurationSec * 100.0) / $e2eDenomSec, 1)
-$feVals = @($dispatches | Where-Object { $p = $_.PSObject.Properties['firstEditSec']; $null -ne $p -and $null -ne $p.Value -and [double]$p.Value -ge 0 } | ForEach-Object { [double]$_.firstEditSec })
-$wpInjCount = @($dispatches | Where-Object { $p = $_.PSObject.Properties['workpackInjected']; $null -ne $p -and [bool]$p.Value }).Count
-$laneAWarmup = [ordered]@{
-    samples = $feVals.Count; workpackInjectedSamples = $wpInjCount
-    avgFirstEditSec = $(if ($feVals.Count -gt 0) { [math]::Round((($feVals | Measure-Object -Average).Average), 2) } else { $null })
-    lastFirstEditSec = $(if ($feVals.Count -gt 0) { [math]::Round($feVals[$feVals.Count - 1], 2) } else { $null })
-}
+$dispSummary = Get-GodotDispatchSummaries $dispatches $totalGateMs
+$dispatchStats = $dispSummary.DispatchStats
+$laneADispatch = $dispSummary.LaneADispatch
+$laneAWarmup = $dispSummary.LaneAWarmup
+$latestGate3Sec = $dispSummary.LatestGate3Sec
+$e2eRoundMin = $dispSummary.E2eRoundMin
+$e2eDenomSec = $dispSummary.E2eDenomSec
 
-$rankedRaw = New-Object System.Collections.ArrayList
-if ([double]$laneADispatch.avgDurationSec -gt 360.0) {
-    [void]$rankedRaw.Add([pscustomobject]@{
-        phase = 'laneAInnerLoop'; scope = 'laneA-e2e'; ms = [int][math]::Round([double]$laneADispatch.avgDurationSec * 1000.0)
-        sec = [math]::Round([double]$laneADispatch.avgDurationSec, 2)
-        pctOfE2e = $laneADispatch.laneASharePct
-        recommendation = 'Lane A inner loop dominates E2E round wall time (>6 min avg). Feed Build-GodotLaneAWorkpack.ps1 v2 (3-round trajectory + exact file:line anchors) into Dispatch-ClaudeLaneA.ps1 and sync HTTP /qa/plan into wt-godot-claude for <8s warm single-shot checks.'
-    })
-}
-foreach ($p in @($projPhases | Where-Object { $_.ms -gt 0 })) {
-    $pSec = [math]::Round($p.ms / 1000.0, 2)
-    [void]$rankedRaw.Add([pscustomobject]@{
-        phase = [string]$p.phase; scope = 'gate3'; ms = [int]$p.ms; sec = $pSec
-        pctOfE2e = [math]::Round(($pSec * 100.0) / $e2eDenomSec, 1)
-        recommendation = $(if ($recMap.ContainsKey([string]$p.phase)) { $recMap[[string]$p.phase] } else { '' })
-    })
-}
-$rankIdx = 0
-$rankedBottlenecks = @($rankedRaw.ToArray() | Sort-Object ms -Descending | ForEach-Object {
-    $rankIdx++
-    [ordered]@{
-        rank = $rankIdx; phase = $_.phase; scope = $_.scope
-        ms = $_.ms; sec = $_.sec; pctOfE2e = $_.pctOfE2e; recommendation = $_.recommendation
-    }
-})
+$rankedBottlenecks = Build-RankedBottlenecks $projPhases $recMap ([double]$laneADispatch.avgDurationSec) ([double]$laneADispatch.laneASharePct) $e2eDenomSec
+$fastLoop = Get-GodotFastLoopSummary $FactoryRoot
 
-$fastLoop = $null
-$fastBenchPath = Join-Path $FactoryRoot 'agy\exp027-fastshot-bench.json'
-if (Test-Path -LiteralPath $fastBenchPath) {
-    try {
-        $fb = [System.IO.File]::ReadAllText($fastBenchPath) | ConvertFrom-Json
-        $fastLoop = [ordered]@{
-            fastSingleShotMs = [int](Safe-Num $fb.fastSingleShotMs)
-            fastTwoShotMs = [int](Safe-Num $fb.fastTwoShotMs)
-            fastTwoShotWithBuildMs = [int](Safe-Num $fb.fastTwoShotWithBuildMs)
-            perShotMs = [int](Safe-Num $fb.perShotMs)
-            resolution = [string]$fb.resolution
-            speedupVsCold95s = [math]::Round(95000.0 / [math]::Max(1.0, (Safe-Num $fb.fastTwoShotMs)), 1)
-        }
-    } catch {}
-}
-
-$dispatchScriptPath = Join-Path $PSScriptRoot 'Dispatch-ClaudeLaneA.ps1'
-$guardMaxMin = 25; $guardIdleMin = 15; $hasAntiPoll = $false; $hasFastShotRule = $false; $hasAutoSalvage = $false; $hasDynamicRule6 = $false; $hasWorkpackAutoInject = $false; $hasThinkingStallFastFail = $false; $hasMultiWorktreeDispatch = $false
-if (Test-Path -LiteralPath $dispatchScriptPath) {
-    $dTxt = [System.IO.File]::ReadAllText($dispatchScriptPath)
-    $mMax = [regex]::Match($dTxt, '\[int\]\$MaxMinutes\s*=\s*(\d+)')
-    if ($mMax.Success) { $guardMaxMin = [int]$mMax.Groups[1].Value }
-    $mIdle = [regex]::Match($dTxt, '\[int\]\$IdleBashLimitMinutes\s*=\s*(\d+)')
-    if ($mIdle.Success) { $guardIdleMin = [int]$mIdle.Groups[1].Value }
-    $hasAntiPoll = ($dTxt -match 'NEVER POLL OR WAIT FOR BACKGROUND PROCESSES')
-    $hasFastShotRule = ($dTxt -match 'Capture-GodotSingleShotFast\.ps1')
-    $hasAutoSalvage = ($dTxt -match '\$AutoSalvageCommit')
-    $hasDynamicRule6 = ($dTxt -match 'Test-WorktreeHasHttpQaPlan')
-    $hasWorkpackAutoInject = ($dTxt -match '\$WorkpackFile') -and ($dTxt -match 'Auto-Injected Lane A Workpack')
-    $hasThinkingStallFastFail = ($dTxt -match '\$NoEditFastFailMinutes') -and ($dTxt -match 'thinking_stall_no_edits_')
-    $hasMultiWorktreeDispatch = ($dTxt -match '\[string\]\$Worktree\b') -and ($dTxt -match '\[switch\]\$ZeroGpu\b') -and ($dTxt -match 'zeroGpu\s*=')
-}
-$invScriptPath = Join-Path $PSScriptRoot 'Verify-GodotVisualInvariants.ps1'
-$mergeScriptPath = Join-Path $PSScriptRoot 'Invoke-GodotGate3MergeAndRun.ps1'
-$criticParPath = Join-Path $PSScriptRoot 'Run-CodexGodotCriticParallel.ps1'
-$fastShotPath = Join-Path $PSScriptRoot 'Capture-GodotSingleShotFast.ps1'
-$workpackPath = Join-Path $PSScriptRoot 'Build-GodotLaneAWorkpack.ps1'
-$pngAsyncPath = Join-Path $PSScriptRoot 'ZomberaMain.PngAsync.cs'
-$qaTunePath = Join-Path $PSScriptRoot 'Ensure-Gate3QaTuning.ps1'
-$streetCacheCs = Join-Path $PSScriptRoot 'WorldCache\GodotStreetscapeDiskCache.cs'
-$streetCachePs = Join-Path $PSScriptRoot 'Ensure-Gate3StreetCache.ps1'
-$kitCacheCs = Join-Path $PSScriptRoot 'WorldCache\GodotKitAssignDiskCache.cs'
-$terrainFastCs = Join-Path $PSScriptRoot 'WorldCache\GodotTerrainFastBuild.cs'
-$terrainFastPs = Join-Path $PSScriptRoot 'Ensure-Gate3TerrainFast.ps1'
-$roadCacheCs = Join-Path $PSScriptRoot 'WorldCache\GodotRoadMeshDiskCache.cs'
-$roadCachePs = Join-Path $PSScriptRoot 'Ensure-Gate3RoadCache.ps1'
-$hasVisualInvGate = (Test-Path -LiteralPath $invScriptPath)
-$mergeScriptTxt = if (Test-Path -LiteralPath $mergeScriptPath) { [System.IO.File]::ReadAllText($mergeScriptPath) } else { '' }
-$hasPerfRegGuard = ($mergeScriptTxt -match 'gate3-baseline\.json')
-$hasCrlfMergeGuard = ($mergeScriptTxt -match 'ignore-cr-at-eol')
-$criticParTxt = if (Test-Path -LiteralPath $criticParPath) { [System.IO.File]::ReadAllText($criticParPath) } else { '' }
-$hasDeltaCritic = ($criticParTxt -match 'DELTA ANCHOR')
-$hasStreamCritic = ($criticParTxt -match '\$CaptureDoneFile')
-$hasEightWayStream = ($criticParTxt -match 'Clamp-Int \$effectiveReqWorkers 1 8')
-$hasPerWorkerTimeoutRetry = ($criticParTxt -match '\$WorkerTimeoutSeconds') -and ($criticParTxt -match 'STREAM_CRITIC_RETRY')
-$cycleScriptPath = Join-Path $PSScriptRoot 'Run-GodotMarathonCycle.ps1'
-$cycleScriptTxt = if (Test-Path -LiteralPath $cycleScriptPath) { [System.IO.File]::ReadAllText($cycleScriptPath) } else { '' }
-$hasIncrementalNoDeps = ($mergeScriptTxt -match 'noDepsEligible') -and ($cycleScriptTxt -match '--no-dependencies')
-$hasAlwaysWorkpackMetrics = ($cycleScriptTxt -match 'PLAYTEST_GATE_FAIL') -and ($cycleScriptTxt -match 'playtestOk\s*=') -and ($mergeScriptTxt -match 'GATE3_DEFERRED_FAIL')
-$hasFleetAutoMerger = (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'Merge-GodotMarathonFleet.ps1') -PathType Leaf)
-$hasCrashFailFast = ($cycleScriptTxt -match 'Wait-GodotQaWithCrashFailFast') -and ($mergeScriptTxt -match 'GATE3_PREFLIGHT_ABORT')
 $hardwareTuningWarnings = if (Get-Command Get-GodotHostHardwareWarnings -ErrorAction SilentlyContinue) { Get-GodotHostHardwareWarnings } else { $null }
-$hasAsymRefResize = ($criticParTxt -match '\$RefUploadMaxWidth')
-$hasFastShotPreflight = (Test-Path -LiteralPath $fastShotPath) -and ([System.IO.File]::ReadAllText($fastShotPath) -match 'http_qa_plan_not_present_in_worktree')
-$hasLaneAWorkpack = (Test-Path -LiteralPath $workpackPath)
-$hasAsyncAtomicPng = (Test-Path -LiteralPath $pngAsyncPath) -and (Test-Path -LiteralPath $qaTunePath)
-$hasSelfTuningOrder = (Test-Path -LiteralPath $qaTunePath) -and ([System.IO.File]::ReadAllText($qaTunePath) -match '\$PrevCritiquePath') -and ($mergeScriptTxt -match '-PrevCritiquePath')
-$hasStreetDiskCache = (Test-Path -LiteralPath $streetCacheCs) -and (Test-Path -LiteralPath $streetCachePs)
-$hasParTerrainKit = (Test-Path -LiteralPath $kitCacheCs) -and (Test-Path -LiteralPath $terrainFastCs) -and (Test-Path -LiteralPath $terrainFastPs)
-$hasRoadDiskCache = (Test-Path -LiteralPath $roadCacheCs) -and (Test-Path -LiteralPath $roadCachePs)
-$triagePath = Join-Path $PSScriptRoot 'Triage-UserRedPenInbox.ps1'
-$triageTxt = if (Test-Path -LiteralPath $triagePath) { [System.IO.File]::ReadAllText($triagePath) } else { '' }
-$hasUserRedPenFixed = ($triageTxt -match '\$MarkFixed') -and ($triageTxt -match 'inbox-summary\.json')
-$userRedPenInbox = $null
-$rpSumPath = Join-Path $FactoryRoot 'user-redpen-inbox\inbox-summary.json'
-if (Test-Path -LiteralPath $rpSumPath) {
-    try { $rps = [System.IO.File]::ReadAllText($rpSumPath) | ConvertFrom-Json; $userRedPenInbox = [ordered]@{ openCount = [int]$rps.openCount; triagedCount = [int]$rps.triagedCount; fixedCount = [int]$rps.fixedCount } } catch {}
-}
-
-$cpuName = try { ([string](Get-ItemProperty 'HKLM:\HARDWARE\DESCRIPTION\System\CentralProcessor\0' -ErrorAction Stop).ProcessorNameString).Trim() } catch { 'Unknown CPU' }
-$logicalCores = [Environment]::ProcessorCount
-$ramGb = try { [math]::Round((Get-CimInstance Win32_ComputerSystem -Property TotalPhysicalMemory -ErrorAction Stop).TotalPhysicalMemory / 1GB, 1) } catch { 0.0 }
-$hostHardware = [ordered]@{ cpuName = $cpuName; logicalCores = $logicalCores; ramGb = $ramGb }
-
-$laneADispatchGuard = [ordered]@{
-    maxMinutes = $guardMaxMin
-    idleBashLimitMinutes = $guardIdleMin
-    antiBlenderPollRule = $hasAntiPoll
-    fastSingleShotRule = $hasFastShotRule
-    dynamicRule6CapabilityGate = $hasDynamicRule6
-    watchdogAutoSalvage = $hasAutoSalvage
-    fastSingleShotMs = $(if ($null -ne $fastLoop) { $fastLoop.fastSingleShotMs } else { $null })
-    fastTwoShotMs = $(if ($null -ne $fastLoop) { $fastLoop.fastTwoShotMs } else { $null })
-    fastSingleShotTool = 'Capture-GodotSingleShotFast.ps1'
-}
-$autonomyGuards = [ordered]@{
-    visualInvariantsGate = $hasVisualInvGate
-    watchdogAutoSalvage = $hasAutoSalvage
-    perfRegressionGuard = $hasPerfRegGuard
-    crlfMergeGuard = $hasCrlfMergeGuard
-    deltaAnchoredCritic = $hasDeltaCritic
-    streamingCriticPipeline = $hasStreamCritic
-    fullEightWayStreamCritic = $hasEightWayStream
-    fastShotCapabilityGuard = $hasFastShotPreflight
-    e2eBottleneckTelemetry = $true
-    laneAContextWorkpack = $hasLaneAWorkpack
-    asyncAtomicPngSave = $hasAsyncAtomicPng
-    asymmetricRefResize = $hasAsymRefResize
-    streetscapeDiskCache = $hasStreetDiskCache
-    parallelTerrainAndKitCache = $hasParTerrainKit
-    roadMeshDiskCache = $hasRoadDiskCache
-    selfTuningCriticOrder = $hasSelfTuningOrder
-    laneAWorkpackAutoInject = $hasWorkpackAutoInject
-    perWorkerCriticTimeoutRetry = $hasPerWorkerTimeoutRetry
-    incrementalNoDepsBuild = $hasIncrementalNoDeps
-    userRedPenFixedArchive = $hasUserRedPenFixed
-    thinkingStallFastFail = $hasThinkingStallFastFail
-    multiWorktreeClaudeDispatch = $hasMultiWorktreeDispatch
-    alwaysWriteWorkpackAndMetrics = $hasAlwaysWorkpackMetrics
-    fleetAutoMergerReady = $hasFleetAutoMerger
-    godotCrashFailFastReady = $hasCrashFailFast
-}
-
-$wtSet = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
-foreach ($d in $dispatches) {
-    $wp = $d.PSObject.Properties['worktree']
-    $wVal = if ($null -ne $wp -and -not [string]::IsNullOrWhiteSpace([string]$wp.Value)) { [string]$wp.Value } else { 'A:\ZomberaTemp\wt-godot-claude' }
-    [void]$wtSet.Add($wVal)
-}
-$liveDirPath = Join-Path $FactoryRoot 'claude\cli-runs'
-$activeLiveRuns = 0; $liveCutoff = (Get-Date).AddMinutes(-5)
-if (Test-Path -LiteralPath $liveDirPath) {
-    foreach ($lf in @(Get-ChildItem -LiteralPath $liveDirPath -Filter '*-live.txt' -File -ErrorAction SilentlyContinue | Where-Object { $_.LastWriteTime -ge $liveCutoff })) {
-        if (([System.IO.File]::ReadAllText($lf.FullName)) -notmatch 'type=(exited|timed_out)') { $activeLiveRuns++ }
-    }
-}
-$claudeMultiLane = [ordered]@{ totalDispatches = $dispatches.Count; distinctWorktrees = $wtSet.Count; activeLiveRuns = $activeLiveRuns; avgDurationSec = $dispatchStats.avgDurationSec }
+$hostHardware = Get-GodotHostHardwareSummary
+$userRedPenInbox = Get-GodotUserRedPenSummary $FactoryRoot
+$guardsReport = Get-GodotAutonomyGuardsReport $PSScriptRoot $fastLoop
+$laneADispatchGuard = $guardsReport.LaneADispatchGuard
+$autonomyGuards = $guardsReport.AutonomyGuards
+$claudeMultiLane = Get-GodotClaudeMultiLaneSummary $FactoryRoot $dispatches $dispatchStats
 
 $sw.Stop()
 $status = [ordered]@{
