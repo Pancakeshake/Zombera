@@ -22,7 +22,8 @@ namespace Zombera.GodotSpike
         {
             var theta = MathF.Acos(Math.Clamp(-foldDot, -1f, 1f)) * 0.5f;
             var minCut = hw * 1.55f / MathF.Max(0.14f, MathF.Sin(theta));
-            var cut = Math.Clamp(minCut, hw * 2.8f, MathF.Min(56.0f, availLeg * 0.45f));
+            var maxCut = MathF.Max(0f, MathF.Min(56.0f, availLeg * 0.45f));
+            var cut = MathF.Min(maxCut, MathF.Max(minCut, hw * 2.8f));
             if (cut > _maxCutM) _maxCutM = cut;
             return cut;
         }
