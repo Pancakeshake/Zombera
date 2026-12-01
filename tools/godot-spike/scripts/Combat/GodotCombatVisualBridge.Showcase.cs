@@ -220,6 +220,7 @@ namespace Zombera.GodotSpike
             if (_showcaseBurstCooldown > 0f) _showcaseBurstCooldown -= dt;
             if (_activeShowcase == "mounted") { UpdateMountedShowcaseMath(_showcaseClock); return; }
             if (_activeShowcase == "elevation") { UpdateElevationShowcaseMath(_showcaseClock); return; }
+            CullShowcaseIntrudingVehicles(_showcaseAnchor, 16f);
             UpdateMeleeShowcaseMath(_showcaseClock);
         }
 
@@ -420,6 +421,7 @@ namespace Zombera.GodotSpike
 
         private Node3D CreateShowcaseWeapon(string weaponKey)
         {
+            if (weaponKey == "polearm") return CreateSubstantialShowcasePolearm();
             _weaponPaths.TryGetValue(weaponKey, out var path);
             var loaded = LoadOptionalGlb(path, new Vector3(0.05f, 0.96f, 0.05f), new Color(0.76f, 0.79f, 0.84f), out var fromGlb);
             if (fromGlb) { StripWeaponEmission(loaded); return loaded; }
@@ -437,14 +439,6 @@ namespace Zombera.GodotSpike
             var mat = weaponKey == "katana"
                 ? new StandardMaterial3D { AlbedoColor = new Color(0.78f, 0.81f, 0.86f), Metallic = 0.86f, Roughness = 0.22f }
                 : new StandardMaterial3D { AlbedoColor = new Color(0.38f, 0.28f, 0.18f), Metallic = 0.18f, Roughness = 0.64f };
-            if (weaponKey == "polearm")
-            {
-                var spear = new Node3D { Name = "SculptedPolearm" };
-                spear.AddChild(new MeshInstance3D { Mesh = new CylinderMesh { TopRadius = 0.024f, BottomRadius = 0.026f, Height = 1.75f, RadialSegments = 8 }, MaterialOverride = mat });
-                var tipMat = new StandardMaterial3D { AlbedoColor = new Color(0.80f, 0.83f, 0.88f), Metallic = 0.86f, Roughness = 0.24f };
-                spear.AddChild(new MeshInstance3D { Mesh = new CylinderMesh { TopRadius = 0.004f, BottomRadius = 0.042f, Height = 0.34f, RadialSegments = 6 }, Position = new Vector3(0f, 1.02f, 0f), MaterialOverride = tipMat });
-                return spear;
-            }
             var cyl = new CylinderMesh { TopRadius = 0.018f, BottomRadius = 0.024f, Height = 0.96f, RadialSegments = 8 };
             return new MeshInstance3D { Mesh = cyl, Position = new Vector3(0f, cyl.Height * 0.5f, 0f), MaterialOverride = mat };
         }
