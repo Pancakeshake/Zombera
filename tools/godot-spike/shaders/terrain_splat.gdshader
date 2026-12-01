@@ -51,6 +51,19 @@ void fragment() {
 	float bands = triplanar_rock(mod(v_world_pos, 256.0) * 2.7, v_world_norm);
 	vec3 rock = rock_color * (0.60 + 0.55 * strata + 0.20 * bands * bands);
 	col = mix(col, rock, rock_mask);
+	// High-altitude alpine crag strata & forest-line mottling so distant 4-8 km peaks read as weathered ridges, not smooth mounds.
+	float alpine = smoothstep(65.0, 145.0, v_world_pos.y);
+	if (alpine > 0.001) {
+		vec2 w_alp = mod(v_world_pos.xz, 256.0);
+		float y_alp = mod(v_world_pos.y, 256.0);
+		float crag = fbm(vec2(w_alp.x * 0.025 + w_alp.y * 0.018, y_alp * 0.085));
+		float mottle = fbm(w_alp * 0.022 + vec2(31.7, -19.4));
+		vec3 treeline = vec3(0.14, 0.20, 0.13) * (0.72 + 0.50 * mottle);
+		vec3 peak_rock = vec3(0.24, 0.25, 0.28) * (0.55 + 0.65 * crag + 0.25 * bands);
+		float crag_mask = smoothstep(0.28, 0.68, alpine * 0.75 + slope * 1.15 + (crag - 0.5) * 0.35);
+		vec3 alpine_col = mix(treeline, peak_rock, crag_mask);
+		col = mix(col, alpine_col, alpine * 0.88);
+	}
 	col = mix(col, sand_color * (0.9 + 0.2 * micro), sand_mask * (1.0 - rock_mask));
 	col *= 0.92 + 0.16 * micro;
 	// Wet sand: darker and glossier at the waterline, always; rain wets everything.
@@ -62,7 +75,7 @@ void fragment() {
 	col *= mix(1.0, 0.62, wet);
 	col = mix(col, col * 0.45 + vec3(0.02, 0.025, 0.03), puddle);
 	ALBEDO = col;
-	ROUGHNESS = mix(mix(0.88, 0.72, rock_mask), 0.18, max(wet * 0.8, puddle));
+	ROUGHNESS = mix(mix(0.88, 0.72, max(rock_mask, alpine * 0.65)), 0.18, max(wet * 0.8, puddle));
 	ROUGHNESS = mix(ROUGHNESS, 0.04, puddle);
 	SPECULAR = mix(0.25, 0.65, max(wet, puddle));
 	if (puddle > 0.5) NORMAL = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz);

@@ -147,13 +147,18 @@ namespace Zombera.GodotSpike
         {
             var storm = weather == WeatherPreset.Storm;
             var overcast = weather == WeatherPreset.Overcast;
-            _env.FogDensity = storm ? 0.0022f : overcast ? 0.0018f : (IsDay ? 0.00021f : 0.0022f); // thinner day haze so forest shadow depth reads
-            _env.VolumetricFogDensity = storm ? 0.0025f : overcast ? 0.005f : (IsDay ? 0.0006f : 0.0022f);
-            var col = IsDay ? DayFog.Lerp(LowSunFog, sunset * 0.6f) : NightFog;
+            var clearDayFog = Mathf.Lerp(0.00021f, 0.00048f, sunset); // crisp foreground town while dissolving 4.5-8 km perimeter peaks into golden haze
+            _env.FogDensity = storm ? 0.0022f : overcast ? 0.0018f : (IsDay ? clearDayFog : 0.0022f);
+            _env.VolumetricFogDensity = storm ? 0.0025f : overcast ? 0.005f : (IsDay ? Mathf.Lerp(0.0006f, 0.00032f, sunset) : 0.0022f);
+            var col = IsDay ? DayFog.Lerp(LowSunFog, sunset * 0.72f) : NightFog;
             _env.FogLightColor = storm ? StormFog : col;
             // Night froxel pass is the 08-horde cost: keep volumetric fog only by day or for storm god-rays.
             _env.VolumetricFogEnabled = IsDay || storm;
-        if (!storm && !overcast) { var clr = 1f - 0.7f * sunset; _env.VolumetricFogDensity *= clr * (1f - 0.5f * sunset); _env.FogAerialPerspective = 0.3f * clr * (IsDay ? 0.42f : 0.55f); _env.FogDensity *= 1f - 0.78f * sunset; _env.FogSunScatter = 0.25f * (1f - 0.65f * sunset); }
+            if (!storm && !overcast)
+            {
+                _env.FogAerialPerspective = IsDay ? Mathf.Lerp(0.28f, 0.74f, sunset) : 0.22f;
+                _env.FogSunScatter = IsDay ? Mathf.Lerp(0.25f, 0.64f, sunset) : 0.10f;
+            }
         }
 
         public void Tick(double dt, Vector2 focus)

@@ -135,8 +135,8 @@ namespace Zombera.GodotSpike
                     AddLocalBox(_skylightBoxes, origin, rot, new Vector3(0f, 0.64f, 0f), new Vector3(b.W * 0.42f, 0.26f, b.D * 0.24f), new Color(0.76f, 0.68f, 0.54f));
                     AddLocalBox(_hvacBoxes, origin, rot, new Vector3(sideSign * hw * 0.55f, 0.40f, -hd * 0.45f), new Vector3(0.85f, 0.80f, 0.85f), hvacTone);
                     break;
-                case 2: // Raised front parapet false-front crown + corner mechanical housing
-                    AddLocalBox(_penthouseBoxes, origin, rot, new Vector3(0f, 0.62f, hd * 0.84f), new Vector3(b.W * 0.94f, 1.24f, 0.75f), concreteTone);
+                case 2: // Raised front parapet false-front crown (inset cleanly inside outer wall) + mechanical housing
+                    AddLocalBox(_penthouseBoxes, origin, rot, new Vector3(0f, 0.62f, hd * 0.78f), new Vector3(b.W * 0.86f, 1.24f, 0.70f), concreteTone);
                     AddLocalBox(_hvacBoxes, origin, rot, new Vector3(sideSign * hw * 0.38f, 0.72f, -hd * 0.36f), new Vector3(2.1f, 1.44f, 1.8f), hvacTone);
                     break;
                 case 3: // Industrial triple HVAC chiller array + galvanized duct spine

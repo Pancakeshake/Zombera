@@ -97,7 +97,9 @@ namespace Zombera.GodotSpike
                 var mat = src.SurfaceGetMaterial(s);
                 var slot = mat?.ResourceName ?? "";
                 if (exteriorOnly && (slot == "KitSlot_wall_int" || slot == "KitSlot_stair")) continue;
-                AppendSurface(src.SurfaceGetArrays(s), mat as BaseMaterial3D, slot == "KitSlot_wall", verts, normals, colors, uvs, indices);
+                // Lift KitSlot_roof +0.045 m so flat roof membranes never Z-fight against coplanar KitSlot_wall/floor caps.
+                float yBias = slot == "KitSlot_roof" ? 0.045f : 0f;
+                AppendSurface(src.SurfaceGetArrays(s), mat as BaseMaterial3D, slot == "KitSlot_wall", yBias, verts, normals, colors, uvs, indices);
             }
             var arrays = new Godot.Collections.Array();
             arrays.Resize((int)Mesh.ArrayType.Max);
@@ -111,7 +113,7 @@ namespace Zombera.GodotSpike
             return mesh;
         }
 
-        private static void AppendSurface(Godot.Collections.Array a, BaseMaterial3D mat, bool isWall, List<Vector3> verts,
+        private static void AppendSurface(Godot.Collections.Array a, BaseMaterial3D mat, bool isWall, float yBias, List<Vector3> verts,
             List<Vector3> normals, List<Color> colors, List<Vector2> uvs, List<int> indices)
         {
             var v = a[(int)Mesh.ArrayType.Vertex].AsVector3Array();
@@ -121,7 +123,10 @@ namespace Zombera.GodotSpike
             var col = new Color(albedo.R, albedo.G, albedo.B, isWall ? 1f : 0f);
             var rm = new Vector2(mat?.Roughness ?? 0.85f, mat?.Metallic ?? 0f);
             var baseIndex = verts.Count;
-            verts.AddRange(v);
+            if (yBias != 0f)
+                for (var i = 0; i < v.Length; i++) verts.Add(new Vector3(v[i].X, v[i].Y + yBias, v[i].Z));
+            else
+                verts.AddRange(v);
             for (var i = 0; i < v.Length; i++)
             {
                 normals.Add(n.Length == v.Length ? n[i] : Vector3.Up);

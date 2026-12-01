@@ -128,11 +128,26 @@ namespace Zombera.GodotSpike
                 var y = WaterLevelAt(gx, gz);
                 if (float.IsNaN(y)) continue;
                 float ax = d.OriginX + gx * d.Cell, az = d.OriginZ + gz * d.Cell, bx = ax + d.Cell, bz = az + d.Cell;
-                // Above sea level, hug the slope so hillside creeks never cantilever flat quads over steep terrain.
-                float CY(float cx, float cz) => y > 2.5f ? MathF.Min(y, _scene.Terrain.Sample(cx, cz) + 0.10f) : y;
-                Vector3 aa = new(ax, CY(ax, az), az), ba = new(bx, CY(bx, az), az), ab = new(ax, CY(ax, bz), bz), bb = new(bx, CY(bx, bz), bz);
-                verts.Add(aa); verts.Add(ba); verts.Add(ab);
-                verts.Add(ba); verts.Add(bb); verts.Add(ab);
+                if (y > 2.5f)
+                {
+                    // Skip isolated inland drainage speckles & steep hillside cells that fragment across dry meadows (01-day eastern field).
+                    if (CountWetNeighbors8(gx, gz) < 3) continue;
+                    float t00 = _scene.Terrain.Sample(ax, az), t10 = _scene.Terrain.Sample(bx, az);
+                    float t01 = _scene.Terrain.Sample(ax, bz), t11 = _scene.Terrain.Sample(bx, bz);
+                    float minC = MathF.Min(MathF.Min(t00, t10), MathF.Min(t01, t11));
+                    float maxC = MathF.Max(MathF.Max(t00, t10), MathF.Max(t01, t11));
+                    if (maxC - minC > 1.0f) continue;
+                    Vector3 aa = new(ax, MathF.Min(y, t00 + 0.10f), az), ba = new(bx, MathF.Min(y, t10 + 0.10f), az);
+                    Vector3 ab = new(ax, MathF.Min(y, t01 + 0.10f), bz), bb = new(bx, MathF.Min(y, t11 + 0.10f), bz);
+                    verts.Add(aa); verts.Add(ba); verts.Add(ab);
+                    verts.Add(ba); verts.Add(bb); verts.Add(ab);
+                }
+                else
+                {
+                    Vector3 aa = new(ax, y, az), ba = new(bx, y, az), ab = new(ax, y, bz), bb = new(bx, y, bz);
+                    verts.Add(aa); verts.Add(ba); verts.Add(ab);
+                    verts.Add(ba); verts.Add(bb); verts.Add(ab);
+                }
             }
             if (verts.Count == 0) return null;
             var arrays = new Godot.Collections.Array();
@@ -176,18 +191,34 @@ namespace Zombera.GodotSpike
         {
             var d = _data;
             float maxY = float.NaN, minY = float.NaN;
+            int wetCount = 0;
             for (var gz = bz; gz < Math.Min(bz + block, d.GridH); gz++)
             for (var gx = bx; gx < Math.Min(bx + block, d.GridW); gx++)
             {
                 if (d.WaterMask[gz * d.GridW + gx] == 0) continue;
+                wetCount++;
                 var y = SurfaceY(gx, gz);
                 if (float.IsNaN(maxY) || y > maxY) maxY = y;
                 if (float.IsNaN(minY) || y < minY) minY = y;
             }
-            // Skip blocks straddling a steep mountain stream: a flat MAX-Y far-water slab
-            // there cantilevers a dark slit across distant misty hills (07-storm P0).
+            // Skip blocks straddling a steep mountain stream or isolated inland speckles on dry hillsides.
             if (maxY - minY > 0.8f) return float.NaN;
+            if (maxY > 2.5f && wetCount < 3) return float.NaN;
             return maxY;
+        }
+
+        private int CountWetNeighbors8(int gx, int gz)
+        {
+            var d = _data;
+            int count = 0;
+            for (var dz = -1; dz <= 1; dz++)
+            for (var dx = -1; dx <= 1; dx++)
+            {
+                if (dx == 0 && dz == 0) continue;
+                int nx = gx + dx, nz = gz + dz;
+                if (nx >= 0 && nz >= 0 && nx < d.GridW && nz < d.GridH && d.WaterMask[nz * d.GridW + nx] > 0) count++;
+            }
+            return count;
         }
 
         // Surface Y of a water cell, or of its wettest 8-neighbour for the shore apron; NaN when dry.
