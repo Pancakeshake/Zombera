@@ -11,8 +11,10 @@ param(
     [string]$Brief = "",
     [string]$BriefFile = "",
     [string]$Model = "opus",
+    [ValidateSet('', 'low', 'medium', 'high', 'max')][string]$Effort = "",
     [int]$FastVisualFrames = 15,
     [int]$MaxMinutes = 25,
+    [int]$NoEditFastFailMinutes = 6,
     [int]$IdleBashLimitMinutes = 15,
     [int]$HeartbeatSeconds = 60,
     [bool]$AutoSalvageCommit = $true,
@@ -39,10 +41,17 @@ New-Item -ItemType Directory -Force -Path $liveDir | Out-Null
 if (-not (Test-Path -LiteralPath $claudeExe)) { throw "Claude CLI not found at $claudeExe" }
 if (-not (Test-Path -LiteralPath $worktree)) { throw "Track A worktree missing: $worktree" }
 
-# Verify CLI OAuth auth status first (never bypass auth)
+# Verify CLI OAuth auth status first (never bypass auth) & detect --effort support (EXP-045)
 $authRaw = & $claudeExe auth status 2>&1
 $authJson = $authRaw | Out-String | ConvertFrom-Json
 if (-not $authJson.loggedIn) { throw "Claude CLI is not signed in. Run: & '$claudeExe' auth login" }
+$cliHelpTxt = (& $claudeExe --help 2>&1) -join "`n"
+$cliSupportsEffort = ($cliHelpTxt -match '--effort\b')
+$effortApplied = (-not [string]::IsNullOrWhiteSpace($Effort) -and $cliSupportsEffort)
+$briefNumberedItems = ([regex]::Matches($Brief, '(?m)^\s*\d+[\.\)]\s+')).Count
+if ($briefNumberedItems -gt 4) {
+    Write-Host "[LANE_A_BRIEF_WARN] Brief has $briefNumberedItems numbered items (> 4). 3-fix briefs hit 100% first-pass commit rate and avoid thinking stalls."
+}
 
 function Get-DirtyTrackAFiles([string]$Repo) {
     return @(& git -C $Repo status --short 2>$null | Where-Object { $_ -notmatch '^\?\? tools/(offline-world/simhost|orch-hub/src/.+/bin)/' -and -not [string]::IsNullOrWhiteSpace($_) })
@@ -174,6 +183,8 @@ if ($dirty.Count -gt 0 -and -not $Force) {
         [ordered]@{
             ok = $true; dryRun = $true; readyToDispatch = $false; reason = $msg
             authEmail = $authJson.email; dirtyCount = $dirty.Count
+            effort = $Effort; cliSupportsEffort = $cliSupportsEffort; effortApplied = $effortApplied
+            noEditFastFailMinutes = $NoEditFastFailMinutes; briefNumberedItems = $briefNumberedItems
             worktreeHasHttpQaPlan = $hasHttpQaPlan; visualCheckMode = $visualCheckMode
             visualInvariantsScript = $invScriptResolved
             workpackInjected = $workpackInjected; workpackPath = $workpackPath; workpackLines = $workpackLines
@@ -190,12 +201,15 @@ $cliArgs = @(
     '--permission-mode', 'bypassPermissions',
     '--add-dir', $worktree, '--add-dir', 'A:\Zombera\artifacts\godot-factory\claude'
 )
+if ($effortApplied) { $cliArgs += @('--effort', $Effort) }
 
 if ($DryRun) {
     [ordered]@{
         ok = $true; dryRun = $true; readyToDispatch = $true
         claudeExe = $claudeExe; authEmail = $authJson.email; subscription = $authJson.subscriptionType
         worktree = $worktree; fastVisualFrames = $visualCheckFrames
+        effort = $Effort; cliSupportsEffort = $cliSupportsEffort; effortApplied = $effortApplied
+        noEditFastFailMinutes = $NoEditFastFailMinutes; briefNumberedItems = $briefNumberedItems
         worktreeHasHttpQaPlan = $hasHttpQaPlan; visualCheckMode = $visualCheckMode
         visualInvariantsScript = $invScriptResolved
         workpackInjected = $workpackInjected; workpackPath = $workpackPath; workpackLines = $workpackLines
@@ -246,9 +260,10 @@ $lastEditAt = Get-Date
 $lastHeartbeatAt = Get-Date
 $dirtyFileCount = $fp.DirtyCount
 $firstEditSec = $null
+$thinkingTokensMax = 0
 
 try {
-    [IO.File]::WriteAllText($liveFile, "[$startedUtc] task=$TaskId events=0 type=starting model=$Model maxMin=$MaxMinutes", $utf8NoBom)
+    [IO.File]::WriteAllText($liveFile, "[$startedUtc] task=$TaskId events=0 type=starting model=$Model effort=$Effort maxMin=$MaxMinutes fastFailMin=$NoEditFastFailMinutes", $utf8NoBom)
     [void]$proc.Start()
     $proc.StandardInput.Write($fullPrompt)
     $proc.StandardInput.Close()
@@ -270,6 +285,10 @@ try {
                 $outWriter.WriteLine($line)
                 $streamBytes += $utf8NoBom.GetByteCount($line) + 2
                 $eventCount++
+                if ($line.IndexOf('"thinking_tokens"', [System.StringComparison]::Ordinal) -ge 0) {
+                    $tm = [regex]::Match($line, '"estimated_tokens"\s*:\s*(\d+)')
+                    if ($tm.Success) { $tk = [int]$tm.Groups[1].Value; if ($tk -gt $thinkingTokensMax) { $thinkingTokensMax = $tk } }
+                }
                 [IO.File]::WriteAllText($liveFile, (Format-LiveHeartbeat $line $eventCount), $utf8NoBom)
                 $outTask = $proc.StandardOutput.ReadLineAsync()
             }
@@ -290,8 +309,21 @@ try {
             $streamMB = [math]::Round($streamBytes / 1048576.0, 2)
             $sinceEditMin = [math]::Round(($now - $lastEditAt).TotalMinutes, 1)
             $feStr = if ($null -ne $firstEditSec) { "${firstEditSec}s" } else { 'pending' }
-            Write-Host "[LANE_A_HEARTBEAT] task=$TaskId elapsedMin=$elapsedMin/$MaxMinutes streamMB=$streamMB dirtyFiles=$dirtyFileCount firstEdit=$feStr sinceEditMin=$sinceEditMin events=$eventCount"
+            Write-Host "[LANE_A_HEARTBEAT] task=$TaskId elapsedMin=$elapsedMin/$MaxMinutes streamMB=$streamMB dirtyFiles=$dirtyFileCount firstEdit=$feStr thinkingMax=$thinkingTokensMax sinceEditMin=$sinceEditMin events=$eventCount"
             $lastHeartbeatAt = $now
+        }
+
+        if ($NoEditFastFailMinutes -gt 0 -and $null -eq $firstEditSec -and $dispatchSw.Elapsed.TotalMinutes -ge $NoEditFastFailMinutes) {
+            $curFp = Get-WorktreeFingerprint $worktree
+            $dirtyFileCount = $curFp.DirtyCount
+            if ($curFp.DirtyCount -gt 0 -or $curFp.Key -ne $fp.Key) {
+                $firstEditSec = [math]::Round($dispatchSw.Elapsed.TotalSeconds, 2); $fp = $curFp; $lastEditAt = $now
+            } else {
+                $timedOut = $true; $timeoutReason = "thinking_stall_no_edits_${NoEditFastFailMinutes}m"; $exit = 124
+                Write-Host "[LANE_A_WATCHDOG] KILL task=$TaskId reason=$timeoutReason elapsedMin=$([math]::Round($dispatchSw.Elapsed.TotalMinutes, 1)) thinkingMax=$thinkingTokensMax dirtyFiles=0 streamMB=$([math]::Round($streamBytes / 1048576.0, 2))"
+                Stop-ProcessTree $proc.Id
+                break
+            }
         }
 
         if ($MaxMinutes -gt 0 -and $dispatchSw.Elapsed.TotalMinutes -ge $MaxMinutes) {
@@ -380,12 +412,14 @@ DO NOT add new features, DO NOT launch Godot or capture screenshots, and DO NOT 
     $streamMB = [math]::Round($streamBytes / 1048576.0, 2)
     try {
         $metricRow = ([ordered]@{
-            taskId = $TaskId; model = $Model; startedUtc = $startedUtc; finishedUtc = $finishedUtc
-            durationSec = $durationSec; firstEditSec = $firstEditSec; events = $eventCount; streamMB = $streamMB
+            taskId = $TaskId; model = $Model; effort = $Effort; effortApplied = $effortApplied
+            startedUtc = $startedUtc; finishedUtc = $finishedUtc
+            durationSec = $durationSec; firstEditSec = $firstEditSec; thinkingTokensMax = $thinkingTokensMax
+            events = $eventCount; streamMB = $streamMB; briefNumberedItems = $briefNumberedItems
             workpackInjected = $workpackInjected; workpackPath = $workpackPath
             exitCode = $exit; timedOut = $timedOut; timeoutReason = $timeoutReason
             autoSalvageCommit = $AutoSalvageCommit; salvaged = $salvaged; salvageSha = $salvageSha; salvageDurationSec = $salvageDurationSec
-            maxMinutes = $MaxMinutes; idleBashLimitMinutes = $IdleBashLimitMinutes
+            maxMinutes = $MaxMinutes; noEditFastFailMinutes = $NoEditFastFailMinutes; idleBashLimitMinutes = $IdleBashLimitMinutes
             fastVisualFrames = $visualCheckFrames
         } | ConvertTo-Json -Compress)
         Add-Content -Path $dispatchMetricsPath -Value $metricRow -Encoding utf8
@@ -396,9 +430,10 @@ DO NOT add new features, DO NOT launch Godot or capture screenshots, and DO NOT 
 [ordered]@{
     ok = ($exit -eq 0 -and -not $timedOut); exitCode = $exit; timedOut = $timedOut; timeoutReason = $timeoutReason
     autoSalvageCommit = $AutoSalvageCommit; salvaged = $salvaged; salvageSha = $salvageSha; salvageDurationSec = $salvageDurationSec
-    taskId = $TaskId; events = $eventCount; durationSec = $durationSec; firstEditSec = $firstEditSec; streamMB = $streamMB
+    taskId = $TaskId; effort = $Effort; effortApplied = $effortApplied; events = $eventCount; durationSec = $durationSec
+    firstEditSec = $firstEditSec; thinkingTokensMax = $thinkingTokensMax; briefNumberedItems = $briefNumberedItems; streamMB = $streamMB
     workpackInjected = $workpackInjected; workpackPath = $workpackPath; workpackLines = $workpackLines
-    dirtyFiles = $dirtyFileCount; maxMinutes = $MaxMinutes; idleBashLimitMinutes = $IdleBashLimitMinutes
+    dirtyFiles = $dirtyFileCount; maxMinutes = $MaxMinutes; noEditFastFailMinutes = $NoEditFastFailMinutes; idleBashLimitMinutes = $IdleBashLimitMinutes
     fastVisualFrames = $visualCheckFrames; dispatchMetricsPath = $dispatchMetricsPath
     promptPath = $promptPath; streamLog = $outLog; errLog = $errLog; liveHeartbeat = $liveFile
 } | ConvertTo-Json -Compress
