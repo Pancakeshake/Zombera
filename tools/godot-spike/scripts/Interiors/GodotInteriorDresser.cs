@@ -304,10 +304,11 @@ namespace Zombera.GodotSpike
                 if (oCount >= MaxRenderedOccupants) continue;
                 var supine = s.SocketType == GodotInteriorSocketType.Sleep_Supine;
                 var yOff = _occupantIsRealGlb ? (supine ? 0.16f : 0.02f) : (supine ? 0.28f : 0.76f);
-                var basis = supine ? Basis.FromEuler(new Vector3(Mathf.Pi * 0.5f, 0f, 0f)) : Basis.Identity;
-                _occupantMesh.SetInstanceTransform(oCount, new Transform3D(basis, s.WorldPosition + new Vector3(0f, yOff, 0f)));
-                var occCol = s.Sex == "female" ? new Color(0.42f, 0.24f, 0.28f) : new Color(0.24f, 0.34f, 0.44f);
-                _occupantMesh.SetInstanceColor(oCount, occCol.SrgbToLinear());
+                var occLocal = supine ? local : ResolveClearOccupantLocalXZ(local, pCount, maxX, maxZ);
+                var occWorld = groundOrigin + bRot * new Vector3(occLocal.X, GetPropFloorBaseY() + yOff, occLocal.Z);
+                var basis = supine ? Basis.FromEuler(new Vector3(Mathf.Pi * 0.5f, 0f, 0f)) : Basis.FromEuler(new Vector3(0f, -yawRad + 0.55f, 0f));
+                _occupantMesh.SetInstanceTransform(oCount, new Transform3D(basis, occWorld));
+                _occupantMesh.SetInstanceColor(oCount, PickCutawayOccupantColor(s.Sex).SrgbToLinear());
                 oCount++;
             }
             _socketRingMesh.VisibleInstanceCount = 0;

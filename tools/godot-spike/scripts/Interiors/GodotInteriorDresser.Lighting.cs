@@ -88,5 +88,48 @@ namespace Zombera.GodotSpike
             for (var i = 0; i < _indoorLights.Length; i++)
                 if (_indoorLights[i] != null) _indoorLights[i].Visible = false;
         }
+
+        private Vector3 ResolveClearOccupantLocalXZ(Vector3 localPos, int propCount, float maxX, float maxZ)
+        {
+            var limX = MathF.Max(0.5f, maxX - 0.65f);
+            var limZ = MathF.Max(0.5f, maxZ - 0.65f);
+            var best = new Vector2(Math.Clamp(localPos.X, -limX, limX), Math.Clamp(localPos.Z, -limZ, limZ));
+            var bestScore = MinPropDistSq(best, propCount);
+            if (bestScore >= 1.15f * 1.15f) return new Vector3(best.X, localPos.Y, best.Y);
+
+            ReadOnlySpan<float> radii = stackalloc float[] { 0.80f, 1.15f, 1.50f, 1.85f };
+            for (var rIdx = 0; rIdx < radii.Length; rIdx++)
+            {
+                var r = radii[rIdx];
+                for (var step = 0; step < 12; step++)
+                {
+                    var ang = step * (MathF.Tau / 12f);
+                    var cx = localPos.X + MathF.Cos(ang) * r;
+                    var cz = localPos.Z + MathF.Sin(ang) * r;
+                    if (MathF.Abs(cx) > limX || MathF.Abs(cz) > limZ) continue;
+                    var cand = new Vector2(cx, cz);
+                    var d2 = MinPropDistSq(cand, propCount);
+                    if (d2 > bestScore) { bestScore = d2; best = cand; }
+                }
+                if (bestScore >= 1.10f * 1.10f) break;
+            }
+            return new Vector3(best.X, localPos.Y, best.Y);
+        }
+
+        private float MinPropDistSq(Vector2 pt, int propCount)
+        {
+            var best = 999f;
+            for (var i = 0; i < propCount; i++)
+            {
+                var dx = _placedPropLocalXZ[i].X - pt.X;
+                var dz = _placedPropLocalXZ[i].Y - pt.Y;
+                var d2 = dx * dx + dz * dz;
+                if (d2 < best) best = d2;
+            }
+            return best;
+        }
+
+        private static Color PickCutawayOccupantColor(string sex) =>
+            sex == "female" ? new Color(0.86f, 0.76f, 0.66f) : new Color(0.84f, 0.79f, 0.64f);
     }
 }
