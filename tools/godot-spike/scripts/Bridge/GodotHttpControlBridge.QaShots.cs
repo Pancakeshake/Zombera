@@ -79,20 +79,36 @@ namespace Zombera.GodotSpike
         private static Vector2 FindDensestCluster(List<WorldSimBuildingMeta> buildings, Vector2 fallback)
         {
             if (buildings == null || buildings.Count == 0) return fallback;
+            const float r = 120f, r2 = r * r, invCell = 1f / 60f;
+            var grid = new Dictionary<long, List<int>>(buildings.Count / 4 + 16);
+            for (var i = 0; i < buildings.Count; i++)
+            {
+                var key = PackCell((int)MathF.Floor(buildings[i].X * invCell), (int)MathF.Floor(buildings[i].Z * invCell));
+                if (!grid.TryGetValue(key, out var list)) grid[key] = list = new List<int>(8);
+                list.Add(i);
+            }
             var best = 0; var bestCount = -1;
-            const float r2 = 120f * 120f;
             for (var i = 0; i < buildings.Count; i++)
             {
                 var bx = buildings[i].X; var bz = buildings[i].Z; var n = 0;
-                for (var j = 0; j < buildings.Count; j++)
-                {
-                    var dx = buildings[j].X - bx; var dz = buildings[j].Z - bz;
-                    if (dx * dx + dz * dz < r2) n++;
-                }
+                var cx = (int)MathF.Floor(bx * invCell); var cz = (int)MathF.Floor(bz * invCell);
+                for (var oz = -2; oz <= 2; oz++)
+                    for (var ox = -2; ox <= 2; ox++)
+                    {
+                        if (!grid.TryGetValue(PackCell(cx + ox, cz + oz), out var bucket)) continue;
+                        for (var k = 0; k < bucket.Count; k++)
+                        {
+                            var b = buildings[bucket[k]];
+                            var dx = b.X - bx; var dz = b.Z - bz;
+                            if (dx * dx + dz * dz < r2) n++;
+                        }
+                    }
                 if (n > bestCount) { bestCount = n; best = i; }
             }
             return new Vector2(buildings[best].X, buildings[best].Z);
         }
+
+        private static long PackCell(int cx, int cz) => ((long)cx << 32) | (uint)cz;
 
         private static Vector2 FindNearestRoadPoint(LoadedWorldSimScene scene, Vector2 target)
         {
