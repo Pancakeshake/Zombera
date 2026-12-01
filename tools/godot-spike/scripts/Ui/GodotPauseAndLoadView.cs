@@ -54,6 +54,7 @@ namespace Zombera.GodotSpike
 
         private string _repoRoot = "";
         private GodotWorldSaveArchive _archive;
+        private AtlasUiParity.GodotArtIconsAndPortraitStudio _artCatalog;
         private Control _pauseView, _loadView, _loadingView;
         private TextureRect _pauseArt, _loadArt, _loadingArt;
         private Label _pauseMetaLabel, _saveToastLabel, _loadCountLabel, _loadToastLabel;
@@ -77,6 +78,7 @@ namespace Zombera.GodotSpike
 
         public bool LoadReturnToPause => _loadReturnToPause;
         public void BindWorldSaveArchive(GodotWorldSaveArchive archive) => _archive = archive;
+        public void BindArtCatalog(AtlasUiParity.GodotArtIconsAndPortraitStudio art) => _artCatalog = art;
 
         public void Initialize(string repoRoot)
         {
@@ -109,6 +111,11 @@ namespace Zombera.GodotSpike
         public void ShowLoading(string title, string stageText, float progress01)
         {
             SetActiveSubView(_loadingView);
+            if (_loadingArt != null && _artCatalog != null && progress01 <= 0.20f)
+            {
+                var tex = _artCatalog.TryLoadRandomLoadingTexture();
+                if (tex != null) _loadingArt.Texture = tex;
+            }
             var pct = Math.Clamp(progress01, 0f, 1f);
             _loadingTitleLabel.Text = string.IsNullOrWhiteSpace(title) ? "DEPLOYING WORLD" : title.ToUpperInvariant();
             _loadingStageLabel.Text = string.IsNullOrWhiteSpace(stageText) ? "Initializing world systems..." : stageText;

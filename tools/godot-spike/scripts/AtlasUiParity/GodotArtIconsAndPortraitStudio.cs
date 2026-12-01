@@ -24,14 +24,17 @@ namespace Zombera.GodotSpike.AtlasUiParity
         readonly List<string> _loadingScreens = new();
         readonly Dictionary<string, int> _portraitSlots = new();
         readonly Dictionary<string, ImageTexture> _portraitCache = new();
+        readonly Dictionary<string, ImageTexture> _textureCache = new(StringComparer.OrdinalIgnoreCase);
         readonly Random _rng = new();
         readonly bool _isHeadless = string.Equals(DisplayServer.GetName(), "headless", StringComparison.OrdinalIgnoreCase);
 
         SubViewport _studioVp;
+        StandardMaterial3D _bustSkinMat, _bustHairMat, _bustCoatMat;
 
         public int BuildingIconCount => _buildingIcons.Count;
         public int UiTextureCount => _uiIcons.Count;
         public int LoadingScreenCount => _loadingScreens.Count;
+        public int CachedTextureCount => _textureCache.Count;
 
         // ---- 2D Art catalog ------------------------------------------------
         public void ScanAndCache(bool forceRescan = false)
@@ -55,8 +58,51 @@ namespace Zombera.GodotSpike.AtlasUiParity
         public ImageTexture TryLoadTexture(string path)
         {
             if (string.IsNullOrEmpty(path) || !File.Exists(path)) return null;
+            if (_textureCache.TryGetValue(path, out var cached) && cached != null) return cached;
             var img = new Image();
-            return img.Load(path) == Error.Ok ? ImageTexture.CreateFromImage(img) : null;
+            if (img.Load(path) != Error.Ok) return null;
+            var tex = ImageTexture.CreateFromImage(img);
+            _textureCache[path] = tex;
+            return tex;
+        }
+
+        public ImageTexture TryResolveBuildingIcon(string preferredKey, params string[] fallbacks)
+        {
+            if (_buildingIcons.Count == 0) ScanAndCache();
+            if (TryGetBuildingIcon(preferredKey, out var exact))
+            {
+                var tex = TryLoadTexture(exact);
+                if (tex != null) return tex;
+            }
+            if (fallbacks != null)
+            {
+                for (int i = 0; i < fallbacks.Length; i++)
+                {
+                    if (TryGetBuildingIcon(fallbacks[i], out var fbPath))
+                    {
+                        var tex = TryLoadTexture(fbPath);
+                        if (tex != null) return tex;
+                    }
+                }
+            }
+            if (!string.IsNullOrWhiteSpace(preferredKey))
+            {
+                foreach (var kv in _buildingIcons)
+                {
+                    if (kv.Key.IndexOf(preferredKey, StringComparison.OrdinalIgnoreCase) >= 0)
+                        return TryLoadTexture(kv.Value);
+                }
+            }
+            return null;
+        }
+
+        public ImageTexture TryLoadUiIconTexture(string key) =>
+            TryGetUiIcon(key, out var path) ? TryLoadTexture(path) : null;
+
+        public ImageTexture TryLoadRandomLoadingTexture()
+        {
+            if (_loadingScreens.Count == 0) ScanAndCache();
+            return TryLoadTexture(GetRandomLoadingScreenPath());
         }
 
         static void IndexInto(Dictionary<string, string> map, string dir, params string[] patterns)
@@ -139,13 +185,24 @@ namespace Zombera.GodotSpike.AtlasUiParity
             ReservePortrait(unitId, appearanceHash);
             if (_isHeadless || host == null) return null;
             EnsureStudio(host);
+            ApplyAppearanceToBust(appearanceHash);
             _studioVp.RenderTargetUpdateMode = SubViewport.UpdateMode.Once;
-            // shortcut: grabs whatever frame is ready now; upgrade to a frame-awaited grab if portraits look stale in-game.
             var img = _studioVp.GetTexture()?.GetImage();
             if (img == null) return null;
             tex = ImageTexture.CreateFromImage(img);
             _portraitCache[key] = tex;
             return tex;
+        }
+
+        void ApplyAppearanceToBust(int hash)
+        {
+            int h = Math.Abs(hash);
+            Color[] skins = { new(0.86f, 0.72f, 0.60f), new(0.76f, 0.58f, 0.44f), new(0.56f, 0.39f, 0.28f), new(0.90f, 0.78f, 0.68f) };
+            Color[] hairs = { new(0.12f, 0.09f, 0.07f), new(0.32f, 0.20f, 0.12f), new(0.54f, 0.42f, 0.24f), new(0.24f, 0.24f, 0.26f) };
+            Color[] coats = { new(0.16f, 0.20f, 0.24f), new(0.26f, 0.22f, 0.18f), new(0.20f, 0.26f, 0.20f), new(0.36f, 0.14f, 0.16f) };
+            if (_bustSkinMat != null) _bustSkinMat.AlbedoColor = skins[h % skins.Length];
+            if (_bustHairMat != null) _bustHairMat.AlbedoColor = hairs[(h / 4) % hairs.Length];
+            if (_bustCoatMat != null) _bustCoatMat.AlbedoColor = coats[(h / 16) % coats.Length];
         }
 
         void EnsureStudio(Node host)
@@ -155,18 +212,35 @@ namespace Zombera.GodotSpike.AtlasUiParity
             {
                 Size = new Vector2I(PortraitSize, PortraitSize),
                 OwnWorld3D = true,
-                TransparentBg = true,
+                TransparentBg = false,
                 RenderTargetUpdateMode = SubViewport.UpdateMode.Once,
             };
             host.AddChild(_studioVp);
             var root = new Node3D();
             _studioVp.AddChild(root);
-            root.AddChild(new WorldEnvironment { Environment = new Godot.Environment { BackgroundMode = Godot.Environment.BGMode.Color, AmbientLightSource = Godot.Environment.AmbientSource.Color, AmbientLightEnergy = 0.55f } });
-            var camEye = new Vector3(0f, 1.62f, 1.05f);
-            root.AddChild(new Camera3D { Fov = 36f, Current = true, Transform = new Transform3D(Basis.LookingAt((new Vector3(0f, 1.58f, 0f) - camEye).Normalized(), Vector3.Up), camEye) });
-            root.AddChild(new DirectionalLight3D { LightEnergy = 1.4f, ShadowEnabled = false, Transform = new Transform3D(Basis.LookingAt(new Vector3(-0.6f, -0.4f, -0.7f), Vector3.Up), Vector3.Zero) });   // key
-            root.AddChild(new DirectionalLight3D { LightColor = new Color(0.75f, 0.82f, 1f), LightEnergy = 0.7f, ShadowEnabled = false, Transform = new Transform3D(Basis.LookingAt(new Vector3(0.7f, 0.1f, 0.6f), Vector3.Up), Vector3.Zero) }); // rim
-            root.AddChild(new MeshInstance3D { Mesh = new SphereMesh { Radius = 0.12f, Height = 0.24f }, Position = new Vector3(0f, 1.58f, 0f) }); // headshot stand-in
+            root.AddChild(new WorldEnvironment
+            {
+                Environment = new Godot.Environment
+                {
+                    BackgroundMode = Godot.Environment.BGMode.Color,
+                    BackgroundColor = new Color(0.05f, 0.055f, 0.07f),
+                    AmbientLightSource = Godot.Environment.AmbientSource.Color,
+                    AmbientLightEnergy = 0.55f
+                }
+            });
+            var camEye = new Vector3(0.06f, 1.62f, 0.92f);
+            root.AddChild(new Camera3D { Fov = 34f, Current = true, Transform = new Transform3D(Basis.LookingAt((new Vector3(0f, 1.56f, 0f) - camEye).Normalized(), Vector3.Up), camEye) });
+            root.AddChild(new DirectionalLight3D { LightEnergy = 1.45f, ShadowEnabled = false, Transform = new Transform3D(Basis.LookingAt(new Vector3(-0.6f, -0.4f, -0.7f), Vector3.Up), Vector3.Zero) });
+            root.AddChild(new DirectionalLight3D { LightColor = new Color(0.85f, 0.25f, 0.28f), LightEnergy = 0.80f, ShadowEnabled = false, Transform = new Transform3D(Basis.LookingAt(new Vector3(0.75f, 0.12f, 0.55f), Vector3.Up), Vector3.Zero) });
+
+            _bustSkinMat = new StandardMaterial3D { AlbedoColor = new Color(0.84f, 0.68f, 0.56f), Roughness = 0.68f };
+            _bustHairMat = new StandardMaterial3D { AlbedoColor = new Color(0.14f, 0.10f, 0.08f), Roughness = 0.82f };
+            _bustCoatMat = new StandardMaterial3D { AlbedoColor = new Color(0.18f, 0.20f, 0.24f), Roughness = 0.78f };
+
+            root.AddChild(new MeshInstance3D { Mesh = new SphereMesh { Radius = 0.115f, Height = 0.25f }, MaterialOverride = _bustSkinMat, Position = new Vector3(0f, 1.60f, 0f) });
+            root.AddChild(new MeshInstance3D { Mesh = new SphereMesh { Radius = 0.122f, Height = 0.16f }, MaterialOverride = _bustHairMat, Position = new Vector3(0f, 1.66f, -0.02f) });
+            root.AddChild(new MeshInstance3D { Mesh = new CylinderMesh { TopRadius = 0.048f, BottomRadius = 0.056f, Height = 0.11f }, MaterialOverride = _bustSkinMat, Position = new Vector3(0f, 1.46f, 0f) });
+            root.AddChild(new MeshInstance3D { Mesh = new CapsuleMesh { Radius = 0.16f, Height = 0.42f }, MaterialOverride = _bustCoatMat, Position = new Vector3(0f, 1.29f, -0.01f), Rotation = new Vector3(0f, 0f, Mathf.Pi * 0.5f) });
         }
 
         public void Dispose()
@@ -174,6 +248,7 @@ namespace Zombera.GodotSpike.AtlasUiParity
             _studioVp?.QueueFree();
             _studioVp = null;
             _portraitCache.Clear();
+            _textureCache.Clear();
         }
 
         // ---- Self test -----------------------------------------------------
@@ -190,6 +265,7 @@ namespace Zombera.GodotSpike.AtlasUiParity
 
             ScanAndCache();
             bool catOk = BuildingIconCount >= 400 && UiTextureCount >= 500 && LoadingScreenCount >= 8;
+            bool artDecodeOk = TryResolveBuildingIcon("SM_Wood_Wall_root") != null && TryLoadRandomLoadingTexture() != null;
 
             var r1 = ReservePortrait("squad_01", 0x1234);
             var r2 = ReservePortrait("squad_01", 0x1234);
@@ -198,7 +274,7 @@ namespace Zombera.GodotSpike.AtlasUiParity
 
             return new AtlasUiSelfTest
             {
-                Pass = fogStart && fogGrew && roundTrip && catOk && portraitOk,
+                Pass = fogStart && fogGrew && roundTrip && catOk && artDecodeOk && portraitOk,
                 FogCells = fog.TotalCells,
                 FogSaveOk = roundTrip,
                 BuildingIcons = BuildingIconCount,

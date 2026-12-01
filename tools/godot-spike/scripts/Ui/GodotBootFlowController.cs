@@ -198,6 +198,7 @@ namespace Zombera.GodotSpike
 
             _pauseAndLoad.Initialize(_repoRoot);
             _pauseAndLoad.BindWorldSaveArchive(_host?.WorldSaveArchive);
+            _pauseAndLoad.BindArtCatalog(_host?.ArtAndPortraits);
             _mainMenu.Initialize(_repoRoot, _pauseAndLoad.HasAnySavedWorld(), _settings.ReducedGlitch);
             _settingsView.Initialize(_repoRoot, _settings);
             _scenarioView.Initialize(_repoRoot, _worldConfig);

@@ -13,7 +13,7 @@ using CT = Zombera.GodotSpike.GodotCrimsonTheme;
 
 namespace Zombera.GodotSpike
 {
-    public sealed class GodotCrimsonUiController
+    public sealed partial class GodotCrimsonUiController
     {
         private const float TopBarH = 42f, FlushDeckH = 112f, MinimalDeckH = 46f, BuildDeckH = 64f;
 
@@ -70,7 +70,7 @@ namespace Zombera.GodotSpike
         public GodotTacticalSaveState CaptureTacticalState() => _panels?.CaptureTacticalState();
         public void ApplyTacticalState(GodotTacticalSaveState state) => _panels?.ApplyTacticalState(state);
         public void BindOutbreakHeatmap(GodotOutbreakHeatmapBridge bridge) => _panels?.BindOutbreakHeatmap(bridge);
-        public void BindLiveWorld(ZomberaMain host) => _panels?.BindLiveWorld(host);
+        public void BindLiveWorld(ZomberaMain host) => BindLiveWorldHost(host);
 
         public bool ToggleTacticalPause()
         {
@@ -115,7 +115,7 @@ namespace Zombera.GodotSpike
         }
 
         public void SetVisible(bool visible) { if (_layer != null) _layer.Visible = visible; if (visible) EnsureHudArtLoaded(); }
-        private void EnsureHudArtLoaded() { if (_hudArtLoaded) return; _hudArtLoaded = true; ApplyTopNavIcons(); RefreshPortraitCardsStatic(); }
+        private void EnsureHudArtLoaded() { if (_hudArtLoaded) return; _hudArtLoaded = true; ApplyTopNavIcons(); ApplyBuildCatalogIcons(); RefreshPortraitCardsStatic(); }
 
         public void TogglePanel(int index)
         {
@@ -325,7 +325,7 @@ namespace Zombera.GodotSpike
                 c.Card.Visible = i < count; if (i >= count) continue;
                 var d = _config.Household[i];
                 c.NameLbl.Text = d.Name; c.RoleLbl.Text = d.Role.ToUpperInvariant();
-                c.Portrait.Texture = CT.LoadArt(_repoRoot, $"Portraits/{d.PortraitFile}");
+                c.Portrait.Texture = ResolveCardPortrait(i, d);
             }
         }
 
@@ -405,7 +405,7 @@ namespace Zombera.GodotSpike
             if (_minFood != null) _minFood.Value = food;
             if (_minWater != null) _minWater.Value = water;
 
-            RefreshDeckStatusLine(pt, (int)MathF.Round(hp), toast);
+            RefreshDeckStatusLine(pt, (int)MathF.Round(hp), ResolveEffectiveHudToast(toast));
         }
 
         private void RefreshDeckStatusLine(PlaytestStateSnapshot pt, int hpInt, string toast)
