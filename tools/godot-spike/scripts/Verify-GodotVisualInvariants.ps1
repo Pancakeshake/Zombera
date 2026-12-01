@@ -52,6 +52,72 @@ if (Test-Path -LiteralPath $shaderDir) {
     filesScanned = $shaderCount; violations = @($shaderViolations.ToArray())
 })
 
+# 1b. Static Shader Processor Return Check (EXP-059a): return; inside vertex/fragment/light/sky/start/process is illegal in Godot 4
+$procReturnViolations = New-Object System.Collections.ArrayList
+if (Test-Path -LiteralPath $shaderDir) {
+    foreach ($f in @(Get-ChildItem -LiteralPath $shaderDir -Filter '*.gdshader' -File | Sort-Object Name)) {
+        $lines = [System.IO.File]::ReadAllLines($f.FullName)
+        $inBlockComment = $false; $inProc = $false; $awaitOpen = $false; $procName = ''; $depth = 0
+        for ($i = 0; $i -lt $lines.Length; $i++) {
+            $ln = $lines[$i]
+            # Strip /* ... */ block comments (single or multi-line) and // line comments
+            $clean = ''
+            $pos = 0
+            while ($pos -lt $ln.Length) {
+                if ($inBlockComment) {
+                    $endIdx = $ln.IndexOf('*/', $pos)
+                    if ($endIdx -lt 0) { $pos = $ln.Length; break }
+                    $inBlockComment = $false; $pos = $endIdx + 2
+                } else {
+                    $blkIdx = $ln.IndexOf('/*', $pos)
+                    $slIdx  = $ln.IndexOf('//', $pos)
+                    if ($slIdx -ge 0 -and ($blkIdx -lt 0 -or $slIdx -lt $blkIdx)) {
+                        $clean += $ln.Substring($pos, $slIdx - $pos); break
+                    } elseif ($blkIdx -ge 0) {
+                        $clean += $ln.Substring($pos, $blkIdx - $pos); $inBlockComment = $true; $pos = $blkIdx + 2
+                    } else {
+                        $clean += $ln.Substring($pos); break
+                    }
+                }
+            }
+            if ([string]::IsNullOrWhiteSpace($clean)) { continue }
+            $scan = $clean
+            if (-not $inProc -and -not $awaitOpen) {
+                $pm = [regex]::Match($clean, '\bvoid\s+(vertex|fragment|light|sky|start|process)\s*\(\s*\)')
+                if ($pm.Success) {
+                    $procName = $pm.Groups[1].Value; $awaitOpen = $true; $depth = 0
+                    $scan = $clean.Substring($pm.Index + $pm.Length)
+                } else { continue }
+            }
+            $wasInProc = $inProc
+            $bodyText = ''
+            for ($ci = 0; $ci -lt $scan.Length; $ci++) {
+                $ch = $scan[$ci]
+                if ($ch -eq '{') {
+                    if ($awaitOpen) { $awaitOpen = $false; $inProc = $true }
+                    $depth++
+                } elseif ($ch -eq '}') {
+                    if ($inProc) {
+                        $depth--
+                        if ($depth -le 0) { $inProc = $false; $depth = 0 }
+                    }
+                } elseif ($inProc) {
+                    $bodyText += $ch
+                }
+            }
+            if (($wasInProc -or $inProc -or $bodyText.Length -gt 0) -and ($bodyText -match '\breturn(?:\s+[^;]*)?\s*;')) {
+                $msg = "$($f.Name):$($i + 1): illegal return inside void ${procName}() processor ($($clean.Trim()))"
+                [void]$procReturnViolations.Add($msg)
+                [void]$failures.Add("[SHADER_NO_RETURN_IN_PROCESSOR] $msg")
+            }
+        }
+    }
+}
+[void]$checks.Add([ordered]@{
+    name = 'shader_no_return_in_processor'; ok = ($procReturnViolations.Count -eq 0)
+    filesScanned = $shaderCount; violations = @($procReturnViolations.ToArray())
+})
+
 # 2. Static MultiMesh sRGB Check: SetInstanceColor() must use .SrgbToLinear() (unless // linear or constant white/black)
 $scriptsDir = Join-Path $spike 'scripts'
 $srgbViolations = New-Object System.Collections.ArrayList

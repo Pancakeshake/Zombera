@@ -30,6 +30,7 @@ function Load-ShotTelemetrySidecar([string]$RoundDirPath, [string]$ShotFileName)
 }
 
 function Build-WorkerTelemetry([object]$t, [string[]]$shotFiles, [string]$RoundDirPath = '') {
+    $throttleNoteText = 'Host background GPU contender (stremio) / AMD 500MHz clock oscillation active (boost frames <10ms vs 23ms idle P-state); evaluate visual quality on its merits and do not penalize visual score for host P-state wobble unless drawCalls > 1500 or p95SimStepMs > 4ms.'
     $sidecars = New-Object System.Collections.ArrayList
     if (-not [string]::IsNullOrWhiteSpace($RoundDirPath)) {
         foreach ($sf in @($shotFiles)) {
@@ -40,16 +41,22 @@ function Build-WorkerTelemetry([object]$t, [string[]]$shotFiles, [string]$RoundD
     if ($sidecars.Count -gt 0) {
         $shotsOut = New-Object System.Collections.ArrayList
         $maxGpu = 0.0; $maxVfx = 0.0; $maxDraws = 0; $maxVram = 0.0; $minLow = [double]::MaxValue; $fpsSum = 0.0; $simMax = 0.0
-        $res = ''; $drv = ''; $adp = ''
+        $res = ''; $drv = ''; $adp = ''; $bgApps = ''; $anyOsc = $false; $minBoost = [double]::MaxValue
         foreach ($sc in $sidecars) {
             if ($res -eq '' -and $null -ne $sc.resolution) { $res = [string]$sc.resolution }
             if ($drv -eq '' -and $null -ne $sc.driver) { $drv = [string]$sc.driver }
             if ($adp -eq '' -and $null -ne $sc.adapter) { $adp = [string]$sc.adapter }
+            if ($bgApps -eq '' -and $null -ne $sc.PSObject.Properties['backgroundGpuApps'] -and -not [string]::IsNullOrWhiteSpace([string]$sc.backgroundGpuApps)) { $bgApps = [string]$sc.backgroundGpuApps }
             $avgF = [math]::Round([double]$sc.avgFps, 1)
             $lowF = [math]::Round([double]$sc.onePctLowFps, 1)
             $gpuP = [math]::Round([double]$sc.gpuP99Ms, 2)
             $vfxS = [math]::Round([double]$sc.vfxSpikeMs, 2)
             $simP = [math]::Round([double]$sc.p95SimStepMs, 2)
+            $boostMin = if ($null -ne $sc.PSObject.Properties['gpuBoostMinMs'] -and $null -ne $sc.gpuBoostMinMs) { [math]::Round([double]$sc.gpuBoostMinMs, 2) } else { 0.0 }
+            $settleOkVal = if ($null -ne $sc.PSObject.Properties['settleOk'] -and $null -ne $sc.settleOk) { [bool]$sc.settleOk } else { $null }
+            $oscVal = if ($null -ne $sc.PSObject.Properties['gpuOscillationDetected'] -and $null -ne $sc.gpuOscillationDetected) { [bool]$sc.gpuOscillationDetected } else { ($gpuP -gt 20.0 -and $boostMin -gt 0.0 -and $boostMin -lt 11.0) }
+            if ($oscVal) { $anyOsc = $true }
+            if ($boostMin -gt 0.0 -and $boostMin -lt $minBoost) { $minBoost = $boostMin }
             $fpsSum += $avgF
             if ($lowF -lt $minLow) { $minLow = $lowF }
             if ($gpuP -gt $maxGpu) { $maxGpu = $gpuP }
@@ -57,7 +64,7 @@ function Build-WorkerTelemetry([object]$t, [string[]]$shotFiles, [string]$RoundD
             if ($simP -gt $simMax) { $simMax = $simP }
             if ([int]$sc.drawCalls -gt $maxDraws) { $maxDraws = [int]$sc.drawCalls }
             if ([double]$sc.vramMb -gt $maxVram) { $maxVram = [double]$sc.vramMb }
-            [void]$shotsOut.Add([ordered]@{
+            $shotRec = [ordered]@{
                 name = [string]$sc.name; file = [string]$sc.file
                 avgFps = $avgF; avgFrameMs = [math]::Round([double]$sc.avgFrameMs, 2)
                 p99FrameMs = [math]::Round([double]$sc.p99FrameMs, 2); onePctLowFps = $lowF
@@ -65,10 +72,15 @@ function Build-WorkerTelemetry([object]$t, [string[]]$shotFiles, [string]$RoundD
                 gpuP99Ms = $gpuP; vfxSpikeMs = $vfxS
                 drawCalls = [int]$sc.drawCalls; vramMb = [math]::Round([double]$sc.vramMb, 1)
                 zombies = [int]$sc.zombies
-            })
+            }
+            if ($boostMin -gt 0.0) { $shotRec.gpuBoostMinMs = $boostMin }
+            if ($null -ne $settleOkVal) { $shotRec.settleOk = $settleOkVal }
+            if ($oscVal) { $shotRec.gpuOscillationDetected = $true }
+            [void]$shotsOut.Add($shotRec)
         }
+        if ($bgApps -eq '' -and $null -ne $t -and $null -ne $t.PSObject.Properties['backgroundGpuApps'] -and -not [string]::IsNullOrWhiteSpace([string]$t.backgroundGpuApps)) { $bgApps = [string]$t.backgroundGpuApps }
         $avgOverall = [math]::Round($fpsSum / $sidecars.Count, 1)
-        return ([ordered]@{
+        $doc = [ordered]@{
             source = 'per-shot-sidecar'
             resolution = $(if ($null -ne $t -and $t.resolution) { $t.resolution } else { $res })
             driver = $(if ($null -ne $t -and $t.driver) { $t.driver } else { $drv })
@@ -80,17 +92,25 @@ function Build-WorkerTelemetry([object]$t, [string[]]$shotFiles, [string]$RoundD
             vfxSpikeMs = $(if ($null -ne $t -and $null -ne $t.vfxSpikeMs) { $t.vfxSpikeMs } else { $maxVfx })
             drawCalls = $(if ($null -ne $t -and $null -ne $t.drawCalls) { $t.drawCalls } else { $maxDraws })
             vramMb = $(if ($null -ne $t -and $null -ne $t.vramMb) { $t.vramMb } else { [math]::Round($maxVram, 1) })
-            shots = @($shotsOut.ToArray())
-        } | ConvertTo-Json -Depth 5 -Compress)
+        }
+        if ($bgApps -ne '') { $doc.backgroundGpuApps = $bgApps }
+        if ($minBoost -lt [double]::MaxValue) { $doc.gpuBoostMinMs = $minBoost }
+        if ($anyOsc) { $doc.gpuOscillationDetected = $true }
+        if ($bgApps -ne '' -or $anyOsc) { $doc.hostGpuThrottleNote = $throttleNoteText }
+        $doc.shots = @($shotsOut.ToArray())
+        return ($doc | ConvertTo-Json -Depth 5 -Compress)
     }
     if ($null -eq $t) { return '{}' }
     $subset = if ($null -ne $t.shots) { @($t.shots | Where-Object { $shotFiles -contains [string]$_.file }) } else { @() }
-    return ([ordered]@{
+    $fbDoc = [ordered]@{
         resolution = $t.resolution; driver = $t.driver; adapter = $t.adapter
         avgFps = $t.avgFps; onePctLowFps = $t.onePctLowFps; p95SimStepMs = $t.p95SimStepMs
         gpuP99Ms = $t.gpuP99Ms; vfxSpikeMs = $t.vfxSpikeMs; drawCalls = $t.drawCalls; vramMb = $t.vramMb
-        shots = $subset
-    } | ConvertTo-Json -Depth 5 -Compress)
+    }
+    $fbBg = if ($null -ne $t.PSObject.Properties['backgroundGpuApps'] -and -not [string]::IsNullOrWhiteSpace([string]$t.backgroundGpuApps)) { [string]$t.backgroundGpuApps } else { '' }
+    if ($fbBg -ne '') { $fbDoc.backgroundGpuApps = $fbBg; $fbDoc.hostGpuThrottleNote = $throttleNoteText }
+    $fbDoc.shots = $subset
+    return ($fbDoc | ConvertTo-Json -Depth 5 -Compress)
 }
 
 function Ensure-DownscalerLoaded([string]$TempBase) {

@@ -241,6 +241,8 @@ function Get-GodotAutonomyGuardsReport([string]$ScriptsDir, [object]$FastLoop) {
         perShotStreamTelemetry = ($qaTuneTxt -match 'WriteShotTelemetrySidecar') -and ($qaTuneTxt -match '\.telemetry\.json') -and ($criticHelpersTxt -match 'Load-ShotTelemetrySidecar') -and ($criticParTxt -match 'Build-WorkerTelemetry\s+\$telObj\s+\$shotFiles\s+\$roundDirPath')
         # EXP-058 bimodal AMD 500 MHz oscillation guard for VfxSpikeMs()
         bimodalVfxSpikeGuard = ($qaTuneTxt -match 'QA_VFX_BIMODAL_GUARD') -and ($qaTuneTxt -match 'cleanP99\s*>\s*cleanMed\s*\*\s*1\.5') -and ($qaTuneTxt -match 'busyP99\s*-\s*cleanP99')
+        # EXP-059 static [SHADER_NO_RETURN_IN_PROCESSOR] pre-flight abort + host GPU throttle context in critic telemetry
+        shaderNoReturnAndHostPerfContext = ($invScriptTxt -match 'SHADER_NO_RETURN_IN_PROCESSOR') -and ($mergeScriptTxt -match 'SHADER_NO_RETURN_IN_PROCESSOR') -and ($qaTuneTxt -match 'gpuOscillationDetected') -and ($qaTuneTxt -match 'gpuBoostMinMs') -and ($criticHelpersTxt -match 'hostGpuThrottleNote')
     }
     return [pscustomobject]@{ LaneADispatchGuard = $laneADispatchGuard; AutonomyGuards = $autonomyGuards }
 }
