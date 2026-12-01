@@ -20,7 +20,7 @@ namespace Zombera.GodotSpike
         private Vector3[] _lampSources = Array.Empty<Vector3>();
         private float[] _lampD2 = Array.Empty<float>();
         private int[] _lampIdx = Array.Empty<int>();
-        private const int SpillPoolSize = 4;
+        private const int SpillPoolSize = 1;
         private OmniLight3D[] _spill = Array.Empty<OmniLight3D>();
         private OmniLight3D _rearPool;
         private OmniLight3D _frontPool;
@@ -79,7 +79,7 @@ namespace Zombera.GodotSpike
             PlaceHeadlights(focus);
             if ((_lampTimer -= dt) > 0) return;
             _lampTimer = LampRefreshS;
-            var n = _lightsOn ? Math.Min(NearestLamps(focus), 5) : 0;
+            var n = _lightsOn ? Math.Min(NearestLamps(focus), 3) : 0;
             for (var i = 0; i < _lamps.Length; i++)
             {
                 _lamps[i].Visible = i < n;
@@ -87,9 +87,9 @@ namespace Zombera.GodotSpike
             }
             PlaceWindowSpill(focus, !IsDay);
             if (_rearPool == null && _lamps.Length > 0 && _lamps[0] != null) {
-            	_rearPool = new OmniLight3D { OmniRange = 22f, LightEnergy = 1.5f, LightColor = new Color(0.95f, 0.80f, 0.62f), LightVolumetricFogEnergy = 0f, ShadowEnabled = false, Visible = false };
+            	_rearPool = new OmniLight3D { OmniRange = 18f, LightEnergy = 1.5f, LightColor = new Color(0.95f, 0.80f, 0.62f), LightVolumetricFogEnergy = 0f, ShadowEnabled = false, Visible = false };
             	_lamps[0].GetParent().AddChild(_rearPool);
-                _frontPool = new OmniLight3D { OmniRange = 26f, LightEnergy = 2.1f, LightColor = new Color(0.98f, 0.86f, 0.66f), LightVolumetricFogEnergy = 0f, ShadowEnabled = false, Visible = false };
+                _frontPool = new OmniLight3D { OmniRange = 18f, LightEnergy = 1.8f, LightColor = new Color(0.98f, 0.86f, 0.66f), LightVolumetricFogEnergy = 0f, ShadowEnabled = false, Visible = false };
                 _lamps[0].GetParent().AddChild(_frontPool);
             }
             if (_rearPool != null) {

@@ -147,7 +147,7 @@ namespace Zombera.GodotSpike
             RoadTriangleCount = tris;
             RoadJunctionCount = juncs;
 
-            var node = new MeshInstance3D { Name = "ZomberaRoads" };
+            var node = new MeshInstance3D { Name = "ZomberaRoads", CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
             if (tris <= 0 || bin.Length < 16 + tris * 27 * 4)
             {
                 parent.AddChild(node);

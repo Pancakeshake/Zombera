@@ -187,6 +187,7 @@ namespace Zombera.GodotSpike
 
         private void WriteTelemetry()
         {
+            Array.Sort(_stats, (a, b) => string.CompareOrdinal(a.Name, b.Name)); // restore 01..08 order after capturing 03 first
             var all = Summarize("all", "", 0, _sampleCount, default);
             var size = _host.GetViewport().GetVisibleRect().Size;
             var maxVram = 0f;

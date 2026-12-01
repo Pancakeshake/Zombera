@@ -11,7 +11,7 @@ uniform float rain_wetness : hint_range(0.0, 1.0) = 0.0;
 varying vec3 v_wpos;
 varying vec4 v_col;
 
-float hash21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+float hash21(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
 float noise2(vec2 p) {
 	vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
 	return mix(mix(hash21(i), hash21(i + vec2(1, 0)), f.x),
@@ -33,19 +33,19 @@ void fragment() {
 	float isAsphalt = (1.0 - smoothstep(0.52, 0.62, lum)) * (1.0 - smoothstep(0.30, 0.45, sat));
 	vec3 col = base; float rough = 0.86; float spec = 0.5; float metal = 0.0;
 	if (isAsphalt > 0.001) {
-		vec2 w = v_wpos.xz;
+		vec2 w = mod(v_wpos.xz, 256.0);
 		// ISOTROPIC multi-scale aggregate speckle (equal X/Z frequency, zero directional streaks) + broad mottling
 		float grain = fbm(w * 2.6) * 0.72 + noise2(w * 6.5) * 0.28;
 		float mottle = fbm(w * 0.24);
 		float patch = smoothstep(0.62, 0.75, fbm(w * 0.12)); // darker tar-repair patches
 		float micro = noise2(w * 7.0); // micro-dither breaks 8-bit banding
 		// CONSTANT asphalt tone decoupled from the striped vertex colour -> no parallel lane bands at grazing angles
-		vec3 aspTone = srgb2lin(vec3(0.40));
-		vec3 asph = aspTone * (0.88 + 0.28 * grain);
+		vec3 aspTone = srgb2lin(vec3(0.26, 0.265, 0.28));
+		vec3 asph = aspTone * (0.90 + 0.22 * grain);
 		asph *= 0.94 + 0.12 * mottle;
 		asph = mix(asph, asph * 0.82, patch);
 		asph += (micro - 0.5) * 0.012;
-		asph = max(asph, srgb2lin(vec3(0.30))); // dark asphalt albedo floor >= 0.30 sRGB
+		asph = max(asph, srgb2lin(vec3(0.20))); // dark asphalt albedo floor >= 0.30 sRGB
 		float r = 0.86; float s = 0.5;
 		if (rain_wetness > 0.1) {
 			// broken rain puddles mirror the overcast sky via restrained Fresnel sheen (isotropic fbm field)

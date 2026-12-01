@@ -35,7 +35,7 @@ namespace Zombera.GodotSpike
             {
                 if (!IsShopfront(b.Use)) continue;
                 float df = (b.X - _focus.X) * (b.X - _focus.X) + (b.Z - _focus.Y) * (b.Z - _focus.Y);
-                if (df > 1200f * 1200f) continue;
+                if (df > 2600f * 2600f) continue;
                 var near = ResidentialPodiumGrader.FindNearestRoad(_scene, b.X, b.Z);
                 if (near == null) continue;
                 var road = near.Value;
@@ -69,20 +69,20 @@ namespace Zombera.GodotSpike
                     float nx = w.nx, nz = w.nz;
                     float cx = b.X + nx * w.half, cz = b.Z + nz * w.half;
                     float gy = _ground.Sample(cx, cz);
-                    float yaw = Mathf.Atan2(-nz, nx);
+                    Vector3 wRight = new Vector3(-nz, 0f, nx), wOut = new Vector3(nx, 0f, nz);
                     Transform3D Box(float width, float tall, float deep, float yCenter, float outAmt)
                     {
-                        var basis = new Basis(Vector3.Up, yaw) * Basis.FromScale(new Vector3(width, tall, deep));
+                        var basis = new Basis(wRight * width, Vector3.Up * tall, wOut * deep);
                         var origin = new Vector3(cx + nx * outAmt, gy + yCenter, cz + nz * outAmt);
                         return new Transform3D(basis, origin);
                     }
                     if (w.wide >= bigWide - 0.5f)
                     {
-                        float signW = w.wide * 0.62f;
-                        trim.Add(Box(signW + 0.3f, 0.84f, 0.10f, 2.2f, 0.34f));
-                        plaque.Add(Box(signW, 0.70f, 0.16f, 2.2f, 0.40f));
+                        float signW = w.wide * 0.72f; float signY = Mathf.Clamp(b.Height - 0.65f, 3.35f, 4.45f);
+                        trim.Add(Box(signW * 0.65f, 0.26f, 0.06f, signY, 0.37f));
+                        plaque.Add(Box(signW, 0.92f, 0.16f, signY, 0.28f));
                         plaqueCol.Add(col);
-                        awning.Add(Box(signW + 0.2f, 0.13f, awnDepth, 1.72f, 0.30f + 0.5f * awnDepth));
+                        awning.Add(Box(signW + 0.2f, 0.13f, awnDepth, 2.85f, 0.85f));
                         awningCol.Add(awnCol);
                     }
                     if (i != door) continue;
@@ -126,7 +126,7 @@ namespace Zombera.GodotSpike
         {
             if (string.IsNullOrEmpty(use)) return false;
             use = use.ToLowerInvariant();
-            return use.Contains("commerc") || use.Contains("retail") || use.Contains("shop") || use.Contains("store") || use.Contains("office");
+            return use.Contains("commerc") || use.Contains("retail") || use.Contains("shop") || use.Contains("store") || use.Contains("office") || use.Contains("supermarket") || use.Contains("pharmacy") || use.Contains("hardware") || use.Contains("pub") || use.Contains("clinic") || use.Contains("post") || use.Contains("servo");
         }
 
         private void AddBoxPool(string name, List<Transform3D> xforms, Color albedo, float rough, float metal, Color? emission, float emissionE)
@@ -142,7 +142,7 @@ namespace Zombera.GodotSpike
         {
             var mat = new StandardMaterial3D { AlbedoColor = new Color(1f, 1f, 1f), Roughness = 0.75f, VertexColorUseAsAlbedo = true };
             var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseColors = true, Mesh = new BoxMesh { Size = Vector3.One, Material = mat }, InstanceCount = xforms.Count };
-            for (var i = 0; i < xforms.Count; i++) { mm.SetInstanceTransform(i, xforms[i]); mm.SetInstanceColor(i, cols[i]); }
+            for (var i = 0; i < xforms.Count; i++) { mm.SetInstanceTransform(i, xforms[i]); mm.SetInstanceColor(i, cols[i].SrgbToLinear()); }
             _root.AddChild(new MultiMeshInstance3D { Name = name, Multimesh = mm, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
         }
     }
