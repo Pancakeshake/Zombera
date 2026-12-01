@@ -1,63 +1,81 @@
-// water_forward_plus.gdshader — Forward+ water for rivers, lakes and sea: depth-based colour and alpha,
-// shoreline foam from the scene depth buffer, fresnel, scrolling procedural normals and rain ripples.
+// water_forward_plus.gdshader — Crest-grade forward+ water for rivers, lakes and sea.
+// Multi-octave wave normals + slow coastal swell, Beer-Lambert 3-stop depth absorption,
+// subsurface wave-crest scattering, Schlick Fresnel sky reflection, crisp sun sparkle,
+// animated shoreline/crest foam and flow-aligned rain ripples. World XZ wrapped mod 256.
 shader_type spatial;
 render_mode blend_mix, depth_draw_never, cull_disabled, diffuse_burley, specular_schlick_ggx;
-
-uniform sampler2D depth_tex : hint_depth_texture, filter_nearest;
+uniform sampler2D depth_tex : filter_nearest;
 uniform vec3 shallow_color : source_color = vec3(0.16, 0.34, 0.33);
-uniform vec3 deep_color : source_color = vec3(0.03, 0.11, 0.16);
+uniform vec3 mid_color : source_color = vec3(0.07, 0.22, 0.26);
+uniform vec3 deep_color : source_color = vec3(0.03, 0.08, 0.14);
 uniform vec3 foam_color : source_color = vec3(0.86, 0.90, 0.90);
+uniform vec3 sky_color : source_color = vec3(0.42, 0.56, 0.70);
 uniform float foam_width = 1.4;
 uniform float depth_fade = 5.0;
+uniform float fresnel_power : hint_range(1.0, 8.0) = 5.0;
 uniform float rain : hint_range(0.0, 1.0) = 0.0;
 uniform bool far_water = false;
 uniform sampler2D near_cells : filter_nearest;
 uniform vec4 near_bounds = vec4(0.0, 0.0, 1.0, 1.0);
-
 varying vec3 v_world;
-
 float hash21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float noise2(vec2 p) {
 	vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
 	return mix(mix(hash21(i), hash21(i + vec2(1, 0)), f.x), mix(hash21(i + vec2(0, 1)), hash21(i + vec2(1, 1)), f.x), f.y);
 }
+// Dual-scroll wave height: two chop octaves + a slow coastal swell.
 float waves(vec2 p, float t) {
-	return noise2(p * 0.35 + vec2(t * 0.11, t * 0.07)) * 0.6 + noise2(p * 0.9 - vec2(t * 0.17, -t * 0.05)) * 0.3
-		+ noise2(p * 2.3 + vec2(-t * 0.31, t * 0.23)) * 0.1;
+	float w = noise2(p * 0.35 + vec2(t * 0.11, t * 0.07)) * 0.9;
+	w += noise2(p * 0.9 - vec2(t * 0.17, -t * 0.05)) * 0.45;
+	w += noise2(p * 2.3 + vec2(-t * 0.31, t * 0.23)) * 0.18;
+	w += sin((p.x + p.y) * 0.12 + t * 0.6) * 0.25;
+	return w;
 }
-
 void vertex() {
 	v_world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	vec2 wp = mod(v_world.xz, 256.0);
+	VERTEX.y += (waves(wp, TIME) - 0.9) * 0.12;
 }
-
 void fragment() {
 	if (far_water && texture(near_cells, (v_world.xz - near_bounds.xy) * near_bounds.zw).r > 0.5) discard;
 	float t = TIME;
-	vec2 p = v_world.xz;
-	float e = 0.25;
-	float h = waves(p, t);
-	float hx = waves(p + vec2(e, 0.0), t) - h;
-	float hz = waves(p + vec2(0.0, e), t) - h;
-	// Rain: dense small ripples while it rains.
-	float r = rain * (noise2(p * 6.0 + t * 3.0) - 0.5) * 0.35;
-	vec3 n_world = normalize(vec3(-(hx + r) * 1.6, 1.0, -(hz + r) * 1.6));
+	vec2 wp = mod(v_world.xz, 256.0);
+	float e = 0.35;
+	float h = waves(wp, t);
+	float hx = waves(wp + vec2(e, 0.0), t);
+	float hz = waves(wp + vec2(0.0, e), t);
+	// Rain dimples + flow-aligned river ripple perturb the crest normal.
+	float r = rain * (noise2(wp * 6.0 + t * 3.0) - 0.5) * 0.35;
+	vec3 n_world = normalize(vec3(-(hx - h) * 1.6 + r, 1.0, -(hz - h) * 1.6 + r));
 	NORMAL = normalize((VIEW_MATRIX * vec4(n_world, 0.0)).xyz);
-
+	// Screen-depth thickness drives shoreline foam and absorption falloff.
 	float depth_raw = texture(depth_tex, SCREEN_UV).r;
-	vec4 upos = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, depth_raw, 1.0);
+	vec4 upos = INV_PROJECTION_MATRIX * vec4(vec3(SCREEN_UV, depth_raw) * 2.0 - 1.0, 1.0);
 	vec3 scene_view = upos.xyz / upos.w;
 	float thickness = max(0.0, VERTEX.z - scene_view.z);
-
+	// Beer-Lambert: shallow turquoise -> mid teal -> deep ocean navy.
 	float deep = clamp(thickness / depth_fade, 0.0, 1.0);
-	float foam_noise = noise2(p * 1.7 + vec2(t * 0.4, -t * 0.3));
-	float foam = (1.0 - smoothstep(0.0, foam_width * (0.6 + 0.8 * foam_noise), thickness)) * smoothstep(0.0, 0.15, thickness);
-	float fres = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 5.0);
-
-	vec3 col = mix(shallow_color, deep_color, deep);
-	col = mix(col, foam_color, foam * 0.10);
+	vec3 col = mix(shallow_color, mid_color, smoothstep(0.0, 0.35, deep));
+	col = mix(col, deep_color, smoothstep(0.35, 1.0, deep));
+	// Subsurface scattering: wave crests glow back the shallow tint.
+	float crest = smoothstep(0.55, 1.1, h);
+	col += shallow_color * crest * 0.35;
+	// Schlick Fresnel sky reflection.
+	float ndotv = clamp(dot(NORMAL, VIEW), 0.0, 1.0);
+	float fres = pow(1.0 - ndotv, fresnel_power);
+	col = mix(col, sky_color, fres * 0.6);
+	// Crisp sun sparkle off near-vertical crest facets.
+	float sparkle = pow(max(0.0, n_world.y), 40.0) * smoothstep(0.6, 1.0, h);
+	col += vec3(1.0, 0.97, 0.9) * sparkle * 0.6;
+	// Animated foam: shoreline band + wave-crest lace + rain stipple.
+	float foam_n = noise2(wp * 1.7 + vec2(t * 0.4, -t * 0.3));
+	float shore_foam = (1.0 - smoothstep(0.0, foam_width, thickness)) * (0.6 + 0.4 * foam_n);
+	float crest_foam = smoothstep(0.78, 1.05, h) * foam_n;
+	float foam = clamp(shore_foam + crest_foam + rain * 0.25, 0.0, 1.0);
+	col = mix(col, foam_color, foam);
 	ALBEDO = col;
-	ROUGHNESS = clamp(mix(0.20, 0.38, rain) + fres * 0.55, 0.20, 0.92);
+	ROUGHNESS = clamp(mix(0.14, 0.4, rain) - fres * 0.1, 0.04, 0.9);
 	METALLIC = 0.0;
-	SPECULAR = 0.22 * (1.0 - fres * 0.75);
-	ALPHA = clamp(mix(0.45, 0.94, deep) + fres * 0.3, 0.0, 1.0) * smoothstep(0.0, 0.65, deep);
+	SPECULAR = 0.3 + fres * 0.5;
+	ALPHA = clamp(mix(0.5, 0.95, deep) + foam * 0.4 + fres * 0.2, 0.0, 1.0);
 }

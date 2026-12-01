@@ -8,7 +8,7 @@ namespace Zombera.GodotSpike
 {
     public sealed partial class GodotStreetscapeDresser
     {
-        private static readonly string[] SignWords = { "MARKET", "CLINIC", "BAKERY", "CAFE", "TOOLS", "CHEMIST" };
+        private static readonly string[] SignWords = { "MARKET", "CLINIC", "BAKERY", "CAFE", "TOOLS", "CHEMIST", "DELI", "HARDWARE" };
         private static readonly Color[] SignWordBg =
         {
             new(0.18f, 0.48f, 0.24f), new(0.72f, 0.19f, 0.14f), new(0.80f, 0.60f, 0.16f),

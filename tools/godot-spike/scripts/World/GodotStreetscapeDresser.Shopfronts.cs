@@ -63,6 +63,7 @@ namespace Zombera.GodotSpike
             var sidewalk = new List<Transform3D>();
             var win = new List<Transform3D>(); var winCol = new List<Color>();
             var roof = new List<Transform3D>();
+            int signSeq = 0;
             foreach (var b in _scene.Buildings)
             {
                 if (hasCut && (b.X - cutX) * (b.X - cutX) + (b.Z - cutZ) * (b.Z - cutZ) < 24f * 24f) continue; // keep the shot-04 cutaway supermarket & its neighbours clear
@@ -123,7 +124,7 @@ namespace Zombera.GodotSpike
                         float signY = Mathf.Clamp(b.Height - (0.55f + 0.5f * h1), 2.75f, 4.10f);
                         plaque.Add(Box(signW, 0.78f + 0.4f * h1, 0.22f, signY, 0.34f)); plaqueCol.Add(col); // proud of the kit facade
                         // Crisp textured wordmark quad covering the board front (replaces fake cream lettering bars).
-                        int word = idx % tex.Length;
+                        int word = signSeq++ % tex.Length; // deterministic neighbor cycling: consecutive shops never repeat a sign word
                         var qbasis = new Basis(wRight * signW, Vector3.Up * (0.78f + 0.4f * h1), wOut);
                         signQuads[word].Add(new Transform3D(qbasis, new Vector3(cx + nx * 0.47f, gy + signY, cz + nz * 0.47f)));
                         accent.Add(Box(signW * 0.92f, 0.08f, 0.04f, signY - 0.52f, 0.48f)); accentCol.Add(awnCol); // accent trim stripe
