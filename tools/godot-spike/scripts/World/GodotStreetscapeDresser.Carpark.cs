@@ -138,10 +138,47 @@ namespace Zombera.GodotSpike
 
             var rotU = Mathf.Atan2(_carparkAxisU.X, _carparkAxisU.Y);
             AddBayStripesAndWheelStops(rotU, kerbMat);
-            AddEntryMarkings(rotU, driveCenterU, dU0, dU1, dV1);
+            AddSingleArrowEntryMarkings(rotU, driveCenterU, dU0, dU1, dV1);
             RenderAdjacentCommercialApproach(kerbMat);
             int parked = ParkCars();
             GD.Print($"[CARPARK] singleRow={_carparkSingleRow} apron={_carparkLenU:F1}x{_carparkLenV:F1}m drive={dV1 - _carparkLenV:F1}m centerU={driveCenterU:F1} parked={parked}");
+        }
+
+        // Crisp single inbound arrow clearly inside the carpark maneuvering aisle (removes crowded outer street-edge arrow).
+        private void AddSingleArrowEntryMarkings(float rotU, float driveCenterU, float dU0, float dU1, float dV1)
+        {
+            var whites = new List<Transform3D>();
+            var yellows = new List<Transform3D>();
+            float dV0 = MathF.Max(StallD + 0.45f, _carparkLenV - 1.65f);
+            float rotIntoLot = Mathf.Atan2(-_carparkAxisV.X, -_carparkAxisV.Y);
+            float aisleDepth = _carparkLenV - (StallD + 0.25f);
+
+            // ONE centered white inbound arrow clearly inside the carpark lot's maneuvering aisle.
+            float vAisleArrow = MathF.Min(_carparkLenV - 1.75f, StallD + MathF.Max(1.45f, aisleDepth * 0.56f));
+            AppendArrow(whites, driveCenterU, vAisleArrow, ApronLiftM + 0.022f, rotIntoLot, 0.92f);
+
+            if (_carparkSingleRow && aisleDepth >= 4.2f)
+                AppendAisleGuideDashes(whites, rotU, StallD + 0.25f + aisleDepth * 0.48f, driveCenterU);
+
+            float vThresh = MathF.Min(dV1 - 0.22f, _carparkKerbV + 0.25f);
+            float threshLift = DrivewayLiftAt(vThresh, dV0, dV1) + 0.022f;
+            for (var k = 0; k < 5; k++)
+            {
+                float u = Mathf.Lerp(dU0 + 0.55f, dU1 - 0.55f, k / 4f);
+                var p = _carparkOrigin + _carparkAxisU * u + _carparkAxisV * vThresh;
+                whites.Add(new Transform3D(
+                    new Basis(Vector3.Up, rotU) * Basis.FromScale(new Vector3(0.22f, 0.02f, 0.85f)),
+                    new Vector3(p.X, _ground.Sample(p.X, p.Y) + threshLift, p.Y)));
+            }
+
+            float vHatch = _carparkLenV - 1.15f;
+            AppendYellowHatch(yellows, 0.45f, MathF.Max(0.85f, dU0 - 0.35f), vHatch, rotU);
+            AppendYellowHatch(yellows, MathF.Min(_carparkLenU - 0.85f, dU1 + 0.35f), _carparkLenU - 0.45f, vHatch, rotU);
+
+            var whiteMat = new StandardMaterial3D { AlbedoColor = new Color(0.95f, 0.95f, 0.93f), ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded };
+            var yellowMat = new StandardMaterial3D { AlbedoColor = new Color(0.93f, 0.74f, 0.14f), ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded };
+            AddBoxMultiMesh("CarparkEntryArrow", whites, whiteMat, false);
+            AddBoxMultiMesh("CarparkYellowMarkings", yellows, yellowMat, false);
         }
 
         private void AddApronCurbs(float dU0, float dU1, Material kerbMat)
