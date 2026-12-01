@@ -1,0 +1,225 @@
+<#
+.SYNOPSIS
+  Modular helper functions for Get-GodotWorkflowBottlenecks.ps1 (EXP-050).
+  Extracts dynamic bottleneck recommendations, ranked bottleneck assembly, host hardware /
+  Red-Pen / multi-lane summaries, and all 26 autonomyGuards checks so Get-GodotWorkflowBottlenecks.ps1
+  stays cleanly <= 320 lines. Strictly Windows PowerShell 5.1 compatible.
+#>
+
+function Get-BottleneckRecMap([string]$ScriptsDir, [object]$PromotedIds) {
+    $promotedSet = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
+    foreach ($pidItem in @($PromotedIds)) { [void]$promotedSet.Add([string]$pidItem) }
+    $hasColdBootCaches = $promotedSet.Contains('EXP-022') -or (Test-Path -LiteralPath (Join-Path $ScriptsDir 'WorldCache\GodotStreetscapeDiskCache.cs'))
+    $hasActiveRenderOpt = $promotedSet.Contains('EXP-031') -or $promotedSet.Contains('EXP-036') -or (Test-Path -LiteralPath (Join-Path $ScriptsDir 'Ensure-Gate3QaTuning.ps1'))
+    $hasFastPlaytestOpt = $promotedSet.Contains('EXP-020')
+    return @{
+        qaColdBootMs     = $(if ($hasColdBootCaches) { 'Binary-cache GodotWorldSceneData (scene.json), pre-warm GodotKitLibrary GLB .res caches, and defer non-visible interior/vehicle init to trim remaining BuildWorldMs (<3s target).' } else { 'Binary-cache WorldSimSceneLoader.Load() + Streetscape/Kit/Road disk caches.' })
+        verifyPlaytestMs = $(if ($hasFastPlaytestOpt) { 'FastPlaytest (~6-7s) is already overlapped behind streaming critic tail; keep --fast-playtest active.' } else { 'Enable -FastPlaytest (--fast-playtest) to keep playtest <=10s hidden inside overlapped critic.' })
+        qaActiveRenderMs = $(if ($hasActiveRenderOpt) { 'Pre-warm interior/vehicle .res meshes on disk, trim teleport settle frames (40->24), and profile shot 07 storm rain GPU cost to push qaActiveRenderMs <14s.' } else { 'Reorder shot 03 first, enable async atomic PNG save, and cut non-teleport settle frames to 20.' })
+        criticMs         = 'Use 8-way zero-queue streaming (-StreamWorkers 8 on 16+ thread hosts) and move slowest straggler shot earlier using critique.json meta.streamTimings.'
+        buildMs          = 'Keep --no-restore -m parallel builds; split hot World/UI .csproj assemblies or skip upstream SimCore/WorldSim rebuilds when source hashes match.'
+    }
+}
+
+function Build-RankedBottlenecks([object[]]$ProjPhases, [hashtable]$RecMap, [double]$LaneAAvgSec, [double]$LaneASharePct, [double]$E2eDenomSec) {
+    $rankedRaw = New-Object System.Collections.ArrayList
+    if ($LaneAAvgSec -gt 360.0) {
+        [void]$rankedRaw.Add([pscustomobject]@{
+            phase = 'laneAInnerLoop'; scope = 'laneA-e2e'; ms = [int][math]::Round($LaneAAvgSec * 1000.0)
+            sec = [math]::Round($LaneAAvgSec, 2); pctOfE2e = $LaneASharePct
+            recommendation = 'Lane A inner loop dominates E2E round wall time (>6 min avg). Feed Build-GodotLaneAWorkpack.ps1 v2 (3-round trajectory + exact file:line anchors) into Dispatch-ClaudeLaneA.ps1 and sync HTTP /qa/plan into wt-godot-claude for <8s warm single-shot checks.'
+        })
+    }
+    foreach ($p in @($ProjPhases | Where-Object { $_.ms -gt 0 })) {
+        $pSec = [math]::Round($p.ms / 1000.0, 2)
+        [void]$rankedRaw.Add([pscustomobject]@{
+            phase = [string]$p.phase; scope = 'gate3'; ms = [int]$p.ms; sec = $pSec
+            pctOfE2e = [math]::Round(($pSec * 100.0) / $E2eDenomSec, 1)
+            recommendation = $(if ($RecMap.ContainsKey([string]$p.phase)) { $RecMap[[string]$p.phase] } else { '' })
+        })
+    }
+    $rankIdx = 0
+    return @($rankedRaw.ToArray() | Sort-Object ms -Descending | ForEach-Object {
+        $rankIdx++
+        [ordered]@{
+            rank = $rankIdx; phase = $_.phase; scope = $_.scope
+            ms = $_.ms; sec = $_.sec; pctOfE2e = $_.pctOfE2e; recommendation = $_.recommendation
+        }
+    })
+}
+
+function Get-GodotFastLoopSummary([string]$FactoryRoot) {
+    $fastBenchPath = Join-Path $FactoryRoot 'agy\exp027-fastshot-bench.json'
+    if (Test-Path -LiteralPath $fastBenchPath) {
+        try {
+            $fb = [System.IO.File]::ReadAllText($fastBenchPath) | ConvertFrom-Json
+            $twoMs = if ($null -ne $fb.fastTwoShotMs) { [double]$fb.fastTwoShotMs } else { 0.0 }
+            return [ordered]@{
+                fastSingleShotMs = [int]($(if ($null -ne $fb.fastSingleShotMs) { [double]$fb.fastSingleShotMs } else { 0.0 }))
+                fastTwoShotMs = [int]$twoMs
+                fastTwoShotWithBuildMs = [int]($(if ($null -ne $fb.fastTwoShotWithBuildMs) { [double]$fb.fastTwoShotWithBuildMs } else { 0.0 }))
+                perShotMs = [int]($(if ($null -ne $fb.perShotMs) { [double]$fb.perShotMs } else { 0.0 }))
+                resolution = [string]$fb.resolution
+                speedupVsCold95s = [math]::Round(95000.0 / [math]::Max(1.0, $twoMs), 1)
+            }
+        } catch {}
+    }
+    return $null
+}
+
+function Get-GodotDispatchSummaries([object[]]$Dispatches, [int]$TotalGateMs) {
+    $dList = @($Dispatches)
+    $dispatchStats = [ordered]@{ count = $dList.Count; avgDurationSec = $null; latestTaskId = $null; latestDurationSec = $null; latestExitCode = $null }
+    $recent = if ($dList.Count -gt 10) { @($dList[($dList.Count - 10)..($dList.Count - 1)]) } else { @($dList) }
+    $laneADispatch = [ordered]@{
+        recentDispatches = $recent.Count; avgDurationSec = 0.0; successRatePct = 0.0
+        watchdogKills = 0; salvageCount = 0; lastTaskId = ''; lastDurationSec = 0.0; lastExitCode = $null
+    }
+    if ($dList.Count -gt 0) {
+        $lastD = $dList[$dList.Count - 1]
+        $dispatchStats.avgDurationSec = [math]::Round((($dList | ForEach-Object { if ($null -ne $_.durationSec) { [double]$_.durationSec } else { 0.0 } } | Measure-Object -Average).Average), 2)
+        $dispatchStats.latestTaskId = [string]$lastD.taskId
+        $lastDur = if ($null -ne $lastD.durationSec) { [double]$lastD.durationSec } else { 0.0 }
+        $dispatchStats.latestDurationSec = [math]::Round($lastDur, 2)
+        $dispatchStats.latestExitCode = [int]$lastD.exitCode
+    }
+    if ($recent.Count -gt 0) {
+        $rLast = $recent[$recent.Count - 1]
+        $rAvg = (($recent | ForEach-Object { if ($null -ne $_.durationSec) { [double]$_.durationSec } else { 0.0 } } | Measure-Object -Average).Average)
+        $rOk = @($recent | Where-Object { ([int]$_.exitCode -eq 0) -and -not ([bool]$_.timedOut) }).Count
+        $rKills = @($recent | Where-Object { ([bool]$_.timedOut) -or ([int]$_.exitCode -eq 124) }).Count
+        $rSalv = @($recent | Where-Object { [bool]$_.salvaged }).Count
+        $laneADispatch.avgDurationSec = [math]::Round($rAvg, 2)
+        $laneADispatch.successRatePct = [math]::Round(($rOk * 100.0) / $recent.Count, 1)
+        $laneADispatch.watchdogKills = $rKills; $laneADispatch.salvageCount = $rSalv
+        $laneADispatch.lastTaskId = [string]$rLast.taskId
+        $rLastDur = if ($null -ne $rLast.durationSec) { [double]$rLast.durationSec } else { 0.0 }
+        $laneADispatch.lastDurationSec = [math]::Round($rLastDur, 2)
+        $laneADispatch.lastExitCode = [int]$rLast.exitCode
+    }
+    $latestGate3Sec = [math]::Round($TotalGateMs / 1000.0, 2)
+    $e2eTotalSec = [double]$laneADispatch.avgDurationSec + $latestGate3Sec
+    $e2eRoundMin = [math]::Round($e2eTotalSec / 60.0, 2)
+    $e2eDenomSec = if ($e2eTotalSec -gt 0.0) { $e2eTotalSec } else { 1.0 }
+    $laneADispatch['latestGate3Sec'] = $latestGate3Sec
+    $laneADispatch['e2eRoundMin'] = $e2eRoundMin
+    $laneADispatch['laneASharePct'] = [math]::Round(([double]$laneADispatch.avgDurationSec * 100.0) / $e2eDenomSec, 1)
+    $feVals = @($dList | Where-Object { $p = $_.PSObject.Properties['firstEditSec']; $null -ne $p -and $null -ne $p.Value -and [double]$p.Value -ge 0 } | ForEach-Object { [double]$_.firstEditSec })
+    $wpInjCount = @($dList | Where-Object { $p = $_.PSObject.Properties['workpackInjected']; $null -ne $p -and [bool]$p.Value }).Count
+    $laneAWarmup = [ordered]@{
+        samples = $feVals.Count; workpackInjectedSamples = $wpInjCount
+        avgFirstEditSec = $(if ($feVals.Count -gt 0) { [math]::Round((($feVals | Measure-Object -Average).Average), 2) } else { $null })
+        lastFirstEditSec = $(if ($feVals.Count -gt 0) { [math]::Round($feVals[$feVals.Count - 1], 2) } else { $null })
+    }
+    return [pscustomobject]@{ DispatchStats = $dispatchStats; LaneADispatch = $laneADispatch; LaneAWarmup = $laneAWarmup; LatestGate3Sec = $latestGate3Sec; E2eRoundMin = $e2eRoundMin; E2eDenomSec = $e2eDenomSec }
+}
+
+function Get-GodotHostHardwareSummary() {
+    $cpuName = try { ([string](Get-ItemProperty 'HKLM:\HARDWARE\DESCRIPTION\System\CentralProcessor\0' -ErrorAction Stop).ProcessorNameString).Trim() } catch { 'Unknown CPU' }
+    $logicalCores = [Environment]::ProcessorCount
+    $ramGb = try { [math]::Round((Get-CimInstance Win32_ComputerSystem -Property TotalPhysicalMemory -ErrorAction Stop).TotalPhysicalMemory / 1GB, 1) } catch { 0.0 }
+    return [ordered]@{ cpuName = $cpuName; logicalCores = $logicalCores; ramGb = $ramGb }
+}
+
+function Get-GodotUserRedPenSummary([string]$FactoryRoot) {
+    $rpSumPath = Join-Path $FactoryRoot 'user-redpen-inbox\inbox-summary.json'
+    if (Test-Path -LiteralPath $rpSumPath) {
+        try {
+            $rps = [System.IO.File]::ReadAllText($rpSumPath) | ConvertFrom-Json
+            return [ordered]@{ openCount = [int]$rps.openCount; triagedCount = [int]$rps.triagedCount; fixedCount = [int]$rps.fixedCount }
+        } catch {}
+    }
+    return $null
+}
+
+function Get-GodotClaudeMultiLaneSummary([string]$FactoryRoot, [object[]]$Dispatches, [object]$DispatchStats) {
+    $wtSet = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
+    foreach ($d in @($Dispatches)) {
+        $wp = $d.PSObject.Properties['worktree']
+        $wVal = if ($null -ne $wp -and -not [string]::IsNullOrWhiteSpace([string]$wp.Value)) { [string]$wp.Value } else { 'A:\ZomberaTemp\wt-godot-claude' }
+        [void]$wtSet.Add($wVal)
+    }
+    $liveDirPath = Join-Path $FactoryRoot 'claude\cli-runs'
+    $activeLiveRuns = 0; $liveCutoff = (Get-Date).AddMinutes(-5)
+    if (Test-Path -LiteralPath $liveDirPath) {
+        foreach ($lf in @(Get-ChildItem -LiteralPath $liveDirPath -Filter '*-live.txt' -File -ErrorAction SilentlyContinue | Where-Object { $_.LastWriteTime -ge $liveCutoff })) {
+            if (([System.IO.File]::ReadAllText($lf.FullName)) -notmatch 'type=(exited|timed_out)') { $activeLiveRuns++ }
+        }
+    }
+    return [ordered]@{ totalDispatches = @($Dispatches).Count; distinctWorktrees = $wtSet.Count; activeLiveRuns = $activeLiveRuns; avgDurationSec = $DispatchStats.avgDurationSec }
+}
+
+function Get-GodotAutonomyGuardsReport([string]$ScriptsDir, [object]$FastLoop) {
+    $dispatchScriptPath = Join-Path $ScriptsDir 'Dispatch-ClaudeLaneA.ps1'
+    $guardMaxMin = 25; $guardIdleMin = 15; $hasAntiPoll = $false; $hasFastShotRule = $false
+    $hasAutoSalvage = $false; $hasDynamicRule6 = $false; $hasWorkpackAutoInject = $false
+    $hasThinkingStallFastFail = $false; $hasMultiWorktreeDispatch = $false
+    if (Test-Path -LiteralPath $dispatchScriptPath) {
+        $dTxt = [System.IO.File]::ReadAllText($dispatchScriptPath)
+        $mMax = [regex]::Match($dTxt, '\[int\]\$MaxMinutes\s*=\s*(\d+)')
+        if ($mMax.Success) { $guardMaxMin = [int]$mMax.Groups[1].Value }
+        $mIdle = [regex]::Match($dTxt, '\[int\]\$IdleBashLimitMinutes\s*=\s*(\d+)')
+        if ($mIdle.Success) { $guardIdleMin = [int]$mIdle.Groups[1].Value }
+        $hasAntiPoll = ($dTxt -match 'NEVER POLL OR WAIT FOR BACKGROUND PROCESSES')
+        $hasFastShotRule = ($dTxt -match 'Capture-GodotSingleShotFast\.ps1')
+        $hasAutoSalvage = ($dTxt -match '\$AutoSalvageCommit')
+        $hasDynamicRule6 = ($dTxt -match 'Test-WorktreeHasHttpQaPlan')
+        $hasWorkpackAutoInject = ($dTxt -match '\$WorkpackFile') -and ($dTxt -match 'Auto-Injected Lane A Workpack')
+        $hasThinkingStallFastFail = ($dTxt -match '\$NoEditFastFailMinutes') -and ($dTxt -match 'thinking_stall_no_edits_')
+        $hasMultiWorktreeDispatch = ($dTxt -match '\[string\]\$Worktree\b') -and ($dTxt -match '\[switch\]\$ZeroGpu\b') -and ($dTxt -match 'zeroGpu\s*=')
+    }
+    $invScriptPath  = Join-Path $ScriptsDir 'Verify-GodotVisualInvariants.ps1'
+    $mergeScriptPath = Join-Path $ScriptsDir 'Invoke-GodotGate3MergeAndRun.ps1'
+    $criticParPath  = Join-Path $ScriptsDir 'Run-CodexGodotCriticParallel.ps1'
+    $fastShotPath   = Join-Path $ScriptsDir 'Capture-GodotSingleShotFast.ps1'
+    $workpackPath   = Join-Path $ScriptsDir 'Build-GodotLaneAWorkpack.ps1'
+    $pngAsyncPath   = Join-Path $ScriptsDir 'ZomberaMain.PngAsync.cs'
+    $qaTunePath     = Join-Path $ScriptsDir 'Ensure-Gate3QaTuning.ps1'
+    $cycleScriptPath = Join-Path $ScriptsDir 'Run-GodotMarathonCycle.ps1'
+    $triagePath     = Join-Path $ScriptsDir 'Triage-UserRedPenInbox.ps1'
+    $fleetGate3Path = Join-Path $ScriptsDir 'Run-GodotFleetAndGate3.ps1'
+
+    $mergeScriptTxt = if (Test-Path -LiteralPath $mergeScriptPath) { [System.IO.File]::ReadAllText($mergeScriptPath) } else { '' }
+    $criticParTxt   = if (Test-Path -LiteralPath $criticParPath)   { [System.IO.File]::ReadAllText($criticParPath) }   else { '' }
+    $cycleScriptTxt = if (Test-Path -LiteralPath $cycleScriptPath) { [System.IO.File]::ReadAllText($cycleScriptPath) } else { '' }
+    $triageTxt      = if (Test-Path -LiteralPath $triagePath)      { [System.IO.File]::ReadAllText($triagePath) }      else { '' }
+    $qaTuneTxt      = if (Test-Path -LiteralPath $qaTunePath)      { [System.IO.File]::ReadAllText($qaTunePath) }      else { '' }
+
+    $laneADispatchGuard = [ordered]@{
+        maxMinutes = $guardMaxMin; idleBashLimitMinutes = $guardIdleMin
+        antiBlenderPollRule = $hasAntiPoll; fastSingleShotRule = $hasFastShotRule
+        dynamicRule6CapabilityGate = $hasDynamicRule6; watchdogAutoSalvage = $hasAutoSalvage
+        fastSingleShotMs = $(if ($null -ne $FastLoop) { $FastLoop.fastSingleShotMs } else { $null })
+        fastTwoShotMs = $(if ($null -ne $FastLoop) { $FastLoop.fastTwoShotMs } else { $null })
+        fastSingleShotTool = 'Capture-GodotSingleShotFast.ps1'
+    }
+    $autonomyGuards = [ordered]@{
+        visualInvariantsGate = (Test-Path -LiteralPath $invScriptPath)
+        watchdogAutoSalvage = $hasAutoSalvage
+        perfRegressionGuard = ($mergeScriptTxt -match 'gate3-baseline\.json')
+        crlfMergeGuard = ($mergeScriptTxt -match 'ignore-cr-at-eol')
+        deltaAnchoredCritic = ($criticParTxt -match 'DELTA ANCHOR')
+        streamingCriticPipeline = ($criticParTxt -match '\$CaptureDoneFile')
+        fullEightWayStreamCritic = ($criticParTxt -match 'Clamp-Int \$effectiveReqWorkers 1 8')
+        fastShotCapabilityGuard = (Test-Path -LiteralPath $fastShotPath) -and ([System.IO.File]::ReadAllText($fastShotPath) -match 'http_qa_plan_not_present_in_worktree')
+        e2eBottleneckTelemetry = $true
+        laneAContextWorkpack = (Test-Path -LiteralPath $workpackPath)
+        asyncAtomicPngSave = (Test-Path -LiteralPath $pngAsyncPath) -and (Test-Path -LiteralPath $qaTunePath)
+        asymmetricRefResize = ($criticParTxt -match '\$RefUploadMaxWidth')
+        streetscapeDiskCache = (Test-Path -LiteralPath (Join-Path $ScriptsDir 'WorldCache\GodotStreetscapeDiskCache.cs')) -and (Test-Path -LiteralPath (Join-Path $ScriptsDir 'Ensure-Gate3StreetCache.ps1'))
+        parallelTerrainAndKitCache = (Test-Path -LiteralPath (Join-Path $ScriptsDir 'WorldCache\GodotKitAssignDiskCache.cs')) -and (Test-Path -LiteralPath (Join-Path $ScriptsDir 'WorldCache\GodotTerrainFastBuild.cs')) -and (Test-Path -LiteralPath (Join-Path $ScriptsDir 'Ensure-Gate3TerrainFast.ps1'))
+        roadMeshDiskCache = (Test-Path -LiteralPath (Join-Path $ScriptsDir 'WorldCache\GodotRoadMeshDiskCache.cs')) -and (Test-Path -LiteralPath (Join-Path $ScriptsDir 'Ensure-Gate3RoadCache.ps1'))
+        selfTuningCriticOrder = ($qaTuneTxt -match '\$PrevCritiquePath') -and ($mergeScriptTxt -match '-PrevCritiquePath')
+        laneAWorkpackAutoInject = $hasWorkpackAutoInject
+        perWorkerCriticTimeoutRetry = ($criticParTxt -match '\$WorkerTimeoutSeconds') -and ($criticParTxt -match 'STREAM_CRITIC_RETRY')
+        incrementalNoDepsBuild = ($mergeScriptTxt -match 'noDepsEligible') -and ($cycleScriptTxt -match '--no-dependencies')
+        userRedPenFixedArchive = ($triageTxt -match '\$MarkFixed') -and ($triageTxt -match 'inbox-summary\.json')
+        thinkingStallFastFail = $hasThinkingStallFastFail
+        multiWorktreeClaudeDispatch = $hasMultiWorktreeDispatch
+        alwaysWriteWorkpackAndMetrics = ($cycleScriptTxt -match 'PLAYTEST_GATE_FAIL') -and ($cycleScriptTxt -match 'playtestOk\s*=') -and ($mergeScriptTxt -match 'GATE3_DEFERRED_FAIL')
+        fleetAutoMergerReady = (Test-Path -LiteralPath (Join-Path $ScriptsDir 'Merge-GodotMarathonFleet.ps1') -PathType Leaf)
+        godotCrashFailFastReady = ($cycleScriptTxt -match 'Wait-GodotQaWithCrashFailFast') -and ($mergeScriptTxt -match 'GATE3_PREFLIGHT_ABORT')
+        oneCommandFleetGate3Ready = (Test-Path -LiteralPath $fleetGate3Path -PathType Leaf) -and ([System.IO.File]::ReadAllText($fleetGate3Path) -match 'Merge-GodotMarathonFleet\.ps1')
+    }
+    return [pscustomobject]@{ LaneADispatchGuard = $laneADispatchGuard; AutonomyGuards = $autonomyGuards }
+}
