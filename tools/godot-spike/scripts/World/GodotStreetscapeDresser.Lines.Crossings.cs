@@ -41,28 +41,32 @@ namespace Zombera.GodotSpike
         {
             if (!_hasCarpark) return false;
             float dx = x - _carparkOrigin.X, dz = z - _carparkOrigin.Y;
-            float u = dx * _carparkAxisU.X + dz * _carparkAxisU.Y;
-            float v = dx * _carparkAxisV.X + dz * _carparkAxisV.Y;
-            return MathF.Abs(u - driveCenterU) <= DrivewayWidthM * 0.5f + padU
-                && v >= _carparkWalkInV - 1.5f && v <= _carparkDriveEndV + padV;
+            float u = dx * _carparkAxisU.X + dz * _carparkAxisU.Y, v = dx * _carparkAxisV.X + dz * _carparkAxisV.Y;
+            return MathF.Abs(u - driveCenterU) <= DrivewayWidthM * 0.5f + padU && v >= _carparkWalkInV - 1.5f && v <= _carparkDriveEndV + padV;
         }
 
-        // R36-A3 (03 #6): Replaces dark untextured CarparkDriveway with one seamless world-space road_asphalt.gdshader ramp
-        // (exact street asphalt tone/grain/+Y normal, CastShadow=Off, feathered cleanly below ZomberaRoads -> ZERO dark strip!),
-        // framed by solid 3D flared concrete curb return wings and dashed light-concrete pedestrian continuity strips!
+        // R37-A3 (03 #6): Underground overhead utility pole/wires across commercial carpark streetfront so diagonal black
+        // cables never project as a dark band across the driveway kerb mouth [411,755,484,794].
+        private bool IsInCarparkOverheadClearance(float x, float z)
+        {
+            if (!_hasCarpark) return false;
+            float dx = x - _carparkOrigin.X, dz = z - _carparkOrigin.Y;
+            float u = dx * _carparkAxisU.X + dz * _carparkAxisU.Y, v = dx * _carparkAxisV.X + dz * _carparkAxisV.Y;
+            return u >= -8f && u <= _carparkLenU + 8f && v >= _carparkLenV - 4f && v <= _carparkKerbV + 22f;
+        }
+
+        // R37-A3 (03 #6): Seamless world-space road_asphalt.gdshader carpark crossover using local terrain lift (unburies
+        // all 5 crisp white kerb threshold dashes uniformly +2.2cm above ramp, zero road skirt seam), framed by 3D curb wings.
         private void EmitCarparkDroppedKerbApron(
             float driveU, List<Transform3D> curbXf, List<Color> curbCol, List<Transform3D> fogXf, List<Color> fogCol)
         {
             if (!_hasCarpark) return;
             var rightVec = new Vector3(_carparkAxisV.Y, 0f, -_carparkAxisV.X).Normalized(); // det(right, +Y, axisV) = +1
             var fwdFlat = new Vector3(_carparkAxisV.X, 0f, _carparkAxisV.Y).Normalized();
-            var kerbMid = _carparkOrigin + _carparkAxisU * driveU + _carparkAxisV * _carparkKerbV;
-            float kerbRoadY = SampleNearestRoadDeckY(kerbMid.X, kerbMid.Y);
             float rampV0 = _carparkWalkInV - 0.40f, flareV0 = MathF.Max(StallD + 0.45f, _carparkLenV - 1.65f);
             float dV1 = ClampDrivewayToRoadShoulder(driveU, _carparkDriveEndV);
-            BuildSeamlessCarparkDrivewayMesh(driveU, rampV0, flareV0, dV1, kerbRoadY);
+            BuildSeamlessCarparkDrivewayMesh(driveU, rampV0, flareV0, dV1);
 
-            // Solid 3D pale-concrete curb return wings hugging the flared footpath-to-kerb sides seamlessly (zero road boxes!)
             float wStart = _carparkWalkInV - 0.10f, wEnd = _carparkKerbV + 0.24f;
             var wingCol = new Color(0.68f, 0.66f, 0.63f);
             for (var i = 0; i < 5; i++)
@@ -72,7 +76,7 @@ namespace Zombera.GodotSpike
                 float halfW = DrivewayWidthM * 0.5f + 0.55f * (ft * ft);
                 var p0 = _carparkOrigin + _carparkAxisU * driveU + _carparkAxisV * v0;
                 var p1 = _carparkOrigin + _carparkAxisU * driveU + _carparkAxisV * v1;
-                float y0 = CarparkApronTopY(p0.X, p0.Y, v0, rampV0, dV1, kerbRoadY), y1 = CarparkApronTopY(p1.X, p1.Y, v1, rampV0, dV1, kerbRoadY);
+                float y0 = CarparkApronTopY(p0.X, p0.Y, v0, rampV0, dV1), y1 = CarparkApronTopY(p1.X, p1.Y, v1, rampV0, dV1);
                 var fwd3D = new Vector3(p1.X - p0.X, y1 - y0, p1.Y - p0.Y);
                 float len3D = MathF.Max(0.1f, fwd3D.Length()); fwd3D /= len3D;
                 var upVec = fwd3D.Cross(rightVec).Normalized();
@@ -84,19 +88,18 @@ namespace Zombera.GodotSpike
                 }
             }
 
-            // Two subtle dashed light-concrete pedestrian-route continuity strips along exact sidewalk edges
             var pedCol = new Color(0.68f, 0.67f, 0.64f);
             float[] borderVs = { _carparkWalkInV + 0.16f, _carparkWalkInV + 1.44f };
             for (var b = 0; b < borderVs.Length; b++)
             for (var d = 0; d < 6; d++)
             {
                 var dp = _carparkOrigin + _carparkAxisU * (driveU - 2.80f + d * 1.12f) + _carparkAxisV * borderVs[b];
-                float dy = CarparkApronTopY(dp.X, dp.Y, borderVs[b], rampV0, dV1, kerbRoadY) + 0.012f;
+                float dy = CarparkApronTopY(dp.X, dp.Y, borderVs[b], rampV0, dV1) + 0.012f;
                 fogXf.Add(RoadStrip(dp.X, dy, dp.Y, rightVec, Vector3.Up, fwdFlat, 0.70f, 0.014f, 0.14f)); fogCol.Add(pedCol);
             }
         }
 
-        private void BuildSeamlessCarparkDrivewayMesh(float driveU, float rampV0, float flareV0, float dV1, float kerbRoadY)
+        private void BuildSeamlessCarparkDrivewayMesh(float driveU, float rampV0, float flareV0, float dV1)
         {
             var driveNode = _root?.GetNodeOrNull<MeshInstance3D>("CarparkDriveway");
             if (driveNode == null || dV1 <= rampV0 + 0.4f) return;
@@ -110,7 +113,7 @@ namespace Zombera.GodotSpike
                 for (var iu = 0; iu <= segU; iu++)
                 {
                     var p = _carparkOrigin + _carparkAxisU * Mathf.Lerp(dU0 - 0.55f * ft, dU1 + 0.55f * ft, iu / (float)segU) + _carparkAxisV * v;
-                    grid[iu, iv] = new Vector3(p.X, CarparkApronTopY(p.X, p.Y, v, rampV0, dV1, kerbRoadY), p.Y);
+                    grid[iu, iv] = new Vector3(p.X, CarparkApronTopY(p.X, p.Y, v, rampV0, dV1), p.Y);
                 }
             }
             var st = new SurfaceTool(); st.Begin(Mesh.PrimitiveType.Triangles);
@@ -124,8 +127,7 @@ namespace Zombera.GodotSpike
             var mesh = st.Commit();
             var shader = GD.Load<Shader>("res://shaders/road_asphalt.gdshader");
             mesh.SurfaceSetMaterial(0, shader != null ? (Material)new ShaderMaterial { Shader = shader } : new StandardMaterial3D { AlbedoColor = roadCol, Roughness = 0.88f });
-            driveNode.Mesh = mesh;
-            driveNode.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
+            driveNode.Mesh = mesh; driveNode.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
         }
 
         private static void EmitAsphaltTri(SurfaceTool st, Vector3 a, Vector3 b, Vector3 c, Color col)
@@ -136,13 +138,13 @@ namespace Zombera.GodotSpike
             st.SetColor(col); st.SetNormal(Vector3.Up); st.AddVertex(c);
         }
 
-        private float CarparkApronTopY(float x, float z, float v, float vStart, float vEnd, float kerbRoadY)
+        private float CarparkApronTopY(float x, float z, float v, float vStart, float vEnd)
         {
-            float g = _ground.Sample(x, z), crown = Mathf.Max(g + SidewalkOverpassLiftM + 0.004f, kerbRoadY + 0.174f);
+            float g = _ground.Sample(x, z), crown = g + SidewalkOverpassLiftM + 0.004f;
             if (v < _carparkWalkInV) { float t = Math.Clamp((v - vStart) / MathF.Max(0.2f, _carparkWalkInV - vStart), 0f, 1f); return Mathf.Lerp(g + ApronLiftM + 0.008f, crown, t * t * (3f - 2f * t)); }
             if (v <= _carparkKerbV) return crown;
             float tr = Math.Clamp((v - _carparkKerbV) / MathF.Max(0.25f, vEnd - _carparkKerbV), 0f, 1f);
-            return Mathf.Lerp(crown, Mathf.Min(g + RoadShoulderLiftM - 0.018f, kerbRoadY - 0.015f), tr);
+            return Mathf.Lerp(crown, g + RoadShoulderLiftM - 0.015f, tr);
         }
 
         private void EmitCurbsideBayMarkings(
