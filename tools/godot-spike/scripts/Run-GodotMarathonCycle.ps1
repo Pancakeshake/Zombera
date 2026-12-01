@@ -180,9 +180,9 @@ if ($QaSuite) {
     if (Test-Path -LiteralPath $captureDoneFlag) { Remove-Item -LiteralPath $captureDoneFlag -Force -ErrorAction SilentlyContinue }
     # Remove any stale PNGs from a prior run in same directory so streaming critic only sees fresh captures
     if ($useStreamCritic) {
-        $effectiveStreamWorkers = if ($StreamWorkers -gt 0) { $StreamWorkers } else { 6 }
+        $effectiveStreamWorkers = if ($StreamWorkers -gt 0) { $StreamWorkers } else { 4 }
         Get-ChildItem -LiteralPath $qaOut -Filter '*.png' -File -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue
-        Write-Host "[STREAM_CRITIC_START] Launching pipelined Codex critic (${effectiveStreamWorkers}w stream + 90s worker timeout/retry + partial rescue + 750ms stagger + 854px ref) alongside Godot QA capture (flag=$captureDoneFlag)"
+        Write-Host "[STREAM_CRITIC_START] Launching pipelined Codex critic (${effectiveStreamWorkers}w stream + 120s worker timeout/retry + 150s partial rescue + 1500ms stagger + 854px ref) alongside Godot QA capture (flag=$captureDoneFlag)"
         $scArgs = @($parallelCritic, '-RoundDir', $qaOut, '-Gate', "$Gate", '-StreamWorkers', "$effectiveStreamWorkers", '-CaptureDoneFile', $captureDoneFlag)
         if ($resolvedPrevRoundDir -ne '') { $scArgs += @('-PrevRoundDir', $resolvedPrevRoundDir) }
         $streamedCriticJob = Start-AsyncPsJob $scArgs
@@ -274,7 +274,13 @@ if ($VerifyPlaytest -and $wantCritic) {
     $criticExec = if ($useParallel) { $parallelCritic } else { $serialCritic }
 
     $playJob = Start-AsyncPsJob $playArgs
-    $criticJob = if ($null -ne $streamedCriticJob) { $streamedCriticJob } elseif (Test-Path -LiteralPath $criticExec) { Start-AsyncPsJob @($criticExec, '-RoundDir', $qaOut, '-Gate', "$Gate") } else { $null }
+    $criticJob = if ($null -ne $streamedCriticJob) { $streamedCriticJob } elseif (Test-Path -LiteralPath $criticExec) {
+        $nsArgs = @($criticExec, '-RoundDir', $qaOut, '-Gate', "$Gate")
+        if ($resolvedPrevRoundDir -ne '') {
+            if ($useParallel -or (Ensure-SerialCriticDeltaAnchor $criticExec)) { $nsArgs += @('-PrevRoundDir', $resolvedPrevRoundDir) }
+        }
+        Start-AsyncPsJob $nsArgs
+    } else { $null }
     $postCriticDone = $false
     try {
         while ($true) {

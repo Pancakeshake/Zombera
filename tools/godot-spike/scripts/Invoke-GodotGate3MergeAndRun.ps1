@@ -13,7 +13,7 @@ param(
     [int]$BenchmarkFrames = 120,
     [int]$FastVisualFrames = 0,
     [int]$Gate = 3,
-    [int]$StreamWorkers = 6,
+    [int]$StreamWorkers = 4,
     [switch]$DryRun,
     [switch]$SkipCritic,
     [switch]$ForceSmoke,
@@ -83,7 +83,7 @@ $agySha = Resolve-Sha $AgyRef
 $effectiveFrames = if ($FastVisualFrames -gt 0) { $FastVisualFrames } else { $BenchmarkFrames }
 $skipSmokeEffective = (-not $ForceSmoke -and $Gate -ge 3)
 $fastPlaytestEffective = (-not $FullWorldPlaytest -and $Gate -ge 3)
-$streamWorkersEffective = if ($StreamWorkers -gt 0) { $StreamWorkers } else { 6 }
+$streamWorkersEffective = if ($StreamWorkers -gt 0) { $StreamWorkers } else { 4 }
 $noDepsEligible = (Get-UpstreamLibsState $wt).DllsUpToDate
 $intRoot = Join-Path $factoryRoot 'integrated'
 $curRoundNum = if ($RoundTag -match '(\d+)$') { [int]$Matches[1] } else { [int]::MaxValue }
@@ -170,7 +170,7 @@ function Ensure-CriticRoundDirSupport([string]$WorktreeDir) {
     $full = Join-Path $WorktreeDir ($rel -replace '/', '\')
     if (-not (Test-Path -LiteralPath $full)) { return }
     $rawTxt = [System.IO.File]::ReadAllText($full)
-    if ($rawTxt -match '\[string\]\$RoundDir\b') { return }
+    if ($rawTxt -match '\[string\]\$RoundDir\b') { $null = Ensure-SerialCriticDeltaAnchor $full; return }
 
     $norm = $rawTxt.Replace("`r`n", "`n")
     $paramRegex = '(\[int\]\$Round\s*=\s*0,)'
@@ -198,6 +198,7 @@ if (-not [string]::IsNullOrWhiteSpace($RoundDir)) {
     if (-not (Get-Command -Name $full).Parameters.ContainsKey('RoundDir')) {
         throw "Ensure-CriticRoundDirSupport: -RoundDir verification FAILED after patching $full"
     }
+    $null = Ensure-SerialCriticDeltaAnchor $full
 }
 
 Write-Host "[GATE3_MERGE] Plan: $integratedBranch = $AgyRef ($agySha) + $ClaudeRef ($claudeSha) -> $outDir"

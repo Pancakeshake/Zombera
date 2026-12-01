@@ -54,9 +54,9 @@ void fragment() {
         }
     }
 
-    float macro = fbm(v_world_pos.xz * 0.018);
-    float mid = fbm(v_world_pos.xz * 0.11);
-    float micro = noise2(v_world_pos.xz * 1.4);
+    float macro = fbm(mod(v_world_pos.xz, 256.0) * 0.018);
+    float mid = fbm(mod(v_world_pos.xz, 256.0) * 0.11);
+    float micro = noise2(mod(v_world_pos.xz, 256.0) * 1.4);
 
     float slope = 1.0 - clamp(v_world_norm.y, 0.0, 1.0);
     float rock_mask = smoothstep(0.14, 0.36, slope + (mid - 0.5) * 0.08);

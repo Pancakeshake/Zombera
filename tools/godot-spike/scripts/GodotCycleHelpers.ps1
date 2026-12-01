@@ -56,18 +56,79 @@ function Resolve-PrevGateRoundDir([string]$RoundDir, [string]$ExplicitPrevDir) {
     return ''
 }
 
+# EXP-055: Idempotently wire optional -PrevRoundDir delta-anchoring into Track A's serial Run-CodexGodotCritic.ps1
+# so even worst-case serial fallback preserves R(N-1) score/defect anchoring (PrevRoundDirForwarded=True).
+function Ensure-SerialCriticDeltaAnchor([string]$SerialCriticPath) {
+    if ([string]::IsNullOrWhiteSpace($SerialCriticPath) -or -not (Test-Path -LiteralPath $SerialCriticPath -PathType Leaf)) { return $false }
+    $raw = [System.IO.File]::ReadAllText($SerialCriticPath)
+    if ($raw -match '\[string\]\$PrevRoundDir\b') { return $true }
+    $norm = $raw.Replace("`r`n", "`n")
+    $paramAnchor = if ($norm -match '\[string\]\$RoundDir\s*=\s*''''') { '(\[string\]\$RoundDir\s*=\s*'''')' }
+        elseif ($norm -match '\[int\]\$Gate\s*=\s*\d+') { '(\[int\]\$Gate\s*=\s*\d+)' } else { '' }
+    if ($paramAnchor -eq '' -or -not $norm.Contains('$prompt = @"')) { return $false }
+    $norm = [regex]::Replace($norm, $paramAnchor, "`$1,`n    [string]`$`$PrevRoundDir = ''", 1)
+    $deltaLoader = @'
+$deltaBlock = ''; $deltaRule = ''
+$prevDirEff = ''
+if (-not [string]::IsNullOrWhiteSpace($PrevRoundDir) -and (Test-Path -LiteralPath (Join-Path $PrevRoundDir 'critique.json'))) {
+    $prevDirEff = $PrevRoundDir
+} else {
+    $curLeaf = Split-Path -Leaf $roundDir; $curParent = Split-Path -Parent $roundDir
+    $mPrev = [regex]::Match($curLeaf, '^(gate-3-r)(\d+)$')
+    if ($mPrev.Success -and $curParent) {
+        for ($pn = ([int]$mPrev.Groups[2].Value) - 1; $pn -ge 1; $pn--) {
+            $cand = Join-Path $curParent ("$($mPrev.Groups[1].Value)$pn")
+            if (Test-Path -LiteralPath (Join-Path $cand 'critique.json')) { $prevDirEff = $cand; break }
+        }
+    }
+}
+if ($prevDirEff -ne '') {
+    try {
+        $prevTag = Split-Path -Leaf $prevDirEff
+        $pc = Get-Content -LiteralPath (Join-Path $prevDirEff 'critique.json') -Raw | ConvertFrom-Json
+        $pDefs = @{}
+        foreach ($df in @($pc.defects)) {
+            if ($null -eq $df -or [string]::IsNullOrWhiteSpace($df.image)) { continue }
+            $k = [string]$df.image
+            if (-not $pDefs.ContainsKey($k)) { $pDefs[$k] = New-Object System.Collections.ArrayList }
+            [void]$pDefs[$k].Add("[$(([string]$df.severity).ToUpperInvariant())] $($df.title)")
+        }
+        $dLines = New-Object System.Collections.ArrayList
+        foreach ($ss in @($pc.shotScores)) {
+            if ($null -eq $ss -or [string]::IsNullOrWhiteSpace($ss.image)) { continue }
+            $k = [string]$ss.image
+            $dt = if ($pDefs.ContainsKey($k)) { ($pDefs[$k].ToArray() -join '; ') } else { 'none listed' }
+            [void]$dLines.Add("- ${k}: prevScore=$($ss.score)/100 | prior defects: $dt")
+        }
+        if ($dLines.Count -gt 0) {
+            $deltaBlock = "`n## Prior Round Baseline ($prevTag)`n" + ($dLines -join "`n") + "`n"
+            $deltaRule = "`n6. DELTA ANCHOR: Compare each shot directly against its prior round baseline above; keep score stable (within +/-2 pts) unless a listed defect visibly improved, was fixed, or visibly regressed, and mention prior defect status in your shot verdict."
+        }
+    } catch {}
+}
+
+$prompt = @"
+'@.Replace("`r`n", "`n").TrimEnd("`n")
+    $norm = $norm.Replace('$prompt = @"', $deltaLoader)
+    $norm = $norm.Replace('overallScore >= $passScore.', 'overallScore >= $passScore.$deltaRule')
+    $norm = $norm.Replace("`$manifest`n", "`$manifest`$deltaBlock`n")
+    [System.IO.File]::WriteAllText($SerialCriticPath, $norm.Replace("`n", "`r`n"), (New-Object System.Text.UTF8Encoding($false)))
+    try { return (Get-Command -Name $SerialCriticPath).Parameters.ContainsKey('PrevRoundDir') } catch { return $false }
+}
+
 function Invoke-CriticFallback([string]$ParallelCritic, [string]$SerialCritic, [string]$QaOut, [int]$Gate, [string]$PrevRoundDir, [string]$CritiquePath) {
     $fbSw = [System.Diagnostics.Stopwatch]::StartNew()
     if (Test-Path -LiteralPath $ParallelCritic) {
         try {
-            $pArgs = @{ RoundDir = $QaOut; Gate = $Gate; Workers = 2; WorkerTimeoutSeconds = 90; MaxWorkerRetries = 1 }
+            $pArgs = @{ RoundDir = $QaOut; Gate = $Gate; Workers = 2; TimeoutSeconds = 300; WorkerTimeoutSeconds = 120; MaxWorkerRetries = 1; LaunchStaggerMs = 1500 }
             if (-not [string]::IsNullOrWhiteSpace($PrevRoundDir)) { $pArgs.PrevRoundDir = $PrevRoundDir }
-            Write-Host "[CRITIC_FALLBACK] Retrying delta-anchored synchronous batch critic (2w, PrevRoundDir='$PrevRoundDir')..."
+            Write-Host "[CRITIC_FALLBACK] Retrying delta-anchored synchronous batch critic (2w, timeout=300s, PrevRoundDir='$PrevRoundDir')..."
             & $ParallelCritic @pArgs | Out-Null
             if ($LASTEXITCODE -eq 0 -and (Test-Path -LiteralPath $CritiquePath)) { $fbSw.Stop(); return [int]$fbSw.ElapsedMilliseconds }
         } catch { Write-Host "[CRITIC_FALLBACK_WARN] Sync 2w batch retry failed: $($_.Exception.Message)" }
     }
     if (Test-Path -LiteralPath $SerialCritic) {
+        $null = Ensure-SerialCriticDeltaAnchor $SerialCritic
         $sArgs = @{ RoundDir = $QaOut; Gate = $Gate }
         if (-not [string]::IsNullOrWhiteSpace($PrevRoundDir)) {
             try {

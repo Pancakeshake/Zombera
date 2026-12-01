@@ -1,8 +1,8 @@
 ﻿<#
 .SYNOPSIS
-  Parallel & Streaming Codex Red-Pen Visual QA Critic (EXP-014 / EXP-026 / EXP-032 / EXP-033 / EXP-036).
+  Parallel & Streaming Codex Red-Pen Visual QA Critic (EXP-014 / EXP-026 / EXP-032 / EXP-033 / EXP-036 / EXP-055).
   Supports synchronous batch mode (4 workers) and pipelined streaming mode (-CaptureDoneFile <path>,
-  default 6 concurrent workers to eliminate Wave-2 queueing), 0-race PNG IEND validation compatible
+  default 4 concurrent workers + 1500 ms stagger to prevent OpenAI vision latency stalls), 0-race PNG IEND validation compatible
   with atomic .tmp->.png saves, asymmetric JPEG upload downscaling (1280x720 q=92 current vs
   854x480 q=80 prior-round reference = 3.5x fewer ref vision tokens), delta-anchored comparison,
   and exact 5-key critique.json schema. Windows PowerShell 5.1 compatible.
@@ -14,7 +14,7 @@ param(
     [string]$PrevRoundDir = '',
     [string]$CaptureDoneFile = '',
     [int]$PollIntervalMs = 200,
-    [int]$StreamWatchdogSeconds = 300,
+    [int]$StreamWatchdogSeconds = 420,
     [string]$Model = 'gpt-6.2-astra',
     [ValidateSet('low', 'medium', 'high')][string]$Effort = 'low',
     [int]$Gate = 3,
@@ -26,10 +26,10 @@ param(
     [int]$RefUploadMaxWidth = 854,
     [int]$RefUploadJpegQuality = 80,
     [bool]$AttachPrevImage = $true,
-    [int]$TimeoutSeconds = 180,
-    [int]$WorkerTimeoutSeconds = 90,
+    [int]$TimeoutSeconds = 300,
+    [int]$WorkerTimeoutSeconds = 120,
     [int]$MaxWorkerRetries = 1,
-    [int]$LaunchStaggerMs = 750,
+    [int]$LaunchStaggerMs = 1500,
     [switch]$DryRun
 )
 
@@ -85,7 +85,7 @@ function Build-WorkerDeltaContext([string[]]$shotFiles) {
 }
 
 $passScore = if ($Gate -ge 3) { 95 } else { 70 }
-$resolvedStreamWorkers = if ($StreamWorkers -gt 0) { $StreamWorkers } else { 6 }
+$resolvedStreamWorkers = if ($StreamWorkers -gt 0) { $StreamWorkers } else { 4 }
 if ($DryRun -and [string]::IsNullOrWhiteSpace($OutCritiquePath) -and -not $streamMode) {
     [ordered]@{
         ok = $true; dryRun = $true; roundDir = $roundDirPath; model = $Model; effort = $Effort; gate = $Gate; passScoreBar = $passScore
@@ -328,7 +328,7 @@ try {
         if ($failedShotFiles.Count -gt 0) {
             $completedOk = @($jobs | Where-Object { -not $_.Aborted }).Count
             if ($failedShotFiles.Count -le 3 -and $completedOk -ge 5) {
-                $rRes = Invoke-CriticPartialRescue -FailedFiles $failedShotFiles -JobsList $jobs -StartWorkerSb { param($b, $a) Start-CriticWorker $b $a } -RescueWorkers 2 -RescueTimeoutSec 120
+                $rRes = Invoke-CriticPartialRescue -FailedFiles $failedShotFiles -JobsList $jobs -StartWorkerSb { param($b, $a) Start-CriticWorker $b $a } -RescueWorkers 2 -RescueTimeoutSec 150
                 $rescuedShots = [int]$rRes.Rescued
                 if (@($rRes.StillFailed).Count -gt 0) { throw "Streaming Codex critic rescue failed for: $($rRes.StillFailed -join '; ')" }
             } else {

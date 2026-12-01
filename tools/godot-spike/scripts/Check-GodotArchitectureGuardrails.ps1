@@ -55,7 +55,24 @@ foreach ($f in $csFiles) {
     }
 }
 
-$pass = ($oversized.Count -eq 0 -and $unityViolations.Count -eq 0)
+# EXP-056: Lightweight static PS 5.1 AST + <MaxLines guardrail over tools/godot-spike/scripts/*.ps1
+$psFiles = @(Get-ChildItem -LiteralPath $scriptsDir -Filter '*.ps1' -File | Sort-Object FullName)
+$psOversized = New-Object System.Collections.ArrayList
+$psAstErrors = New-Object System.Collections.ArrayList
+$psMaxLines = 0
+foreach ($pf in $psFiles) {
+    $pRel = $pf.FullName.Substring($ProjectDir.Length).TrimStart('\', '/')
+    $pLines = ([System.IO.File]::ReadAllLines($pf.FullName)).Length
+    if ($pLines -gt $psMaxLines) { $psMaxLines = $pLines }
+    if ($pLines -ge $MaxLines) { [void]$psOversized.Add("${pRel}:${pLines}L") }
+    $tok = $null; $errs = $null
+    [void][System.Management.Automation.Language.Parser]::ParseFile($pf.FullName, [ref]$tok, [ref]$errs)
+    if ($errs.Count -gt 0) {
+        [void]$psAstErrors.Add("${pRel}:$($errs[0].Extent.StartLineNumber): $($errs[0].Message)")
+    }
+}
+
+$pass = ($oversized.Count -eq 0 -and $unityViolations.Count -eq 0 -and $psOversized.Count -eq 0 -and $psAstErrors.Count -eq 0)
 $summary = [ordered]@{
     FilesScanned = $csFiles.Count
     MaxLinesLimit = $MaxLines
@@ -66,6 +83,11 @@ $summary = [ordered]@{
     UnityViolationFiles = @($unityViolations.ToArray())
     Tier1LinkedFiles = $tier1Files.Count
     Tier1RefCount = $tier1RefCount
+    PsFilesScanned = $psFiles.Count
+    PsMaxLineCount = $psMaxLines
+    PsOversizedFiles = @($psOversized.ToArray())
+    PsAstErrorCount = $psAstErrors.Count
+    PsAstErrors = @($psAstErrors.ToArray())
     Pass = $pass
 }
 
