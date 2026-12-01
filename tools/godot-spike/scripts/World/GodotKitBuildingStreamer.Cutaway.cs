@@ -10,6 +10,7 @@ namespace Zombera.GodotSpike
     public sealed partial class GodotKitBuildingStreamer
     {
         private const float FloorHeightM = 3.1f;
+        private const float CutawayWaistHeightM = 1.48f; // above desks/shelves (~1.2 m), cleanly cuts obscuring 2.85 m partitions
 
         // sceneBuildingIndex indexes LoadedWorldSimScene.Buildings; int.MaxValue or a negative index restores.
         public void SetRoofCutaway(LoadedWorldSimScene scene, int sceneBuildingIndex, int maxVisibleFloor)
@@ -38,9 +39,10 @@ namespace Zombera.GodotSpike
             var storey = MathF.Max(2.6f, MathF.Min(FloorHeightM * KitTransform(i).Basis.Scale.Y, _recs[i].H / floors));
             _cutNode = new MeshInstance3D { Name = "Cutaway", Mesh = mesh, MaterialOverride = _mat, Transform = KitTransform(i) };
             _root.AddChild(_cutNode);
-            var tint = BuildingKitMatcher.WallTints[Math.Clamp(_assign[i].Tint, 0, BuildingKitMatcher.WallTints.Length - 1)];
+            var tint = BuildingKitMatcher.ResolveWallTint(_assign[i].Tint);
             _cutNode.SetInstanceShaderParameter("tint_override", new Vector3(tint.R, tint.G, tint.B));
-            var clip = _assign[i].FloorY + (Math.Min(maxVisibleFloor, floors - 1) + 1) * storey - 0.25f;
+            var visibleFloor = Math.Clamp(maxVisibleFloor, 0, floors - 1);
+            var clip = _assign[i].FloorY + visibleFloor * storey + CutawayWaistHeightM;
             _cutNode.SetInstanceShaderParameter("clip_y", clip);
         }
 
