@@ -22,7 +22,7 @@ namespace Zombera.GodotSpike
         private static readonly string[] PolearmAllyOutfit =
             { "G_Chest_Denim_Jacket", "G_Legs_Police_Pants", "G_Feet_Camo_boots", "G_Helmet_Camo_Hat" };
         private static readonly string[] ZombieAOutfit =
-            { "G_Chest_High_Collared_Jacket", "G_Legs_Suit_Pants", "G_Feet_Black_Canvas_Shoes" };
+            { "G_Chest_Button_Up_Shirt", "G_Legs_Denim_Shorts", "G_Feet_Black_Canvas_Shoes" };
         private static readonly string[] ZombieBOutfit =
             { "G_Chest_Plaid_Jacket", "G_Legs_Police_Pants", "G_Feet_Black_Dress_Shoes" };
         private static readonly string[] ZombieDownOutfit =
@@ -141,7 +141,7 @@ namespace Zombera.GodotSpike
                 PolearmAllyOutfit, null, false, false, "polearm", PolearmClips, 0.50f, FaceYaw(_showcasePoleLocal, _showcaseZombieBLocal), 0.12f, 0f, out _);
 
             AddDressedShowcaseActor("StandingZombieA", _showcaseTargetLocal,
-                ZombieAOutfit, new Color(0.28f, 0.31f, 0.24f), true, false, null, ZombieHitClips, 0.38f, _showcaseStruckYaw, -0.22f, 0.12f, out _showcaseStruckZombie);
+                ZombieAOutfit, new Color(0.24f, 0.36f, 0.35f), true, false, null, ZombieHitClips, 0.38f, _showcaseStruckYaw, -0.22f, 0.12f, out _showcaseStruckZombie, isFemale: true);
             AddDressedShowcaseActor("StandingZombieB", _showcaseZombieBLocal,
                 ZombieBOutfit, new Color(0.32f, 0.26f, 0.21f), true, false, null, ZombieHitClips, 0.42f, _showcaseZombieBYaw, -0.26f, 0.10f, out _showcaseStruckZombieB);
             AddDressedShowcaseActor("SupineKnockdownZombie", supinePos,
@@ -298,7 +298,7 @@ namespace Zombera.GodotSpike
         private Node3D AddDressedShowcaseActor(
             string name, Vector3 localPos, string[] garmentNames, Color? chestTint, bool isZombie, bool supine,
             string weaponKey, string[] preferredClips, float clipSeekRatio,
-            float yawRad, float pitchTiltRad, float rollTiltRad, out Node3D actorRoot)
+            float yawRad, float pitchTiltRad, float rollTiltRad, out Node3D actorRoot, bool isFemale = false)
         {
             var groundRelY = localPos.Y;
             if (localPos.Y <= 0.1f)
@@ -313,7 +313,7 @@ namespace Zombera.GodotSpike
             var rigPool = (_actors as GodotRealActorSystem)?.Characters;
             AnimationPlayer anim = null;
             var dressedRig = rigPool != null
-                ? rigPool.InstantiateDressedShowcaseRig(garmentNames, isZombie, chestTint, out anim)
+                ? rigPool.InstantiateDressedShowcaseRig(garmentNames, isZombie, chestTint, out anim, isFemale)
                 : null;
             if (dressedRig != null) root.AddChild(dressedRig);
             else AddStaticFallbackBody(root, isZombie, supine);

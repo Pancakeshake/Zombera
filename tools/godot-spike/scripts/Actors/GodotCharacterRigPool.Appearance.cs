@@ -138,5 +138,57 @@ namespace Zombera.GodotSpike
                 mi.SetSurfaceOverrideMaterial(0, clone);
             }
         }
+
+        // Lightweight 2-3 part everyday civilian zombie outfits for close-up Tier-0 rigs (zero backpacks/SWAT).
+        private static readonly string[][] Tier0MaleZombieOutfits =
+        {
+            new[] { "G_Chest_Plaid_Jacket", "G_Legs_Police_Pants", "G_Feet_Black_Canvas_Shoes" },
+            new[] { "G_Chest_Denim_Jacket", "G_Legs_Suit_Pants", "G_Feet_Black_Canvas_Shoes" },
+            new[] { "G_Chest_Long_shirt", "G_Legs_Camo_Pants", "G_Feet_Black_Dress_Shoes" },
+            new[] { "G_Chest_White_Shirt", "G_Legs_Gym_Shorts", "G_Feet_Black_Canvas_Shoes" }
+        };
+
+        private static readonly string[][] Tier0FemaleZombieOutfits =
+        {
+            new[] { "G_Chest_Button_Up_Shirt", "G_Legs_Denim_Shorts", "G_Feet_Black_Canvas_Shoes" },
+            new[] { "G_Chest_Brown_Leather_Jacket", "G_Legs_Leather_Pants", "G_Feet_Black_Dress_Shoes" },
+            new[] { "G_Chest_Plaid_Jacket", "G_Legs_Suit_Pants", "G_Feet_Black_Canvas_Shoes" },
+            new[] { "G_Chest_Singlet_Shirt", "G_Legs_Camo_Pants", "G_Feet_Black_Canvas_Shoes" }
+        };
+
+        private static readonly Color[] Tier0ZombieShirtTints =
+        {
+            new(0.42f, 0.24f, 0.22f), new(0.26f, 0.34f, 0.44f),
+            new(0.30f, 0.36f, 0.26f), new(0.46f, 0.40f, 0.28f)
+        };
+
+        private void ApplyTier0RoleOutfit(SkinnedSlot slot, int role, int key)
+        {
+            if (slot.Skeleton == null) return;
+            var variant = role == RoleZombie ? (Math.Abs(key) & 3) : -1;
+            if (slot.CurrentRole == role && slot.OutfitVariant == variant) return;
+
+            StripGarmentChildren(slot.Skeleton);
+            GodotCharacterHairBuilder.StripHairAttachment(slot.Skeleton);
+            slot.BackpackMesh = null;
+            var attached = new List<MeshInstance3D>(4);
+
+            if (role == RoleZombie)
+            {
+                var table = slot.IsFemale ? Tier0FemaleZombieOutfits : Tier0MaleZombieOutfits;
+                _garments.AttachOutfit(slot.Skeleton, slot.IsFemale, table[variant], attached);
+                TintChestGarments(attached, Tier0ZombieShirtTints[variant]);
+                if (slot.IsFemale || variant != 2)
+                    GodotCharacterHairBuilder.AttachHairToSkeleton(slot.Skeleton, slot.IsFemale, HairTints[variant % HairTints.Length].Darkened(0.22f), out _);
+            }
+            else
+            {
+                _garments.AttachOutfit(slot.Skeleton, slot.IsFemale, Tier0Garments, attached);
+                for (var i = 0; i < attached.Count; i++)
+                    if (attached[i].Name.ToString().Contains("Backpack", StringComparison.OrdinalIgnoreCase))
+                    { slot.BackpackMesh = attached[i]; slot.BackpackMesh.Visible = role == RoleSquad; }
+            }
+            slot.OutfitVariant = variant;
+        }
     }
 }
