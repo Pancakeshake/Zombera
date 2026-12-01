@@ -11,7 +11,7 @@ namespace Zombera.GodotSpike
     {
         public const float TileM = 256f;
         private const float StepM = 4f;
-        private const float FarStepM = 48f;
+        private const float FarStepM = 32f;
         private const float StreamRadiusM = 1400f;
         private const int TilesPerFrame = 3;
 

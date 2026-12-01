@@ -44,7 +44,7 @@ void vertex() {
 }
 
 void fragment() {
-	if (far_ground && texture(near_cells, (v_world_pos.xz - near_bounds.xy) * near_bounds.zw).r > 0.5) discard;
+	if (far_ground && texture(near_cells, (v_world_pos.xz - near_bounds.xy) * near_bounds.zw).r > 0.82) discard;
 	float macro = fbm(mod(v_world_pos.xz, 256.0) * 0.018);
 	float mid = fbm(mod(v_world_pos.xz, 256.0) * 0.11);
 	float micro = noise2(mod(v_world_pos.xz, 256.0) * 1.4);

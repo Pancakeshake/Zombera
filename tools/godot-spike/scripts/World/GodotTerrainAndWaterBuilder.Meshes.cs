@@ -74,7 +74,7 @@ namespace Zombera.GodotSpike
             var vList = new List<Vector3>(verts);
             var nList = new List<Vector3>(normals);
             var iList = new List<int>(GridIndices(n));
-            var down = new Vector3(0f, 8f, 0f);
+            var down = new Vector3(0f, 24f, 0f);
             void Skirt(int a, int b) // top edge a->b; double-sided wall down to -8m, reusing border normals for seamless shading
             {
                 int aa = vList.Count; vList.Add(verts[a] - down); nList.Add(normals[a]);
