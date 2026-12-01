@@ -32,7 +32,7 @@ namespace Zombera.GodotSpike
             ref readonly var b = ref _recs[i];
             ref readonly var a = ref _assign[i];
             if (b.District != 0 || a.Kit < 0) return;
-            if (b.UseId != 0 || b.W < 5.0f || b.D < 5.0f || b.H > 8.5f) return;
+            if ((b.UseId != 0 && b.UseId != 21) || b.W < 4.8f || b.D < 4.8f || b.H >= BuildingKitMatcher.TowerMinH) return;
 
             var e = _lib.Entries[a.Kit];
             if (e.Name.Contains("shed", StringComparison.OrdinalIgnoreCase) ||
@@ -46,33 +46,76 @@ namespace Zombera.GodotSpike
             var sx = effW / MathF.Max(0.1f, e.Width);
             var sz = effD / MathF.Max(0.1f, e.Depth);
             var sy = (sx + sz) * 0.5f * MathF.Max(0.45f, a.HeightMod);
-            var totalH = Math.Clamp(e.Height * sy, 3.6f, 9.5f);
+            var totalH = Math.Clamp(e.Height * sy, 3.6f, 13.5f);
 
             var rot = new Basis(Vector3.Up, b.YawRad + MathF.PI + a.YawOffsetRad);
             var floorOrigin = new Vector3(b.Cx + a.OffsetX, a.FloorY, b.Cz + a.OffsetZ);
             var roofColor = ResRoofAccents[(int)(h % (uint)ResRoofAccents.Length)];
             var wallColor = ResWallAccents[(int)((h >> 4) % (uint)ResWallAccents.Length)];
             var sideSign = ((h & 8u) == 0u) ? 1f : -1f;
+            var shapeSlot = (int)((h >> 2) % 4u);
 
-            // 1. Covered projecting front entry porch (~85% of houses): stone step, twin posts, sloped porch roof.
-            if ((h % 7u) != 0u)
-                EmitResidentialFrontPorch(floorOrigin, rot, effW, effD, sideSign, roofColor);
-
-            // 2. Attached lower pitched side garage / L-wing extension (~58% of houses) breaking rectangular footprint.
-            if (((h >> 2) % 12u) < 7u && effW <= 20f && effD <= 20f)
-                EmitResidentialSideGarage(floorOrigin, rot, effW, effD, sideSign, wallColor, roofColor);
-
-            // 3. Contrasting pitched cross-gable dormer wing & warm brick chimney (~60% of houses).
-            if (((h >> 6) % 5u) < 3u && totalH <= 7.2f)
+            EmitResidentialFootprintShape(shapeSlot, floorOrigin, rot, effW, effD, totalH, sideSign, wallColor, roofColor);
+            if (((h >> 6) % 5u) < 4u)
                 EmitResidentialCrossGableAndChimney(floorOrigin, rot, effW, effD, totalH, sideSign, roofColor, (h & 16u) != 0u);
+        }
+
+        // Four distinct suburban L-, T-, and courtyard-shaped footprints clearly legible from 320 m overview
+        // while remaining strictly inside parcel bounds (zero neighbor or rear-lot clipping).
+        private void EmitResidentialFootprintShape(
+            int shapeSlot, Vector3 floorOrigin, Basis rot, float effW, float effD, float totalH,
+            float sideSign, Color wallColor, Color roofColor)
+        {
+            var wingH = Math.Clamp(totalH * 0.52f, 2.85f, 4.30f);
+            var safeProj = Math.Clamp(6.25f - effD * 0.42f, 1.80f, 2.75f);
+            switch (shapeSlot)
+            {
+                case 0: // L-shaped projecting front garage wing + offset covered front entry porch
+                    EmitResidentialFrontOrRearWing(floorOrigin, rot, effW, effD, wingH, sideSign, +1f, 5.2f, safeProj, wallColor, roofColor, true);
+                    EmitResidentialFrontPorch(floorOrigin, rot, effW, effD, -sideSign, roofColor);
+                    break;
+                case 1: // L-shaped rear family-room wing + covered front entry porch on opposite side
+                    EmitResidentialFrontOrRearWing(floorOrigin, rot, effW, effD, wingH, sideSign, -1f, 6.0f, safeProj, wallColor, roofColor, false);
+                    EmitResidentialFrontPorch(floorOrigin, rot, effW, effD, -sideSign, roofColor);
+                    break;
+                case 2: // T-shaped projecting front gabled living bay + attached side garage (or rear wing on wide lots)
+                    EmitResidentialFrontOrRearWing(floorOrigin, rot, effW, effD, wingH, 0f, +1f, 5.4f, MathF.Min(safeProj, 2.45f), wallColor, roofColor, false);
+                    if (effW <= 16.5f) EmitResidentialSideGarage(floorOrigin, rot, effW, effD, sideSign, wallColor, roofColor);
+                    else EmitResidentialFrontOrRearWing(floorOrigin, rot, effW, effD, wingH, sideSign, -1f, 5.4f, safeProj, wallColor, roofColor, false);
+                    break;
+                default: // Stepped Z-courtyard: front entry wing on one side + rear sunroom wing on opposite side
+                    EmitResidentialFrontOrRearWing(floorOrigin, rot, effW, effD, wingH, sideSign, +1f, 4.8f, MathF.Min(safeProj, 2.35f), wallColor, roofColor, true);
+                    EmitResidentialFrontOrRearWing(floorOrigin, rot, effW, effD, wingH, -sideSign, -1f, 5.4f, safeProj, wallColor, roofColor, false);
+                    break;
+            }
+        }
+
+        // Bold front (+1) or rear (-1) gabled L-/T-wing projecting cleanly into the yard to break rectangular silhouettes.
+        private void EmitResidentialFrontOrRearWing(
+            Vector3 floorOrigin, Basis rot, float effW, float effD, float wingH, float sideSign, float zSign,
+            float maxW, float projD, Color wallColor, Color roofColor, bool garageDoor)
+        {
+            var wingW = MathF.Min(effW * 0.46f, maxW);
+            var wingD = projD + 1.4f; // 1.4 m overlap solidly into main house wall
+            var wingX = sideSign * MathF.Max(0f, effW * 0.5f - wingW * 0.5f - 0.35f);
+            var wingZ = zSign * (effD * 0.5f + projD * 0.5f - 0.70f);
+            var roofH = Math.Clamp(wingW * 0.32f, 1.50f, 2.15f);
+
+            AddLocalBox(_penthouseBoxes, floorOrigin, rot, new Vector3(wingX, wingH * 0.5f, wingZ), new Vector3(wingW, wingH, wingD), wallColor);
+            AddLocalBox(_pitchedPrisms, floorOrigin, rot, new Vector3(wingX, wingH + roofH * 0.5f, wingZ), new Vector3(wingW + 0.46f, roofH, wingD + 0.40f), roofColor);
+            if (garageDoor)
+            {
+                var faceZ = wingZ + zSign * (wingD * 0.50f + 0.04f);
+                AddLocalBox(_hvacBoxes, floorOrigin, rot, new Vector3(wingX, 1.18f, faceZ), new Vector3(wingW * 0.74f, 2.16f, 0.08f), new Color(0.82f, 0.80f, 0.76f));
+            }
         }
 
         private void EmitResidentialFrontPorch(
             Vector3 floorOrigin, Basis rot, float effW, float effD, float sideSign, Color roofColor)
         {
-            var porchW = MathF.Min(effW * 0.36f, 3.4f);
-            var porchD = 1.65f;
-            var porchX = sideSign * MathF.Min(effW * 0.14f, 1.4f);
+            var porchW = MathF.Min(effW * 0.38f, 3.8f);
+            var porchD = 1.95f;
+            var porchX = sideSign * MathF.Min(effW * 0.18f, 2.2f);
             var porchZ = effD * 0.5f + porchD * 0.46f;
             var postColor = new Color(0.78f, 0.76f, 0.72f);
 
@@ -81,41 +124,41 @@ namespace Zombera.GodotSpike
             AddLocalBox(_penthouseBoxes, floorOrigin, rot, new Vector3(porchX - porchW * 0.42f, 1.38f, effD * 0.5f + porchD - 0.16f), new Vector3(0.15f, 2.48f, 0.15f), postColor);
             AddLocalBox(_penthouseBoxes, floorOrigin, rot, new Vector3(porchX + porchW * 0.42f, 1.38f, effD * 0.5f + porchD - 0.16f), new Vector3(0.15f, 2.48f, 0.15f), postColor);
             var rotNeg90 = rot * new Basis(Vector3.Up, -MathF.PI * 0.5f);
-            AddLocalBox(_monopitchPrisms, floorOrigin, rotNeg90, new Vector3(porchZ, 2.86f, -porchX), new Vector3(porchD + 0.28f, 0.68f, porchW + 0.34f), roofColor);
+            AddLocalBox(_monopitchPrisms, floorOrigin, rotNeg90, new Vector3(porchZ, 2.92f, -porchX), new Vector3(porchD + 0.34f, 0.74f, porchW + 0.40f), roofColor);
         }
 
         private void EmitResidentialSideGarage(
             Vector3 floorOrigin, Basis rot, float effW, float effD, float sideSign, Color wallColor, Color roofColor)
         {
-            var garW = 3.55f;
-            var garD = MathF.Min(effD * 0.68f, 5.6f);
-            var garH = 2.70f;
-            var garX = sideSign * (effW * 0.5f + garW * 0.44f);
-            var garZ = -effD * 0.10f;
-            var roofH = 1.35f;
+            var garW = 3.85f;
+            var garD = MathF.Min(effD * 0.74f, 6.2f);
+            var garH = 2.85f;
+            var garX = sideSign * (effW * 0.5f + garW * 0.42f);
+            var garZ = -effD * 0.12f;
+            var roofH = 1.55f;
 
             // Grounded L-wing garage mass + pale sectional garage door + pitched roof cap.
             AddLocalBox(_penthouseBoxes, floorOrigin, rot, new Vector3(garX, garH * 0.5f, garZ), new Vector3(garW, garH, garD), wallColor);
-            AddLocalBox(_hvacBoxes, floorOrigin, rot, new Vector3(garX, 1.15f, garZ + garD * 0.50f + 0.04f), new Vector3(garW * 0.74f, 2.10f, 0.08f), new Color(0.80f, 0.79f, 0.75f));
-            AddLocalBox(_pitchedPrisms, floorOrigin, rot, new Vector3(garX, garH + roofH * 0.5f, garZ), new Vector3(garW + 0.42f, roofH, garD + 0.36f), roofColor);
+            AddLocalBox(_hvacBoxes, floorOrigin, rot, new Vector3(garX, 1.18f, garZ + garD * 0.50f + 0.04f), new Vector3(garW * 0.74f, 2.15f, 0.08f), new Color(0.80f, 0.79f, 0.75f));
+            AddLocalBox(_pitchedPrisms, floorOrigin, rot, new Vector3(garX, garH + roofH * 0.5f, garZ), new Vector3(garW + 0.46f, roofH, garD + 0.40f), roofColor);
         }
 
         private void EmitResidentialCrossGableAndChimney(
             Vector3 floorOrigin, Basis rot, float effW, float effD, float totalH, float sideSign, Color roofColor, bool addChimney)
         {
-            // Embed solidly from upper wall line (0.58 * totalH) inside <= 82% effW x <= 52% effD so zero overhang occurs.
-            var baseY = totalH * 0.58f;
-            var dormerH = Math.Clamp(totalH * 0.42f + 0.75f, 1.95f, 3.10f);
-            var gableSpanZ = MathF.Min(effD * 0.52f, 5.8f);
-            var ridgeSpanX = MathF.Min(effW * 0.82f, 10.5f);
+            // Embed solidly from upper wall line (0.56 * totalH) inside <= 80% effW x <= 56% effD so zero overhang occurs.
+            var baseY = totalH * 0.56f;
+            var dormerH = Math.Clamp(totalH * 0.42f + 0.75f, 2.15f, 4.10f);
+            var gableSpanZ = MathF.Min(effD * 0.56f, 6.2f);
+            var ridgeSpanX = MathF.Min(effW * 0.80f, 11.2f);
             var rot90 = rot * new Basis(Vector3.Up, MathF.PI * 0.5f);
             AddLocalBox(_pitchedPrisms, floorOrigin, rot90, new Vector3(0f, baseY + dormerH * 0.5f, 0f), new Vector3(gableSpanZ, dormerH, ridgeSpanX), roofColor);
 
             if (addChimney)
             {
                 AddLocalBox(_penthouseBoxes, floorOrigin, rot,
-                    new Vector3(-sideSign * effW * 0.26f, totalH * 0.65f + 0.85f, -effD * 0.22f),
-                    new Vector3(0.62f, 2.10f, 0.62f), new Color(0.54f, 0.31f, 0.24f));
+                    new Vector3(-sideSign * effW * 0.26f, totalH * 0.72f + 0.75f, -effD * 0.22f),
+                    new Vector3(0.66f, 2.20f, 0.66f), new Color(0.54f, 0.31f, 0.24f));
             }
         }
     }
