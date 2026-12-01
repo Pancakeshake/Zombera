@@ -252,6 +252,7 @@ namespace Zombera.GodotSpike
 
             if (!string.IsNullOrEmpty(repoRoot))
             {
+                if (TrySeedDir(PathCombineSafe(ResolveWbParViewerDir(repoRoot), "seed-1"), "wb-par-seed-1", out var rWb)) return rWb;
                 foreach (var rel in PreferredSceneDirs)
                     if (TrySeedDir(Path.Combine(repoRoot, rel), Path.GetFileName(rel), out var rp)) return rp;
                 var offlineRoot = Path.Combine(repoRoot, "artifacts", "offline-world");
@@ -272,11 +273,18 @@ namespace Zombera.GodotSpike
         {
             hit = default;
             if (string.IsNullOrWhiteSpace(dir) || !Directory.Exists(dir)) return false;
-            var s = Path.Combine(dir, "scene.json");
-            var t = Path.Combine(dir, "terrain.bin");
-            if (!File.Exists(s) || !File.Exists(t)) return false;
-            hit = (string.IsNullOrWhiteSpace(label) ? Path.GetFileName(dir) : label, s, t);
-            return true;
+            var sub = Path.Combine(dir, "scene");
+            foreach (var cand in new[] { sub, dir })
+            {
+                var s = Path.Combine(cand, "scene.json");
+                var t = Path.Combine(cand, "terrain.bin");
+                if (File.Exists(s) && File.Exists(t))
+                {
+                    hit = (string.IsNullOrWhiteSpace(label) ? Path.GetFileName(dir) : label, s, t);
+                    return true;
+                }
+            }
+            return false;
         }
 
         private static string PathCombineSafe(string root, params string[] parts)

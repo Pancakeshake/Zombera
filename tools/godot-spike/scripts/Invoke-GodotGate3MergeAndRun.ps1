@@ -98,19 +98,31 @@ if ($dirtyScripts.Count -gt 0) {
 }
 
 function Resolve-WorldLocatorConflict([string]$WorktreeDir) {
+    # AGY branch ZomberaWorldLocator.cs includes both G15 standalone DataDir/CacheDir AND wb-par-seed-1 default.
     $rel = 'tools/godot-spike/scripts/ZomberaWorldLocator.cs'
+    $null = Invoke-Git @('-C', $WorktreeDir, 'checkout', '--ours', '--', $rel)
+    if ($LASTEXITCODE -ne 0) { return $false }
+    $null = Invoke-Git @('-C', $WorktreeDir, 'add', '--', $rel)
+    return ($LASTEXITCODE -eq 0)
+}
+
+function Resolve-TerrainSplatConflict([string]$WorktreeDir) {
+    # Take Track A (Claude) terrain_splat.gdshader and preserve G8's editable_chunk_rects discard cutout.
+    $rel = 'tools/godot-spike/shaders/terrain_splat.gdshader'
     $null = Invoke-Git @('-C', $WorktreeDir, 'checkout', '--theirs', '--', $rel)
     if ($LASTEXITCODE -ne 0) { return $false }
     $full = Join-Path $WorktreeDir ($rel -replace '/', '\')
     $txt = [System.IO.File]::ReadAllText($full)
-    $target = 'Directory.Exists(Path.Combine(dir.FullName, "artifacts", "offline-world"))'
-    if ($txt -notlike "*$target*") { return $false }
-    $dual = '(Directory.Exists(Path.Combine(dir.FullName, "artifacts", "orch", "gamesim-assets")) && Directory.Exists(Path.Combine(dir.FullName, "artifacts", "offline-world")))'
-    $txt = $txt.Replace($target, $dual)
-    [System.IO.File]::WriteAllText($full, $txt, (New-Object System.Text.UTF8Encoding($false)))
+    if ($txt -notlike '*editable_chunk_rects*') {
+        $uniAnchor = 'uniform float wetness : hint_range(0.0, 1.0) = 0.0;'
+        $fragAnchor = 'void fragment() {'
+        if ($txt -notlike "*$uniAnchor*" -or $txt -notlike "*$fragAnchor*") { return $false }
+        $txt = $txt.Replace($uniAnchor, "$uniAnchor`nuniform vec4 editable_chunk_rects[8];`nuniform int editable_chunk_count = 0;")
+        $cutout = "$fragAnchor`n`tfor (int i = 0; i < editable_chunk_count; i++) {`n`t`tvec4 r = editable_chunk_rects[i];`n`t`tif (v_world_pos.x >= r.x && v_world_pos.x <= r.z && v_world_pos.z >= r.y && v_world_pos.z <= r.w) { discard; }`n`t}"
+        $txt = $txt.Replace($fragAnchor, $cutout)
+        [System.IO.File]::WriteAllText($full, $txt, (New-Object System.Text.UTF8Encoding($false)))
+    }
     $null = Invoke-Git @('-C', $WorktreeDir, 'add', '--', $rel)
-    if ($LASTEXITCODE -ne 0) { return $false }
-    $null = Invoke-Git @('-C', $WorktreeDir, 'commit', '--no-edit')
     return ($LASTEXITCODE -eq 0)
 }
 
@@ -161,12 +173,27 @@ try {
 
     $mergeOut = Invoke-Git @('-C', $wt, 'merge', $ClaudeRef, '--no-edit')
     if ($LASTEXITCODE -ne 0) {
-        $conflicts = @(Invoke-Git @('-C', $wt, 'diff', '--name-only', '--diff-filter=U') | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
-        if ($conflicts.Count -eq 1 -and ([string]$conflicts[0]).Trim() -eq 'tools/godot-spike/scripts/ZomberaWorldLocator.cs') {
-            Write-Host "[GATE3_MERGE] Auto-resolving sole ZomberaWorldLocator.cs conflict (preserving both artifact paths)..."
-            if (-not (Resolve-WorldLocatorConflict $wt)) {
+        $conflicts = @(Invoke-Git @('-C', $wt, 'diff', '--name-only', '--diff-filter=U') | ForEach-Object { ([string]$_).Trim() } | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
+        $allowed = @('tools/godot-spike/scripts/ZomberaWorldLocator.cs', 'tools/godot-spike/shaders/terrain_splat.gdshader')
+        $unknown = @($conflicts | Where-Object { $allowed -notcontains $_ })
+        if ($conflicts.Count -gt 0 -and $unknown.Count -eq 0) {
+            $okAll = $true
+            foreach ($c in $conflicts) {
+                if ($c -eq 'tools/godot-spike/scripts/ZomberaWorldLocator.cs') {
+                    Write-Host "[GATE3_MERGE] Auto-resolving ZomberaWorldLocator.cs (G15 standalone + wb-par-seed-1)..."
+                    if (-not (Resolve-WorldLocatorConflict $wt)) { $okAll = $false }
+                } elseif ($c -eq 'tools/godot-spike/shaders/terrain_splat.gdshader') {
+                    Write-Host "[GATE3_MERGE] Auto-resolving terrain_splat.gdshader (Track A shader + G8 editable_chunk_rects cutout)..."
+                    if (-not (Resolve-TerrainSplatConflict $wt)) { $okAll = $false }
+                }
+            }
+            if ($okAll) {
+                $null = Invoke-Git @('-C', $wt, 'commit', '--no-edit')
+                $okAll = ($LASTEXITCODE -eq 0)
+            }
+            if (-not $okAll) {
                 $null = Invoke-Git @('-C', $wt, 'merge', '--abort')
-                throw "Failed to auto-resolve ZomberaWorldLocator.cs conflict; merge aborted."
+                throw "Failed to auto-resolve known conflict(s): $($conflicts -join ', '); merge aborted."
             }
         } else {
             $null = Invoke-Git @('-C', $wt, 'merge', '--abort')
