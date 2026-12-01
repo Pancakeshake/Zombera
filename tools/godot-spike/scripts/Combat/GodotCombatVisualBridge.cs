@@ -238,7 +238,7 @@ namespace Zombera.GodotSpike
                 _vfxCooldown = 0.28f;
                 var away = new Vector3(nearest.X - playerPos.X, 0f, nearest.Z - playerPos.Z);
                 var awayDir = away.LengthSquared() > 1e-4f ? away.Normalized() : Vector3.Right;
-                var hitPos = new Vector3(nearest.X, playerPos.Y + 1.24f, nearest.Z) + awayDir * 0.04f;
+                var hitPos = new Vector3(nearest.X, playerPos.Y + 1.18f, nearest.Z) - awayDir * 0.12f;
                 var combo = TriggerMeleeImpactJuice(hitPos, awayDir, metallicHit: contact.Zone == BodyZone.Head || nearest.Health > 75f);
                 _world?.TriggerVfxEvent("blood", hitPos, combo.IsFinisher ? 0.16f : 0.10f);
             }
