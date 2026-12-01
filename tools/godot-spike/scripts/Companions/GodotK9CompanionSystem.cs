@@ -37,6 +37,8 @@ namespace Zombera.GodotSpike
         private int _barksEmitted;
         private int _bitesLanded;
         private float _currentSpeed;
+        private float _lungeTimer;
+        private float _scentPulseClock;
 
         public K9DogEntity Dog { get; } = new();
         public bool LoadedGlb => _loadedGlb;
@@ -168,7 +170,7 @@ namespace Zombera.GodotSpike
                 var zPos = new Vector3(nearest.X, SampleGroundY(nearest.X, nearest.Z), nearest.Z);
                 Dog.TargetZombiePos = zPos; Dog.TargetZombieId = nearest.Id;
                 FacePoint(zPos);
-                if (Dog.BarkCooldownSec <= 0f) { Dog.BarkCooldownSec = BarkIntervalSec; _barksEmitted++; PlayBarkCue(1.35f); }
+                if (Dog.BarkCooldownSec <= 0f) { Dog.BarkCooldownSec = BarkIntervalSec; _barksEmitted++; _lungeTimer = 0.28f; PlayBarkCue(1.35f); }
             }
             else { Dog.TargetZombiePos = null; Dog.TargetZombieId = -1; }
             if (HorizontalDist(Dog.Position, playerPos) > HeelDistanceM + 1.2f) MoveToward(playerPos, TrotSpeedMps, dt, HeelDistanceM);
@@ -196,6 +198,7 @@ namespace Zombera.GodotSpike
             if (Dog.BiteCooldownSec > 0f) return;
             Dog.BiteCooldownSec = BiteIntervalSec;
             _bitesLanded++;
+            _lungeTimer = 0.42f;
             _recentAttacks.Add(new K9AttackEvent(nearest.Id, BiteDamage, BiteStaggerSec, zPos));
             PlaySpatialCue("melee_hit", zPos, 1.2f);
         }
@@ -290,21 +293,30 @@ namespace Zombera.GodotSpike
         {
             if (_root == null) return;
             _root.Position = Dog.Position;
+            _scentPulseClock += dt;
+            if (_lungeTimer > 0f) _lungeTimer = MathF.Max(0f, _lungeTimer - dt);
             if (_currentSpeed > 0.15f) Dog.StridePhase += dt * (6.0f + _currentSpeed * 1.4f);
             else Dog.StridePhase += dt * 2.2f;
+
+            var lungeAlpha = _lungeTimer > 0f ? MathF.Sin((_lungeTimer / 0.42f) * MathF.PI) : 0f;
+            var guardAlert = Dog.Order == K9Order.Guard && Dog.TargetZombiePos.HasValue;
+            var lungeFwd = lungeAlpha * (Dog.Order == K9Order.Attack ? 0.34f : 0.14f);
+            var fwdVec = new Vector3(MathF.Sin(Dog.Yaw) * lungeFwd, 0f, MathF.Cos(Dog.Yaw) * lungeFwd);
 
             if (_loadedGlb)
             {
                 var speedRatio = MathF.Min(1f, _currentSpeed / RunSpeedMps);
                 var bobY = speedRatio > 0.03f ? MathF.Abs(MathF.Sin(Dog.StridePhase)) * (0.03f + 0.06f * speedRatio) : 0f;
-                var pitchX = speedRatio > 0.03f ? MathF.Sin(Dog.StridePhase * 2f) * 0.055f * speedRatio : 0f;
-                _bodyRig.Position = new Vector3(0f, bobY, 0f);
+                var postureY = guardAlert ? -0.05f : (lungeAlpha * 0.08f);
+                var pitchX = (speedRatio > 0.03f ? MathF.Sin(Dog.StridePhase * 2f) * 0.055f * speedRatio : 0f)
+                    + (guardAlert ? 0.10f : 0f) - (lungeAlpha * 0.22f);
+                _bodyRig.Position = new Vector3(fwdVec.X, MathF.Max(0f, bobY + postureY), fwdVec.Z);
                 _bodyRig.Rotation = new Vector3(pitchX, Dog.Yaw, 0f);
             }
             else
             {
-                _bodyRig.Position = Vector3.Zero;
-                _bodyRig.Rotation = new Vector3(0f, Dog.Yaw, 0f);
+                _bodyRig.Position = fwdVec;
+                _bodyRig.Rotation = new Vector3(guardAlert ? 0.08f : -lungeAlpha * 0.18f, Dog.Yaw, 0f);
                 var legAmp = MathF.Min(0.65f, _currentSpeed * 0.085f);
                 for (var i = 0; i < 4; i++)
                 {
@@ -331,8 +343,15 @@ namespace Zombera.GodotSpike
                 if (!show) { _scentMesh.SetInstanceTransform(i, new Transform3D(Basis.Identity.Scaled(Vector3.Zero), Vector3.Zero)); continue; }
                 var t = (i + 1f) / (ScentPipCount + 1f);
                 var delta = Dog.ScentTargetPos.Value - Dog.Position;
-                var local = new Vector3(delta.X * t, 0.35f + MathF.Sin(Dog.TailPhase + i) * 0.12f, delta.Z * t);
-                _scentMesh.SetInstanceTransform(i, new Transform3D(Basis.Identity, local));
+                var wx = Dog.Position.X + delta.X * t;
+                var wz = Dog.Position.Z + delta.Z * t;
+                var groundY = SampleGroundY(wx, wz) - Dog.Position.Y;
+                var wave = 0.5f + 0.5f * MathF.Sin(_scentPulseClock * 5.2f - i * 0.85f);
+                var local = new Vector3(delta.X * t, groundY + 0.14f + wave * 0.10f, delta.Z * t);
+                var sc = 0.72f + wave * 0.52f;
+                _scentMesh.SetInstanceTransform(i, new Transform3D(Basis.FromScale(new Vector3(sc, sc * 0.45f, sc)), local));
+                var pipCol = new Color(1.00f, 0.76f + 0.18f * wave, 0.18f + 0.25f * wave, 0.55f + 0.40f * wave);
+                _scentMesh.SetInstanceColor(i, pipCol.SrgbToLinear());
             }
         }
 

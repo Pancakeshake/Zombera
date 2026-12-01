@@ -104,12 +104,17 @@ namespace Zombera.GodotSpike
                 Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
                 ShadingMode = unshaded ? BaseMaterial3D.ShadingModeEnum.Unshaded : BaseMaterial3D.ShadingModeEnum.PerPixel
             };
-            instance = new MultiMeshInstance3D { Name = name, Multimesh = mm, MaterialOverride = mat };
+            instance = new MultiMeshInstance3D
+            {
+                Name = name,
+                Multimesh = mm,
+                MaterialOverride = mat,
+                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off
+            };
             parent.AddChild(instance);
-            var linearCol = srgbColor.SrgbToLinear();
             for (var i = 0; i < count; i++)
             {
-                mm.SetInstanceColor(i, linearCol);
+                mm.SetInstanceColor(i, srgbColor.SrgbToLinear());
                 mm.SetInstanceTransform(i, new Transform3D(Basis.Identity.Scaled(Vector3.Zero), Vector3.Zero));
             }
             return mm;

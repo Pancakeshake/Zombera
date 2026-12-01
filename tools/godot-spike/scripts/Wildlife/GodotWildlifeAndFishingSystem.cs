@@ -7,7 +7,7 @@ using ZomberaOrchHub.WorldSim;
 
 namespace Zombera.GodotSpike.Wildlife
 {
-    public sealed class GodotWildlifeAndFishingSystem
+    public sealed partial class GodotWildlifeAndFishingSystem
     {
         private enum WildState { Graze, Roam, Flee, Aggro, Dead }
 
@@ -17,7 +17,7 @@ namespace Zombera.GodotSpike.Wildlife
             public int PoolSlot;
             public WildlifeDef Def;
             public Vector3 Pos, Home;
-            public float Heading, Hp, WanderTimer, StridePhase;
+            public float Heading, Hp, WanderTimer, StridePhase, IdlePhase, LungeTimer;
             public WildState State;
             public bool Dead, Butchered, Visible = true;
         }
@@ -103,6 +103,7 @@ namespace Zombera.GodotSpike.Wildlife
                 _root.AddChild(mmi);
                 _batches[(int)species] = new SpeciesBatch { Mesh = mm, UsesGlb = hasGlb, Count = count };
             }
+            BuildWildlifeFeedbackVisuals(worldAabb);
         }
 
         private float Ground(float x, float z) => _terrain?.Sample(x, z) ?? 0f;
@@ -161,7 +162,8 @@ namespace Zombera.GodotSpike.Wildlife
                         Id = id++, PoolSlot = k, Def = def, Pos = pos, Home = pos,
                         Heading = (float)_rng.NextDouble() * Mathf.Tau, Hp = def.Hp,
                         State = WildState.Graze, WanderTimer = (float)_rng.NextDouble() * 3f,
-                        StridePhase = (float)_rng.NextDouble() * Mathf.Tau
+                        StridePhase = (float)_rng.NextDouble() * Mathf.Tau,
+                        IdlePhase = (float)_rng.NextDouble() * Mathf.Tau
                     };
                     _agents.Add(agent);
                     if (batch?.Mesh != null && !batch.UsesGlb)
@@ -179,12 +181,15 @@ namespace Zombera.GodotSpike.Wildlife
         public void Tick(Vector2 focus, float dt)
         {
             if (!_spawned) Spawn(focus);
+            _visualClock += MathF.Max(0f, dt);
             if (_alarmTimer > 0f) _alarmTimer -= dt;
             if (_fishing && !_biteReady) { _biteTimer -= dt; if (_biteTimer <= 0f) _biteReady = true; }
 
             var player = new Vector3(focus.X, 0f, focus.Y);
             for (var i = 0; i < _agents.Count; i++)
                 StepAgent(_agents[i], player, dt, i);
+            UpdateCarcassMarkers();
+            UpdateCoastalFishingVisuals(dt);
         }
 
         private void StepAgent(WildAgent a, Vector3 player, float dt, int index)
@@ -206,12 +211,16 @@ namespace Zombera.GodotSpike.Wildlife
                     a.State = (dPlayer < FleeRadius || alarmed) ? WildState.Flee : Idle(a, dt);
                     break;
                 case WildlifeTemperament.Predator:
-                    a.State = (dPlayer < PredatorAggro || alarmed) ? WildState.Aggro : Idle(a, dt);
+                    var wounded = a.Hp < a.Def.Hp * 0.30f;
+                    a.State = wounded ? WildState.Flee : ((dPlayer < PredatorAggro || alarmed) ? WildState.Aggro : Idle(a, dt));
                     break;
                 default:
                     a.State = dPlayer < LivestockShy ? WildState.Flee : Idle(a, dt);
                     break;
             }
+
+            if (a.LungeTimer > 0f) a.LungeTimer = MathF.Max(0f, a.LungeTimer - dt);
+            a.IdlePhase += dt * (a.State == WildState.Graze ? 2.4f : 1.1f);
 
             var dir = Vector2.Zero;
             if (a.State == WildState.Flee && (dPlayer > 0.01f || alarmed))
@@ -219,14 +228,14 @@ namespace Zombera.GodotSpike.Wildlife
                 var src = alarmed ? new Vector2(_alarmPos.X - a.Pos.X, _alarmPos.Z - a.Pos.Z) : toPlayer;
                 dir = (-src).Normalized();
             }
-            else if (a.State == WildState.Aggro && dPlayer > AttackRange)
+            else if (a.State == WildState.Aggro)
             {
-                dir = toPlayer.Normalized();
+                if (dPlayer > AttackRange) dir = toPlayer.Normalized();
+                else if (a.LungeTimer <= 0f) a.LungeTimer = 0.45f;
             }
             else if (a.State == WildState.Roam)
             {
                 dir = new Vector2(Mathf.Cos(a.Heading), Mathf.Sin(a.Heading));
-                // Leash to home so herds don't wander off the terrain.
                 if (new Vector2(a.Pos.X - a.Home.X, a.Pos.Z - a.Home.Z).Length() > 40f)
                     dir = new Vector2(a.Home.X - a.Pos.X, a.Home.Z - a.Pos.Z).Normalized();
             }
@@ -259,9 +268,14 @@ namespace Zombera.GodotSpike.Wildlife
         {
             var batch = _batches[(int)a.Def.Species];
             if (batch?.Mesh == null) return;
-            var basis = new Basis(Vector3.Up, a.Heading);
-            var yOff = batch.UsesGlb ? (MathF.Abs(MathF.Sin(a.StridePhase)) * 0.04f) : 0.55f;
-            batch.Mesh.SetInstanceTransform(a.PoolSlot, new Transform3D(basis, a.Pos + new Vector3(0f, yOff, 0f)));
+            var lungeAlpha = a.LungeTimer > 0f ? MathF.Sin((a.LungeTimer / 0.45f) * MathF.PI) : 0f;
+            var grazePitch = a.State == WildState.Graze ? (0.14f + 0.12f * MathF.Sin(a.IdlePhase)) : 0f;
+            var pitch = grazePitch - lungeAlpha * 0.24f;
+            var basis = new Basis(Vector3.Up, a.Heading) * new Basis(Vector3.Right, pitch);
+            var lungeFwd = lungeAlpha * 0.35f;
+            var yOff = batch.UsesGlb ? (MathF.Abs(MathF.Sin(a.StridePhase)) * 0.04f + lungeAlpha * 0.08f) : 0.55f;
+            var pos = a.Pos + new Vector3(MathF.Sin(a.Heading) * lungeFwd, yOff, MathF.Cos(a.Heading) * lungeFwd);
+            batch.Mesh.SetInstanceTransform(a.PoolSlot, new Transform3D(basis, pos));
         }
 
         private void HideInstance(WildAgent a)
@@ -324,7 +338,10 @@ namespace Zombera.GodotSpike.Wildlife
             if (!IsWater(pos)) return false;
             _fishing = true;
             _biteReady = false;
+            _wasBiteReady = false;
+            _fishBobberPos = pos;
             _biteTimer = WildlifeCatalog.FishTable[_fishCursor % WildlifeCatalog.FishTable.Length].BiteSeconds;
+            UpdateCoastalFishingVisuals(0f);
             return true;
         }
 
@@ -332,6 +349,7 @@ namespace Zombera.GodotSpike.Wildlife
         {
             if (!_fishing) return null;
             _fishing = false;
+            UpdateCoastalFishingVisuals(0f);
             if (!_biteReady) return null;
             var fish = WildlifeCatalog.FishTable[_fishCursor++ % WildlifeCatalog.FishTable.Length];
             Harvest.Add(new ButcherYield(fish.Name, 1));
