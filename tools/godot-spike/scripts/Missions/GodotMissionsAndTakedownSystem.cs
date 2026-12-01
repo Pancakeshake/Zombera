@@ -72,6 +72,36 @@ namespace Zombera.GodotSpike.Missions
             return true;
         }
 
+        public bool PlotContractWaypoint(string contractId)
+        {
+            if (string.IsNullOrWhiteSpace(contractId) || !_byId.TryGetValue(contractId.Trim(), out var contract))
+                return false;
+            var stage = contract.CurrentStage ?? (contract.Stages.Count > 0 ? contract.Stages[0] : null);
+            if (stage == null || _host?.Waypoints == null) return false;
+            _host.Waypoints.SetWaypointXZ(stage.TargetPos.X, stage.TargetPos.Z, $"[OP] {stage.Title}", "Mission");
+            LastStatusMessage = $"GPS Waypoint plotted -> {stage.Title}";
+            return true;
+        }
+
+        public string GetStealthContextPrompt(Vector3 playerPos)
+        {
+            var zombies = _host?.LastFrame?.Zombies;
+            if (zombies != null)
+            {
+                float r2 = (TakedownMaxRangeM + 0.8f) * (TakedownMaxRangeM + 0.8f);
+                for (int i = 0; i < zombies.Count; i++)
+                {
+                    float dx = zombies[i].X - playerPos.X, dz = zombies[i].Z - playerPos.Z;
+                    if (dx * dx + dz * dz <= r2)
+                        return "[Shift+T] STEALTH TAKEDOWN";
+                }
+            }
+
+            var npc = _host?.FactionsWanted?.FindNearestNpc(playerPos, PickpocketMaxRangeM);
+            if (npc != null) return $"[P] PICKPOCKET {npc.Name.ToUpperInvariant()}";
+            return "";
+        }
+
         public bool ReportObjectiveProgress(MissionStageKind kind, int delta = 1)
         {
             if (_activeContract == null || _activeContract.State != MissionContractState.Active || delta <= 0) return false;

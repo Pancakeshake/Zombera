@@ -121,6 +121,7 @@ namespace Zombera.GodotSpike
                 case 2: RefreshCrafting(playtest); break;
                 case 3: RefreshWorldMap(frame, joltColliders, navBakeMs); break;
                 case 4: RefreshMissions(frame, playtest); break;
+                case 6: RefreshJobsSkillsAndPerks(); break;
                 case 7: RefreshFactions(playtest); break;
                 case 8: RefreshTrade(playtest); break;
             }
@@ -219,6 +220,7 @@ namespace Zombera.GodotSpike
             _heatmapToggleBtn = CT.MakeCompactButton("OUTBREAK HEATMAP", true, 11, 26);
             _heatmapToggleBtn.Pressed += () => { if (_outbreakOverlay == null) return; _outbreakOverlay.HeatmapEnabled = !_outbreakOverlay.HeatmapEnabled; CT.ApplyButtonTheme(_heatmapToggleBtn, _outbreakOverlay.HeatmapEnabled, 11, 8, 2); };
             st.AddChild(_heatmapToggleBtn);
+            BuildFogOfWarToggle(st);
             var surgeBtn = CT.MakeCompactButton("SIMULATE NOISE SURGE", false, 11, 26);
             surgeBtn.Pressed += () => { _outbreakBridge?.TriggerNoiseEvent(_outbreakBridge.CenterX + 85f, _outbreakBridge.CenterZ - 65f, 114f, "F4 Tactical Siren", true); _outbreakOverlay?.QueueRedraw(); };
             st.AddChild(surgeBtn);
@@ -244,7 +246,9 @@ namespace Zombera.GodotSpike
             var rightCol = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill, SizeFlagsVertical = SizeFlags.ExpandFill };
             rightCol.AddThemeConstantOverride("separation", 10);
             row.AddChild(rightCol);
-            _missionLbl = MakeBody(MakeCol(rightCol, 0, "OPERATION BRIEFING, OBJECTIVES & REWARDS", true), true);
+            var opCol = MakeCol(rightCol, 0, "OPERATION BRIEFING, OBJECTIVES & REWARDS", true);
+            _missionLbl = MakeBody(opCol, true);
+            BuildContractsActionControls(opCol);
             BuildBaseSystemsCard(rightCol);
             return row;
         }
@@ -286,6 +290,7 @@ namespace Zombera.GodotSpike
             }
             _jobsStatusLbl = CT.MakeLabel("Shifts & priorities synced for Save/Load persistence.", 11, CT.Muted);
             shiftBox.AddChild(_jobsStatusLbl);
+            BuildJobsSkillsAndPerksStrip(col);
             return col;
         }
 
@@ -300,7 +305,7 @@ namespace Zombera.GodotSpike
             {
                 var rowIdx = r; var ci = c; var btn = CT.MakeCompactButton(_jobPri[r, c].ToString(), _jobPri[r, c] == 1, 11, 26);
                 btn.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-                btn.Pressed += () => { var v = (_jobPri[rowIdx, ci] % 4) + 1; _jobPri[rowIdx, ci] = v; btn.Text = v.ToString(); CT.ApplyButtonTheme(btn, v == 1, 11, 6, 2); NotifyJobsChanged($"{d.Name} {JobCols[ci]} -> P{v}"); };
+                btn.Pressed += () => { var v = (_jobPri[rowIdx, ci] % 4) + 1; _jobPri[rowIdx, ci] = v; btn.Text = v.ToString(); CT.ApplyButtonTheme(btn, v == 1, 11, 6, 2); SyncJobPriorityToG45(rowIdx, ci, v); NotifyJobsChanged($"{d.Name} {JobCols[ci]} -> P{v}"); };
                 grid.AddChild(btn); _jobBtns[r, c] = btn;
             }
         }
@@ -353,7 +358,7 @@ namespace Zombera.GodotSpike
             SetActive(_missionBtns, _selMission); SetActive(_formBtns, _selForm); SetActive(_factionBtns, _selFaction);
             SetActive(_invBtns, _selItem); SetActive(_craftRows, _selRecipe); SetActive(_offerBtns, _selOffer); SetActive(_stockBtns, _selStock);
             SyncSandtable(); RefreshSquad(null, _lastPlaytest); RefreshInventory(_lastPlaytest);
-            RefreshCrafting(_lastPlaytest); RefreshMissions(null, _lastPlaytest); RefreshFactions(_lastPlaytest); RefreshTrade(_lastPlaytest);
+            RefreshCrafting(_lastPlaytest); RefreshMissions(null, _lastPlaytest); RefreshJobsSkillsAndPerks(); RefreshFactions(_lastPlaytest); RefreshTrade(_lastPlaytest);
         }
 
         private void RefreshInventory(PlaytestStateSnapshot pt)
@@ -401,6 +406,7 @@ namespace Zombera.GodotSpike
             if (_mapIntel == null) return;
             _sb.Clear(); _sb.AppendLine($"WAYPOINT: {_pinInfo}");
             AppendWaypointIntel(_sb, frame);
+            AppendFogOfWarIntel(_sb);
             if (!string.IsNullOrEmpty(_seedMap?.CountsText)) _sb.AppendLine(_seedMap.CountsText);
             _sb.AppendLine($"Seed: {_seedId} | Sector: {frame?.SettlementName ?? "Pacific Sector"}");
             _sb.AppendLine($"Day {frame?.DayNumber ?? 1} · {frame?.ClockText ?? "08:30"} ({frame?.OutbreakPhase ?? "incipient"})");
@@ -414,16 +420,7 @@ namespace Zombera.GodotSpike
             _mapIntel.Text = _sb.ToString();
         }
 
-        private void RefreshMissions(GameSimFrame frame, PlaytestStateSnapshot pt)
-        {
-            if (_missionLbl != null)
-            {
-                _sb.Clear(); _sb.AppendLine($"{Missions[_selMission]}\nStage: {(frame?.OutbreakPhase ?? "incipient").ToUpperInvariant()} · Day {frame?.DayNumber ?? 1}\n\n{MissionBriefs[_selMission]}");
-                _sb.AppendLine($"\nProgress: Fortifications {pt?.Base?.PlacedPieces.Count ?? 0}/4 | Power {pt?.Base?.PowerProducedWatts ?? 0f:F0}W | Cash ${pt?.Inventory?.Cash ?? 0}\nReward: +250 Trade Credits · +15 Enclave Standing · Field Supply Cache");
-                _missionLbl.Text = _sb.ToString();
-            }
-            RefreshBaseSystemsReadout(pt);
-        }
+        private void RefreshMissions(GameSimFrame frame, PlaytestStateSnapshot pt) => RefreshLiveContractsPanel(frame, pt);
 
         private GodotSurvivorDraft GetDraft(int i)
         {

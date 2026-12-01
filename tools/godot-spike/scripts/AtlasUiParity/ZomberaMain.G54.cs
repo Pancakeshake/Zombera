@@ -6,27 +6,28 @@ namespace Zombera.GodotSpike
 {
     public partial class ZomberaMain
     {
-        public GodotFogOfWarDiscoveryGrid FogOfWar { get; private set; }
-        public GodotArtIconsAndPortraitStudio ArtAndPortraits { get; private set; }
+        private readonly GodotFogOfWarDiscoveryGrid _fogOfWar = new();
+        private readonly GodotArtIconsAndPortraitStudio _artAndPortraits = new();
+
+        public GodotFogOfWarDiscoveryGrid FogOfWar => _fogOfWar;
+        public GodotArtIconsAndPortraitStudio ArtAndPortraits => _artAndPortraits;
 
         partial void InitParityG54()
         {
-            FogOfWar = new GodotFogOfWarDiscoveryGrid();
-            ArtAndPortraits = new GodotArtIconsAndPortraitStudio();
-            ArtAndPortraits.ScanAndCache();
+            _artAndPortraits.ScanAndCache();
+            _fogOfWar.RevealAround(_cityCenter);
         }
 
         partial void TickParityG54(float dt)
         {
-            if (FogOfWar == null) return;
-            FogOfWar.BeginVisibilityFrame();
-            // Player sight; squadmates/safehouse/waypoints feed the same RevealAround as those systems report positions.
-            FogOfWar.RevealAround(_camera?.TargetXZ ?? _cityCenter);
+            _fogOfWar.BeginVisibilityFrame();
+            var p = _lastFrame?.Player;
+            _fogOfWar.RevealAround(p != null ? new Vector2(p.X, p.Z) : (_camera?.TargetXZ ?? _cityCenter));
         }
 
         partial void SmokeParityG54(ref bool allOk)
         {
-            var r = (ArtAndPortraits ?? new GodotArtIconsAndPortraitStudio()).RunHeadlessSelfTest();
+            var r = _artAndPortraits.RunHeadlessSelfTest();
             allOk &= r.Pass;
             GD.Print($"[AtlasUiParity] SelfTest={(r.Pass ? "PASS" : "FAIL")} FogCells={r.FogCells} FogSaveOk={r.FogSaveOk} " +
                      $"BuildingIcons={r.BuildingIcons} UiTextures={r.UiTextures} LoadingScreens={r.LoadingScreens} PortraitStudioOk={r.PortraitStudioOk}");
@@ -34,9 +35,7 @@ namespace Zombera.GodotSpike
 
         partial void DisposeParityG54()
         {
-            ArtAndPortraits?.Dispose();
-            ArtAndPortraits = null;
-            FogOfWar = null;
+            _artAndPortraits.Dispose();
         }
     }
 }

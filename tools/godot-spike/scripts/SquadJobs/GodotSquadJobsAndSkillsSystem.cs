@@ -89,6 +89,32 @@ namespace Zombera.GodotSpike
         public int Level(string unitId, SquadSkill skill) =>
             _members.TryGetValue(unitId, out var m) ? SquadJobsCatalog.LevelForXp(m.Xp.GetValueOrDefault(skill)) : 1;
 
+        public float GetSkillXp(string unitId, SquadSkill skill) =>
+            _members.TryGetValue(unitId, out var m) ? m.Xp.GetValueOrDefault(skill) : 0f;
+
+        public float GetSkillLevelProgress01(string unitId, SquadSkill skill)
+        {
+            float xp = GetSkillXp(unitId, skill);
+            int lvl = SquadJobsCatalog.LevelForXp(xp);
+            if (lvl >= SquadJobsCatalog.MaxLevel) return 1f;
+            float curFloor = SquadJobsCatalog.CumulativeXpForLevel(lvl);
+            float nextFloor = SquadJobsCatalog.CumulativeXpForLevel(lvl + 1);
+            return nextFloor > curFloor ? Mathf.Clamp((xp - curFloor) / (nextFloor - curFloor), 0f, 1f) : 0f;
+        }
+
+        public int GetPriority(string unitId, SquadJobType job) =>
+            _members.TryGetValue(unitId, out var m) && m.Priority.TryGetValue(job, out var pr) ? pr : 0;
+
+        public SquadJobType? GetActiveJob(string unitId) =>
+            _members.TryGetValue(unitId, out var m) ? m.Active : null;
+
+        public float GetActiveJobProgress01(string unitId)
+        {
+            if (!_members.TryGetValue(unitId, out var m) || !m.Active.HasValue) return 0f;
+            float cost = SquadJobsCatalog.JobWorkCost(m.Active.Value);
+            return cost > 0.01f ? Mathf.Clamp(m.Progress / cost, 0f, 1f) : 0f;
+        }
+
         public float GetSkillMultiplier(string unitId, SquadSkill skill) =>
             SquadJobsCatalog.SkillMultiplier(Level(unitId, skill));
 

@@ -40,6 +40,7 @@ namespace Zombera.GodotSpike
             Vector2? playerXZ = p != null ? new Vector2(p.X, p.Z) : null;
             _seedMap.BindLiveWorldScene(_liveHost.WorldScene, _liveHost.GameStartApplier?.ActiveGameStart, playerXZ);
             _seedMap.BindWaypointSystem(_liveHost.Waypoints);
+            _seedMap.BindFogOfWar(_liveHost.FogOfWar);
             SyncSiteIndex();
         }
 
@@ -170,7 +171,7 @@ namespace Zombera.GodotSpike
         private void RefreshSquad(GameSimFrame frame, PlaytestStateSnapshot pt)
         {
             var d = GetDraft(_selSquad);
-            if (_squadPort != null) _squadPort.Texture = LoadPort(d.PortraitFile);
+            if (_squadPort != null) _squadPort.Texture = ResolvePanelSquadPortrait(_selSquad, d);
             if (_squadStats != null) FormatSquadVitals(d, frame, pt);
             if (_squadSkills != null) FormatSquadSkills(d, pt?.Combat);
         }

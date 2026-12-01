@@ -212,8 +212,10 @@ namespace Zombera.GodotSpike
             if (_layers[3]) DrawCrossings(rect);
             if (_layers[4]) DrawSitesAndLabels(rect);
             DrawLiveGameplayMarkers(rect);
+            DrawFogOfWarOverlay(rect);
             DrawSelectedPin(rect);
             DrawGpsWaypointRoute(rect);
+            DrawWaypointPulseBeacon(rect);
             DrawLegendOverlay();
             DrawRect(rect, GodotCrimsonTheme.Hairline, false, 1f);
         }
