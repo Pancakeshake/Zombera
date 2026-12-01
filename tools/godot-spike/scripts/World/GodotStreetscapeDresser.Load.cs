@@ -179,7 +179,7 @@ namespace Zombera.GodotSpike
                 var proto = Resolve(it.Prefab);
                 if (proto < 0) { Skip(it.Prefab); continue; }
                 var p = _protos[proto];
-                if (!residential && p.IsTree) { AddWildTree(it, proto); continue; }
+                if (p.IsTree && (!residential || _fields.NearestLowBuildingH(it.X, it.Z, 28f, 12f) < 0)) { AddWildTree(it, proto); continue; }
                 if (p.IsTree && _fields.RoadEdgeDist(it.X, it.Z) < TreeRoadPadM) { Skip(residential ? "tree-road-pad-city" : "tree-road-pad-wild"); continue; }
                 if (p.IsTree && _carparkRect.HasPoint(new Vector2(it.X, it.Z))) { Skip("tree-carpark"); continue; }
                 float sx = it.Sx, sy = it.Sy, sz = it.Sz;
@@ -243,7 +243,7 @@ namespace Zombera.GodotSpike
             {
                 if (_fields.NearestLowBuildingH(it.X, it.Z, 40f, 12f) < 0) // wilderness hillside road, no low building near
                 {
-                    if (WarpedClearingMask(it.X, it.Z) < 0.48f) { Skip("wild-clearing-road"); return; }
+                    if (WarpedClearingMask(it.X, it.Z) < 0.50f) { Skip("wild-clearing-road"); return; }
                     jx = it.X + (Hash2(it.X * 1.7f, it.Z * 0.9f) - 0.5f) * 24f;
                     jz = it.Z + (Hash2(it.Z * 1.3f, it.X * 2.1f) - 0.5f) * 24f;
                 }
@@ -252,7 +252,7 @@ namespace Zombera.GodotSpike
             if (!SeatClear(ref jx, ref jz, it.X, it.Z)) { Skip("wild-jitter-blocked"); return; }
             bool openSeated = _fields.RoadEdgeDist(jx, jz) >= RoadSatM;
             float mask = WarpedClearingMask(jx, jz);
-            if (openSeated && mask < 0.44f && Hash2(jx * 2.3f, jz * 2.9f) < 0.90f) { Skip("wild-clearing"); return; }  // bold irregular glades
+            if (openSeated && mask < 0.50f) { Skip("wild-clearing"); return; }  // 100% clear below the cross-slope meadow threshold
             EmitWildTree(jx, jz, WildSpeciesProto(jx, jz, streetProto), roadside: !openSeated);
             if (openSeated && mask > 0.53f) EmitGroveCompanions(jx, jz, streetProto);
         }
@@ -284,11 +284,12 @@ namespace Zombera.GodotSpike
         // meadows instead of parallel contour bands (06). Returns ~[0,1).
         private float WarpedClearingMask(float x, float z)
         {
-            float wx = x + (ValueNoise(x, z, 90f) - 0.5f) * 46f;
-            float wz = z + (ValueNoise(z + 120f, x - 80f, 90f) - 0.5f) * 46f;
+            float wx = x + (ValueNoise(x, z, 110f) - 0.5f) * 60f;
+            float wz = z + (ValueNoise(z + 120f, x - 80f, 110f) - 0.5f) * 60f;
             const float c = 0.843f, s = 0.537f;  // ~32.5 deg: non-axis-aligned so bands can't align to the row grid
             float rx = wx * c - wz * s, rz = wx * s + wz * c;
-            return ValueNoise(rx, rz, 130f) * 0.64f + ValueNoise(rz + 50f, rx - 30f, 55f) * 0.36f;
+            // dominant ~170 m band -> 85-150 m cross-slope meadows; the finer octave only varies their width
+            return ValueNoise(rx, rz, 170f) * 0.70f + ValueNoise(rz + 50f, rx - 30f, 70f) * 0.30f;
         }
 
         // Keep a jittered point off roads/carparks/buildings; try one alternate offset before giving up.
