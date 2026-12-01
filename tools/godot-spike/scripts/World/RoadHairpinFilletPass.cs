@@ -38,9 +38,11 @@ namespace Zombera.GodotSpike
             var tipFix = 0;
             for (var i = 0; i < scene.Polylines.Count; i++)
                 tipFix += FilletAcuteInteriorVertices(scene.Polylines[i], scene.Terrain);
-            if (joinFix + tipFix > 0)
-                GD.Print($"[ROAD_HAIRPIN] Filleted {joinFix} acute junctions + {tipFix} hairpin tips (maxCut {_maxCutM:F1} m)");
-            return joinFix + tipFix;
+            var total = joinFix + tipFix;
+            if (total > 0)
+                GD.Print($"[ROAD_HAIRPIN] Filleted {joinFix} joins + {tipFix} tips " +
+                         $"(maxCut {_maxCutM:F1} m) remainingAcute={CountAcuteBends(scene)}");
+            return total;
         }
 
         // Fillets the single most acute fold-back branch pair in each endpoint cluster, covering both plain degree-2
@@ -260,24 +262,42 @@ namespace Zombera.GodotSpike
             return totalFixed;
         }
 
+        // Diagnostic only: counts centreline vertices whose local chords still fold back (dot < -0.35).
+        private static int CountAcuteBends(LoadedWorldSimScene scene)
+        {
+            var acute = 0;
+            foreach (var road in scene.Polylines)
+            {
+                var p = road?.pointsXZ;
+                if (p == null || p.Count < 3) continue;
+                for (var i = 1; i < p.Count - 1; i++)
+                {
+                    var a = new Vector2(p[i].x - p[i - 1].x, p[i].y - p[i - 1].y);
+                    var b = new Vector2(p[i + 1].x - p[i].x, p[i + 1].y - p[i].y);
+                    if (a.LengthSquared() < 1e-4f || b.LengthSquared() < 1e-4f) continue;
+                    if (a.Normalized().Dot(b.Normalized()) < -0.35f) acute++;
+                }
+            }
+            return acute;
+        }
+
         private static Vector2[] BuildFilletArc(
             Vector2 pIn, Vector2 corner, Vector2 pOut, Vector2 dirIn, Vector2 dirOut, float halfW, float cut)
         {
-            var tanLen = MathF.Max(cut * 0.78f, halfW * 1.65f);
+            // R26-C1: short tangent handles keep the U-turn belly OUTSIDE the sharp V-tip. The old cut*0.78 m
+            // drove c1/c2 straight back through the corner and recreated the R25 pointed-wedge. Never use cut.
+            var sepVec = pOut - pIn;
+            var sep = sepVec.Length();
+            var tanLen = Math.Clamp(sep * 0.65f, halfW * 1.55f, MathF.Max(halfW * 2.6f, sep * 0.85f));
             var c1 = pIn + dirIn * tanLen;
             var c2 = pOut - dirOut * tanLen;
 
-            // For ultra-pinched hairpins, flare control handles apart so inner pavement never self-intersects.
-            var minSep = MathF.Max(halfW * 2.55f, 8.5f);
-            var sepVec = pOut - pIn;
-            var sep = sepVec.Length();
-            if (sep < minSep)
-            {
-                var side = sep > 0.25f ? sepVec / sep : new Vector2(-dirIn.Y, dirIn.X);
-                var flare = (minSep - sep) * 0.55f;
-                c1 -= side * flare;
-                c2 += side * flare;
-            }
+            // Always flare the belly outward along the pIn->pOut chord so the U-turn is wider than sep and can
+            // never pinch into a point, even when the legs are already well separated.
+            var side = sep > 0.25f ? sepVec / sep : new Vector2(-dirIn.Y, dirIn.X);
+            var flare = MathF.Max(0f, (halfW * 2.8f - sep) * 0.6f) + halfW * 0.35f;
+            c1 -= side * flare;
+            c2 += side * flare;
 
             var arc = new Vector2[ArcSteps + 1];
             for (var k = 0; k <= ArcSteps; k++)

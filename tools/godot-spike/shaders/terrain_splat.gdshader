@@ -53,6 +53,20 @@ void fragment() {
 		min(textureLod(near_cells, nuv + vec2(npad.x, 0.0), 0.0).r, textureLod(near_cells, nuv - vec2(npad.x, 0.0), 0.0).r),
 		min(textureLod(near_cells, nuv + vec2(0.0, npad.y), 0.0).r, textureLod(near_cells, nuv - vec2(0.0, npad.y), 0.0).r));
 	if (far_ground && n_in > 0.5) discard;
+	// R26-C1: distant alpine slopes shade cleanly from smooth vertex normals + a broad low-frequency height
+	// gradient only — no micro/scree stipple, no pixel normal jitter — so far ridges read as monumental
+	// sunlit-vs-shadowed granite, not bright TV-static cutouts.
+	if (far_ground) {
+		float alp = smoothstep(140.0, 310.0, v_world_pos.y);
+		float lit = clamp(dot(normalize(v_world_norm), normalize(vec3(0.45, 0.78, 0.35))), 0.0, 1.0);
+		vec3 forest = vec3(0.20, 0.26, 0.17);
+		vec3 sunlit = vec3(0.62, 0.55, 0.42);
+		vec3 shadow = vec3(0.24, 0.21, 0.30);
+		ALBEDO = mix(forest, mix(shadow, sunlit, lit), alp);
+		ROUGHNESS = 0.9;
+		SPECULAR = 0.2;
+		return;
+	}
 	vec2 u = mod(v_world_pos.xz, 256.0) / 256.0;
 	float macro = fbm_tile(u * 5.0 + 3.0, vec2(5.0));
 	float biome = fbm_tile(u * 2.0, vec2(2.0));

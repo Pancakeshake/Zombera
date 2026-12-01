@@ -108,16 +108,13 @@ namespace Zombera.GodotSpike
             float t = Math.Clamp((h - 155f) / 85f, 0f, 1f);
             t = t * t * (3f - 2f * t);
             float baseH = h > 300f ? 300f + (h - 300f) * 0.62f : h;
+            // R26-C1: two BROAD diagonal ridge axes only (720 m + 360 m wavelengths) — zero vertex-to-vertex
+            // zig-zag, so distant faces read as smooth monumental slopes, not bright TV-static stippling.
             float ax = x * 0.80f + z * 0.60f, az = -x * 0.60f + z * 0.80f;
-            float ridge = 0f, amp = 1f, freq = 0.0115f;
-            for (var o = 0; o < 4; o++)
-            {
-                float nz = Noise2(ax * freq, az * freq) * 2f - 1f;
-                float r = 1f - MathF.Abs(nz);
-                ridge += r * r * amp;
-                amp *= 0.5f; freq *= 2.1f;
-            }
-            return baseH + (ridge - 1.25f) * 62f * t; // ~ -75..+40 m serrated crests & saddles
+            float r0 = 1f - MathF.Abs(Noise2(ax * (1f / 720f), az * (1f / 720f)) * 2f - 1f);
+            float r1 = 1f - MathF.Abs(Noise2(ax * (1f / 360f), az * (1f / 360f)) * 2f - 1f);
+            float ridge = r0 * r0 * 0.70f + r1 * r1 * 0.30f;
+            return baseH + (ridge - 0.5f) * 70f * t; // ~ -75..+40 m serrated crests & saddles
         }
 
         private static float Noise2(float x, float z)
