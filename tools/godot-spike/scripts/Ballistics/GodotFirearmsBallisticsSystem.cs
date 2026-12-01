@@ -307,7 +307,9 @@ namespace Zombera.GodotSpike
                 if (ev.HasValue) TotalBuildingWallHits++;
             }
 
-            if (BallisticsCoverRules.EvaluatePenetration(mat, pr.RemainingPenetration, pr.DamageScale, out var nextDmg, out var nextPen))
+            var penetrated = BallisticsCoverRules.EvaluatePenetration(mat, pr.RemainingPenetration, pr.DamageScale, out var nextDmg, out var nextPen);
+            _vfx.SpawnCoverPenetrationBurst(hitPos, normal, pr.Vel, mat, penetrated);
+            if (penetrated)
             {
                 pr.DamageScale = nextDmg; pr.RemainingPenetration = nextPen; pr.Penetrations++;
                 TotalPenetrations++;

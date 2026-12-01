@@ -36,12 +36,26 @@ namespace Zombera.GodotSpike.Fire
 
         private readonly int[] _topLightIdx = new int[MaxFireLights];
         private readonly float[] _topLightScore = new float[MaxFireLights];
+        private readonly GodotFireThrowAndFoamVfx _throwFoamVfx = new();
+        private float _lastSyncClockSec;
 
         public int ActiveFlameInstances => _flamesMm?.VisibleInstanceCount ?? 0;
         public int ActiveSmokeInstances => _smokeMm?.VisibleInstanceCount ?? 0;
         public int ActiveEmberInstances => _embersMm?.VisibleInstanceCount ?? 0;
         public int ActiveCharInstances => _charMm?.VisibleInstanceCount ?? 0;
         public bool VefectsFlipbookBound { get; private set; }
+        public GodotFireThrowAndFoamVfx ThrowAndFoamVfx => _throwFoamVfx;
+
+        public bool AllFireLightsShadowless()
+        {
+            for (var i = 0; i < MaxFireLights; i++)
+                if (_lights[i] != null && GodotObject.IsInstanceValid(_lights[i]) && _lights[i].ShadowEnabled)
+                    return false;
+            return true;
+        }
+
+        public void NotifyMolotovImpact(Vector3 center, float impactRadius) =>
+            _throwFoamVfx.TriggerMolotovImpactBurst(center, impactRadius);
 
         public void Initialize(Node3D parent)
         {
@@ -59,6 +73,7 @@ namespace Zombera.GodotSpike.Fire
             (_charNode, _charMm) = CreateBatch("FireCharDecalsBatch", MaxCharDecals, new CylinderMesh { TopRadius = 0.50f, BottomRadius = 0.50f, Height = 0.03f, RadialSegments = 10, Rings = 1 }, charMat);
 
             InitLightsAndProps();
+            _throwFoamVfx.Initialize(_root);
         }
 
         public void BindShaderVfxSuite(GodotShaderVfxSuite suite)
@@ -91,10 +106,13 @@ namespace Zombera.GodotSpike.Fire
         public void Sync(float clockSec, IReadOnlyList<FireCell> cells, CharDecalRecord[] charRing, int charCount, ActiveMolotov[] molotovs, in SuppressionStreamState suppression, Vector2 windDir, Vector2 cameraXZ)
         {
             if (_root == null) return;
+            var dt = _lastSyncClockSec > 0f ? Math.Clamp(clockSec - _lastSyncClockSec, 0f, 0.35f) : 0.016f;
+            _lastSyncClockSec = clockSec;
             SyncFlamesSmokeEmbers(clockSec, cells, windDir);
             SyncCharDecals(charRing, charCount);
             SyncPooledLights(clockSec, cells, cameraXZ);
             SyncMolotovsAndSuppression(clockSec, molotovs, in suppression);
+            _throwFoamVfx.Sync(dt, clockSec, molotovs, in suppression);
         }
 
         public void Clear()
@@ -106,9 +124,11 @@ namespace Zombera.GodotSpike.Fire
             for (var i = 0; i < MaxFireLights; i++) if (_lights[i] != null) _lights[i].Visible = false;
             for (var i = 0; i < MaxBottleVisuals; i++) if (_bottleNodes[i] != null) _bottleNodes[i].Visible = false;
             if (_foamConeNode != null) _foamConeNode.Visible = false;
+            _throwFoamVfx.Clear();
+            _lastSyncClockSec = 0f;
         }
 
-        public void Dispose() { if (_root != null && GodotObject.IsInstanceValid(_root)) _root.QueueFree(); _root = null; }
+        public void Dispose() { _throwFoamVfx.Dispose(); if (_root != null && GodotObject.IsInstanceValid(_root)) _root.QueueFree(); _root = null; }
 
         private (MultiMeshInstance3D, MultiMesh) CreateBatch(string name, int maxCount, Mesh mesh, Material mat)
         {

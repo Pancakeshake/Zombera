@@ -16,10 +16,19 @@ namespace Zombera.GodotSpike.Fire
             var anchor = ResolveSelfTestAnchor();
             var origin = anchor + new Vector3(-7f, 1.5f, -5f);
 
-            // 1. Molotov throw -> flight -> impact -> multi-cell ignition
+            // 1. Molotov throw -> parabolic flame trail -> impact ignition burst ring -> multi-cell ignition
+            var burstsBefore = _vfxPool.ThrowAndFoamVfx.TotalImpactBursts;
+            var trailSeen = false;
+            var burstSeen = false;
             ThrowMolotov(origin, anchor, impactRadius: 4.0f);
-            for (var i = 0; i < 16; i++) Update(0.10f, _host?.LastFrame, WeatherPreset.Clear, _host?.CityCenter ?? Vector2.Zero);
+            for (var i = 0; i < 16; i++)
+            {
+                Update(0.10f, _host?.LastFrame, WeatherPreset.Clear, _host?.CityCenter ?? Vector2.Zero);
+                if (_vfxPool.ThrowAndFoamVfx.ActiveTrailInstances >= 12) trailSeen = true;
+                if (_vfxPool.ThrowAndFoamVfx.ActiveBurstInstances >= 18) burstSeen = true;
+            }
             var ignitedAfterMolotov = _activeCells.Count;
+            var molotovVfxOk = trailSeen && burstSeen && _vfxPool.ThrowAndFoamVfx.TotalImpactBursts > burstsBefore;
 
             // 2. Dry wind propagation + G24 building fire damage trigger
             var bldgHitsBefore = _totalBuildingFireHits;
@@ -36,16 +45,21 @@ namespace Zombera.GodotSpike.Fire
             var extTarget = anchor + new Vector3(1.5f, 0f, 0f);
             IgniteRadius(extTarget, 2.5f, 0.85f, FireSurfaceType.Wood);
             var extBefore = _totalExtinguished;
+            var foamConeSeen = false;
             for (var i = 0; i < 6; i++)
             {
                 SprayExtinguisher(extOrigin, Vector3.Right, rangeMeters: 6.0f, coneHalfAngleDeg: 38f, dt: 0.30f);
                 Update(0.15f, _host?.LastFrame, WeatherPreset.Clear, _host?.CityCenter ?? Vector2.Zero);
+                if (_vfxPool.ThrowAndFoamVfx.ActiveFoamInstances >= 32) foamConeSeen = true;
             }
-            var extinguishOk = (_totalExtinguished - extBefore) > 0;
+            var extinguishOk = (_totalExtinguished - extBefore) > 0
+                && foamConeSeen
+                && _vfxPool.ThrowAndFoamVfx.AllShadowless
+                && _vfxPool.AllFireLightsShadowless();
             var charDecals = _charCount;
 
             ClearAll();
-            var ok = ignitedAfterMolotov >= 3 && spreadCount >= 1 && bldgFireHitOk && rainDampenOk && extinguishOk && charDecals > 0;
+            var ok = ignitedAfterMolotov >= 3 && molotovVfxOk && spreadCount >= 1 && bldgFireHitOk && rainDampenOk && extinguishOk && charDecals > 0;
             return new FireSelfTestResult(ok, ignitedAfterMolotov, spreadCount, bldgFireHitOk, rainDampenOk, extinguishOk, charDecals);
         }
 

@@ -34,6 +34,7 @@ namespace Zombera.GodotSpike
         private readonly MultiMeshInstance3D[] _decalPoolNodes = new MultiMeshInstance3D[DecalSurfaceCount];
         private readonly bool[] _decalPoolTextured = new bool[DecalSurfaceCount];
         private readonly int[] _decalVisScratch = new int[DecalSurfaceCount];
+        private readonly GodotBallisticsPenetrationVfx _penVfx = new();
 
         private ZomberaMain _host;
         private Node3D _vfxRoot;
@@ -50,6 +51,8 @@ namespace Zombera.GodotSpike
         public int ActiveSparkCount { get; private set; }
         public int ActiveDecalCount { get; private set; }
         public bool ReticleReady => _reticle != null;
+        public bool IsReloadIndicatorActive => _reticle != null && _reticle.Visible && _reticle.IsReloading;
+        public GodotBallisticsPenetrationVfx PenetrationVfx => _penVfx;
         public void SpawnHitmarker() { if (_reticle != null) _reticle.FlashHit(); }
         public bool WarFxBound { get; private set; }
 
@@ -61,6 +64,7 @@ namespace Zombera.GodotSpike
             _casingMm = BuildPoolMultiMesh("BallisticsCasings", new CylinderMesh { TopRadius = 0.008f, BottomRadius = 0.008f, Height = 0.030f, RadialSegments = 6, Rings = 1 }, false, 0f);
             _sparkMm = BuildPoolMultiMesh("BallisticsSparks", new BoxMesh { Size = new Vector3(0.028f, 0.028f, 0.20f) }, true, 2.2f);
             BuildBulletHolePools();
+            _penVfx.Initialize(_vfxRoot);
             if (host?.ShadersVfx != null) BindShaderVfxSuite(host.ShadersVfx);
             MountReticle(host);
         }
@@ -122,12 +126,16 @@ namespace Zombera.GodotSpike
             _decalsDirty = true;
         }
 
+        public void SpawnCoverPenetrationBurst(Vector3 hitPos, Vector3 normal, Vector3 bulletDir, CoverMaterialKind material, bool penetrated) =>
+            _penVfx.SpawnCoverBurst(hitPos, normal, bulletDir, material, penetrated);
+
         public void Update(
             float dt, float coneDeg, string weaponTag, int magRounds, int magCapacity,
             int reserve, bool isReloading, float reloadProgress01, bool isJammed, bool dryFlash)
         {
             if (!WarFxBound && _host?.ShadersVfx != null) BindShaderVfxSuite(_host.ShadersVfx);
             TickMuzzleFlash(dt); TickTracers(dt); TickCasings(dt); TickSparks(dt);
+            _penVfx.Tick(dt);
             if (_decalsDirty) FlushDecals();
             if (_reticle == null) return;
             _reticle.UpdateState(coneDeg, weaponTag, magRounds, magCapacity, reserve, isReloading, reloadProgress01, isJammed, dryFlash);
@@ -138,6 +146,7 @@ namespace Zombera.GodotSpike
         {
             Array.Clear(_tracers, 0, PoolCapacity); Array.Clear(_casings, 0, PoolCapacity);
             Array.Clear(_sparks, 0, PoolCapacity); Array.Clear(_decals, 0, PoolCapacity);
+            _penVfx.Clear();
             _decalsDirty = true; _muzzleFlashTimer = 0f;
             ActiveTracerCount = ActiveCasingCount = ActiveSparkCount = ActiveDecalCount = 0;
             if (_tracerMm != null) _tracerMm.VisibleInstanceCount = 0;
@@ -150,6 +159,7 @@ namespace Zombera.GodotSpike
 
         public void Dispose()
         {
+            _penVfx.Dispose();
             if (_vfxRoot != null && GodotObject.IsInstanceValid(_vfxRoot)) _vfxRoot.QueueFree();
             if (_reticle != null && GodotObject.IsInstanceValid(_reticle)) _reticle.QueueFree();
             _vfxRoot = null; _reticle = null;
@@ -367,6 +377,9 @@ namespace Zombera.GodotSpike
         private int _magRounds = 15, _reserve = 60;
         private bool _isReloading, _isJammed, _dryFlash;
 
+        public bool IsReloading => _isReloading;
+        public float ReloadProgress01 => _reloadProgress01;
+
         public BallisticsReticleOverlay() { Name = "BallisticsAimReticle"; MouseFilter = MouseFilterEnum.Ignore; SetAnchorsPreset(LayoutPreset.FullRect); }
 
         public void UpdateState(
@@ -397,7 +410,7 @@ namespace Zombera.GodotSpike
             DrawLine(c + new Vector2(0f, -gap - arm), c + new Vector2(0f, -gap), stroke, 1.8f, true);
             DrawLine(c + new Vector2(0f, gap), c + new Vector2(0f, gap + arm), stroke, 1.8f, true);
             DrawCircle(c, 1.8f, CT.CrimsonBright);
-            if (_isReloading) DrawArc(c, gap + 6f, -Mathf.Pi * 0.5f, -Mathf.Pi * 0.5f + Mathf.Tau * Math.Clamp(_reloadProgress01, 0f, 1f), 20, CT.Crimson, 2.2f, true);
+            if (_isReloading) DrawCrimsonReloadArcAndBar(c, gap);
             if (_hitFlash > 0f)
             {
                 var hc = new Color(CT.CrimsonBright, _hitFlash);
@@ -408,8 +421,29 @@ namespace Zombera.GodotSpike
                 DrawLine(c + new Vector2(d, d), c + new Vector2(d * 0.42f, d * 0.42f), hc, 2f, true);
             }
             if (ThemeDB.FallbackFont == null) return;
-            var status = _isJammed ? "JAM [R]" : _isReloading ? "RELOAD" : _magRounds == 0 ? "EMPTY [R]" : $"{_magRounds}/{_reserve}";
+            var pct = (int)(Math.Clamp(_reloadProgress01, 0f, 1f) * 100f);
+            var status = _isJammed ? "JAM [R]" : _isReloading ? $"RELOAD {pct}%" : _magRounds == 0 ? "EMPTY [R]" : $"{_magRounds}/{_reserve}";
             DrawString(ThemeDB.FallbackFont, c + new Vector2(gap + 14f, 5f), $"{_weaponTag} {status}", HorizontalAlignment.Left, -1f, 12, stroke);
+        }
+
+        private void DrawCrimsonReloadArcAndBar(Vector2 c, float gap)
+        {
+            var prog = Math.Clamp(_reloadProgress01, 0f, 1f);
+            var ringR = gap + 7f;
+            var startA = -Mathf.Pi * 0.5f;
+            var endA = startA + Mathf.Tau * prog;
+            DrawArc(c, ringR, 0f, Mathf.Tau, 28, new Color(CT.Obsidian.R, CT.Obsidian.G, CT.Obsidian.B, 0.78f), 3.6f, true);
+            DrawArc(c, ringR, startA, endA, 24, CT.CrimsonBright, 2.4f, true);
+            DrawCircle(c + new Vector2(MathF.Cos(endA) * ringR, MathF.Sin(endA) * ringR), 2.1f, CT.Bone);
+
+            // Compact Crimson reload progress bar neatly below the reticle tag
+            const float barW = 68f;
+            const float barH = 5f;
+            var bx = c.X + gap + 14f;
+            var by = c.Y + 11f;
+            DrawRect(new Rect2(bx, by, barW, barH), CT.PanelDeep, true);
+            DrawRect(new Rect2(bx, by, barW * prog, barH), CT.CrimsonBright, true);
+            DrawRect(new Rect2(bx, by, barW, barH), CT.Hairline, false, 1f);
         }
     }
 }

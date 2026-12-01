@@ -231,6 +231,7 @@ namespace Zombera.GodotSpike.Fire
                 {
                     m.Active = false;
                     var impact = new Vector3(m.Target.X, groundY, m.Target.Z);
+                    _vfxPool.NotifyMolotovImpact(impact, m.ImpactRadius);
                     IgniteRadius(impact, m.ImpactRadius, 0.92f);
                     var pt = _host?.Subsystems?.GameplaySystem as GodotPlaytestController;
                     pt?.AudioBridge?.PlayCue("melee_hit");
