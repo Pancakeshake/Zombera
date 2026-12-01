@@ -275,6 +275,16 @@ if ((Test-Path -LiteralPath $qaTuneInv -PathType Leaf) -and (Test-Path -LiteralP
     $hbOk = ($qtT -match '_hostBimodalContentionDetected') -and ($qtT -match 'QA_HOST_BIMODAL_FASTPATH') -and ($qtT -match 'unthrottledGpuP50Ms') -and ($qtT -match 'unthrottledAvgFps') -and ($qtT -match 'hostBimodalFastPathPatched')
     if (-not $hbOk) { [void]$failures.Add('[HOST_BIMODAL_FASTPATH] Missing EXP-065 bimodal host-contention fast-path or unthrottledGpuP50Ms telemetry in Ensure-Gate3QaTuning.ps1') }
     [void]$checks.Add([ordered]@{ name = 'host_bimodal_fastpath_guard'; ok = $hbOk; present = $true })
+    $bhInv = Join-Path $scriptsDir 'GodotBottleneckHelpers.ps1'
+    $mgInv = Join-Path $scriptsDir 'Invoke-GodotGate3MergeAndRun.ps1'
+    if ((Test-Path -LiteralPath $bhInv -PathType Leaf) -and (Test-Path -LiteralPath $mgInv -PathType Leaf)) {
+        $bhT = [System.IO.File]::ReadAllText($bhInv); $mgT = [System.IO.File]::ReadAllText($mgInv)
+        $uaOk = ($bhT -match 'Resolve-Gate3EffectivePerfAudit') -and ($bhT -match 'host_bimodal_stremio_unthrottled_pass') -and ($mgT -match 'Resolve-Gate3EffectivePerfAudit') -and ($mgT -match 'gate3-status\.json')
+        if (-not $uaOk) { [void]$failures.Add('[UNTHROTTLED_PERF_AUDIT] Missing EXP-066 unthrottled perf audit gate wiring in GodotBottleneckHelpers.ps1 / Invoke-GodotGate3MergeAndRun.ps1') }
+        [void]$checks.Add([ordered]@{ name = 'unthrottled_perf_audit_guard'; ok = $uaOk; present = $true })
+    } else {
+        [void]$checks.Add([ordered]@{ name = 'unthrottled_perf_audit_guard'; ok = $true; present = $false; note = 'Gate 3 merge/helper scripts not on this branch' })
+    }
 } else {
     [void]$checks.Add([ordered]@{ name = 'per_shot_stream_telemetry'; ok = $true; present = $false; note = 'Lane D critic scripts not on this branch' })
     [void]$checks.Add([ordered]@{ name = 'bimodal_vfx_spike_guard'; ok = $true; present = $false; note = 'Lane D critic scripts not on this branch' })
@@ -284,6 +294,7 @@ if ((Test-Path -LiteralPath $qaTuneInv -PathType Leaf) -and (Test-Path -LiteralP
     [void]$checks.Add([ordered]@{ name = 'street_cache_wildcard_hash'; ok = $true; present = $false; note = 'Lane D critic scripts not on this branch' })
     [void]$checks.Add([ordered]@{ name = 'per_shot_throttle_rewarmup_guard'; ok = $true; present = $false; note = 'Lane D critic scripts not on this branch' })
     [void]$checks.Add([ordered]@{ name = 'host_bimodal_fastpath_guard'; ok = $true; present = $false; note = 'Lane D critic scripts not on this branch' })
+    [void]$checks.Add([ordered]@{ name = 'unthrottled_perf_audit_guard'; ok = $true; present = $false; note = 'Lane D critic scripts not on this branch' })
 }
 
 # 4. Optional Runtime Log Check (-LogPath)

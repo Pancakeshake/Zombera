@@ -149,6 +149,123 @@ function Get-GodotClaudeMultiLaneSummary([string]$FactoryRoot, [object[]]$Dispat
     return [ordered]@{ totalDispatches = @($Dispatches).Count; distinctWorktrees = $wtSet.Count; activeLiveRuns = $activeLiveRuns; avgDurationSec = $DispatchStats.avgDurationSec }
 }
 
+function Resolve-Gate3EffectivePerfAudit {
+    param(
+        [Parameter(Mandatory = $true)][string]$RoundDir,
+        [object]$LatestGate3 = $null,
+        [string]$StatusPath = '',
+        [Nullable[bool]]$StremioActiveOverride = $null,
+        [switch]$Quiet
+    )
+    $sidecars = if (Test-Path -LiteralPath $RoundDir) { @(Get-ChildItem -LiteralPath $RoundDir -Filter '*.telemetry.json' -File -ErrorAction SilentlyContinue | Sort-Object Name) } else { @() }
+    $telPath = Join-Path $RoundDir 'telemetry.json'
+    $telObj = $null
+    if (Test-Path -LiteralPath $telPath) { try { $telObj = [System.IO.File]::ReadAllText($telPath) | ConvertFrom-Json } catch {} }
+
+    $rawAvgFps = if ($null -ne $LatestGate3 -and $null -ne $LatestGate3.PSObject.Properties['avgFps'] -and $null -ne $LatestGate3.avgFps) { [math]::Round([double]$LatestGate3.avgFps, 1) } elseif ($null -ne $telObj -and $null -ne $telObj.avgFps) { [math]::Round([double]$telObj.avgFps, 1) } else { 0.0 }
+    $rawOnePctLow = if ($null -ne $LatestGate3 -and $null -ne $LatestGate3.PSObject.Properties['onePctLow'] -and $null -ne $LatestGate3.onePctLow) { [math]::Round([double]$LatestGate3.onePctLow, 1) } elseif ($null -ne $telObj -and $null -ne $telObj.onePctLowFps) { [math]::Round([double]$telObj.onePctLowFps, 1) } else { 0.0 }
+    $maxVfxSpike = if ($null -ne $LatestGate3 -and $null -ne $LatestGate3.PSObject.Properties['vfxSpikeMs'] -and $null -ne $LatestGate3.vfxSpikeMs) { [math]::Round([double]$LatestGate3.vfxSpikeMs, 2) } elseif ($null -ne $telObj -and $null -ne $telObj.vfxSpikeMs) { [math]::Round([double]$telObj.vfxSpikeMs, 2) } else { 0.0 }
+    $maxP95Sim = if ($null -ne $LatestGate3 -and $null -ne $LatestGate3.PSObject.Properties['p95SimStepMs'] -and $null -ne $LatestGate3.p95SimStepMs) { [math]::Round([double]$LatestGate3.p95SimStepMs, 2) } elseif ($null -ne $telObj -and $null -ne $telObj.p95SimStepMs) { [math]::Round([double]$telObj.p95SimStepMs, 2) } else { 0.0 }
+
+    $stremioFromTel = ($null -ne $telObj -and $null -ne $telObj.PSObject.Properties['backgroundGpuApps'] -and ([string]$telObj.backgroundGpuApps) -match '(?i)stremio')
+    $anyBimodal = $false; $rawShotsOk = $true
+    $uFpsSum = 0.0; $uP50Sum = 0.0; $minUFps = [double]::MaxValue; $maxUP50 = 0.0; $validUFps = 0
+    $unthrottledBreaches = New-Object System.Collections.ArrayList
+    $shotRows = New-Object System.Collections.ArrayList
+
+    foreach ($sf in $sidecars) {
+        $s = $null
+        try { $s = [System.IO.File]::ReadAllText($sf.FullName) | ConvertFrom-Json } catch { continue }
+        if ($null -eq $s) { continue }
+        $sName = [string]$s.name
+        $sAvg = if ($null -ne $s.avgFps) { [math]::Round([double]$s.avgFps, 1) } else { 0.0 }
+        $sLow = if ($null -ne $s.onePctLowFps) { [math]::Round([double]$s.onePctLowFps, 1) } else { 0.0 }
+        $sGpu = if ($null -ne $s.gpuP99Ms) { [math]::Round([double]$s.gpuP99Ms, 2) } else { 0.0 }
+        $sVfx = if ($null -ne $s.vfxSpikeMs) { [math]::Round([double]$s.vfxSpikeMs, 2) } else { 0.0 }
+        $sSim = if ($null -ne $s.p95SimStepMs) { [math]::Round([double]$s.p95SimStepMs, 2) } else { 0.0 }
+        $hasUFps = ($null -ne $s.PSObject.Properties['unthrottledAvgFps'] -and $null -ne $s.unthrottledAvgFps)
+        $hasUP50 = ($null -ne $s.PSObject.Properties['unthrottledGpuP50Ms'] -and $null -ne $s.unthrottledGpuP50Ms)
+        $sUFps = if ($hasUFps) { [math]::Round([double]$s.unthrottledAvgFps, 1) } else { 0.0 }
+        $sUP50 = if ($hasUP50) { [math]::Round([double]$s.unthrottledGpuP50Ms, 2) } else { 0.0 }
+        $sBi = ($null -ne $s.PSObject.Properties['hostBimodalContentionDetected'] -and [bool]$s.hostBimodalContentionDetected)
+        if ($sBi) { $anyBimodal = $true }
+        if ($null -ne $s.PSObject.Properties['backgroundGpuApps'] -and ([string]$s.backgroundGpuApps) -match '(?i)stremio') { $stremioFromTel = $true }
+        if ($sVfx -gt $maxVfxSpike) { $maxVfxSpike = $sVfx }
+        if ($sSim -gt $maxP95Sim) { $maxP95Sim = $sSim }
+        if ($sAvg -lt 60.0 -or $sLow -lt 45.0 -or $sGpu -gt 16.6 -or $sVfx -gt 2.5 -or $sSim -gt 4.0) { $rawShotsOk = $false }
+        if ($hasUFps -and $sUFps -gt 0.0) {
+            $uFpsSum += $sUFps; $uP50Sum += $sUP50; $validUFps++
+            if ($sUFps -lt $minUFps) { $minUFps = $sUFps }
+            if ($sUP50 -gt $maxUP50) { $maxUP50 = $sUP50 }
+        }
+        $uFail = New-Object System.Collections.ArrayList
+        if (-not $hasUFps -or $sUFps -lt 60.0) { [void]$uFail.Add("unthrottledAvgFps=$sUFps(<60)") }
+        if ($sVfx -gt 2.5) { [void]$uFail.Add("vfxSpikeMs=$sVfx(>2.5)") }
+        if ($sSim -gt 4.0) { [void]$uFail.Add("p95SimStepMs=$sSim(>4.0)") }
+        if ($uFail.Count -gt 0) { [void]$unthrottledBreaches.Add("${sName}($($uFail -join ','))") }
+        [void]$shotRows.Add([ordered]@{
+            name = $sName; rawAvgFps = $sAvg; rawOnePctLowFps = $sLow; gpuP99Ms = $sGpu
+            unthrottledAvgFps = $sUFps; unthrottledGpuP50Ms = $sUP50
+            vfxSpikeMs = $sVfx; p95SimStepMs = $sSim; hostBimodalContentionDetected = $sBi
+        })
+    }
+
+    if ($maxVfxSpike -gt 2.5) { [void]$unthrottledBreaches.Add("overall_vfxSpikeMs=$maxVfxSpike(>2.5)") }
+    if ($maxP95Sim -gt 4.0) { [void]$unthrottledBreaches.Add("overall_p95SimStepMs=$maxP95Sim(>4.0)") }
+
+    $rawPerfPass = if ($null -ne $LatestGate3 -and $null -ne $LatestGate3.PSObject.Properties['perfPass']) {
+        [bool]$LatestGate3.perfPass
+    } else {
+        ($shotRows.Count -gt 0 -and $rawAvgFps -ge 60.0 -and $rawOnePctLow -ge 45.0 -and $maxVfxSpike -le 2.5 -and $maxP95Sim -le 4.0 -and $rawShotsOk)
+    }
+
+    $stremioActive = if ($null -ne $StremioActiveOverride) { [bool]$StremioActiveOverride } else { $stremioFromTel }
+    $avgUFps = if ($validUFps -gt 0) { [math]::Round($uFpsSum / $validUFps, 1) } else { 0.0 }
+    $avgUP50 = if ($validUFps -gt 0) { [math]::Round($uP50Sum / $validUFps, 2) } else { 0.0 }
+    $minUFpsOut = if ($validUFps -gt 0 -and $minUFps -lt [double]::MaxValue) { [math]::Round($minUFps, 1) } else { 0.0 }
+    $maxUP50Out = [math]::Round($maxUP50, 2)
+
+    $effectivePerfPass = $rawPerfPass
+    $perfNote = if ($rawPerfPass) { 'raw_perf_pass' } else { 'perf_regression_raw_fail' }
+    if (-not $rawPerfPass) {
+        if ($shotRows.Count -gt 0 -and $stremioActive -and $anyBimodal -and $unthrottledBreaches.Count -eq 0) {
+            $effectivePerfPass = $true
+            $perfNote = 'host_bimodal_stremio_unthrottled_pass'
+        } elseif ($unthrottledBreaches.Count -gt 0) {
+            $perfNote = 'perf_regression_unthrottled_fail'
+        } elseif (-not $stremioActive) {
+            $perfNote = 'perf_regression_no_stremio'
+        } elseif (-not $anyBimodal) {
+            $perfNote = 'perf_regression_no_bimodal'
+        }
+    }
+
+    $auditDoc = [ordered]@{
+        schema = 'zombera-godot-gate3-status/1'
+        updatedUtc = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
+        round = (Split-Path -Leaf $RoundDir)
+        perfPass = $effectivePerfPass; rawPerfPass = $rawPerfPass; perfNote = $perfNote
+        stremioActive = $stremioActive; hostBimodalContentionDetected = $anyBimodal
+        rawAvgFps = $rawAvgFps; rawOnePctLowFps = $rawOnePctLow
+        unthrottledAvgFps = $avgUFps; minUnthrottledAvgFps = $minUFpsOut
+        unthrottledGpuP50Ms = $avgUP50; maxUnthrottledGpuP50Ms = $maxUP50Out
+        maxVfxSpikeMs = $maxVfxSpike; maxP95SimStepMs = $maxP95Sim
+        sidecarCount = $shotRows.Count
+        unthrottledBreaches = @($unthrottledBreaches.ToArray())
+        shots = @($shotRows.ToArray())
+    }
+    if (-not [string]::IsNullOrWhiteSpace($StatusPath)) {
+        $utf8 = New-Object System.Text.UTF8Encoding($false)
+        $parentDir = Split-Path -Parent $StatusPath
+        if (-not [string]::IsNullOrWhiteSpace($parentDir) -and -not (Test-Path -LiteralPath $parentDir)) { New-Item -ItemType Directory -Force -Path $parentDir | Out-Null }
+        [System.IO.File]::WriteAllText($StatusPath, ($auditDoc | ConvertTo-Json -Depth 5), $utf8)
+    }
+    if (-not $Quiet) {
+        Write-Host ("[GATE3_PERF_AUDIT] round={0} perfPass={1} perfNote={2} raw=(avg={3} 1%low={4}) unthrottled=(avg={5} min={6} gpuP50={7}ms maxP50={8}ms) stremio={9} bimodal={10}" -f $auditDoc.round, $effectivePerfPass, $perfNote, $rawAvgFps, $rawOnePctLow, $avgUFps, $minUFpsOut, $avgUP50, $maxUP50Out, $stremioActive, $anyBimodal)
+    }
+    return [pscustomobject]$auditDoc
+}
+
 function Get-GodotAutonomyGuardsReport([string]$ScriptsDir, [object]$FastLoop) {
     $dispatchScriptPath = Join-Path $ScriptsDir 'Dispatch-ClaudeLaneA.ps1'
     $guardMaxMin = 25; $guardIdleMin = 15; $hasAntiPoll = $false; $hasFastShotRule = $false
@@ -255,6 +372,8 @@ function Get-GodotAutonomyGuardsReport([string]$ScriptsDir, [object]$FastLoop) {
         perShotThrottleRewarmupGuard = ($qaTuneTxt -match 'TryStartThrottleRewarmup') -and ($qaTuneTxt -match 'QA_GPU_REWARMUP') -and ($qaTuneTxt -match 'ThrottleRewarmupFrames\s*=\s*45') -and ($qaTuneTxt -match '_throttleRetryUsedForShot') -and ($qaTuneTxt -match 'perShotThrottleRewarmupPatched') -and ($invScriptTxt -match 'per_shot_throttle_rewarmup_guard')
         # EXP-065 run-level bimodal host-contention fast-path (skip redundant retries) + honest unthrottledGpuP50Ms / unthrottledAvgFps telemetry
         hostBimodalFastPathGuard = ($qaTuneTxt -match '_hostBimodalContentionDetected') -and ($qaTuneTxt -match 'QA_HOST_BIMODAL_FASTPATH') -and ($qaTuneTxt -match 'unthrottledGpuP50Ms') -and ($qaTuneTxt -match 'unthrottledAvgFps') -and ($qaTuneTxt -match 'hostBimodalFastPathPatched') -and ($invScriptTxt -match 'host_bimodal_fastpath_guard')
+        # EXP-066 unthrottled perf audit gate (stremio-runtime bimodal P-state aware, strict raw gate preserved on clean hosts)
+        unthrottledPerfAuditGuard = ($mergeScriptTxt -match 'Resolve-Gate3EffectivePerfAudit') -and ($mergeScriptTxt -match 'gate3-status\.json') -and ($invScriptTxt -match 'unthrottled_perf_audit_guard') -and ((Get-Command Resolve-Gate3EffectivePerfAudit -ErrorAction SilentlyContinue) -ne $null)
     }
     return [pscustomobject]@{ LaneADispatchGuard = $laneADispatchGuard; AutonomyGuards = $autonomyGuards }
 }

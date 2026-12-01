@@ -22,7 +22,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-. (Join-Path $PSScriptRoot 'GodotCycleHelpers.ps1')
+. (Join-Path $PSScriptRoot 'GodotCycleHelpers.ps1'); . (Join-Path $PSScriptRoot 'GodotBottleneckHelpers.ps1')
 $spike = Split-Path -Parent $PSScriptRoot
 $wt = Split-Path -Parent (Split-Path -Parent $spike)
 $factoryRoot = 'A:\Zombera\artifacts\godot-factory'
@@ -365,7 +365,8 @@ if ($null -ne $readyObj -and $null -ne $readyObj.latestGate3) {
     if (Test-Path -LiteralPath $basePath) { try { $prevBase = [System.IO.File]::ReadAllText($basePath) | ConvertFrom-Json } catch {} }
     $lastGoodRound = if ($null -ne $prevBase -and $null -ne $prevBase.lastGoodGate3Round) { [string]$prevBase.lastGoodGate3Round } else { '' }
     $lastGoodSha   = if ($null -ne $prevBase -and $null -ne $prevBase.lastGoodGate3Sha)   { [string]$prevBase.lastGoodGate3Sha }   else { '' }
-    $perfReg = [bool]$g3.perfRegression
+    $perfAudit = Resolve-Gate3EffectivePerfAudit -RoundDir $outDir -LatestGate3 $g3 -StatusPath (Join-Path $factoryRoot 'gate3-status.json')
+    $perfReg = (-not [bool]$perfAudit.perfPass)
     $scoreNum = if ($null -ne $g3.score) { [double]$g3.score } else { 0.0 }
     $nowIso = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
     $roundWorkpackPath = Join-Path $outDir 'lane-a-workpack.md'
@@ -381,13 +382,13 @@ if ($null -ne $readyObj -and $null -ne $readyObj.latestGate3) {
         $lastGoodRound = $RoundTag; $lastGoodSha = $claudeSha
         $baseDoc = [ordered]@{
             schema = 'zombera-godot-gate3-baseline/1'; updatedUtc = $nowIso
-            promoted = $true; perfRegression = $false
+            promoted = $true; perfRegression = $false; perfNote = $perfAudit.perfNote
             lastGoodGate3Round = $lastGoodRound; lastGoodGate3Sha = $lastGoodSha
             lastAttemptedRound = $RoundTag; agySha = $agySha
-            avgFps = $g3.avgFps; onePctLow = $g3.onePctLow; score = $g3.score; gateBar = $g3.gateBar
+            avgFps = $g3.avgFps; onePctLow = $g3.onePctLow; unthrottledAvgFps = $perfAudit.unthrottledAvgFps; unthrottledGpuP50Ms = $perfAudit.unthrottledGpuP50Ms; score = $g3.score; gateBar = $(if ([bool]$g3.visualPass) { 'GATE PASS' } else { 'PERF PASS / VISUAL HOLD' })
         }
         [System.IO.File]::WriteAllText($basePath, ($baseDoc | ConvertTo-Json -Depth 4), $utf8NoBom)
-        Write-Host "[GATE3_BASELINE] Promoted $RoundTag (claude=$claudeSha avg=$($g3.avgFps) 1%low=$($g3.onePctLow) score=$($g3.score))"
+        Write-Host "[GATE3_BASELINE] Promoted $RoundTag (claude=$claudeSha rawAvg=$($g3.avgFps) raw1%low=$($g3.onePctLow) unthrottledAvg=$($perfAudit.unthrottledAvgFps) uP50=$($perfAudit.unthrottledGpuP50Ms)ms perfNote=$($perfAudit.perfNote) score=$($g3.score))"
 
         if ($scoreNum -lt 95.0) {
             $wpBuilt = $false
@@ -453,7 +454,7 @@ $blTxt
             promoted = $false; perfRegression = $true; playtestFailed = ($null -ne $cycleFailure)
             lastGoodGate3Round = $lastGoodRound; lastGoodGate3Sha = $lastGoodSha
             lastAttemptedRound = $RoundTag; attemptedClaudeSha = $claudeSha; agySha = $agySha
-            avgFps = $g3.avgFps; onePctLow = $g3.onePctLow; score = $g3.score
+            avgFps = $g3.avgFps; onePctLow = $g3.onePctLow; unthrottledAvgFps = $perfAudit.unthrottledAvgFps; unthrottledGpuP50Ms = $perfAudit.unthrottledGpuP50Ms; perfNote = $perfAudit.perfNote; score = $g3.score
             offendingShots = @($g3.offendingShots); perfRegressionSummary = [string]$g3.perfRegressionSummary
         }
         [System.IO.File]::WriteAllText($basePath, ($baseDoc | ConvertTo-Json -Depth 4), $utf8NoBom)
@@ -486,7 +487,7 @@ $diffStat
             promoted = $false; perfRegression = $false; playtestFailed = $true
             lastGoodGate3Round = $lastGoodRound; lastGoodGate3Sha = $lastGoodSha
             lastAttemptedRound = $RoundTag; attemptedClaudeSha = $claudeSha; agySha = $agySha
-            avgFps = $g3.avgFps; onePctLow = $g3.onePctLow; score = $g3.score
+            avgFps = $g3.avgFps; onePctLow = $g3.onePctLow; unthrottledAvgFps = $perfAudit.unthrottledAvgFps; unthrottledGpuP50Ms = $perfAudit.unthrottledGpuP50Ms; perfNote = $perfAudit.perfNote; score = $g3.score
             playtestError = [string]$cycleFailure
         }
         [System.IO.File]::WriteAllText($basePath, ($baseDoc | ConvertTo-Json -Depth 4), $utf8NoBom)
