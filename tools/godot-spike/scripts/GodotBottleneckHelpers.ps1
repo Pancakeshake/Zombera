@@ -243,6 +243,8 @@ function Get-GodotAutonomyGuardsReport([string]$ScriptsDir, [object]$FastLoop) {
         bimodalVfxSpikeGuard = ($qaTuneTxt -match 'QA_VFX_BIMODAL_GUARD') -and ($qaTuneTxt -match 'cleanP99\s*>\s*cleanMed\s*\*\s*1\.5') -and ($qaTuneTxt -match 'busyP99\s*-\s*cleanP99')
         # EXP-059 static [SHADER_NO_RETURN_IN_PROCESSOR] pre-flight abort + host GPU throttle context in critic telemetry
         shaderNoReturnAndHostPerfContext = ($invScriptTxt -match 'SHADER_NO_RETURN_IN_PROCESSOR') -and ($mergeScriptTxt -match 'SHADER_NO_RETURN_IN_PROCESSOR') -and ($qaTuneTxt -match 'gpuOscillationDetected') -and ($qaTuneTxt -match 'gpuBoostMinMs') -and ($criticHelpersTxt -match 'hostGpuThrottleNote')
+        # EXP-060 active-worktree SHA256 content hash for zkit1 v2 + ApplyShot cutaway restore guard
+        kitCacheContentHashGuard = ($terrainFastTxt -match 'ComputeKitSourceContentHash') -and ($terrainFastTxt -match 'ProjectSettings\.GlobalizePath') -and ($terrainFastTxt -match 'GodotKitBuildingStreamer\.RoofDetails\.cs') -and ($qaTuneTxt -match 'SetBuildingRoofCutaway\(-1,\s*int\.MaxValue\)') -and ($invScriptTxt -match 'cutaway_restore_guard')
     }
     return [pscustomobject]@{ LaneADispatchGuard = $laneADispatchGuard; AutonomyGuards = $autonomyGuards }
 }

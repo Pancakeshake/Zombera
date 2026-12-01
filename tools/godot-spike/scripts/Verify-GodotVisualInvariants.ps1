@@ -242,9 +242,26 @@ if ((Test-Path -LiteralPath $qaTuneInv -PathType Leaf) -and (Test-Path -LiteralP
     $bimOk = ($qtT -match 'QA_VFX_BIMODAL_GUARD') -and ($qtT -match 'cleanP99\s*>\s*cleanMed\s*\*\s*1\.5') -and ($qtT -match 'busyP99\s*-\s*cleanP99')
     if (-not $bimOk) { [void]$failures.Add('[BIMODAL_VFX_GUARD] Missing EXP-058 bimodal AMD clock oscillation guard in Ensure-Gate3QaTuning.ps1') }
     [void]$checks.Add([ordered]@{ name = 'bimodal_vfx_spike_guard'; ok = $bimOk; present = $true })
+    $cutOk = ($qtT -match 'SetBuildingRoofCutaway\(-1,\s*int\.MaxValue\)')
+    $runnerInv = Join-Path $scriptsDir 'Qa\GodotBenchmarkRunner.cs'
+    if (Test-Path -LiteralPath $runnerInv -PathType Leaf) {
+        $rnT = [System.IO.File]::ReadAllText($runnerInv)
+        $cutOk = ($rnT -match 'SetBuildingRoofCutaway\(-1,\s*int\.MaxValue\)') -or $cutOk
+    }
+    if (-not $cutOk) { [void]$failures.Add('[CUTAWAY_RESTORE_GUARD] Missing non-cutaway SetBuildingRoofCutaway(-1, int.MaxValue) reset guard') }
+    [void]$checks.Add([ordered]@{ name = 'cutaway_restore_guard'; ok = $cutOk; present = $true })
+    $terFastInv = Join-Path $scriptsDir 'Ensure-Gate3TerrainFast.ps1'
+    if (Test-Path -LiteralPath $terFastInv -PathType Leaf) {
+        $tfT = [System.IO.File]::ReadAllText($terFastInv)
+        $khOk = ($tfT -match 'ComputeKitSourceContentHash') -and ($tfT -match 'ProjectSettings\.GlobalizePath') -and ($tfT -match 'GodotKitBuildingStreamer\.RoofDetails\.cs')
+        if (-not $khOk) { [void]$failures.Add('[KIT_CACHE_CONTENT_HASH] Missing EXP-060 active-worktree SHA256 kit source hash in Ensure-Gate3TerrainFast.ps1') }
+        [void]$checks.Add([ordered]@{ name = 'kit_cache_content_hash'; ok = $khOk; present = $true })
+    }
 } else {
     [void]$checks.Add([ordered]@{ name = 'per_shot_stream_telemetry'; ok = $true; present = $false; note = 'Lane D critic scripts not on this branch' })
     [void]$checks.Add([ordered]@{ name = 'bimodal_vfx_spike_guard'; ok = $true; present = $false; note = 'Lane D critic scripts not on this branch' })
+    [void]$checks.Add([ordered]@{ name = 'cutaway_restore_guard'; ok = $true; present = $false; note = 'Lane D critic scripts not on this branch' })
+    [void]$checks.Add([ordered]@{ name = 'kit_cache_content_hash'; ok = $true; present = $false; note = 'Lane D critic scripts not on this branch' })
 }
 
 # 4. Optional Runtime Log Check (-LogPath)

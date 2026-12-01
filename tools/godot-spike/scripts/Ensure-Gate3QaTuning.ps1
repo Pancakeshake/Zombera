@@ -79,30 +79,21 @@ if (Test-Path -LiteralPath $runnerFull) {
             "            _phase = Phase.Done;`n            _host.FlushPendingPngSaves();`n            WriteTelemetry();"
         )
     }
+    $cutawayRestorePatched = $false
+    if ($norm -notmatch 'SetBuildingRoofCutaway\(-1,\s*int\.MaxValue\)') {
+        $oldApplyCut = "            if (shot.CutawayBuilding >= 0)`n                _host.Subsystems.WorldBuilder.SetBuildingRoofCutaway(shot.CutawayBuilding, 0);"
+        $newApplyCut = "            if (shot.CutawayBuilding >= 0)`n                _host.Subsystems.WorldBuilder.SetBuildingRoofCutaway(shot.CutawayBuilding, 0);`n            else`n                _host.Subsystems.WorldBuilder.SetBuildingRoofCutaway(-1, int.MaxValue);"
+        if ($norm.Contains($oldApplyCut)) {
+            $norm = $norm.Replace($oldApplyCut, $newApplyCut)
+            $cutawayRestorePatched = $true
+        }
+    } else {
+        $cutawayRestorePatched = $true
+    }
     $shotTelemetryPatched = $false
     if ($norm -notmatch 'WriteShotTelemetrySidecar') {
-        $oldFinish = @(
-            '            var shot = _shots[_shotIndex];',
-            '            var file = shot.Name + ".png";',
-            '            var captured = _host.CaptureViewportPng(Path.Combine(_outDir, file));',
-            '            if (shot.CutawayBuilding >= 0)',
-            '                _host.Subsystems.WorldBuilder.SetBuildingRoofCutaway(shot.CutawayBuilding, int.MaxValue);',
-            '            var start = _sampleCount - _measureFrames;',
-            '            _stats[_shotIndex] = Summarize(shot.Name, captured ? file : "", start, _measureFrames, snapshot)',
-            '                with { VfxSpikeMs = VfxSpikeMs(shot, start, _measureFrames) };'
-        ) -join "`n"
-        $newFinish = @(
-            '            var shot = _shots[_shotIndex];',
-            '            var file = shot.Name + ".png";',
-            '            var start = _sampleCount - _measureFrames;',
-            '            _stats[_shotIndex] = Summarize(shot.Name, file, start, _measureFrames, snapshot)',
-            '                with { VfxSpikeMs = VfxSpikeMs(shot, start, _measureFrames) };',
-            '            WriteShotTelemetrySidecar(in _stats[_shotIndex]);',
-            '            var captured = _host.CaptureViewportPng(Path.Combine(_outDir, file));',
-            '            if (!captured) _stats[_shotIndex] = _stats[_shotIndex] with { File = "" };',
-            '            if (shot.CutawayBuilding >= 0)',
-            '                _host.Subsystems.WorldBuilder.SetBuildingRoofCutaway(shot.CutawayBuilding, int.MaxValue);'
-        ) -join "`n"
+        $finishRx = '(?s)(            var shot = _shots\[_shotIndex\];\n            var file = shot\.Name \+ "\.png";\n)(            var captured = _host\.CaptureViewportPng\(Path\.Combine\(_outDir, file\)\);\n)(.*?)(            var start = _sampleCount - _measureFrames;\n            _stats\[_shotIndex\] = Summarize\(shot\.Name, captured \? file : "", start, _measureFrames, snapshot\)\n                with \{ VfxSpikeMs = VfxSpikeMs\(shot, start, _measureFrames\) \};)'
+        $mFin = [regex]::Match($norm, $finishRx)
         $sidecarMethod = @'
         // EXP-057/059b: Atomic per-shot telemetry sidecar written BEFORE CaptureViewportPng so streamed Codex
         // workers receive live avgFps, onePctLowFps, gpuP99Ms, vfxSpikeMs, drawCalls, zombies & host GPU throttle context.
@@ -145,8 +136,16 @@ if (Test-Path -LiteralPath $runnerFull) {
 
         private void WriteTelemetry()
 '@.Replace("`r`n", "`n").TrimEnd("`n")
-        if ($norm.Contains($oldFinish) -and $norm.Contains('        private void WriteTelemetry()')) {
-            $norm = $norm.Replace($oldFinish, $newFinish).Replace('        private void WriteTelemetry()', $sidecarMethod)
+        if ($mFin.Success -and $norm.Contains('        private void WriteTelemetry()')) {
+            $newFinish = $mFin.Groups[1].Value +
+                "            var start = _sampleCount - _measureFrames;`n" +
+                "            _stats[_shotIndex] = Summarize(shot.Name, file, start, _measureFrames, snapshot)`n" +
+                "                with { VfxSpikeMs = VfxSpikeMs(shot, start, _measureFrames) };`n" +
+                "            WriteShotTelemetrySidecar(in _stats[_shotIndex]);`n" +
+                $mFin.Groups[2].Value +
+                "            if (!captured) _stats[_shotIndex] = _stats[_shotIndex] with { File = `"`" };`n" +
+                $mFin.Groups[3].Value.TrimEnd("`n")
+            $norm = ($norm.Substring(0, $mFin.Index) + $newFinish + $norm.Substring($mFin.Index + $mFin.Length)).Replace('        private void WriteTelemetry()', $sidecarMethod)
             $shotTelemetryPatched = $true
         }
     } else {
@@ -334,4 +333,5 @@ if ($changed.Count -gt 0 -and -not $NoCommit) {
     orderSource = $orderSource; prevCritiquePath = $PrevCritiquePath; shotOrder = @($finalShotOrder.ToArray())
     fastClusterPatched = $fastClusterPatched; vfxClockStepPatched = $vfxClockStepPatched
     vfxBimodalGuardPatched = $vfxBimodalGuardPatched; shotTelemetryPatched = $shotTelemetryPatched
+    cutawayRestorePatched = $cutawayRestorePatched
 } | ConvertTo-Json -Compress

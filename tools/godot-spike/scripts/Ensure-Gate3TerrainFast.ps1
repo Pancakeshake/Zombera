@@ -50,8 +50,9 @@ if (Test-Path -LiteralPath $kitFull) {
             $kitFieldsMode = 'v2-legacy-4'
         }
         $loadBlock = @(
-            '            var kitSigs = new string[kits.Count];',
+            '            var kitSigs = new string[kits.Count + 1];',
             '            for (var ki = 0; ki < kits.Count; ki++) kitSigs[ki] = $"{kits[ki].Name}|{kits[ki].Width:F2}|{kits[ki].Depth:F2}";',
+            '            kitSigs[kits.Count] = "__srcsha__:" + ComputeKitSourceContentHash();',
             '            var kCacheDir = GodotKitAssignDiskCache.ResolveCacheDirectory();',
             '            var kFp = GodotKitAssignDiskCache.ComputeFingerprint(buildings.Length, kitSigs, scene, out var kFpSum);',
             '            if (GodotKitAssignDiskCache.TryLoad(kCacheDir, kFp, buildings.Length, out var kCached, out var kHitMs))',
@@ -63,14 +64,37 @@ if (Test-Path -LiteralPath $kitFull) {
             '            }',
             $anchor
         ) -join "`n"
+        $hashHelper = @'
+        // EXP-060a: Hash active-worktree BuildingKit*.cs + RoofDetails.cs contents via ProjectSettings.GlobalizePath
+        // so any 1-byte edit on wt-godot-agy immediately invalidates stale kit-*.zkit1 disk caches.
+        private static string ComputeKitSourceContentHash()
+        {
+            using var sha = System.Security.Cryptography.IncrementalHash.CreateHash(System.Security.Cryptography.HashAlgorithmName.SHA256);
+            string[] names = { "BuildingKitAssigner.cs", "BuildingKitMatcher.cs", "BuildingKitMatcher.Tables.cs", "ResidentialPodiumGrader.cs", "GodotKitBuildingStreamer.RoofDetails.cs" };
+            var hashed = 0;
+            foreach (var name in names)
+            {
+                var p = Godot.ProjectSettings.GlobalizePath("res://scripts/World/" + name);
+                if (string.IsNullOrEmpty(p) || !System.IO.File.Exists(p)) continue;
+                var txt = System.IO.File.ReadAllText(p).Replace("\r\n", "\n");
+                sha.AppendData(System.Text.Encoding.UTF8.GetBytes($"kit-src:{name}:{txt.Length}\n"));
+                sha.AppendData(System.Text.Encoding.UTF8.GetBytes(txt));
+                hashed++;
+            }
+            return $"{hashed}:{Convert.ToHexString(sha.GetHashAndReset()).ToLowerInvariant()}";
+        }
+'@.Replace("`r`n", "`n").TrimEnd("`n")
         $saveBlock = @(
             '            var kOut = new KitCacheEntry[result.Length];',
             $saveLine,
             '            if (GodotKitAssignDiskCache.Save(kCacheDir, kFp, kOut, out var kSaveMs, out var kBytes))',
             '                Godot.GD.Print($"[KitAssignCache] MISS ({kFpSum}) SAVED kit-{kFp.Substring(0, 16)}.zkit1 ({kBytes / 1024.0:F1} KB) in {kSaveMs} ms");',
-            $retAnchor
+            $retAnchor,
+            '        }',
+            '',
+            $hashHelper
         ) -join "`n"
-        $norm = $norm.Replace($anchor, $loadBlock).Replace($retAnchor, $saveBlock)
+        $norm = $norm.Replace($anchor, $loadBlock).Replace("$retAnchor`n        }", $saveBlock)
         [System.IO.File]::WriteAllText($kitFull, $norm.Replace("`n", "`r`n"), $utf8NoBom)
         [void]$changed.Add($kitRel)
     } else {
