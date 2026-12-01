@@ -66,6 +66,7 @@ namespace Zombera.GodotSpike
             _explosiveMm = CreatePool("AdvCombatExplosives", MaxExplosives + MaxBlastRings, 0.45f);
             _trapMm = CreatePool("AdvCombatTraps", MaxTraps, 0.65f);
             _casingMm = CreatePool("AdvCombatShellCasings", MaxShellCasings, 0.30f);
+            InitializeBoughtWeapons(host);
         }
 
         public void Tick(float dt)
@@ -103,6 +104,7 @@ namespace Zombera.GodotSpike
             };
             _arrows[_arrowCursor] = rec;
             _arrowCursor = (_arrowCursor + 1) % MaxArrows;
+            ShowActiveWeaponAt("crossbow", origin, normDir);
             PlayCue("ui_click", origin);
             return rec;
         }
@@ -135,6 +137,7 @@ namespace Zombera.GodotSpike
             };
             _explosives[_explosiveCursor] = rec;
             _explosiveCursor = (_explosiveCursor + 1) % MaxExplosives;
+            if (isRpg) ShowActiveWeaponAt("rocket_propelled_rifl", origin, normDir);
             PlayCue(isRpg ? "gunshot" : "ui_click", origin);
             return rec;
         }

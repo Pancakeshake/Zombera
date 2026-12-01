@@ -56,6 +56,36 @@ namespace Zombera.GodotSpike.Wildlife
 
         public static WildlifeDef Def(WildlifeSpecies s) => Species[(int)s];
 
+        public static string GlbIdFor(WildlifeSpecies s) => s switch
+        {
+            WildlifeSpecies.Deer => "deer",
+            WildlifeSpecies.Bear => "bear",
+            WildlifeSpecies.Wolf => "wolf",
+            WildlifeSpecies.WildBoar => "wildboar",
+            WildlifeSpecies.WildRabbit => "wildrabbit",
+            WildlifeSpecies.Cattle => "cattle",
+            WildlifeSpecies.Goat => "goat",
+            WildlifeSpecies.Pig => "pig",
+            WildlifeSpecies.Chicken => "chicken",
+            WildlifeSpecies.Crab => "crab",
+            _ => "deer"
+        };
+
+        public static float TargetHeightM(WildlifeSpecies s) => s switch
+        {
+            WildlifeSpecies.Deer => 1.45f,
+            WildlifeSpecies.Bear => 1.25f,
+            WildlifeSpecies.Wolf => 0.76f,
+            WildlifeSpecies.WildBoar => 0.78f,
+            WildlifeSpecies.WildRabbit => 0.36f,
+            WildlifeSpecies.Cattle => 1.48f,
+            WildlifeSpecies.Goat => 0.95f,
+            WildlifeSpecies.Pig => 0.78f,
+            WildlifeSpecies.Chicken => 0.42f,
+            WildlifeSpecies.Crab => 0.16f,
+            _ => 1.0f
+        };
+
         // Coastal + river fishing catch table.
         public static readonly FishDef[] FishTable =
         {

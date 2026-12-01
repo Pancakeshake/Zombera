@@ -271,8 +271,17 @@ namespace Zombera.GodotSpike
             host.AddChild(_root);
             _bodyRig = new Node3D { Name = "K9Rig" };
             _root.AddChild(_bodyRig);
-            _loadedGlb = GodotCompanionVisuals.TryAttachExternalGlb(host, _bodyRig, "*dog*.glb");
-            if (!_loadedGlb) _tailPivot = GodotCompanionVisuals.BuildProceduralShepherd(_bodyRig, _legPivots);
+            _loadedGlb = GodotBoughtGlbLoader.TryInstantiateNormalizedNode(
+                host?.AssetPaths, "animals", "wolf", 0.72f, out var wolfNode, castShadow: false);
+            if (_loadedGlb && wolfNode != null)
+            {
+                _bodyRig.AddChild(wolfNode);
+            }
+            else
+            {
+                _loadedGlb = GodotCompanionVisuals.TryAttachExternalGlb(host, _bodyRig, "*dog*.glb");
+                if (!_loadedGlb) _tailPivot = GodotCompanionVisuals.BuildProceduralShepherd(_bodyRig, _legPivots);
+            }
             _scentMesh = GodotCompanionVisuals.CreateColoredPipMultiMesh(
                 _root, "K9ScentPips", ScentPipCount, 0.11f, new Color(0.95f, 0.72f, 0.18f, 0.78f), true, out _);
         }
@@ -281,20 +290,34 @@ namespace Zombera.GodotSpike
         {
             if (_root == null) return;
             _root.Position = Dog.Position;
-            _bodyRig.Rotation = new Vector3(0f, Dog.Yaw, 0f);
             if (_currentSpeed > 0.15f) Dog.StridePhase += dt * (6.0f + _currentSpeed * 1.4f);
-            var legAmp = MathF.Min(0.65f, _currentSpeed * 0.085f);
-            for (var i = 0; i < 4; i++)
+            else Dog.StridePhase += dt * 2.2f;
+
+            if (_loadedGlb)
             {
-                if (_legPivots[i] == null) continue;
-                var phase = (i == 0 || i == 3) ? 0f : MathF.PI;
-                _legPivots[i].Rotation = new Vector3(MathF.Sin(Dog.StridePhase + phase) * legAmp, 0f, 0f);
+                var speedRatio = MathF.Min(1f, _currentSpeed / RunSpeedMps);
+                var bobY = speedRatio > 0.03f ? MathF.Abs(MathF.Sin(Dog.StridePhase)) * (0.03f + 0.06f * speedRatio) : 0f;
+                var pitchX = speedRatio > 0.03f ? MathF.Sin(Dog.StridePhase * 2f) * 0.055f * speedRatio : 0f;
+                _bodyRig.Position = new Vector3(0f, bobY, 0f);
+                _bodyRig.Rotation = new Vector3(pitchX, Dog.Yaw, 0f);
             }
-            if (_tailPivot != null)
+            else
             {
-                var alert = Dog.Order == K9Order.Guard || Dog.Order == K9Order.Attack;
-                Dog.TailPhase += dt * (alert ? 3.5f : 9.5f);
-                _tailPivot.Rotation = new Vector3(0f, MathF.Sin(Dog.TailPhase) * (alert ? 0.10f : 0.42f), 0f);
+                _bodyRig.Position = Vector3.Zero;
+                _bodyRig.Rotation = new Vector3(0f, Dog.Yaw, 0f);
+                var legAmp = MathF.Min(0.65f, _currentSpeed * 0.085f);
+                for (var i = 0; i < 4; i++)
+                {
+                    if (_legPivots[i] == null) continue;
+                    var phase = (i == 0 || i == 3) ? 0f : MathF.PI;
+                    _legPivots[i].Rotation = new Vector3(MathF.Sin(Dog.StridePhase + phase) * legAmp, 0f, 0f);
+                }
+                if (_tailPivot != null)
+                {
+                    var alert = Dog.Order == K9Order.Guard || Dog.Order == K9Order.Attack;
+                    Dog.TailPhase += dt * (alert ? 3.5f : 9.5f);
+                    _tailPivot.Rotation = new Vector3(0f, MathF.Sin(Dog.TailPhase) * (alert ? 0.10f : 0.42f), 0f);
+                }
             }
             UpdateScentPips();
         }

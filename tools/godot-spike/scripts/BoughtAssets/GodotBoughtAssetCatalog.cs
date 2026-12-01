@@ -26,11 +26,11 @@ namespace Zombera.GodotSpike
         int TotalGlbs, int Horses, int Animals, int Weapons, int Military, int CachedResCount);
 
     public sealed record BoughtAssetsSelfTestResult(
-        bool Ok, int TotalGlbs, int Horses, int Animals, int Weapons, int Military, bool GlbParseOk)
+        bool Ok, int TotalGlbs, int Horses, int Animals, int Weapons, int Military, bool GlbParseOk, int LiveGlbs = 0)
     {
         public string FormatSmokeLine() =>
             $"[BoughtAssets] SelfTest={(Ok ? "PASS" : "FAIL")} TotalGlbs={TotalGlbs} " +
-            $"Horses={Horses} Animals={Animals} Weapons={Weapons} Military={Military} GlbParseOk={GlbParseOk}";
+            $"Horses={Horses} Animals={Animals} Weapons={Weapons} Military={Military} GlbParseOk={GlbParseOk} LiveGlbs={LiveGlbs}";
     }
 
     public sealed class GodotBoughtAssetCatalog
@@ -133,10 +133,15 @@ namespace Zombera.GodotSpike
             var weaponOk = TryGetWeaponMesh("glock", out var wm) && wm != null && wm.GetSurfaceCount() > 0;
             var milOk = TryGetMilitaryPropMesh("angar", out var mm) && mm != null && mm.GetSurfaceCount() > 0;
             var parseOk = horseOk && animalOk && weaponOk && milOk;
-            return new BoughtAssetsSelfTestResult(hasAllCats && parseOk, _ordered.Count, _horses, _animals, _weapons, _military, parseOk);
+            var liveGlbs = GodotBoughtGlbLoader.LoadedUniqueGlbCount;
+            return new BoughtAssetsSelfTestResult(hasAllCats && parseOk, _ordered.Count, _horses, _animals, _weapons, _military, parseOk, liveGlbs);
         }
 
-        public void Dispose() => _meshCache.Clear();
+        public void Dispose()
+        {
+            _meshCache.Clear();
+            GodotBoughtGlbLoader.ClearCache();
+        }
 
         private bool TryGetFirstInCategory(string category, out ArrayMesh mesh)
         {

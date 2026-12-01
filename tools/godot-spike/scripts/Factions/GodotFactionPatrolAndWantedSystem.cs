@@ -78,6 +78,7 @@ namespace Zombera.GodotSpike
             _outposts.Clear(); _patrols.Clear(); _npcs.Clear(); _npcById.Clear(); _staticBoxes.Clear();
 
             PlaceFourFactionOutposts();
+            BuildMilitaryOutpostProps(host);
             BuildOutpostMultiMesh(host);
             BuildDefaultNpcRoster();
             SpawnSixRoamingPatrols();
@@ -87,6 +88,7 @@ namespace Zombera.GodotSpike
 
         public void Dispose()
         {
+            DisposeMilitaryOutpostProps();
             if (_outpostNode != null && GodotObject.IsInstanceValid(_outpostNode)) _outpostNode.QueueFree();
             if (_patrolNode != null && GodotObject.IsInstanceValid(_patrolNode)) _patrolNode.QueueFree();
             _outpostNode = null; _outpostMm = null;

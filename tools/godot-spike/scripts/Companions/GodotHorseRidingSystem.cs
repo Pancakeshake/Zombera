@@ -34,7 +34,8 @@ namespace Zombera.GodotSpike
         private Node3D _root;
         private Node3D _bodyRig;
         private MultiMesh _dustMesh;
-        private bool _loadedGlb;
+        private Node3D _saddleNode;
+        private bool _loadedGlb, _saddleLoadedGlb;
         private bool _pendingGaitUp, _pendingGaitDown, _pendingHardHalt;
         private float _hoofAudioAccum;
         private int _totalTrampleHits;
@@ -42,6 +43,7 @@ namespace Zombera.GodotSpike
         public HorseEntity ActiveHorse { get; } = new();
         public bool IsMounted => ActiveHorse.IsMounted;
         public bool LoadedGlb => _loadedGlb;
+        public bool SaddleLoadedGlb => _saddleLoadedGlb;
         public int TotalTrampleHits => _totalTrampleHits;
         public IReadOnlyList<TrampleHitEvent> RecentTramples => _recentTramples;
         public HorseTuning Tuning => _tuning;
@@ -260,8 +262,24 @@ namespace Zombera.GodotSpike
             host.AddChild(_root);
             _bodyRig = new Node3D { Name = "HorseRig" };
             _root.AddChild(_bodyRig);
-            _loadedGlb = GodotCompanionVisuals.TryAttachExternalGlb(host, _bodyRig, "*horse*.glb");
-            if (!_loadedGlb) GodotCompanionVisuals.BuildProceduralHorse(_bodyRig, _legPivots);
+            _loadedGlb = GodotBoughtGlbLoader.TryInstantiateNormalizedNode(
+                host?.AssetPaths, "horses", "lp_horse", 1.85f, out var horseNode, castShadow: true);
+            if (_loadedGlb && horseNode != null)
+            {
+                _bodyRig.AddChild(horseNode);
+                _saddleLoadedGlb = GodotBoughtGlbLoader.TryInstantiateNormalizedNode(
+                    host?.AssetPaths, "horses", "saddle_english", 0.48f, out _saddleNode, castShadow: false);
+                if (_saddleLoadedGlb && _saddleNode != null)
+                {
+                    _saddleNode.Position = new Vector3(0f, 1.14f, 0.04f);
+                    _bodyRig.AddChild(_saddleNode);
+                }
+            }
+            else
+            {
+                _loadedGlb = GodotCompanionVisuals.TryAttachExternalGlb(host, _bodyRig, "*horse*.glb");
+                if (!_loadedGlb) GodotCompanionVisuals.BuildProceduralHorse(_bodyRig, _legPivots);
+            }
             _dustMesh = GodotCompanionVisuals.CreateColoredPipMultiMesh(
                 _root, "HoofDust", DustPipCount, 0.14f, new Color(0.62f, 0.54f, 0.44f, 0.45f), false, out _);
         }
@@ -270,15 +288,34 @@ namespace Zombera.GodotSpike
         {
             if (_root == null) return;
             _root.Position = ActiveHorse.Position;
-            _bodyRig.Rotation = new Vector3(0f, ActiveHorse.Yaw, 0f);
             var spd = ActiveHorse.Speed;
             if (spd > 0.2f) ActiveHorse.StridePhase += dt * (4.5f + spd * 0.85f);
-            var amp = MathF.Min(0.68f, spd * 0.055f);
-            for (var i = 0; i < 4; i++)
+            else ActiveHorse.StridePhase += dt * 1.4f;
+
+            if (_loadedGlb)
             {
-                if (_legPivots[i] == null) continue;
-                var phaseOffset = (i == 0 || i == 3) ? 0f : MathF.PI;
-                _legPivots[i].Rotation = new Vector3(MathF.Sin(ActiveHorse.StridePhase + phaseOffset) * amp, 0f, 0f);
+                var moveRatio = MathF.Min(1f, spd / GallopSpeedMps);
+                var bobY = moveRatio > 0.03f
+                    ? MathF.Abs(MathF.Sin(ActiveHorse.StridePhase)) * (0.04f + 0.11f * moveRatio)
+                    : MathF.Sin(ActiveHorse.StridePhase) * 0.012f;
+                var pitchX = moveRatio > 0.03f
+                    ? MathF.Sin(ActiveHorse.StridePhase * 2f) * (0.025f + 0.065f * moveRatio)
+                    : MathF.Sin(ActiveHorse.StridePhase) * 0.015f;
+                var swayZ = moveRatio > 0.03f ? MathF.Cos(ActiveHorse.StridePhase) * 0.025f * moveRatio : 0f;
+                _bodyRig.Position = new Vector3(0f, bobY, 0f);
+                _bodyRig.Rotation = new Vector3(pitchX, ActiveHorse.Yaw, swayZ);
+            }
+            else
+            {
+                _bodyRig.Position = Vector3.Zero;
+                _bodyRig.Rotation = new Vector3(0f, ActiveHorse.Yaw, 0f);
+                var amp = MathF.Min(0.68f, spd * 0.055f);
+                for (var i = 0; i < 4; i++)
+                {
+                    if (_legPivots[i] == null) continue;
+                    var phaseOffset = (i == 0 || i == 3) ? 0f : MathF.PI;
+                    _legPivots[i].Rotation = new Vector3(MathF.Sin(ActiveHorse.StridePhase + phaseOffset) * amp, 0f, 0f);
+                }
             }
             UpdateDustPips(spd);
         }

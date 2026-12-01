@@ -13,7 +13,7 @@ namespace Zombera.GodotSpike
         partial void InitParityG43()
         {
             WildlifeSystem = new GodotWildlifeAndFishingSystem();
-            WildlifeSystem.Initialize(this, _worldScene?.Terrain);
+            WildlifeSystem.Initialize(this, _worldScene?.Terrain, _paths);
         }
 
         partial void TickParityG43(float dt) => WildlifeSystem?.Tick(G43Focus, dt);

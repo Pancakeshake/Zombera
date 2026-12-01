@@ -14,14 +14,23 @@ namespace Zombera.GodotSpike.Wildlife
         private sealed class WildAgent
         {
             public int Id;
+            public int PoolSlot;
             public WildlifeDef Def;
             public Vector3 Pos, Home;
-            public float Heading, Hp, WanderTimer;
+            public float Heading, Hp, WanderTimer, StridePhase;
             public WildState State;
             public bool Dead, Butchered, Visible = true;
         }
 
+        private sealed class SpeciesBatch
+        {
+            public MultiMesh Mesh;
+            public bool UsesGlb;
+            public int Count;
+        }
+
         public const int AgentCount = 32;
+        private const int SpeciesCount = 10;
         private const float FleeRadius = 28f, LivestockShy = 8f, PredatorAggro = 24f, AttackRange = 2.5f;
 
         // (species, count) spawn plan — 17 forest, 12 farm, 3 coast = 32, all 3 biomes present.
@@ -35,11 +44,12 @@ namespace Zombera.GodotSpike.Wildlife
 
         private WorldTerrainSampler _terrain;
         private Node3D _root;
-        private MultiMesh _mm;
+        private readonly SpeciesBatch[] _batches = new SpeciesBatch[SpeciesCount];
         private readonly List<WildAgent> _agents = new List<WildAgent>(AgentCount);
         private readonly Random _rng = new Random(4303);
         private bool _spawned;
         private float _seaLevel;
+        private int _loadedSpeciesGlbCount;
 
         // Threat raised by a gunshot (loud, large radius, decays).
         private Vector3 _alarmPos;
@@ -52,30 +62,47 @@ namespace Zombera.GodotSpike.Wildlife
 
         public readonly List<ButcherYield> Harvest = new List<ButcherYield>();
         public int SpawnedCount => _agents.Count;
+        public int LoadedSpeciesGlbCount => _loadedSpeciesGlbCount;
 
-        public void Initialize(Node3D owner, WorldTerrainSampler terrain)
+        public void Initialize(Node3D owner, WorldTerrainSampler terrain, ZomberaAssetPaths paths = null)
         {
             _terrain = terrain;
             _root = new Node3D { Name = "G43_Wildlife" };
             owner.AddChild(_root);
+            _loadedSpeciesGlbCount = 0;
 
-            // One batched pool: a stubby capsule body stands in for every animal (glb skipped, see note).
-            _mm = new MultiMesh
+            var fallbackMesh = new CapsuleMesh { Radius = 0.35f, Height = 1.1f, RadialSegments = 6, Rings = 2 };
+            var fallbackMat = new StandardMaterial3D { VertexColorUseAsAlbedo = true, Roughness = 0.75f, Metallic = 0f };
+            var worldAabb = new Aabb(new Vector3(-20000f, -500f, -20000f), new Vector3(40000f, 3000f, 40000f));
+
+            foreach (var (species, count) in SpawnPlan)
             {
-                TransformFormat = MultiMesh.TransformFormatEnum.Transform3D,
-                UseColors = true,
-                InstanceCount = AgentCount,
-                VisibleInstanceCount = 0,
-                Mesh = new CapsuleMesh { Radius = 0.35f, Height = 1.1f, RadialSegments = 6, Rings = 2 },
-            };
-            var mat = new StandardMaterial3D { VertexColorUseAsAlbedo = true, Roughness = 0.75f, Metallic = 0f };
-            _root.AddChild(new MultiMeshInstance3D
-            {
-                Name = "WildlifeBatch",
-                Multimesh = _mm,
-                MaterialOverride = mat,
-                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
-            });
+                var glbId = WildlifeCatalog.GlbIdFor(species);
+                var heightM = WildlifeCatalog.TargetHeightM(species);
+                var hasGlb = GodotBoughtGlbLoader.TryGetNormalizedMesh(paths, "animals", glbId, heightM, out var glbMesh);
+                if (hasGlb) _loadedSpeciesGlbCount++;
+
+                var mm = new MultiMesh
+                {
+                    TransformFormat = MultiMesh.TransformFormatEnum.Transform3D,
+                    UseColors = !hasGlb,
+                    InstanceCount = count,
+                    VisibleInstanceCount = 0,
+                    Mesh = hasGlb ? glbMesh : fallbackMesh,
+                };
+                RenderingServer.MultimeshSetCustomAabb(mm.GetRid(), worldAabb);
+                var mmi = new MultiMeshInstance3D
+                {
+                    Name = $"Wildlife_{glbId}",
+                    Multimesh = mm,
+                    CustomAabb = worldAabb,
+                    ExtraCullMargin = 4096f,
+                    CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+                };
+                if (!hasGlb) mmi.MaterialOverride = fallbackMat;
+                _root.AddChild(mmi);
+                _batches[(int)species] = new SpeciesBatch { Mesh = mm, UsesGlb = hasGlb, Count = count };
+            }
         }
 
         private float Ground(float x, float z) => _terrain?.Sample(x, z) ?? 0f;
@@ -123,22 +150,30 @@ namespace Zombera.GodotSpike.Wildlife
             foreach (var (species, n) in SpawnPlan)
             {
                 var def = WildlifeCatalog.Def(species);
+                var batch = _batches[(int)species];
                 for (var k = 0; k < n; k++)
                 {
                     var pos = def.Biome == WildlifeBiome.Coast ? PickCoast(center)
                             : def.Biome == WildlifeBiome.Farmland ? PickLand(center, 40f, 160f)
                             : PickLand(center, 120f, 360f);
-                    _agents.Add(new WildAgent
+                    var agent = new WildAgent
                     {
-                        Id = id++, Def = def, Pos = pos, Home = pos,
+                        Id = id++, PoolSlot = k, Def = def, Pos = pos, Home = pos,
                         Heading = (float)_rng.NextDouble() * Mathf.Tau, Hp = def.Hp,
                         State = WildState.Graze, WanderTimer = (float)_rng.NextDouble() * 3f,
-                    });
+                        StridePhase = (float)_rng.NextDouble() * Mathf.Tau
+                    };
+                    _agents.Add(agent);
+                    if (batch?.Mesh != null && !batch.UsesGlb)
+                        batch.Mesh.SetInstanceColor(k, def.Tint.SrgbToLinear());
+                    WriteInstance(agent);
+                }
+                if (batch?.Mesh != null)
+                {
+                    batch.Mesh.VisibleInstanceCount = n;
+                    if (batch.UsesGlb) GodotBoughtGlbLoader.RecordBatchInstances(n);
                 }
             }
-            for (var i = 0; i < _agents.Count; i++)
-                _mm.SetInstanceColor(i, _agents[i].Def.Tint.SrgbToLinear());
-            _mm.VisibleInstanceCount = _agents.Count;
         }
 
         public void Tick(Vector2 focus, float dt)
@@ -156,7 +191,7 @@ namespace Zombera.GodotSpike.Wildlife
         {
             if (a.Dead)
             {
-                if (a.Visible && a.Butchered) { HideInstance(index); a.Visible = false; }
+                if (a.Visible && a.Butchered) { HideInstance(a); a.Visible = false; }
                 return;
             }
 
@@ -201,10 +236,11 @@ namespace Zombera.GodotSpike.Wildlife
                 var speed = a.Def.Speed * (a.State == WildState.Graze ? 0.3f : 1f);
                 a.Pos.X += dir.X * speed * dt;
                 a.Pos.Z += dir.Y * speed * dt;
-                a.Heading = Mathf.Atan2(dir.Y, dir.X);
+                a.Heading = Mathf.Atan2(dir.X, dir.Y);
+                a.StridePhase += dt * (3.5f + speed * 0.9f);
             }
             a.Pos.Y = Ground(a.Pos.X, a.Pos.Z);
-            WriteInstance(index, a);
+            WriteInstance(a);
         }
 
         private WildState Idle(WildAgent a, float dt)
@@ -219,16 +255,20 @@ namespace Zombera.GodotSpike.Wildlife
             return a.State == WildState.Roam ? WildState.Roam : WildState.Graze;
         }
 
-        private void WriteInstance(int index, WildAgent a)
+        private void WriteInstance(WildAgent a)
         {
-            var basis = new Basis(Vector3.Up, -a.Heading);
-            _mm.SetInstanceTransform(index, new Transform3D(basis, a.Pos + new Vector3(0f, 0.55f, 0f)));
+            var batch = _batches[(int)a.Def.Species];
+            if (batch?.Mesh == null) return;
+            var basis = new Basis(Vector3.Up, a.Heading);
+            var yOff = batch.UsesGlb ? (MathF.Abs(MathF.Sin(a.StridePhase)) * 0.04f) : 0.55f;
+            batch.Mesh.SetInstanceTransform(a.PoolSlot, new Transform3D(basis, a.Pos + new Vector3(0f, yOff, 0f)));
         }
 
-        private void HideInstance(int index)
+        private void HideInstance(WildAgent a)
         {
-            // Sink the carcass instance under terrain (keeps VisibleInstanceCount contiguous, zero alloc).
-            _mm.SetInstanceTransform(index, new Transform3D(Basis.Identity, new Vector3(0f, -9999f, 0f)));
+            var batch = _batches[(int)a.Def.Species];
+            if (batch?.Mesh == null) return;
+            batch.Mesh.SetInstanceTransform(a.PoolSlot, new Transform3D(Basis.Identity, new Vector3(0f, -9999f, 0f)));
         }
 
         // --- Hunting / butchering ---------------------------------------------------

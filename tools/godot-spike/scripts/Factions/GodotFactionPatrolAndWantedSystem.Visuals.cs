@@ -139,23 +139,13 @@ namespace Zombera.GodotSpike
             var cx = op.CenterXZ.X;
             var cz = op.CenterXZ.Y;
             var y = SampleTerrainY(cx, cz);
-            var tentCol = op.FactionId == FactionRoster.Bandits ? new Color(0.32f, 0.24f, 0.22f) : new Color(0.34f, 0.37f, 0.31f);
-            var sandCol = new Color(0.58f, 0.52f, 0.40f);
             var poleCol = new Color(0.38f, 0.40f, 0.44f);
 
-            // Command tent + faction roof trim + dark entrance
-            AddStaticBox(new Vector3(cx - 4.5f, y + 1.35f, cz - 2.0f), new Vector3(4.6f, 2.7f, 3.6f), tentCol);
-            AddStaticBox(new Vector3(cx - 4.5f, y + 2.85f, cz - 2.0f), new Vector3(5.0f, 0.45f, 4.0f), op.BannerColor.Darkened(0.35f));
-            AddStaticBox(new Vector3(cx - 4.5f, y + 0.95f, cz - 0.15f), new Vector3(1.2f, 1.9f, 0.18f), new Color(0.08f, 0.08f, 0.10f));
-            // Supply tent
-            AddStaticBox(new Vector3(cx + 4.8f, y + 1.15f, cz - 1.8f), new Vector3(3.4f, 2.3f, 2.8f), tentCol.Darkened(0.12f));
-            // Banner pole + faction banner flag
+            // Banner pole + faction banner flag (always shown as faction beacon above military GLB outpost)
             AddStaticBox(new Vector3(cx + 0.4f, y + 2.8f, cz - 3.6f), new Vector3(0.16f, 5.6f, 0.16f), poleCol);
             AddStaticBox(new Vector3(cx + 1.45f, y + 4.8f, cz - 3.6f), new Vector3(2.0f, 1.15f, 0.10f), op.BannerColor);
-            // Sandbag checkpoint walls + striped barrier bar
-            AddStaticBox(new Vector3(cx - 3.8f, y + 0.55f, cz + 4.8f), new Vector3(3.6f, 1.1f, 0.85f), sandCol);
-            AddStaticBox(new Vector3(cx + 3.8f, y + 0.55f, cz + 4.8f), new Vector3(3.6f, 1.1f, 0.85f), sandCol);
-            AddStaticBox(new Vector3(cx, y + 1.15f, cz + 4.8f), new Vector3(4.2f, 0.16f, 0.16f), op.BannerColor);
+            // Checkpoint striped barrier bar
+            AddStaticBox(new Vector3(cx, y + 1.15f, cz + 5.2f), new Vector3(4.2f, 0.16f, 0.16f), op.BannerColor);
             // Glowing campfire ring (stone border, charred logs, warm ember core)
             var fx = op.CampfirePos.X;
             var fy = op.CampfirePos.Y;
