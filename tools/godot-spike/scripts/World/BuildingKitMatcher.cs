@@ -148,12 +148,19 @@ namespace Zombera.GodotSpike
                 if (h >= 40f) return ("house_tall", TallRes);
                 if (h >= TowerMinH) return ("house_mid", MidRes);
                 if (longSide >= 22f || ratio >= 1.45f) return ("comm_long_flat", CommercialLongFlat);
-                // ~25% of compact near-square commercial lots use proportioned heritage pitched buildings for roof silhouette variety.
-                if (longSide <= 21.5f && ratio <= 1.30f && h <= 9.5f && (SpatialHash(cx + 7.1, cz - 13.3) % 4u) == 0u)
+                // ~33% of compact near-square commercial lots use proportioned heritage pitched buildings for roof silhouette variety.
+                if (longSide <= 22.0f && ratio <= 1.32f && h <= 10.5f && (SpatialHash(cx + 7.1, cz - 13.3) % 3u) == 0u)
                     return ("comm_heritage_pitched", CommercialHeritagePitched);
                 return ("comm_compact_flat", CommercialCompactFlat);
             }
-            if (district != 0 && (useName == "store" || useName == "office") && h < TowerMinH && longSide >= 24f && ratio >= 1.55f)
+            if (district != 0 && useName == "store" && h < TowerMinH)
+            {
+                if (longSide >= 24f && ratio >= 1.55f) return ("comm_long_flat", CommercialLongFlat);
+                // Mix ~25% pitched heritage retail cottages on compact commercial strip parcels so Main Street isn't all flat boxes.
+                if (longSide <= 20.5f && ratio <= 1.30f && h <= 8.5f && (SpatialHash(cx - 11.7, cz + 19.3) % 4u) == 0u)
+                    return ("comm_heritage_pitched", CommercialHeritagePitched);
+            }
+            if (district != 0 && useName == "office" && h < TowerMinH && longSide >= 24f && ratio >= 1.55f)
                 return ("comm_long_flat", CommercialLongFlat);
             if (district == 0 && useName == "house" && h < TowerMinH && longSide >= 24f && ratio >= 1.75f)
                 return ("res_long_block", ResidentialLongBlock);

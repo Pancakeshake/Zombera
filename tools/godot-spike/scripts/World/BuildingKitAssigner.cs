@@ -1,6 +1,6 @@
 // BuildingKitAssigner.cs — walks buildings in scene order with 28/36/64 m spatial anti-cloning for
-// kit names, silhouette families, commercial wall tints, and 6-archetype roof variants; grades
-// residential podiums and opens deep commercial forecourt setbacks for carpark reversing aisles.
+// kit names, silhouette families, commercial wall tints, 3-tier height stepping, and 6-archetype
+// roof variants; opens deep commercial forecourt setbacks and organic inward commercial staggers.
 
 using System;
 using System.Collections.Generic;
@@ -20,13 +20,15 @@ namespace Zombera.GodotSpike
         public float YawOffsetRad;
         public float OffsetX;
         public float OffsetZ;
-        public int RoofVariant;   // 0..5 commercial rooftop finish & architectural archetype
+        public int RoofVariant;   // 0..5 commercial rooftop finish & 3D silhouette archetype
     }
 
     public static class BuildingKitAssigner
     {
         private const float RoadCorridorOutsideAsphaltM = 2.61f;
         private const float ForecourtPullbackM = 3.80f;
+        // Alternating 1-storey infill, 2-storey retail, and 3-storey anchor vertical rhythm along commercial strips.
+        private static readonly float[] CommercialTierScales = { 0.78f, 1.05f, 1.48f };
 
         public static KitAssignment[] Assign(SceneBuildingRec[] buildings, IReadOnlyList<KitEntry> kits,
             LoadedWorldSimScene scene)
@@ -40,10 +42,12 @@ namespace Zombera.GodotSpike
             var families = new string[buildings.Length];
             var tints = new int[buildings.Length];
             var roofVars = new int[buildings.Length];
+            var heightTiers = new int[buildings.Length];
             var avoid = new Dictionary<string, float>();
             var avoidTints = new HashSet<int>();
             var avoidFamilies = new HashSet<string>();
             var avoidRoofVars = new HashSet<int>();
+            var tierCounts = new int[3];
             var result = new KitAssignment[buildings.Length];
 
             for (var i = 0; i < buildings.Length; i++)
@@ -52,8 +56,8 @@ namespace Zombera.GodotSpike
                 var useName = b.UseId >= 0 && b.UseId < BuildingKitMatcher.UseNames.Length ? BuildingKitMatcher.UseNames[b.UseId] : "house";
                 var isComm = b.District != 0 && b.H < BuildingKitMatcher.TowerMinH;
                 var pool = BuildingKitMatcher.CandidatePoolForBuilding(useName, b.District, b.Cx, b.Cz, b.W, b.D, b.H, kits, poolCache);
-                CollectNearby(grid, buildings, names, families, tints, roofVars, b.Cx, b.Cz, b.H, b.District,
-                    avoid, avoidTints, avoidFamilies, avoidRoofVars);
+                CollectNearby(grid, buildings, names, families, tints, roofVars, heightTiers, b.Cx, b.Cz, b.H, b.District,
+                    avoid, avoidTints, avoidFamilies, avoidRoofVars, tierCounts);
 
                 names[i] = BuildingKitMatcher.PickLayoutForBuilding(
                     pool, byName, b.Cx, b.Cz, b.W, b.D, b.H, avoid, isComm ? avoidFamilies : null, isComm);
@@ -62,8 +66,9 @@ namespace Zombera.GodotSpike
                     ? BuildingKitMatcher.PickCommercialTintIndex(b.Cx, b.Cz, avoidTints)
                     : BuildingKitMatcher.PickResidentialTintIndex(b.Cx, b.Cz, b.UseId, b.H, avoidTints);
                 roofVars[i] = BuildingKitMatcher.PickCommercialRoofVariant(b.Cx, b.Cz, i, isComm ? avoidRoofVars : null);
+                heightTiers[i] = isComm ? PickCommercialHeightTier(b.Cx, b.Cz, i, tierCounts) : 1;
 
-                result[i] = BuildAssignment(i, in b, names[i], tints[i], roofVars[i], byName, indexOf, scene);
+                result[i] = BuildAssignment(i, in b, names[i], tints[i], roofVars[i], heightTiers[i], byName, indexOf, scene);
                 if (string.IsNullOrEmpty(names[i])) continue;
                 Bucket(grid, b.Cx, b.Cz).Add(i);
             }
@@ -111,13 +116,12 @@ namespace Zombera.GodotSpike
         }
 
         private static KitAssignment BuildAssignment(
-            int index, in SceneBuildingRec b, string name, int tint, int roofVar,
+            int index, in SceneBuildingRec b, string name, int tint, int roofVar, int heightTier,
             Dictionary<string, KitEntry> byName, Dictionary<string, int> indexOf, LoadedWorldSimScene scene)
         {
             var isDetachedRes = b.District == 0 && b.H < BuildingKitMatcher.TowerMinH;
             KitEntry kit = default;
             var hasKit = !string.IsNullOrEmpty(name) && byName.TryGetValue(name, out kit);
-            var hMod = ComputeHeightMod(in b);
             var wMod = 1f;
             var dMod = 1f;
             var yawOff = 0f;
@@ -129,23 +133,31 @@ namespace Zombera.GodotSpike
             else if (hasKit)
                 ComputeCommercialOrientation(index, in b, in kit, out yawOff);
 
-            if (ComputeCommercialForecourtSetback(b.Cx, b.Cz, b.W, b.D, b.YawRad, b.District, b.UseId, scene,
-                out var foreAxisV, out var pullbackM, out var facesWidth))
+            var hasForecourt = ComputeCommercialForecourtSetback(b.Cx, b.Cz, b.W, b.D, b.YawRad, b.District, b.UseId, scene,
+                out var foreAxisV, out var pullbackM, out var facesWidth);
+            if (hasForecourt)
             {
                 var qt = MathF.Abs(MathF.Sin(yawOff)) > 0.5f;
                 var axisSpan = facesWidth ? b.W : b.D;
                 var shrink = MathF.Max(0.76f, (axisSpan - pullbackM) / MathF.Max(1f, axisSpan));
-                var affectsWMod = facesWidth ? !qt : qt;
-                if (affectsWMod) wMod *= shrink;
+                if (facesWidth ? !qt : qt) wMod *= shrink;
                 else dMod *= shrink;
                 offX -= foreAxisV.X * (pullbackM * 0.5f);
                 offZ -= foreAxisV.Y * (pullbackM * 0.5f);
             }
+            else if (!isDetachedRes && b.District != 0 && b.UseId == 0 && b.H < BuildingKitMatcher.TowerMinH)
+            {
+                // Organic inward setback on ~35% of non-storefront commercial blocks breaks up ruler-straight frontages.
+                ComputeCommercialInwardSetback(in b, scene, out offX, out offZ);
+            }
 
+            // Keep carpark-featured forecourt buildings at calm 2-storey Tier 1 so they never loom over the lot.
+            var effectiveTier = hasForecourt ? 1 : heightTier;
+            var hMod = ComputeHeightMod(in b, effectiveTier);
             if (hasKit)
             {
                 ClampGabledStretch(in b, in kit, name, yawOff, ref wMod, ref dMod);
-                hMod = NormalizeCommercialHeightMod(in b, in kit, yawOff, wMod, dMod, hMod);
+                hMod = NormalizeCommercialHeightMod(in b, in kit, yawOff, wMod, dMod, hMod, effectiveTier);
             }
 
             var shifted = b;
@@ -167,6 +179,42 @@ namespace Zombera.GodotSpike
             };
         }
 
+        // Pick 1-, 2-, or 3-storey commercial height tier while preventing consecutive buildings from repeating the same tier.
+        private static int PickCommercialHeightTier(float cx, float cz, int index, int[] nearbyTierCounts)
+        {
+            var start = (int)((BuildingKitMatcher.SpatialHash(cx * 1.47 - 19.3, cz * 1.83 + 27.1) + (uint)index) % 3u);
+            var bestTier = start;
+            var bestCount = nearbyTierCounts[start];
+            for (var step = 1; step < 3; step++)
+            {
+                var cand = (start + step) % 3;
+                if (nearbyTierCounts[cand] >= bestCount) continue;
+                bestCount = nearbyTierCounts[cand];
+                bestTier = cand;
+            }
+            return bestTier;
+        }
+
+        // Pull ~35% of non-sign commercial blocks 0.95..1.35 m inward away from the road so adjacent facades stagger naturally.
+        private static void ComputeCommercialInwardSetback(
+            in SceneBuildingRec b, LoadedWorldSimScene scene, out float offX, out float offZ)
+        {
+            offX = 0f;
+            offZ = 0f;
+            if (scene == null) return;
+            var h = BuildingKitMatcher.SpatialHash(b.Cx * 2.71 + 11.3, b.Cz * 1.93 - 37.7);
+            if ((h % 3u) != 0u) return;
+            if (ResidentialPodiumGrader.FindNearestRoad(scene, b.Cx, b.Cz) is not { } road) return;
+
+            var dx = road.X - b.Cx;
+            var dz = road.Z - b.Cz;
+            var len = MathF.Sqrt(dx * dx + dz * dz);
+            if (len < 1f) return;
+            var pullback = 0.95f + (((h >> 8) & 0xFFu) / 255f) * 0.40f;
+            offX = -(dx / len) * pullback;
+            offZ = -(dz / len) * pullback;
+        }
+
         // Align elongated commercial kits along the lot's long axis and vary orientations so corner cutouts never clone.
         private static void ComputeCommercialOrientation(int index, in SceneBuildingRec b, in KitEntry kit, out float yawOff)
         {
@@ -175,7 +223,6 @@ namespace Zombera.GodotSpike
             var lotShort = MathF.Max(1f, MathF.Min(b.W, b.D));
             if (lotLong / lotShort <= 1.25f)
             {
-                // Rotate near-square commercial parcels in 90° steps (or 0/180° for named storefronts) so recessed corners vary.
                 yawOff = b.UseId == 0 ? ((int)(h & 3u)) * (MathF.PI * 0.5f) : ((h & 1u) == 1u ? MathF.PI : 0f);
                 return;
             }
@@ -202,17 +249,18 @@ namespace Zombera.GodotSpike
             else if (sz > sx * maxRatio) dMod = MathF.Max(0.72f, dMod * (sx * maxRatio / sz));
         }
 
-        // Keep non-tower commercial kits near the parcel's authored b.H instead of ballooning with (sx + sz)/2 stretch.
+        // Normalize commercial kit height around the parcel's tiered target height (1-, 2-, or 3-storey urban rhythm).
         private static float NormalizeCommercialHeightMod(
-            in SceneBuildingRec b, in KitEntry kit, float yawOff, float wMod, float dMod, float baseMod)
+            in SceneBuildingRec b, in KitEntry kit, float yawOff, float wMod, float dMod, float baseMod, int heightTier)
         {
             if (b.District == 0 || b.H <= 0f || b.H >= 18f || kit.Height <= 0.5f) return baseMod;
             var qt = MathF.Abs(MathF.Sin(yawOff)) > 0.5f;
             var sx = ((qt ? b.D : b.W) * wMod) / MathF.Max(0.5f, kit.Width);
             var sz = ((qt ? b.W : b.D) * dMod) / MathF.Max(0.5f, kit.Depth);
             var naturalH = kit.Height * (sx + sz) * 0.5f;
-            var targetH = Math.Clamp(b.H * baseMod, 4.4f, 14.2f);
-            return Math.Clamp(targetH / MathF.Max(2.5f, naturalH), 0.58f, 1.32f);
+            var tierMaxH = heightTier == 2 ? 14.8f : heightTier == 1 ? 10.6f : 6.4f;
+            var targetH = Math.Clamp(b.H * baseMod, 4.3f, tierMaxH);
+            return Math.Clamp(targetH / MathF.Max(2.5f, naturalH), 0.55f, 1.68f);
         }
 
         private static float StretchRatio(float a, float b)
@@ -255,12 +303,14 @@ namespace Zombera.GodotSpike
             offZ = dirZ * setback;
         }
 
-        private static float ComputeHeightMod(in SceneBuildingRec b)
+        private static float ComputeHeightMod(in SceneBuildingRec b, int heightTier)
         {
             if (b.H >= 18f) return TowerHeightMod(b.Cx, b.Cz, b.H);
             var slot = BuildingKitMatcher.SpatialHash(b.Cx * 1.9 + 5.7, b.Cz * 1.4 - 11.3) % 13u;
             var t = slot / 12f;
-            return b.District == 0 ? 0.88f + t * 0.24f : 0.88f + t * 0.28f;
+            if (b.District == 0) return 0.88f + t * 0.24f;
+            var tierScale = CommercialTierScales[Math.Clamp(heightTier, 0, CommercialTierScales.Length - 1)];
+            return tierScale * (0.94f + t * 0.14f);
         }
 
         internal static float GradedY(in SceneBuildingRec b, LoadedWorldSimScene scene)
@@ -290,14 +340,15 @@ namespace Zombera.GodotSpike
 
         private static void CollectNearby(
             Dictionary<long, List<int>> grid, SceneBuildingRec[] all, string[] names, string[] families,
-            int[] tints, int[] roofVars, float cx, float cz, float h, int district,
+            int[] tints, int[] roofVars, int[] heightTiers, float cx, float cz, float h, int district,
             Dictionary<string, float> outMap, HashSet<int> outTints,
-            HashSet<string> outFamilies, HashSet<int> outRoofVars)
+            HashSet<string> outFamilies, HashSet<int> outRoofVars, int[] outTierCounts)
         {
             outMap.Clear();
             outTints.Clear();
             outFamilies.Clear();
             outRoofVars.Clear();
+            Array.Clear(outTierCounts, 0, outTierCounts.Length);
             var isTower = h >= BuildingKitMatcher.TowerMinH;
             var r = isTower ? BuildingKitMatcher.TowerAvoidM
                   : district != 0 ? BuildingKitMatcher.CommercialAvoidM
@@ -310,15 +361,15 @@ namespace Zombera.GodotSpike
             {
                 if (!grid.TryGetValue(Key(gx + dx, gz + dz), out var bucket)) continue;
                 foreach (var ni in bucket)
-                    AddNeighbour(all[ni], names[ni], families[ni], tints[ni], roofVars[ni], cx, cz, r * r,
-                        outMap, outTints, outFamilies, outRoofVars);
+                    AddNeighbour(all[ni], names[ni], families[ni], tints[ni], roofVars[ni], heightTiers[ni],
+                        cx, cz, r * r, outMap, outTints, outFamilies, outRoofVars, outTierCounts);
             }
         }
 
         private static void AddNeighbour(
-            in SceneBuildingRec n, string name, string family, int tint, int roofVar,
+            in SceneBuildingRec n, string name, string family, int tint, int roofVar, int heightTier,
             float cx, float cz, float avoidSq, Dictionary<string, float> outMap,
-            HashSet<int> outTints, HashSet<string> outFamilies, HashSet<int> outRoofVars)
+            HashSet<int> outTints, HashSet<string> outFamilies, HashSet<int> outRoofVars, int[] outTierCounts)
         {
             double ddx = n.Cx - cx, ddz = n.Cz - cz;
             var d2 = (float)(ddx * ddx + ddz * ddz);
@@ -326,7 +377,9 @@ namespace Zombera.GodotSpike
             if (!outMap.TryGetValue(name, out var prev) || d2 < prev) outMap[name] = d2;
             if (!string.IsNullOrEmpty(family)) outFamilies.Add(family);
             if (tint > 0) outTints.Add(tint);
-            if (n.District != 0) outRoofVars.Add(roofVar);
+            if (n.District == 0) return;
+            outRoofVars.Add(roofVar);
+            if ((uint)heightTier < (uint)outTierCounts.Length) outTierCounts[heightTier]++;
         }
     }
 }

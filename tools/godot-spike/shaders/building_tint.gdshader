@@ -1,7 +1,7 @@
 // building_tint.gdshader — shared material for merged kit buildings. COLOR.rgb = slot albedo, COLOR.a = 1 on
 // KitSlot_wall only, UV = (roughness, metallic). Walls take RES/COMMERCIAL wall tint from INSTANCE_CUSTOM.rgb
-// (MultiMesh) or tint_override (standalone cutaway); INSTANCE_CUSTOM.a in (0.02, 0.97) encodes 6 distinct
-// commercial flat-roof architectural finishes (bitumen, zinc, terracotta, slate, pebble, heritage green).
+// (MultiMesh) or tint_override (standalone cutaway); INSTANCE_CUSTOM.a in (0.02, 0.97) encodes 6 linear-PBR
+// commercial flat-roof finishes; clip_y < 9000 applies crisp architectural cutaway rim & interior wall lift.
 shader_type spatial;
 render_mode blend_mix, depth_draw_opaque, cull_back, diffuse_burley, specular_schlick_ggx;
 
@@ -40,25 +40,35 @@ void fragment() {
 	albedo *= mix(1.0, 0.45, frame);
 	rough = mix(rough, 0.12, glass);
 	metal = mix(metal, 0.15, glass);
-	// Varied commercial flat-roof finishes (float32-safe mod 256 m coordinates).
+	// Calibrated linear-PBR commercial flat-roof finishes (float32-safe mod 256 m coordinates).
 	float flat_roof = smoothstep(0.70, 0.90, v_up) * (1.0 - glass) * (1.0 - COLOR.a) * step(0.02, v_roof_style);
 	if (flat_roof > 0.01) {
 		vec2 wmod = mod(v_wpos.xz, 256.0);
-		float grain = hash31(vec3(floor(wmod * 2.5), 1.7)) * 0.08 - 0.04;
-		float rib_x = sin(wmod.x * 9.0) * 0.035;
-		float rib_z = sin(wmod.y * 6.5) * 0.035;
+		float grain = hash31(vec3(floor(wmod * 4.0), 1.7)) * 0.026 - 0.013;
+		float rib_x = sin(wmod.x * 14.0) * 0.012;
+		float rib_z = sin(wmod.y * 12.0) * 0.012;
 		int ridx = int(floor(v_roof_style * 6.0));
-		vec3 rc = vec3(0.20, 0.21, 0.23) + grain;
-		float rr = 0.86;
-		float rm = 0.05;
-		if (ridx == 1) { rc = vec3(0.54, 0.57, 0.61) + rib_x; rr = 0.44; rm = 0.38; }
-		else if (ridx == 2) { rc = vec3(0.49, 0.27, 0.21) + rib_z; rr = 0.56; rm = 0.18; }
-		else if (ridx == 3) { rc = vec3(0.27, 0.36, 0.44) + rib_x; rr = 0.46; rm = 0.32; }
-		else if (ridx == 4) { rc = vec3(0.54, 0.50, 0.43) + grain; rr = 0.88; rm = 0.04; }
-		else if (ridx >= 5) { rc = vec3(0.24, 0.34, 0.27) + rib_z; rr = 0.52; rm = 0.26; }
-		albedo = mix(albedo, rc, flat_roof * 0.92);
+		vec3 rc = vec3(0.055, 0.058, 0.065) + grain;
+		float rr = 0.88;
+		float rm = 0.04;
+		if (ridx == 1) { rc = vec3(0.22, 0.24, 0.27) + rib_x; rr = 0.46; rm = 0.36; }
+		else if (ridx == 2) { rc = vec3(0.22, 0.075, 0.052) + rib_z; rr = 0.58; rm = 0.16; }
+		else if (ridx == 3) { rc = vec3(0.075, 0.125, 0.175) + rib_x; rr = 0.48; rm = 0.30; }
+		else if (ridx == 4) { rc = vec3(0.21, 0.185, 0.145) + grain; rr = 0.90; rm = 0.04; }
+		else if (ridx >= 5) { rc = vec3(0.065, 0.125, 0.080) + rib_z; rr = 0.54; rm = 0.24; }
+		albedo = mix(albedo, max(rc, vec3(0.02)), flat_roof * 0.92);
 		rough = mix(rough, rr, flat_roof);
 		metal = mix(metal, rm, flat_roof);
+	}
+	// Architectural cutaway polish: crisp pale-plaster cut rim + lift shadowed dark interior partition walls.
+	vec3 cut_em = vec3(0.0);
+	if (clip_y < 9000.0) {
+		float cut_wall = (1.0 - glass) * (1.0 - smoothstep(0.65, 0.85, v_up));
+		albedo = mix(albedo, max(albedo, vec3(0.24, 0.225, 0.205)), cut_wall * 0.85);
+		float cut_rim = smoothstep(clip_y - 0.09, clip_y - 0.01, v_world_y) * (1.0 - glass);
+		albedo = mix(albedo, vec3(0.72, 0.69, 0.64), cut_rim);
+		rough = mix(rough, 0.78, cut_rim);
+		cut_em = vec3(0.14, 0.135, 0.125) * cut_rim + vec3(0.038, 0.036, 0.034) * cut_wall;
 	}
 	// Rain wets up-facing surfaces (roofs): darker, lower roughness, sky sheen.
 	float roof = smoothstep(0.55, 0.8, v_up) * (1.0 - glass);
@@ -68,5 +78,5 @@ void fragment() {
 	ALBEDO = albedo;
 	ROUGHNESS = rough;
 	METALLIC = metal;
-	float wh = hash31(floor(mod(v_wpos, 256.0) / 1.6)); float em = wh < 0.40 ? 0.0 : (wh < 0.75 ? 0.30 : 1.0); em *= 0.55 + 0.45 * step(0.5, fract(v_wpos.y * 1.1)); EMISSION = vec3(1.0, 0.78, 0.48) * glass * night_windows * em * 0.9;
+	float wh = hash31(floor(mod(v_wpos, 256.0) / 1.6)); float em = wh < 0.40 ? 0.0 : (wh < 0.75 ? 0.30 : 1.0); em *= 0.55 + 0.45 * step(0.5, fract(v_wpos.y * 1.1)); EMISSION = vec3(1.0, 0.78, 0.48) * glass * night_windows * em * 0.9 + cut_em;
 }
