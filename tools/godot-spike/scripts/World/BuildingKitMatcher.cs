@@ -1,8 +1,9 @@
-// BuildingKitMatcher.cs — C# port of scripts/orch/world-viewer/building-kit-matcher.js and the neighbour
-// avoidance in building-lod.js (28 m houses / 64 m towers). Pure logic: same inputs give the viewer's picks.
+// BuildingKitMatcher.cs — C# port of scripts/orch/world-viewer/building-kit-matcher.js + R25-A1
+// commercial facade/roof diversity, silhouette-family anti-cloning, and heritage pitched commercial mix.
 
 using System;
 using System.Collections.Generic;
+using Godot;
 
 namespace Zombera.GodotSpike
 {
@@ -11,11 +12,29 @@ namespace Zombera.GodotSpike
     public static partial class BuildingKitMatcher
     {
         public const float NeighborAvoidM = 28f;
+        public const float CommercialAvoidM = 36f;
         public const float TowerAvoidM = 64f;
         public const float TowerMinH = 14.5f;
+        public const int CommercialRoofVariants = 6;
         private const int TowerTintBase = 7;
         private const int TintCount = 6;
+        private const int CommercialTintBase = 13;
         private const float MaxGabledAspectStretch = 1.35f;
+
+        // Grounded heritage masonry/stucco/brick/concrete facade tints calibrated against warm-tan KitSlot_wall base albedo.
+        private static readonly Color[] CommercialWallTints =
+        {
+            new(0.98f, 0.46f, 0.36f), // heritage red brick
+            new(1.08f, 0.94f, 0.66f), // warm golden sandstone
+            new(0.58f, 0.86f, 0.78f), // weathered sage-green stucco
+            new(0.54f, 0.74f, 1.18f), // cool slate-blue painted concrete
+            new(1.06f, 1.06f, 1.12f), // pale warm-white plaster
+            new(1.02f, 0.62f, 0.44f), // muted terracotta clay
+            new(0.48f, 0.52f, 0.62f), // dark architectural charcoal concrete
+            new(1.02f, 0.82f, 0.48f), // dusty ochre masonry
+            new(0.62f, 0.86f, 1.12f), // coastal blue-grey render
+            new(0.82f, 0.54f, 0.48f), // warm clinker brick
+        };
 
         // Articulated flat-roof / parapet commercial & mixed-use kits for commercial-district lots.
         private static readonly string[] CommercialLongFlat =
@@ -33,10 +52,24 @@ namespace Zombera.GodotSpike
             "pub", "diner", "vet-clinic",
         };
 
+        // Compact pitched/heritage commercial cottages & terrace pairs (~25% of near-square commercial lots, <= 1.30x stretch).
+        private static readonly string[] CommercialHeritagePitched =
+        {
+            "house-home-office", "house-two-storey", "house-artist",
+            "semi-detached-pair", "townhouse-row-three",
+        };
+
         private static readonly string[] ResidentialLongBlock =
         {
             "apartment", "apartment-2", "townhouse-*", "semi-detached-pair",
         };
+
+        public static Color ResolveWallTint(int tintIdx)
+        {
+            if (tintIdx >= CommercialTintBase && tintIdx < CommercialTintBase + CommercialWallTints.Length)
+                return CommercialWallTints[tintIdx - CommercialTintBase];
+            return WallTints[Math.Clamp(tintIdx, 0, WallTints.Length - 1)];
+        }
 
         public static bool IsGabledKitName(string name)
         {
@@ -47,6 +80,22 @@ namespace Zombera.GodotSpike
                 || name.Contains("shed", StringComparison.OrdinalIgnoreCase)
                 || name.Contains("barn", StringComparison.OrdinalIgnoreCase)
                 || name.Equals("church", StringComparison.OrdinalIgnoreCase);
+        }
+
+        // Coarse silhouette family so two adjacent commercial shops never both choose recessed-corner L-cutout boxes.
+        public static string KitSilhouetteFamily(string name)
+        {
+            if (string.IsNullOrEmpty(name)) return "";
+            if (IsGabledKitName(name)) return "pitched_heritage";
+            return name switch
+            {
+                "bottle-shop" or "pharmacy" or "dental-surgery" or "bakery" or "cafe"
+                    or "butcher" or "newsagent" or "corner-shop" or "vet-clinic" => "recessed_corner",
+                "bank" or "bank-2" or "post-office" or "bus-depot-office" or "clinic" => "civic_parapet",
+                "diner" or "restaurant" or "neighbourhood-bar" or "clothing-shop" or "gun-store" or "mechanic" => "wide_retail",
+                "pub" or "hotel" or "office" or "apartment" or "apartment-2" => "multistorey_block",
+                _ => name,
+            };
         }
 
         public static int UseIdOf(string use)
@@ -70,12 +119,12 @@ namespace Zombera.GodotSpike
 
         public static List<string> CandidatePoolFor(string useName, float w, float d, float h,
             IReadOnlyList<KitEntry> kits, Dictionary<string, List<string>> cache) =>
-            CandidatePoolForBuilding(useName, 0, w, d, h, kits, cache);
+            CandidatePoolForBuilding(useName, 0, 0f, 0f, w, d, h, kits, cache);
 
-        public static List<string> CandidatePoolForBuilding(string useName, int district, float w, float d, float h,
-            IReadOnlyList<KitEntry> kits, Dictionary<string, List<string>> cache)
+        public static List<string> CandidatePoolForBuilding(string useName, int district, float cx, float cz,
+            float w, float d, float h, IReadOnlyList<KitEntry> kits, Dictionary<string, List<string>> cache)
         {
-            var (key, patterns) = PatternsForBuilding(useName, district, w, d, h);
+            var (key, patterns) = PatternsForBuilding(useName, district, cx, cz, w, d, h);
             if (cache.TryGetValue(key, out var cached)) return cached;
             var list = ExpandNames(patterns, kits);
             if (list.Count == 0 && district != 0) list = ExpandNames(CommercialCompactFlat, kits);
@@ -87,20 +136,22 @@ namespace Zombera.GodotSpike
             return list;
         }
 
-        private static (string, string[]) PatternsForBuilding(string useName, int district, float w, float d, float h)
+        private static (string, string[]) PatternsForBuilding(
+            string useName, int district, float cx, float cz, float w, float d, float h)
         {
             var longSide = MathF.Max(w, d);
             var shortSide = MathF.Max(1f, MathF.Min(w, d));
             var ratio = longSide / shortSide;
 
-            // Commercial / mixed-use districts never stretch tiny gabled cottages over large/long footprints.
             if (district != 0 && (useName == "house" || useName == "other"))
             {
                 if (h >= 40f) return ("house_tall", TallRes);
                 if (h >= TowerMinH) return ("house_mid", MidRes);
-                return longSide >= 22f || ratio >= 1.45f
-                    ? ("comm_long_flat", CommercialLongFlat)
-                    : ("comm_compact_flat", CommercialCompactFlat);
+                if (longSide >= 22f || ratio >= 1.45f) return ("comm_long_flat", CommercialLongFlat);
+                // ~25% of compact near-square commercial lots use proportioned heritage pitched buildings for roof silhouette variety.
+                if (longSide <= 21.5f && ratio <= 1.30f && h <= 9.5f && (SpatialHash(cx + 7.1, cz - 13.3) % 4u) == 0u)
+                    return ("comm_heritage_pitched", CommercialHeritagePitched);
+                return ("comm_compact_flat", CommercialCompactFlat);
             }
             if (district != 0 && (useName == "store" || useName == "office") && h < TowerMinH && longSide >= 24f && ratio >= 1.55f)
                 return ("comm_long_flat", CommercialLongFlat);
@@ -142,20 +193,22 @@ namespace Zombera.GodotSpike
         }
 
         public static string PickLayoutForBuilding(List<string> list, Dictionary<string, KitEntry> byName,
-            float cx, float cz, float w, float d, float h, Dictionary<string, float> avoid)
+            float cx, float cz, float w, float d, float h, Dictionary<string, float> avoid,
+            HashSet<string> avoidFamilies = null, bool commercialDiversity = false)
         {
             if (list.Count == 0) return "";
             if (list.Count == 1) return list[0];
-            var scored = ScoreCandidates(list, byName, w, d, h, out var best);
+            var scored = ScoreCandidates(list, byName, w, d, h, avoidFamilies, out var best);
             if (scored.Count == 0) return "";
-            var band = Band(scored, best + 0.38, 4);
+            var band = Band(scored, best + (commercialDiversity ? 0.72 : 0.38), commercialDiversity ? 8 : 4);
             if (avoid != null && avoid.Count > 0 && band.TrueForAll(n => avoid.ContainsKey(n)))
-                band = Band(scored, best + 0.72, 6);
+                band = Band(scored, best + (commercialDiversity ? 1.25 : 0.72), commercialDiversity ? 12 : 6);
             return SelectFromBand(band, (int)(SpatialHash(cx, cz) % (uint)band.Count), avoid);
         }
 
         private static List<(string Name, double S)> ScoreCandidates(List<string> list,
-            Dictionary<string, KitEntry> byName, float w, float d, float h, out double best)
+            Dictionary<string, KitEntry> byName, float w, float d, float h,
+            HashSet<string> avoidFamilies, out double best)
         {
             var aspect = w / Math.Max(d, 0.2);
             var elongated = Math.Max(w, d) / Math.Max(1.0, Math.Min(w, d)) > 1.30;
@@ -174,14 +227,17 @@ namespace Zombera.GodotSpike
                 var gablePenalty = IsGabledKitName(name) && stretch > MaxGabledAspectStretch
                     ? 2.2 * (stretch - MaxGabledAspectStretch)
                     : 0.0;
+                var familyPenalty = avoidFamilies != null && avoidFamilies.Contains(KitSilhouetteFamily(name))
+                    ? 0.85
+                    : 0.0;
                 var s = aspectErr
                         + gablePenalty
+                        + familyPenalty
                         + 0.55 * Math.Abs(Math.Log(Math.Max(2.5, h) / Math.Max(2.5, e.Height)))
                         + 0.22 * Math.Abs(Math.Log(area / eArea));
                 scored.Add((name, s));
                 if (s < best) best = s;
             }
-            // JS Array.sort is stable: tie-break on insertion order.
             var order = new int[scored.Count];
             for (var i = 0; i < order.Length; i++) order[i] = i;
             Array.Sort(order, (a, b) => scored[a].Item2 != scored[b].Item2 ? scored[a].Item2.CompareTo(scored[b].Item2) : a.CompareTo(b));
@@ -221,6 +277,35 @@ namespace Zombera.GodotSpike
                 bestName = cand;
             }
             return bestName;
+        }
+
+        public static int PickCommercialTintIndex(float cx, float cz, HashSet<int> avoidTints)
+        {
+            var count = CommercialWallTints.Length;
+            var start = (int)(SpatialHash(cx + 23.7, cz - 41.9) % (uint)count);
+            if (avoidTints != null && avoidTints.Count > 0)
+            {
+                for (var step = 0; step < count; step++)
+                {
+                    var cand = CommercialTintBase + (start + step) % count;
+                    if (!avoidTints.Contains(cand)) return cand;
+                }
+            }
+            return CommercialTintBase + start;
+        }
+
+        public static int PickCommercialRoofVariant(float cx, float cz, int index, HashSet<int> avoidVariants)
+        {
+            var start = (int)((SpatialHash(cx * 2.3 + index * 7.1, cz * 1.9 - index * 3.7) + (uint)index) % (uint)CommercialRoofVariants);
+            if (avoidVariants != null && avoidVariants.Count > 0)
+            {
+                for (var step = 0; step < CommercialRoofVariants; step++)
+                {
+                    var cand = (start + step) % CommercialRoofVariants;
+                    if (!avoidVariants.Contains(cand)) return cand;
+                }
+            }
+            return start;
         }
 
         public static int PickResidentialTintIndex(float cx, float cz, int useId, float h, HashSet<int> avoidTints)

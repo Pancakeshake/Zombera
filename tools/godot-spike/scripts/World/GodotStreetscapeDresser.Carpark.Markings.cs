@@ -1,6 +1,6 @@
 // GodotStreetscapeDresser.Carpark.Markings.cs — Commercial car park civil markings:
-// crisp white stall divider stripes, light-concrete wheel-stops, white directional entrance arrows,
-// kerbside entry threshold dashes, and yellow keep-clear maneuvering-aisle hatching.
+// crisp white stall divider stripes, light-concrete wheel-stops, deep reversing-aisle circulation
+// guides, white directional entrance arrows, kerb threshold dashes, and yellow corner keep-clear boxes.
 using System;
 using System.Collections.Generic;
 using Godot;
@@ -52,7 +52,7 @@ namespace Zombera.GodotSpike
             AddBoxMultiMesh("CarparkWheelStops", stops, kerbMat, true);
         }
 
-        // Crisp white directional entrance arrows + kerb threshold dashes + yellow keep-clear entry throat hatching.
+        // Crisp white directional entrance arrows + reversing-aisle swing lane dashes + kerb threshold + corner keep-clear hatching.
         private void AddEntryMarkings(float rotU, float driveCenterU, float dU0, float dU1, float dV1)
         {
             var whites = new List<Transform3D>();
@@ -60,12 +60,17 @@ namespace Zombera.GodotSpike
             float dV0 = MathF.Max(StallD + 0.45f, _carparkLenV - 1.65f);
             float vArrowDrive = (_carparkWalkInV + _carparkKerbV) * 0.5f;
             float rotIntoLot = Mathf.Atan2(-_carparkAxisV.X, -_carparkAxisV.Y);
+            float aisleDepth = _carparkLenV - (StallD + 0.25f);
 
             // Large directional entrance arrow on the raised driveway crossover pointing INTO the carpark.
             AppendArrow(whites, driveCenterU, vArrowDrive, DrivewayLiftAt(vArrowDrive, dV0, dV1) + 0.022f, rotIntoLot, 1.0f);
-            // Secondary directional chevron inside the maneuvering forecourt.
-            float vAisle = MathF.Min(_carparkLenV - 0.85f, StallD + 1.15f);
-            AppendArrow(whites, driveCenterU, vAisle, ApronLiftM + 0.022f, rotIntoLot, 0.72f);
+            // Secondary directional arrow inside the deep maneuvering aisle.
+            float vAisleArrow = MathF.Min(_carparkLenV - 1.55f, StallD + MathF.Max(1.35f, aisleDepth * 0.58f));
+            AppendArrow(whites, driveCenterU, vAisleArrow, ApronLiftM + 0.022f, rotIntoLot, 0.78f);
+
+            // Dashed maneuvering-aisle circulation centerline guiding BOTH end bays into the central driveway.
+            if (_carparkSingleRow && aisleDepth >= 4.2f)
+                AppendAisleGuideDashes(whites, rotU, StallD + 0.25f + aisleDepth * 0.48f, driveCenterU);
 
             // White kerbside entry threshold dashes framing the dropped-kerb mouth at the road shoulder.
             float vThresh = MathF.Min(dV1 - 0.22f, _carparkKerbV + 0.25f);
@@ -79,14 +84,29 @@ namespace Zombera.GodotSpike
                     new Vector3(p.X, _ground.Sample(p.X, p.Y) + threshLift, p.Y)));
             }
 
-            // Yellow hatched keep-clear safety zones flanking the maneuvering forecourt edges.
-            AppendYellowHatch(yellows, 0.45f, MathF.Max(0.85f, dU0 - 0.25f), rotU);
-            AppendYellowHatch(yellows, MathF.Min(_carparkLenU - 0.85f, dU1 + 0.25f), _carparkLenU - 0.45f, rotU);
+            // Compact yellow keep-clear safety hatching tucked neatly into the outer front corners.
+            float vHatch = _carparkLenV - 1.15f;
+            AppendYellowHatch(yellows, 0.45f, MathF.Max(0.85f, dU0 - 0.35f), vHatch, rotU);
+            AppendYellowHatch(yellows, MathF.Min(_carparkLenU - 0.85f, dU1 + 0.35f), _carparkLenU - 0.45f, vHatch, rotU);
 
             var whiteMat = new StandardMaterial3D { AlbedoColor = new Color(0.95f, 0.95f, 0.93f), ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded };
             var yellowMat = new StandardMaterial3D { AlbedoColor = new Color(0.93f, 0.74f, 0.14f), ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded };
             AddBoxMultiMesh("CarparkEntryArrow", whites, whiteMat, false);
             AddBoxMultiMesh("CarparkYellowMarkings", yellows, yellowMat, false);
+        }
+
+        private void AppendAisleGuideDashes(List<Transform3D> dst, float rotU, float vGuide, float driveCenterU)
+        {
+            const float dashLen = 1.25f;
+            const float gapLen = 1.10f;
+            for (float u = 1.65f; u <= _carparkLenU - 1.65f; u += dashLen + gapLen)
+            {
+                if (MathF.Abs(u - driveCenterU) < 1.55f) continue; // leave center entry arrow uncluttered
+                var p = _carparkOrigin + _carparkAxisU * u + _carparkAxisV * vGuide;
+                dst.Add(new Transform3D(
+                    new Basis(Vector3.Up, rotU) * Basis.FromScale(new Vector3(0.11f, 0.02f, dashLen)),
+                    new Vector3(p.X, _ground.Sample(p.X, p.Y) + ApronLiftM + 0.019f, p.Y)));
+            }
         }
 
         private void AppendArrow(List<Transform3D> dst, float u, float v, float lift, float rotIntoLot, float scale)
@@ -109,18 +129,17 @@ namespace Zombera.GodotSpike
             }
         }
 
-        private void AppendYellowHatch(List<Transform3D> dst, float u0, float u1, float rotU)
+        private void AppendYellowHatch(List<Transform3D> dst, float u0, float u1, float vMid, float rotU)
         {
             if (u1 - u0 < 0.7f) return;
-            float vMid = MathF.Min(_carparkLenV - 0.75f, StallD + 1.15f);
             float span = u1 - u0;
-            int bars = Math.Clamp((int)(span / 0.95f), 2, 5);
+            int bars = Math.Clamp((int)(span / 0.95f), 2, 4);
             for (var i = 0; i < bars; i++)
             {
                 float u = Mathf.Lerp(u0 + 0.25f, u1 - 0.25f, bars == 1 ? 0.5f : i / (float)(bars - 1));
                 var p = _carparkOrigin + _carparkAxisU * u + _carparkAxisV * vMid;
                 dst.Add(new Transform3D(
-                    new Basis(Vector3.Up, rotU + 0.72f) * Basis.FromScale(new Vector3(0.14f, 0.02f, 1.25f)),
+                    new Basis(Vector3.Up, rotU + 0.72f) * Basis.FromScale(new Vector3(0.14f, 0.02f, 1.15f)),
                     new Vector3(p.X, _ground.Sample(p.X, p.Y) + ApronLiftM + 0.020f, p.Y)));
             }
         }
