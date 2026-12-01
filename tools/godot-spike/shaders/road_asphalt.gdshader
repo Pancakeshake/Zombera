@@ -109,15 +109,15 @@ void fragment() {
 		asph = max(asph, srgb2lin(vec3(0.155)));
 
 		// Per-grain roughness variation + worn tire polish + glossy tar seams -> tactile daylight surface read.
-		float r = clamp(0.88 - oilWear * 0.14 + (0.5 - medAgg) * 0.16 - lightFleck * 0.45, 0.60, 0.96);
+		float r = clamp(0.90 - oilWear * 0.10 + (0.5 - medAgg) * 0.10 - lightFleck * 0.12, 0.78, 0.96);
 		r = mix(r, 0.36, tarCrack * 0.75);
 		r = mix(r, 0.74, repairPatch * 0.45);
-		float s = mix(0.46, 0.62, oilWear * 0.5 + lightFleck);
+		float s = mix(0.32, 0.42, oilWear * 0.5 + lightFleck);
 
 		// Subtle micro-aggregate normal bump around world-up (keeps flat horizon while giving closeup gravel depth).
-		float aggDx = pnoise((w + vec2(0.04, 0.0)) * 20.0, 5120.0) - pnoise((w - vec2(0.04, 0.0)) * 20.0, 5120.0);
-		float aggDz = pnoise((w + vec2(0.0, 0.04)) * 20.0, 5120.0) - pnoise((w - vec2(0.0, 0.04)) * 20.0, 5120.0);
-		float bumpScale = mix(0.16, 0.05, rain_wetness);
+		float aggDx = pnoise((w + vec2(0.04, 0.0)) * 11.0, 2816.0) - pnoise((w - vec2(0.04, 0.0)) * 11.0, 2816.0);
+		float aggDz = pnoise((w + vec2(0.0, 0.04)) * 11.0, 2816.0) - pnoise((w - vec2(0.0, 0.04)) * 11.0, 2816.0);
+		float bumpScale = mix(0.065, 0.04, rain_wetness);
 		vec3 bumpN = normalize(vec3(-aggDx * bumpScale, 1.0, -aggDz * bumpScale));
 		nWorld = normalize(mix(vec3(0.0, 1.0, 0.0), bumpN, isAsphalt));
 
@@ -127,17 +127,18 @@ void fragment() {
 			// (mod(v_wpos.xz, 256.0) -> w); a coarse low band biases pooling into curb-gutter strips.
 			float gutter = smoothstep(0.35, 0.70, pnoise(w * 0.05 + vec2(3.0, 9.0), 256.0));
 			float field = pfbm(w * 0.09 + vec2(11.0, 7.0), 64.0) * (0.72 + 0.40 * gutter);
-			float puddle = rain_wetness * smoothstep(0.32, 0.56, field); // wider organic soaked-patch/puddle coverage
+			float puddle = rain_wetness * smoothstep(0.45, 0.63, field); // smooth mirror pools held to curb/gutter & wheel-track streaks
 			// Exposed lanes read unmistakably rain-soaked: darker wet charcoal base plus a subtle overcast-sky
 			// grazing Fresnel sheen even away from puddles. Glossy cool-grey sky mirror peaks in curb puddles.
 			vec3 wetBase = asph * 0.40;
 			vec3 skyRefl = vec3(0.50, 0.55, 0.60); // muted cool-grey overcast-sky reflection
-			float dampSheen = rain_wetness * (0.10 + 0.22 * fres);
-			float blend = clamp(dampSheen + puddle * (0.42 + 0.34 * fres), 0.0, 0.58);
+			float dampSheen = rain_wetness * (0.035 + 0.085 * fres);
+			float blend = clamp(dampSheen + puddle * (0.42 + 0.34 * fres), 0.0, 0.38);
 			asph = mix(wetBase, skyRefl, blend);
 			// Lift the sky sheen into EMISSION only inside puddles so they stay legible against storm exposure.
-			emit = skyRefl * puddle * (0.06 + 0.16 * fres);
-			r = mix(0.15, 0.05, puddle); // damp lane 0.15, pooled puddle 0.05
+			emit = skyRefl * puddle * (0.04 + 0.11 * fres);
+			// Keep dark rain-soaked aggregate grain visible through the damp lane sheen; pooled puddles go mirror-smooth.
+			r = mix(clamp(0.24 + (0.5 - medAgg) * 0.22 + (0.5 - fineGrit) * 0.14, 0.16, 0.44), 0.06, puddle);
 			s = mix(0.60, 1.0, puddle);
 			metal = 0.24 * puddle;
 			nWorld = normalize(mix(nWorld, vec3(0.0, 1.0, 0.0), puddle * 0.9));
