@@ -182,7 +182,7 @@ if ($QaSuite) {
     if ($useStreamCritic) {
         $effectiveStreamWorkers = if ($StreamWorkers -gt 0) { $StreamWorkers } else { 6 }
         Get-ChildItem -LiteralPath $qaOut -Filter '*.png' -File -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue
-        Write-Host "[STREAM_CRITIC_START] Launching pipelined Codex critic (${effectiveStreamWorkers}w stream + 75s worker timeout/retry + 854px ref) alongside Godot QA capture (flag=$captureDoneFlag)"
+        Write-Host "[STREAM_CRITIC_START] Launching pipelined Codex critic (${effectiveStreamWorkers}w stream + 55s worker timeout/retry + 750ms burst stagger + 854px ref) alongside Godot QA capture (flag=$captureDoneFlag)"
         $scArgs = @($parallelCritic, '-RoundDir', $qaOut, '-Gate', "$Gate", '-StreamWorkers', "$effectiveStreamWorkers", '-CaptureDoneFile', $captureDoneFlag)
         if ($resolvedPrevRoundDir -ne '') { $scArgs += @('-PrevRoundDir', $resolvedPrevRoundDir) }
         $streamedCriticJob = Start-AsyncPsJob $scArgs
@@ -234,7 +234,8 @@ if ($QaSuite) {
         $qaCombined = "$qaLogText`n$qaErrText"
         if ($qaLogText -notmatch '\[QA_OK\]') { Stop-AsyncPsJob $streamedCriticJob; throw "Inline QA boot check FAILED: missing [QA_OK] in $qaOut\godot.log" }
         $qaErrors = ([regex]::Matches($qaCombined, '(?m)(^|\s)(SCRIPT ERROR:|ERROR:|Unhandled Exception)')).Count
-        $qaWarns = ([regex]::Matches($qaCombined, 'WARNING:|ERROR:')).Count
+        $qaWarnFiltered = [regex]::Replace($qaCombined, '(?m)^\[QA\]\s+WARNING:\s+background GPU apps[^\r\n]*\r?\n?', '')
+        $qaWarns = ([regex]::Matches($qaWarnFiltered, 'WARNING:|ERROR:')).Count
         $godotWarnings += $qaWarns
         if ($qaErrors -gt 0) { Stop-AsyncPsJob $streamedCriticJob; throw "Inline QA boot check FAILED: $qaErrors runtime error(s) in $qaOut\godot*.log" }
         if ($null -eq $t -or @($t.shots).Count -ne 8) { Stop-AsyncPsJob $streamedCriticJob; throw "Inline QA boot check FAILED: missing/incomplete telemetry.json in $qaOut" }
