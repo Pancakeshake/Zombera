@@ -1,5 +1,5 @@
-// ZomberaMain.G50.cs — Zero-conflict parity hooks for Milestone G50 (owned Modular-Rig UMA-port
-// district zombie archetypes + Tier-1 infection turning / corpse reanimation). Zero GPU.
+// ZomberaMain.G50.cs — Zero-conflict parity hooks for Milestone G50/A11 (owned Modular-Rig UMA-port
+// 8-district zombie wardrobes + Tier-1 infection turning / animated corpse reanimation). Zero GPU.
 using Godot;
 using Zombera.GodotSpike.ZombieTurning;
 
@@ -12,17 +12,17 @@ namespace Zombera.GodotSpike
         partial void InitParityG50()
         {
             ZombieTurning = new GodotZombieTurningAndArchetypesSystem();
-            ZombieTurning.Initialize(AssetPaths);
+            ZombieTurning.Initialize(this, AssetPaths, _worldScene);
         }
 
         partial void TickParityG50(float dt)
         {
-            // Turning lifecycle is event/sim-time driven (ScheduleTurn + CollectReanimated); no per-frame work.
+            ZombieTurning?.Tick(dt);
         }
 
         partial void InputParityG50(InputEvent @event, bool isPlaying, ref bool handled)
         {
-            // No hotkey; district selection and turning are sim-driven.
+            // District selection and turning animation are sim-driven; no hotkey binding.
         }
 
         partial void SmokeParityG50(ref bool allOk)

@@ -1,7 +1,7 @@
-// GodotGoreAndRagdollSystem.cs — Milestone G32: 5-zone dismemberment (Head, LeftArm, RightArm,
+// GodotGoreAndRagdollSystem.cs — Milestone G32/A11: 5-zone dismemberment (Head, LeftArm, RightArm,
 // LeftLeg, RightLeg), dynamic blood/wetness/infection shader controller (modular_character_gore.gdshader),
-// pooled severed limb ballistics, persistent arterial blood decals (128 ring-buffer cap), and
-// 16-cap articulated terrain-settling ragdolls that freeze after 2.2s to hold 140+ FPS.
+// pooled severed limb ballistics with blood trails, expanding persistent ground blood pools (128 ring-buffer cap),
+// and 16-cap articulated terrain-settling ragdolls that freeze after 2.2s to hold 140+ FPS.
 
 using System;
 using System.Collections.Generic;
@@ -65,6 +65,7 @@ namespace Zombera.GodotSpike
             SyncWeatherWetness(weather);
             StepSeveredLimbs(dt);
             TickSprayDroplets(dt);
+            TickExpandingBloodPools(dt);
             StepArticulatedRagdolls(dt);
             FlushAllVfxMultiMeshes();
         }
@@ -98,19 +99,19 @@ namespace Zombera.GodotSpike
             var canSever = zone != GoreZone.None && !st.IsZoneSevered(zone) && (lethal || (heavyOrExplosive && damage >= 40f));
 
             var severedNow = GoreZone.None;
-            var droplets = SpawnArterialBurst(worldPos, dir, canSever ? 14 : 6);
+            var droplets = SpawnArterialBurst(worldPos, dir, canSever ? 16 : 7);
             if (canSever)
             {
                 st.SeveredZones |= zone;
                 severedNow = zone;
-                st.BloodAmount = MathF.Max(st.BloodAmount, 0.55f);
+                st.BloodAmount = MathF.Max(st.BloodAmount, 0.58f);
                 SpawnSeveredLimb(zone, worldPos, dir, st.InfectedProgress);
                 SpawnStumpMarker(worldPos, zone);
-                RecordBloodDecal(worldPos, zone == GoreZone.Head ? 0.68f : 0.52f);
+                RecordBloodDecal(worldPos, zone == GoreZone.Head ? 0.78f : 0.58f, expandSec: 1.5f);
             }
             else
             {
-                RecordBloodDecal(worldPos, 0.34f);
+                RecordBloodDecal(worldPos, 0.36f, expandSec: 1.0f);
             }
 
             var triggerRagdoll = (lethal || severedNow == GoreZone.Head) && !st.IsRagdolling;
@@ -118,7 +119,7 @@ namespace Zombera.GodotSpike
             {
                 st.IsRagdolling = true;
                 SpawnArticulatedRagdoll(actorId, worldPos, dir, st.SeveredZones, st.InfectedProgress);
-                RecordBloodDecal(worldPos + dir * 0.45f, 0.82f);
+                RecordBloodDecal(worldPos + dir * 0.45f, 0.92f, expandSec: 1.8f);
             }
 
             ApplyStateToShaderMaterial(_sharedMaterial, st);
@@ -137,6 +138,7 @@ namespace Zombera.GodotSpike
             _currentWetness = target;
             foreach (var kv in _actorStates) kv.Value.Wetness = target;
             _sharedMaterial?.SetShaderParameter("wetness", target);
+            _decalsDirty = true;
         }
 
         public static void ApplyStateToShaderMaterial(ShaderMaterial mat, ActorGoreState st)
@@ -187,11 +189,14 @@ namespace Zombera.GodotSpike
             var severMaskOk = st.SeveredZones == expectedMask && h1.SeveredNow == GoreZone.LeftArm
                 && h2.SeveredNow == GoreZone.RightLeg && h3.SeveredNow == GoreZone.Head && h3.TriggeredRagdoll;
             var limbsSpawned = _totalLimbsSpawned;
+            var initialPoolRadius = _decals[0].Radius;
 
-            // 2. Step ballistic physics & articulated ragdoll beyond 2.2s freeze threshold.
+            // 2. Step ballistic physics, expanding blood pools & articulated ragdoll beyond 2.2s freeze threshold.
             for (var i = 0; i < 60; i++) Update(0.05f, WeatherPreset.Storm);
-            var limbSettledOk = limbsSpawned >= 3 && _limbs[0].Settled && MathF.Abs(_limbs[0].Position.Y - (SampleGroundY(_limbs[0].Position.X, _limbs[0].Position.Z) + _limbs[0].GroundOffsetY)) < 0.05f;
+            var limbSettledOk = limbsSpawned >= 3 && _limbs[0].Settled
+                && MathF.Abs(_limbs[0].Position.Y - (SampleGroundY(_limbs[0].Position.X, _limbs[0].Position.Z) + _limbs[0].GroundOffsetY)) < 0.05f;
             var ragdollFreezeOk = _ragdolls[0].Active && _ragdolls[0].Frozen && _ragdolls[0].AgeSec >= ArticulatedRagdoll.FreezeAfterSec;
+            var poolsExpandOk = _decals[0].Active && _decals[0].Radius > initialPoolRadius + 0.12f;
 
             // 3. Verify blood decal ring buffer strictly enforces 128-decal cap.
             for (var d = 0; d < 140; d++) RecordBloodDecal(new Vector3(anchor.X + (d % 12), gy, anchor.Y + (d / 12)), 0.4f);
@@ -200,8 +205,8 @@ namespace Zombera.GodotSpike
             var decalsCapOk = decalsActive == MaxBloodDecals && _decalMm != null && _decalMm.VisibleInstanceCount == MaxBloodDecals;
 
             ClearAll();
-            var ok = shaderOk && severMaskOk && limbsSpawned >= 3 && limbSettledOk && ragdollFreezeOk && decalsCapOk;
-            return new GoreSelfTestResult(ok, GoreZoneCount, severMaskOk, limbsSpawned, limbSettledOk, decalsActive, ragdollFreezeOk, shaderOk);
+            var ok = shaderOk && severMaskOk && limbsSpawned >= 3 && limbSettledOk && ragdollFreezeOk && decalsCapOk && poolsExpandOk;
+            return new GoreSelfTestResult(ok, GoreZoneCount, severMaskOk, limbsSpawned, limbSettledOk, decalsActive, ragdollFreezeOk, shaderOk, poolsExpandOk);
         }
 
         private void LoadAndValidateGoreShader()
@@ -232,7 +237,9 @@ namespace Zombera.GodotSpike
                 && code.Contains("severed_zone_mask", StringComparison.Ordinal)
                 && code.Contains("blood_amount", StringComparison.Ordinal)
                 && code.Contains("infected_progress", StringComparison.Ordinal)
-                && code.Contains("wetness", StringComparison.Ordinal);
+                && code.Contains("wetness", StringComparison.Ordinal)
+                && code.Contains("dark_stump_color", StringComparison.Ordinal)
+                && code.Contains("mod(", StringComparison.Ordinal);
         }
 
         private void SpawnSeveredLimb(GoreZone zone, Vector3 origin, Vector3 hitDir, float infected)
@@ -240,8 +247,9 @@ namespace Zombera.GodotSpike
             var slot = _limbCursor++ % MaxSeveredLimbs;
             var lateral = new Vector3(-hitDir.Z, 0f, hitDir.X) * (((slot & 1) == 0 ? 1f : -1f) * 0.9f);
             var impulse = hitDir * (zone == GoreZone.Head ? 4.4f : 3.5f) + lateral + new Vector3(0f, zone == GoreZone.Head ? 3.8f : 2.6f, 0f);
-            var tint = new Color(0.62f, 0.49f, 0.42f).Lerp(new Color(0.45f, 0.50f, 0.41f), infected);
-            _limbs[slot].Launch(zone, origin, impulse, tint);
+            var baseSkin = new Color(0.62f, 0.49f, 0.42f).Lerp(new Color(0.43f, 0.49f, 0.39f), infected);
+            var bloodyLimbTint = baseSkin.Lerp(new Color(0.32f, 0.04f, 0.045f), 0.28f);
+            _limbs[slot].Launch(zone, origin, impulse, bloodyLimbTint);
             _totalLimbsSpawned++;
             _limbsDirty = true;
         }
@@ -251,7 +259,7 @@ namespace Zombera.GodotSpike
             var slot = _ragdollCursor++ % MaxActiveRagdolls;
             var gy = SampleGroundY(hitWorldPos.X, hitWorldPos.Z);
             var rootPos = new Vector3(hitWorldPos.X, gy, hitWorldPos.Z);
-            var skin = new Color(0.64f, 0.50f, 0.42f).Lerp(new Color(0.45f, 0.49f, 0.41f), infected);
+            var skin = new Color(0.64f, 0.50f, 0.42f).Lerp(new Color(0.43f, 0.49f, 0.39f), infected);
             var outfit = new Color(0.28f + (slot % 3) * 0.06f, 0.25f, 0.22f);
             _ragdolls[slot].Spawn(actorId, rootPos, hitDir, severedMask, skin, outfit);
             _ragdollsDirty = true;
@@ -260,15 +268,30 @@ namespace Zombera.GodotSpike
         private void StepSeveredLimbs(float dt)
         {
             for (var i = 0; i < _limbs.Length; i++)
-                if (_limbs[i].Active && _limbs[i].Step(dt, SampleGroundY(_limbs[i].Position.X, _limbs[i].Position.Z)))
-                    _limbsDirty = true;
+            {
+                if (!_limbs[i].Active) continue;
+                var gy = SampleGroundY(_limbs[i].Position.X, _limbs[i].Position.Z);
+                if (!_limbs[i].Step(dt, gy, out var bounced, out var trail)) continue;
+                _limbsDirty = true;
+                if (trail) SpawnSingleDroplet(_limbs[i].Position, _limbs[i].Velocity * 0.35f + new Vector3(0f, 0.5f, 0f));
+                if (bounced) RecordBloodDecal(_limbs[i].Position, 0.42f, expandSec: 1.2f);
+            }
         }
 
         private void StepArticulatedRagdolls(float dt)
         {
             for (var i = 0; i < _ragdolls.Length; i++)
-                if (_ragdolls[i].Active && !_ragdolls[i].Frozen && _ragdolls[i].Step(dt, _groundSampler))
-                    _ragdollsDirty = true;
+            {
+                var rag = _ragdolls[i];
+                if (!rag.Active || rag.Frozen) continue;
+                if (!rag.Step(dt, _groundSampler)) continue;
+                _ragdollsDirty = true;
+                if (rag.Frozen && !rag.SettledPoolSpawned)
+                {
+                    rag.SettledPoolSpawned = true;
+                    RecordBloodDecal(rag.PartPos[1], 0.96f, expandSec: 2.0f);
+                }
+            }
         }
 
         private static GoreZone NormalizeSingleZone(GoreZone zone)
