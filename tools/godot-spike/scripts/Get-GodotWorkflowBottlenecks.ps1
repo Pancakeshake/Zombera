@@ -269,6 +269,13 @@ $e2eDenomSec = if ($e2eTotalSec -gt 0.0) { $e2eTotalSec } else { 1.0 }
 $laneADispatch['latestGate3Sec'] = $latestGate3Sec
 $laneADispatch['e2eRoundMin'] = $e2eRoundMin
 $laneADispatch['laneASharePct'] = [math]::Round(([double]$laneADispatch.avgDurationSec * 100.0) / $e2eDenomSec, 1)
+$feVals = @($dispatches | Where-Object { $p = $_.PSObject.Properties['firstEditSec']; $null -ne $p -and $null -ne $p.Value -and [double]$p.Value -ge 0 } | ForEach-Object { [double]$_.firstEditSec })
+$wpInjCount = @($dispatches | Where-Object { $p = $_.PSObject.Properties['workpackInjected']; $null -ne $p -and [bool]$p.Value }).Count
+$laneAWarmup = [ordered]@{
+    samples = $feVals.Count; workpackInjectedSamples = $wpInjCount
+    avgFirstEditSec = $(if ($feVals.Count -gt 0) { [math]::Round((($feVals | Measure-Object -Average).Average), 2) } else { $null })
+    lastFirstEditSec = $(if ($feVals.Count -gt 0) { [math]::Round($feVals[$feVals.Count - 1], 2) } else { $null })
+}
 
 $rankedRaw = New-Object System.Collections.ArrayList
 if ([double]$laneADispatch.avgDurationSec -gt 360.0) {
@@ -313,7 +320,7 @@ if (Test-Path -LiteralPath $fastBenchPath) {
 }
 
 $dispatchScriptPath = Join-Path $PSScriptRoot 'Dispatch-ClaudeLaneA.ps1'
-$guardMaxMin = 25; $guardIdleMin = 15; $hasAntiPoll = $false; $hasFastShotRule = $false; $hasAutoSalvage = $false; $hasDynamicRule6 = $false
+$guardMaxMin = 25; $guardIdleMin = 15; $hasAntiPoll = $false; $hasFastShotRule = $false; $hasAutoSalvage = $false; $hasDynamicRule6 = $false; $hasWorkpackAutoInject = $false
 if (Test-Path -LiteralPath $dispatchScriptPath) {
     $dTxt = [System.IO.File]::ReadAllText($dispatchScriptPath)
     $mMax = [regex]::Match($dTxt, '\[int\]\$MaxMinutes\s*=\s*(\d+)')
@@ -324,6 +331,7 @@ if (Test-Path -LiteralPath $dispatchScriptPath) {
     $hasFastShotRule = ($dTxt -match 'Capture-GodotSingleShotFast\.ps1')
     $hasAutoSalvage = ($dTxt -match '\$AutoSalvageCommit')
     $hasDynamicRule6 = ($dTxt -match 'Test-WorktreeHasHttpQaPlan')
+    $hasWorkpackAutoInject = ($dTxt -match '\$WorkpackFile') -and ($dTxt -match 'Auto-Injected Lane A Workpack')
 }
 $invScriptPath = Join-Path $PSScriptRoot 'Verify-GodotVisualInvariants.ps1'
 $mergeScriptPath = Join-Path $PSScriptRoot 'Invoke-GodotGate3MergeAndRun.ps1'
@@ -351,6 +359,7 @@ $hasAsymRefResize = ($criticParTxt -match '\$RefUploadMaxWidth')
 $hasFastShotPreflight = (Test-Path -LiteralPath $fastShotPath) -and ([System.IO.File]::ReadAllText($fastShotPath) -match 'http_qa_plan_not_present_in_worktree')
 $hasLaneAWorkpack = (Test-Path -LiteralPath $workpackPath)
 $hasAsyncAtomicPng = (Test-Path -LiteralPath $pngAsyncPath) -and (Test-Path -LiteralPath $qaTunePath)
+$hasSelfTuningOrder = (Test-Path -LiteralPath $qaTunePath) -and ([System.IO.File]::ReadAllText($qaTunePath) -match '\$PrevCritiquePath') -and ($mergeScriptTxt -match '-PrevCritiquePath')
 $hasStreetDiskCache = (Test-Path -LiteralPath $streetCacheCs) -and (Test-Path -LiteralPath $streetCachePs)
 $hasParTerrainKit = (Test-Path -LiteralPath $kitCacheCs) -and (Test-Path -LiteralPath $terrainFastCs) -and (Test-Path -LiteralPath $terrainFastPs)
 $hasRoadDiskCache = (Test-Path -LiteralPath $roadCacheCs) -and (Test-Path -LiteralPath $roadCachePs)
@@ -387,6 +396,8 @@ $autonomyGuards = [ordered]@{
     streetscapeDiskCache = $hasStreetDiskCache
     parallelTerrainAndKitCache = $hasParTerrainKit
     roadMeshDiskCache = $hasRoadDiskCache
+    selfTuningCriticOrder = $hasSelfTuningOrder
+    laneAWorkpackAutoInject = $hasWorkpackAutoInject
 }
 
 $sw.Stop()
@@ -396,6 +407,7 @@ $status = [ordered]@{
     computeMs = [int]$sw.ElapsedMilliseconds
     hostHardware = $hostHardware
     e2eRoundMin = $e2eRoundMin
+    laneAWarmup = $laneAWarmup
     latestGate3 = [ordered]@{
         tag = $latestTag; tsUtc = $latestTs; smokeMode = $latestSmokeMode
         buildMs = $buildMs; smokeMs = $smokeMs; qaCaptureMs = $qaCaptureMs

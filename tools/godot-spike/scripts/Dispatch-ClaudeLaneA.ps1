@@ -16,6 +16,8 @@ param(
     [int]$IdleBashLimitMinutes = 15,
     [int]$HeartbeatSeconds = 60,
     [bool]$AutoSalvageCommit = $true,
+    [string]$WorkpackFile = "",
+    [switch]$NoAutoWorkpack,
     [switch]$DryRun,
     [switch]$Force
 )
@@ -90,10 +92,41 @@ function Resolve-VisualInvariantsScript([string]$RepoRoot) {
     return ''
 }
 
+function Resolve-AutoWorkpackFile([string]$ExplicitPath, [switch]$Disabled) {
+    if ($Disabled) { return '' }
+    if (-not [string]::IsNullOrWhiteSpace($ExplicitPath)) {
+        if (-not (Test-Path -LiteralPath $ExplicitPath)) { throw "WorkpackFile not found: $ExplicitPath" }
+        return (Resolve-Path -LiteralPath $ExplicitPath).Path
+    }
+    $intRoot = 'A:\Zombera\artifacts\godot-factory\integrated'
+    if (-not (Test-Path -LiteralPath $intRoot)) { return '' }
+    $cands = @(Get-ChildItem -LiteralPath $intRoot -Directory -Filter 'gate-3-r*' -ErrorAction SilentlyContinue |
+        ForEach-Object {
+            $wp = Join-Path $_.FullName 'lane-a-workpack.md'
+            if (Test-Path -LiteralPath $wp -PathType Leaf) {
+                $m = [regex]::Match($_.Name, '(\d+)$')
+                [pscustomobject]@{ Round = $(if ($m.Success) { [int]$m.Groups[1].Value } else { 0 }); Path = $wp }
+            }
+        } | Sort-Object Round -Descending)
+    if ($cands.Count -gt 0) { return $cands[0].Path }
+    return ''
+}
+
 $visualCheckFrames = if ($FastVisualFrames -gt 0) { $FastVisualFrames } else { 15 }
 $hasHttpQaPlan = Test-WorktreeHasHttpQaPlan $worktree
 $visualCheckMode = if ($hasHttpQaPlan) { 'fast-http-single-shot' } else { 'qa-suite-fast-frames' }
 $invScriptResolved = Resolve-VisualInvariantsScript $worktree
+$resolvedWorkpack = Resolve-AutoWorkpackFile $WorkpackFile -Disabled:$NoAutoWorkpack
+$workpackInjected = $false; $workpackPath = ''; $workpackLines = 0; $workpackSection = ''
+if (-not [string]::IsNullOrWhiteSpace($resolvedWorkpack)) {
+    $sameAsBrief = (-not [string]::IsNullOrWhiteSpace($BriefFile)) -and (Test-Path -LiteralPath $BriefFile) -and (((Resolve-Path -LiteralPath $BriefFile).Path) -ieq $resolvedWorkpack)
+    $wpArr = [IO.File]::ReadAllLines($resolvedWorkpack, [System.Text.Encoding]::UTF8)
+    if (-not $sameAsBrief -and $wpArr.Length -gt 0 -and $wpArr.Length -lt 200) {
+        $workpackInjected = $true; $workpackPath = $resolvedWorkpack; $workpackLines = $wpArr.Length
+        $wpRule = '2-MINUTE FIRST-EDIT RULE (EXP-042): Start your first Edit within 2 minutes using the anchored `file:line` index below — skip full-file exploratory reads on anchored files!'
+        $workpackSection = "`n`n## Auto-Injected Lane A Workpack v2 (Jump Directly To Anchored Lines)`n$wpRule`n`n" + (($wpArr -join "`n").TrimEnd())
+    }
+}
 
 $rule6Text = if ($hasHttpQaPlan) {
     "6. FAST INTERMEDIATE VISUAL CHECKS (EXP-016 / EXP-027 / EXP-034): This worktree supports HTTP /qa/plan. For quick 1-3 shot checks (e.g. shots 02, 03, 08), PREFER powershell -NoProfile -ExecutionPolicy Bypass -File tools/godot-spike/scripts/Capture-GodotSingleShotFast.ps1 -Shots 02,03,08 -OutDir <dir> (~5-8 s warm HTTP vs ~95 s cold, 15x+ faster!). When you need all 8 shots for an intermediate check, run Capture-GodotQaSuite.ps1 -NoBuild -Frames $visualCheckFrames -OutDir <dir>, and run -Frames 120 ONLY ONCE on your final pre-commit capture!"
@@ -127,7 +160,7 @@ $rule6Text
 $rule8Text
 
 ASSIGNED TASK ($TaskId):
-$Brief
+$Brief$workpackSection
 "@
 
 $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
@@ -143,6 +176,7 @@ if ($dirty.Count -gt 0 -and -not $Force) {
             authEmail = $authJson.email; dirtyCount = $dirty.Count
             worktreeHasHttpQaPlan = $hasHttpQaPlan; visualCheckMode = $visualCheckMode
             visualInvariantsScript = $invScriptResolved
+            workpackInjected = $workpackInjected; workpackPath = $workpackPath; workpackLines = $workpackLines
             maxMinutes = $MaxMinutes; idleBashLimitMinutes = $IdleBashLimitMinutes
             autoSalvageCommit = $AutoSalvageCommit; antiBlenderPollRule = $true; promptPath = $promptPath
         } | ConvertTo-Json -Compress
@@ -164,6 +198,7 @@ if ($DryRun) {
         worktree = $worktree; fastVisualFrames = $visualCheckFrames
         worktreeHasHttpQaPlan = $hasHttpQaPlan; visualCheckMode = $visualCheckMode
         visualInvariantsScript = $invScriptResolved
+        workpackInjected = $workpackInjected; workpackPath = $workpackPath; workpackLines = $workpackLines
         maxMinutes = $MaxMinutes; idleBashLimitMinutes = $IdleBashLimitMinutes
         heartbeatSeconds = $HeartbeatSeconds; autoSalvageCommit = $AutoSalvageCommit
         antiBlenderPollRule = $true; visualInvariantsRule = ($invScriptResolved -ne '')
@@ -210,6 +245,7 @@ $fp = Get-WorktreeFingerprint $worktree
 $lastEditAt = Get-Date
 $lastHeartbeatAt = Get-Date
 $dirtyFileCount = $fp.DirtyCount
+$firstEditSec = $null
 
 try {
     [IO.File]::WriteAllText($liveFile, "[$startedUtc] task=$TaskId events=0 type=starting model=$Model maxMin=$MaxMinutes", $utf8NoBom)
@@ -248,11 +284,13 @@ try {
         if ($HeartbeatSeconds -gt 0 -and ($now - $lastHeartbeatAt).TotalSeconds -ge $HeartbeatSeconds) {
             $curFp = Get-WorktreeFingerprint $worktree
             $dirtyFileCount = $curFp.DirtyCount
+            if ($null -eq $firstEditSec -and ($curFp.DirtyCount -gt 0 -or $curFp.Key -ne $fp.Key)) { $firstEditSec = [math]::Round($dispatchSw.Elapsed.TotalSeconds, 2) }
             if ($curFp.Key -ne $fp.Key) { $fp = $curFp; $lastEditAt = $now }
             $elapsedMin = [math]::Round($dispatchSw.Elapsed.TotalMinutes, 1)
             $streamMB = [math]::Round($streamBytes / 1048576.0, 2)
             $sinceEditMin = [math]::Round(($now - $lastEditAt).TotalMinutes, 1)
-            Write-Host "[LANE_A_HEARTBEAT] task=$TaskId elapsedMin=$elapsedMin/$MaxMinutes streamMB=$streamMB dirtyFiles=$dirtyFileCount sinceEditMin=$sinceEditMin events=$eventCount"
+            $feStr = if ($null -ne $firstEditSec) { "${firstEditSec}s" } else { 'pending' }
+            Write-Host "[LANE_A_HEARTBEAT] task=$TaskId elapsedMin=$elapsedMin/$MaxMinutes streamMB=$streamMB dirtyFiles=$dirtyFileCount firstEdit=$feStr sinceEditMin=$sinceEditMin events=$eventCount"
             $lastHeartbeatAt = $now
         }
 
@@ -266,6 +304,7 @@ try {
         if ($IdleBashLimitMinutes -gt 0 -and $eventCount -gt 0 -and ($now - $lastEditAt).TotalMinutes -ge $IdleBashLimitMinutes) {
             $curFp = Get-WorktreeFingerprint $worktree
             $dirtyFileCount = $curFp.DirtyCount
+            if ($null -eq $firstEditSec -and ($curFp.DirtyCount -gt 0 -or $curFp.Key -ne $fp.Key)) { $firstEditSec = [math]::Round($dispatchSw.Elapsed.TotalSeconds, 2) }
             if ($curFp.Key -ne $fp.Key) {
                 $fp = $curFp; $lastEditAt = $now
             } else {
@@ -282,6 +321,10 @@ try {
         $exit = $proc.ExitCode
     } else {
         try { [void]$proc.WaitForExit(3000) } catch {}
+    }
+    if ($null -eq $firstEditSec) {
+        $endFp = Get-WorktreeFingerprint $worktree
+        if ($endFp.DirtyCount -gt 0 -or $endFp.Key -ne $fp.Key) { $firstEditSec = [math]::Round($dispatchSw.Elapsed.TotalSeconds, 2) }
     }
 
     # EXP-032 Upgrade #3: Watchdog Auto-Salvage Commit (90s bounded commit-only pass if dirty Track A edits exist)
@@ -338,7 +381,8 @@ DO NOT add new features, DO NOT launch Godot or capture screenshots, and DO NOT 
     try {
         $metricRow = ([ordered]@{
             taskId = $TaskId; model = $Model; startedUtc = $startedUtc; finishedUtc = $finishedUtc
-            durationSec = $durationSec; events = $eventCount; streamMB = $streamMB
+            durationSec = $durationSec; firstEditSec = $firstEditSec; events = $eventCount; streamMB = $streamMB
+            workpackInjected = $workpackInjected; workpackPath = $workpackPath
             exitCode = $exit; timedOut = $timedOut; timeoutReason = $timeoutReason
             autoSalvageCommit = $AutoSalvageCommit; salvaged = $salvaged; salvageSha = $salvageSha; salvageDurationSec = $salvageDurationSec
             maxMinutes = $MaxMinutes; idleBashLimitMinutes = $IdleBashLimitMinutes
@@ -352,7 +396,8 @@ DO NOT add new features, DO NOT launch Godot or capture screenshots, and DO NOT 
 [ordered]@{
     ok = ($exit -eq 0 -and -not $timedOut); exitCode = $exit; timedOut = $timedOut; timeoutReason = $timeoutReason
     autoSalvageCommit = $AutoSalvageCommit; salvaged = $salvaged; salvageSha = $salvageSha; salvageDurationSec = $salvageDurationSec
-    taskId = $TaskId; events = $eventCount; durationSec = $durationSec; streamMB = $streamMB
+    taskId = $TaskId; events = $eventCount; durationSec = $durationSec; firstEditSec = $firstEditSec; streamMB = $streamMB
+    workpackInjected = $workpackInjected; workpackPath = $workpackPath; workpackLines = $workpackLines
     dirtyFiles = $dirtyFileCount; maxMinutes = $MaxMinutes; idleBashLimitMinutes = $IdleBashLimitMinutes
     fastVisualFrames = $visualCheckFrames; dispatchMetricsPath = $dispatchMetricsPath
     promptPath = $promptPath; streamLog = $outLog; errLog = $errLog; liveHeartbeat = $liveFile

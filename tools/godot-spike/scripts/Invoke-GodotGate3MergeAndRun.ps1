@@ -82,6 +82,15 @@ $effectiveFrames = if ($FastVisualFrames -gt 0) { $FastVisualFrames } else { $Be
 $skipSmokeEffective = (-not $ForceSmoke -and $Gate -ge 3)
 $fastPlaytestEffective = (-not $FullWorldPlaytest -and $Gate -ge 3)
 $streamWorkersEffective = if ([Environment]::ProcessorCount -ge 16) { 8 } else { 6 }
+$intRoot = Join-Path $factoryRoot 'integrated'
+$curRoundNum = if ($RoundTag -match '(\d+)$') { [int]$Matches[1] } else { [int]::MaxValue }
+$prevCritiquePath = ''
+if (Test-Path -LiteralPath $intRoot) {
+    $prevCand = @(Get-ChildItem -LiteralPath $intRoot -Directory -Filter 'gate-3-r*' -ErrorAction SilentlyContinue |
+        ForEach-Object { $cp = Join-Path $_.FullName 'critique.json'; if (Test-Path -LiteralPath $cp -PathType Leaf) { $n = if ($_.Name -match '(\d+)$') { [int]$Matches[1] } else { 0 }; [pscustomobject]@{ N = $n; Name = $_.Name; Path = $cp } } } |
+        Where-Object { $_.Name -ne $RoundTag -and $_.N -lt $curRoundNum } | Sort-Object N -Descending | Select-Object -First 1)
+    if ($prevCand.Count -gt 0) { $prevCritiquePath = $prevCand[0].Path }
+}
 
 $cycleParams = [ordered]@{
     Tag = $RoundTag; Lane = 'integrated'; OutDir = $outDir; QaSuite = $true; FlatQaOut = $true
@@ -103,7 +112,7 @@ if ($DryRun) {
         readyToRun = ($dirtyScripts.Count -eq 0); benchmarkFrames = $effectiveFrames; fastVisualFrames = $FastVisualFrames
         streamWorkers = $streamWorkersEffective; skipSmoke = $skipSmokeEffective; forceSmoke = [bool]$ForceSmoke; fastPlaytest = $fastPlaytestEffective
         smokeMode = $(if ($skipSmokeEffective) { 'inline-qa-verified' } else { 'standalone-headless' })
-        skipCritic = [bool]$SkipCritic; keepIntegratedBranch = [bool]$KeepIntegratedBranch
+        skipCritic = [bool]$SkipCritic; keepIntegratedBranch = [bool]$KeepIntegratedBranch; prevCritiquePath = $prevCritiquePath
     } | ConvertTo-Json -Compress -Depth 4
     exit 0
 }
@@ -233,7 +242,11 @@ try {
     )) {
         $tPath = Join-Path $PSScriptRoot $tuner.File
         if (Test-Path -LiteralPath $tPath) {
-            $tOut = (& $tPath -WorktreeDir $wt -NoCommit | Out-String).Trim()
+            $tOut = if ($tuner.File -eq 'Ensure-Gate3QaTuning.ps1' -and $prevCritiquePath -ne '') {
+                (& $tPath -WorktreeDir $wt -PrevCritiquePath $prevCritiquePath -NoCommit | Out-String).Trim()
+            } else {
+                (& $tPath -WorktreeDir $wt -NoCommit | Out-String).Trim()
+            }
             Write-Host "[$($tuner.Tag)] $tOut"
         }
     }
@@ -318,6 +331,7 @@ if ($null -ne $readyObj -and $null -ne $readyObj.latestGate3) {
                     $wpObj = if ($wpIdx -ge 0) { $wpRaw.Substring($wpIdx) | ConvertFrom-Json } else { $null }
                     if ($LASTEXITCODE -eq 0 -and $null -ne $wpObj -and $wpObj.ok -and (Test-Path -LiteralPath $autoBriefPath)) {
                         $wpBuilt = $true
+                        Copy-Item -LiteralPath $autoBriefPath -Destination (Join-Path $outDir 'lane-a-workpack.md') -Force
                         Write-Host "[AUTO_NEXT_BRIEF] Built EXP-035 Lane A workpack -> $autoBriefPath (lines=$($wpObj.lineCount) defects=$($wpObj.defectCount) owners=$($wpObj.ownerFileCount) invFail=$($wpObj.invariantFailures))"
                     }
                 } catch {
