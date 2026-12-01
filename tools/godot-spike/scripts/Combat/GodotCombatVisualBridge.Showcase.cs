@@ -140,7 +140,7 @@ namespace Zombera.GodotSpike
             _showcaseHeroLocal = new Vector3(-0.08f, 0f, -0.62f);
             _showcaseTargetLocal = new Vector3(0.68f, 0f, 0.14f);
             var allyShieldPos = new Vector3(-1.65f, 0f, 2.70f);
-            _showcasePoleLocal = new Vector3(-0.35f, 0f, -4.55f);
+            _showcasePoleLocal = new Vector3(-0.26f, 0f, -4.38f);
             _showcaseZombieBLocal = new Vector3(0.35f, 0f, -3.15f);
             _showcaseSupineLocal = new Vector3(0.85f, 0f, 3.25f);
 
@@ -159,7 +159,7 @@ namespace Zombera.GodotSpike
             AddDressedShowcaseActor("StandingZombieA", _showcaseTargetLocal,
                 ZombieAOutfit, new Color(0.24f, 0.36f, 0.35f), true, false, null, ZombieHitClips, 0.38f, _showcaseStruckYaw, -0.15f, 0.08f, out _showcaseStruckZombie, isFemale: true);
             AddDressedShowcaseActor("StandingZombieB", _showcaseZombieBLocal,
-                ZombieBOutfit, new Color(0.32f, 0.26f, 0.21f), true, false, null, ZombieHitClips, 0.42f, _showcaseZombieBYaw, -0.22f, 0.09f, out _showcaseStruckZombieB);
+                ZombieBOutfit, new Color(0.32f, 0.26f, 0.21f), true, false, null, ZombieHitClips, 0.30f, _showcaseZombieBYaw - 0.14f, -0.37f, 0.11f, out _showcaseStruckZombieB);
             AddDressedShowcaseActor("SupineKnockdownZombie", _showcaseSupineLocal,
                 ZombieDownOutfit, new Color(0.25f, 0.28f, 0.30f), true, true, null, ZombieDeathClips, 0.85f, 0.55f, 0f, 0f, out _);
 
@@ -244,12 +244,6 @@ namespace Zombera.GodotSpike
             RebuildKatanaShowcaseArc(b, bladeDir, targetContact, phase01);
 
             var slashTangent = (right * 0.88f + new Vector3(0f, 0.22f, 0f) + strikeDir * 0.36f).Normalized();
-            if (_showcaseBurstCooldown <= 0f)
-            {
-                _showcaseBurstCooldown = 0.13f;
-                TriggerShowcaseSlashImpact(targetContact, slashTangent, strikeDir);
-            }
-
             var pTipOut = targetContact;
             var pDirOut = strikeDir;
             if (_showcasePolearmWeapon != null)
@@ -258,17 +252,26 @@ namespace Zombera.GodotSpike
                 poleW.Y = SampleWalkableY(poleW.X, poleW.Z, poleW.Y); zBW.Y = SampleWalkableY(zBW.X, zBW.Z, zBW.Y);
                 var pDir = new Vector3(zBW.X - poleW.X, 0f, zBW.Z - poleW.Z).Normalized();
                 var pulse = Mathf.Clamp(1f - Mathf.Abs(phase01 - 0.55f) * 3.0f, 0f, 1f);
-                // Anchor sculpted oak+steel polearm physically through SecondRankPolearm's braced grip straight INTO StandingZombieB's upper sternum
-                // (local bounds: butt Y=-0.44 m, grip Y=0, brass collar Y=+1.16 m, steel leaf spearhead Y=+1.18..+1.62 m -> penetrates cleanly through chestEntry!).
-                var handW = ResolvePolearmHandWorldPos(_showcasePoleSkeleton, poleW + new Vector3(0f, 1.09f, 0f) + pDir * 0.22f);
-                var chestEntry = new Vector3(zBW.X + pDir.X * (0.14f + 0.03f * pulse), zBW.Y + 1.23f, zBW.Z + pDir.Z * (0.14f + 0.03f * pulse));
+                // Tilt StandingZombieB back ~21-24 deg in unmistakable hit recoil and solve exact sternum entry from recoil kinematics!
+                var recoilPitch = 0.36f + 0.06f * pulse;
+                var chestBack = 1.22f * MathF.Sin(recoilPitch) - 0.10f * MathF.Cos(recoilPitch);
+                var chestY = 1.22f * MathF.Cos(recoilPitch) - 0.10f * MathF.Sin(recoilPitch);
+                var handW = ResolvePolearmHandWorldPos(_showcasePoleSkeleton, poleW + new Vector3(0f, 1.07f, 0f) + pDir * 0.24f);
+                var chestEntry = new Vector3(zBW.X + pDir.X * chestBack, zBW.Y + chestY, zBW.Z + pDir.Z * chestBack);
                 var spearAxis = (chestEntry - handW).Normalized();
-                var poleOrigin = chestEntry - spearAxis * 1.44f;
+                var poleOrigin = chestEntry - spearAxis * 1.41f; // ~22 cm bright steel blade exposed before plunging 22 cm into sternum!
                 OrientNodeAlongSegment(_showcasePolearmWeapon, poleOrigin, chestEntry);
                 if (_showcaseStruckZombieB != null)
-                    _showcaseStruckZombieB.Rotation = new Vector3(-(0.22f + 0.12f * pulse), _showcaseZombieBYaw, 0.06f + 0.08f * pulse);
-                pTipOut = chestEntry;
+                    _showcaseStruckZombieB.Rotation = new Vector3(-recoilPitch, _showcaseZombieBYaw - 0.14f, 0.10f + 0.06f * pulse);
+                var camPos = _host?.CameraController?.Camera?.GlobalPosition ?? (chestEntry + new Vector3(6f, 5f, -4f));
+                pTipOut = chestEntry - spearAxis * 0.02f + (camPos - chestEntry).Normalized() * 0.06f;
                 pDirOut = spearAxis;
+            }
+            if (_showcaseBurstCooldown <= 0f)
+            {
+                _showcaseBurstCooldown = 0.13f;
+                TriggerShowcaseSlashImpact(targetContact, slashTangent, strikeDir);
+                if (_showcasePolearmWeapon != null) TriggerShowcaseSpearImpact(pTipOut, pDirOut);
             }
             UploadBatchedShowcaseImpactFlecks(targetContact, slashTangent, pTipOut, pDirOut);
 

@@ -13,7 +13,7 @@ namespace Zombera.GodotSpike
 {
     public sealed partial class GodotInteriorDresser : IGodotInteriorSystem
     {
-        private const float CutawayTriggerDistanceM = 55f;
+        private const float CutawayTriggerDistanceM = 55f, CutawayMinPitchDeg = 35f;
         private const float FloorTopY = 0.14f;
         private const float GradedSlabHeight = 0.32f;
         private const float MaxSlopeSkirtHeight = 0.36f;
@@ -43,7 +43,7 @@ namespace Zombera.GodotSpike
 
         private Node3D _interiorsRoot;
         private MultiMesh _propMesh, _slabMesh, _socketRingMesh, _occupantMesh;
-        private bool _occupantIsRealGlb, _forceCutaway;
+        private bool _occupantIsRealGlb, _forceCutaway, _cutawaySuppressed;
         private int _forcedMaxFloor, _hiddenBaselineIdx = -1;
         private float _activeFloorDeckRelY = FloorTopY;
         private float _kitMinX, _kitMaxX, _kitMinZ, _kitMaxZ;
@@ -69,8 +69,15 @@ namespace Zombera.GodotSpike
 
         public void SetCutawayOverride(bool enabled, int maxVisibleFloor = 0)
         {
-            _forceCutaway = enabled;
-            _forcedMaxFloor = Math.Max(0, maxVisibleFloor);
+            if (enabled) _cutawaySuppressed = false;
+            _forceCutaway = enabled; _forcedMaxFloor = Math.Max(0, maxVisibleFloor);
+        }
+
+        public void SetCutawaySuppressed(bool suppressed)
+        {
+            _cutawaySuppressed = suppressed;
+            if (!suppressed) return;
+            _forceCutaway = false; if (_interiorsRoot != null) _interiorsRoot.Visible = false; ClearCutawayIfActive();
         }
 
         public void ReleaseCutawayForDestruction(int buildingIdx)
@@ -85,7 +92,8 @@ namespace Zombera.GodotSpike
             if (_scene?.Buildings == null || _scene.Buildings.Count == 0 || _world == null) return;
             var closestIdx = FindBuildingContainingFocus(focusXZ);
             var damaged = closestIdx >= 0 && _host?.DestructibleBuildings?.IsBuildingDamaged(closestIdx) == true;
-            var wantCutaway = !damaged && (_forceCutaway || cameraDist < CutawayTriggerDistanceM) && closestIdx >= 0;
+            var pitchOk = _host?.CameraController == null || _host.CameraController.PitchDeg >= CutawayMinPitchDeg;
+            var wantCutaway = !damaged && (_forceCutaway || (!_cutawaySuppressed && pitchOk && cameraDist < CutawayTriggerDistanceM)) && closestIdx >= 0;
             if (!wantCutaway)
             {
                 if (_interiorsRoot != null) _interiorsRoot.Visible = false;
@@ -385,8 +393,7 @@ namespace Zombera.GodotSpike
         {
             if (ActiveCutawayBuildingIndex < 0) return;
             _world.SetBuildingRoofCutaway(ActiveCutawayBuildingIndex, -1);
-            RestoreBaselineShellIfHidden();
-            ActiveCutawayBuildingIndex = -1;
+            RestoreBaselineShellIfHidden(); ActiveCutawayBuildingIndex = -1;
             if (_propMesh != null) _propMesh.VisibleInstanceCount = 0;
             ClearRealPropsVisible();
             if (_slabMesh != null) _slabMesh.VisibleInstanceCount = 0;
@@ -403,16 +410,11 @@ namespace Zombera.GodotSpike
             var walls = root?.GetNodeOrNull<MultiMeshInstance3D>("CityBuildingWalls")?.Multimesh;
             var roofs = root?.GetNodeOrNull<MultiMeshInstance3D>("CityBuildingRoofs")?.Multimesh;
             if (walls == null || roofs == null) return;
-
-            var b = _scene.Buildings[idx];
-            var mmIdx = FindBaselineMultiMeshIndex(walls, b.X, b.Z);
+            var b = _scene.Buildings[idx]; var mmIdx = FindBaselineMultiMeshIndex(walls, b.X, b.Z);
             if (mmIdx < 0 || mmIdx >= roofs.InstanceCount) return;
-
-            _savedWallXform = walls.GetInstanceTransform(mmIdx);
-            _savedRoofXform = roofs.GetInstanceTransform(mmIdx);
+            _savedWallXform = walls.GetInstanceTransform(mmIdx); _savedRoofXform = roofs.GetInstanceTransform(mmIdx);
             var collapsed = new Transform3D(Basis.FromScale(Vector3.Zero), _savedWallXform.Origin);
-            walls.SetInstanceTransform(mmIdx, collapsed);
-            roofs.SetInstanceTransform(mmIdx, collapsed);
+            walls.SetInstanceTransform(mmIdx, collapsed); roofs.SetInstanceTransform(mmIdx, collapsed);
             _hiddenBaselineIdx = mmIdx;
         }
 
