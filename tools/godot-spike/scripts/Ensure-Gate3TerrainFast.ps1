@@ -15,14 +15,40 @@ $ErrorActionPreference = 'Stop'
 $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
 $changed = New-Object System.Collections.ArrayList
 
-# 1. Patch BuildingKitAssigner.cs with .zkit1 binary disk cache (456ms -> ~5ms)
+# 1. Patch BuildingKitAssigner.cs with .zkit1 v2 binary disk cache (456ms -> ~5ms, full transform + RoofVariant)
 $kitRel = 'tools/godot-spike/scripts/World/BuildingKitAssigner.cs'
 $kitFull = Join-Path $WorktreeDir ($kitRel -replace '/', '\')
+$kitFieldsMode = 'skipped'
+$kitCacheSkippedReason = ''
 if (Test-Path -LiteralPath $kitFull) {
     $norm = ([System.IO.File]::ReadAllText($kitFull)).Replace("`r`n", "`n")
     $anchor = "            var byName = new Dictionary<string, KitEntry>(kits.Count);"
     $retAnchor = "            return result;"
-    if ($norm -notmatch 'GodotKitAssignDiskCache' -and $norm.Contains($anchor) -and $norm.Contains($retAnchor)) {
+    $knownFields = @('Kit', 'Tint', 'FloorY', 'HeightMod', 'WidthMod', 'DepthMod', 'YawOffsetRad', 'OffsetX', 'OffsetZ', 'RoofVariant')
+    $unknownFields = New-Object System.Collections.ArrayList
+    $structMatch = [regex]::Match($norm, '(?s)public\s+struct\s+KitAssignment\s*\{(.*?)\}')
+    if ($structMatch.Success) {
+        foreach ($fm in [regex]::Matches($structMatch.Groups[1].Value, 'public\s+[A-Za-z0-9_]+\s+([A-Za-z0-9_]+)\s*;')) {
+            $fname = $fm.Groups[1].Value
+            if ($knownFields -notcontains $fname) { [void]$unknownFields.Add($fname) }
+        }
+    }
+    $hasFullTransform = ($norm -match '\bpublic\s+float\s+WidthMod\b') -and ($norm -match '\bpublic\s+float\s+DepthMod\b')
+    $hasRoofVariant = ($norm -match '\bpublic\s+int\s+RoofVariant\b')
+    if ($unknownFields.Count -gt 0) {
+        $kitCacheSkippedReason = "unhandled KitAssignment field(s): $($unknownFields -join ', ')"
+    } elseif ($norm -notmatch 'GodotKitAssignDiskCache' -and $norm.Contains($anchor) -and $norm.Contains($retAnchor)) {
+        if ($hasFullTransform) {
+            $roofRestore = if ($hasRoofVariant) { ', RoofVariant = kCached[ri].RoofVariant' } else { '' }
+            $roofSave    = if ($hasRoofVariant) { ', RoofVariant = result[si].RoofVariant' } else { '' }
+            $restoreLine = "                for (var ri = 0; ri < kCached.Length; ri++) restored[ri] = new KitAssignment { Kit = kCached[ri].Kit, Tint = kCached[ri].Tint, FloorY = kCached[ri].FloorY, HeightMod = kCached[ri].HeightMod > 0.01f ? kCached[ri].HeightMod : 1f, WidthMod = kCached[ri].WidthMod > 0.01f ? kCached[ri].WidthMod : 1f, DepthMod = kCached[ri].DepthMod > 0.01f ? kCached[ri].DepthMod : 1f, YawOffsetRad = kCached[ri].YawOffsetRad, OffsetX = kCached[ri].OffsetX, OffsetZ = kCached[ri].OffsetZ$roofRestore };"
+            $saveLine    = "            for (var si = 0; si < result.Length; si++) kOut[si] = new KitCacheEntry { Kit = result[si].Kit, Tint = result[si].Tint, FloorY = result[si].FloorY, HeightMod = result[si].HeightMod > 0.01f ? result[si].HeightMod : 1f, WidthMod = result[si].WidthMod > 0.01f ? result[si].WidthMod : 1f, DepthMod = result[si].DepthMod > 0.01f ? result[si].DepthMod : 1f, YawOffsetRad = result[si].YawOffsetRad, OffsetX = result[si].OffsetX, OffsetZ = result[si].OffsetZ$roofSave };"
+            $kitFieldsMode = if ($hasRoofVariant) { 'v2-full-10' } else { 'v2-full-9' }
+        } else {
+            $restoreLine = '                for (var ri = 0; ri < kCached.Length; ri++) restored[ri] = new KitAssignment { Kit = kCached[ri].Kit, Tint = kCached[ri].Tint, FloorY = kCached[ri].FloorY, HeightMod = kCached[ri].HeightMod > 0.01f ? kCached[ri].HeightMod : 1f };'
+            $saveLine    = '            for (var si = 0; si < result.Length; si++) kOut[si] = new KitCacheEntry { Kit = result[si].Kit, Tint = result[si].Tint, FloorY = result[si].FloorY, HeightMod = result[si].HeightMod > 0.01f ? result[si].HeightMod : 1f, WidthMod = 1f, DepthMod = 1f };'
+            $kitFieldsMode = 'v2-legacy-4'
+        }
         $loadBlock = @(
             '            var kitSigs = new string[kits.Count];',
             '            for (var ki = 0; ki < kits.Count; ki++) kitSigs[ki] = $"{kits[ki].Name}|{kits[ki].Width:F2}|{kits[ki].Depth:F2}";',
@@ -31,7 +57,7 @@ if (Test-Path -LiteralPath $kitFull) {
             '            if (GodotKitAssignDiskCache.TryLoad(kCacheDir, kFp, buildings.Length, out var kCached, out var kHitMs))',
             '            {',
             '                var restored = new KitAssignment[kCached.Length];',
-            '                for (var ri = 0; ri < kCached.Length; ri++) restored[ri] = new KitAssignment { Kit = kCached[ri].Kit, Tint = kCached[ri].Tint, FloorY = kCached[ri].FloorY, HeightMod = kCached[ri].HeightMod };',
+            $restoreLine,
             '                Godot.GD.Print($"[KitAssignCache] HIT kit-{kFp.Substring(0, 16)}.zkit1 ({kCached.Length} bldgs) in {kHitMs} ms");',
             '                return restored;',
             '            }',
@@ -39,7 +65,7 @@ if (Test-Path -LiteralPath $kitFull) {
         ) -join "`n"
         $saveBlock = @(
             '            var kOut = new KitCacheEntry[result.Length];',
-            '            for (var si = 0; si < result.Length; si++) kOut[si] = new KitCacheEntry { Kit = result[si].Kit, Tint = result[si].Tint, FloorY = result[si].FloorY, HeightMod = result[si].HeightMod };',
+            $saveLine,
             '            if (GodotKitAssignDiskCache.Save(kCacheDir, kFp, kOut, out var kSaveMs, out var kBytes))',
             '                Godot.GD.Print($"[KitAssignCache] MISS ({kFpSum}) SAVED kit-{kFp.Substring(0, 16)}.zkit1 ({kBytes / 1024.0:F1} KB) in {kSaveMs} ms");',
             $retAnchor
@@ -47,6 +73,8 @@ if (Test-Path -LiteralPath $kitFull) {
         $norm = $norm.Replace($anchor, $loadBlock).Replace($retAnchor, $saveBlock)
         [System.IO.File]::WriteAllText($kitFull, $norm.Replace("`n", "`r`n"), $utf8NoBom)
         [void]$changed.Add($kitRel)
+    } else {
+        $kitFieldsMode = 'already-patched'
     }
 }
 
@@ -123,4 +151,5 @@ if ($changed.Count -gt 0 -and -not $NoCommit) {
 
 [ordered]@{
     ok = $true; worktree = $WorktreeDir; patchedCount = $changed.Count; patchedFiles = @($changed.ToArray())
+    kitFieldsMode = $kitFieldsMode; kitCacheSkippedReason = $kitCacheSkippedReason
 } | ConvertTo-Json -Compress

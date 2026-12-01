@@ -179,6 +179,8 @@ function Get-GodotAutonomyGuardsReport([string]$ScriptsDir, [object]$FastLoop) {
     $triagePath     = Join-Path $ScriptsDir 'Triage-UserRedPenInbox.ps1'
     $fleetGate3Path = Join-Path $ScriptsDir 'Run-GodotFleetAndGate3.ps1'
     $playtestPath   = Join-Path $ScriptsDir 'Verify-GodotLivePlaytest.ps1'
+    $kitCachePath   = Join-Path $ScriptsDir 'WorldCache\GodotKitAssignDiskCache.cs'
+    $terrainFastPath = Join-Path $ScriptsDir 'Ensure-Gate3TerrainFast.ps1'
 
     $invScriptTxt   = if (Test-Path -LiteralPath $invScriptPath)   { [System.IO.File]::ReadAllText($invScriptPath) }   else { '' }
     $mergeScriptTxt = if (Test-Path -LiteralPath $mergeScriptPath) { [System.IO.File]::ReadAllText($mergeScriptPath) } else { '' }
@@ -187,6 +189,8 @@ function Get-GodotAutonomyGuardsReport([string]$ScriptsDir, [object]$FastLoop) {
     $triageTxt      = if (Test-Path -LiteralPath $triagePath)      { [System.IO.File]::ReadAllText($triagePath) }      else { '' }
     $qaTuneTxt      = if (Test-Path -LiteralPath $qaTunePath)      { [System.IO.File]::ReadAllText($qaTunePath) }      else { '' }
     $playtestTxt    = if (Test-Path -LiteralPath $playtestPath)    { [System.IO.File]::ReadAllText($playtestPath) }    else { '' }
+    $kitCacheTxt    = if (Test-Path -LiteralPath $kitCachePath)    { [System.IO.File]::ReadAllText($kitCachePath) }    else { '' }
+    $terrainFastTxt = if (Test-Path -LiteralPath $terrainFastPath) { [System.IO.File]::ReadAllText($terrainFastPath) } else { '' }
 
     $laneADispatchGuard = [ordered]@{
         maxMinutes = $guardMaxMin; idleBashLimitMinutes = $guardIdleMin
@@ -226,6 +230,7 @@ function Get-GodotAutonomyGuardsReport([string]$ScriptsDir, [object]$FastLoop) {
         liveParityHealthVerified = ($playtestTxt -match '/parity/health') -and ($playtestTxt -match 'audioClipsTotal') -and ($playtestTxt -match 'parityHealth\s*=')
         diagnosticWarningFilterClean = ($invScriptTxt -match 'ignoredQaDiagWarnings') -and ($cycleScriptTxt -match 'qaWarnFiltered')
         criticPartialPreservationReady = ($criticParTxt -match 'Invoke-CriticPartialRescue') -and ($criticParTxt -match 'WorkerTimeoutSeconds\s*=\s*90')
+        kitCacheV2FullTransformReady = ($kitCacheTxt -match 'FormatVersion\s*=\s*2') -and ($kitCacheTxt -match '\bWidthMod\b') -and ($kitCacheTxt -match '\bDepthMod\b') -and ($kitCacheTxt -match '\bRoofVariant\b') -and ($kitCacheTxt -match 'HasValidScales') -and ($terrainFastTxt -match '\bWidthMod\b') -and ($terrainFastTxt -match 'unknownFields')
     }
     return [pscustomobject]@{ LaneADispatchGuard = $laneADispatchGuard; AutonomyGuards = $autonomyGuards }
 }

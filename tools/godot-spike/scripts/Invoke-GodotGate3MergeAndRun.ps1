@@ -143,6 +143,7 @@ function Resolve-TerrainSplatConflict([string]$WorktreeDir) {
     if ($LASTEXITCODE -ne 0) { return $false }
     $full = Join-Path $WorktreeDir ($rel -replace '/', '\')
     $txt = [System.IO.File]::ReadAllText($full)
+    $origTxt = $txt
     if ($txt -notlike '*editable_chunk_rects*') {
         $uniAnchor = 'uniform float wetness : hint_range(0.0, 1.0) = 0.0;'
         $fragAnchor = 'void fragment() {'
@@ -150,8 +151,16 @@ function Resolve-TerrainSplatConflict([string]$WorktreeDir) {
         $txt = $txt.Replace($uniAnchor, "$uniAnchor`nuniform vec4 editable_chunk_rects[8];`nuniform int editable_chunk_count = 0;")
         $cutout = "$fragAnchor`n`tfor (int i = 0; i < editable_chunk_count; i++) {`n`t`tvec4 r = editable_chunk_rects[i];`n`t`tif (v_world_pos.x >= r.x && v_world_pos.x <= r.z && v_world_pos.z >= r.y && v_world_pos.z <= r.w) { discard; }`n`t}"
         $txt = $txt.Replace($fragAnchor, $cutout)
-        [System.IO.File]::WriteAllText($full, $txt, (New-Object System.Text.UTF8Encoding($false)))
     }
+    # EXP-054 self-retiring guard: Track A ebd7d7c22 alpine band (65..145m + raw linear vec3(0.24..0.28))
+    # hit 72% of inhabited wb-par-seed-1 lots (Y=108..138m) and blew them out to chalk-white; lift to true
+    # peaks (250..420m) with IEC linear dark colors until Track A fixes shaders/terrain_splat.gdshader upstream.
+    if ($txt.Contains('smoothstep(65.0, 145.0, v_world_pos.y)')) {
+        $txt = $txt.Replace('smoothstep(65.0, 145.0, v_world_pos.y)', 'smoothstep(250.0, 420.0, v_world_pos.y)')
+        $txt = $txt.Replace('vec3(0.14, 0.20, 0.13)', 'vec3(0.017, 0.033, 0.015)')
+        $txt = $txt.Replace('vec3(0.24, 0.25, 0.28)', 'vec3(0.047, 0.051, 0.065)')
+    }
+    if ($txt -ne $origTxt) { [System.IO.File]::WriteAllText($full, $txt, (New-Object System.Text.UTF8Encoding($false))) }
     $null = Invoke-Git @('-C', $WorktreeDir, 'add', '--', $rel)
     return ($LASTEXITCODE -eq 0)
 }
