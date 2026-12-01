@@ -107,18 +107,28 @@ namespace Zombera.GodotSpike
             return dfx * dfx + dfz * dfz <= maxR2;
         }
 
-        // R34-C3 (07 #12 + 08 #14): Grounded upper-storey window rows ABOVE storefront signboards on BOTH street faces
-        // AND exposed corner return sides (w.wide >= 5.6m), skipping Tier-0 roofs and touching party walls (< 1.4m gap).
+        private WorldEnvironment FindWorldEnvironment()
+        {
+            for (Node n = _root?.GetParent(); n != null; n = n.GetParent())
+            {
+                var env = n.GetNodeOrNull<WorldEnvironment>("WorldEnvironment");
+                if (env != null) return env;
+            }
+            return null;
+        }
+
+        // R35-A2 (07 #12): Strictly grounded upper-storey window rows ONLY on genuine commercial shopfront buildings
+        // (IsShopfront && useId != 0, NEVER residential cottages or pitched roofs!) with solid wall headroom >= 0.80m.
         private void TryEmitGroundedUpperWindowRow(
             WorldSimBuildingMeta b, int heightTier, float cx, float baseY, float cz,
             float wide, Vector3 wRight, Vector3 wOut, bool isFront, float townX, float townZ,
             ShopfrontBuffers buf, UpperAndShowcaseBuffers up)
         {
-            if (wide < 5.6f || ReferenceEquals(b, _carparkBuilding)) return;
+            if (wide < 5.6f || ReferenceEquals(b, _carparkBuilding) || !IsShopfront(b.Use)) return;
             if (!WithinKitActiveRange(b.X, b.Z, townX, townZ)) return;
             if (heightTier < 1 && b.Height < BuildingKitMatcher.TowerMinH) return;
             float actualH = EstimateAssignedWallHeight(b.Height, b.X, b.Z, heightTier);
-            if (actualH < 6.0f) return;
+            if (actualH < 7.34f) return; // >= ySill(5.50) + winH(1.04) + 0.80m solid wall headroom
 
             int useId = BuildingKitMatcher.UseIdOf(b.Use);
             if (useId == 0 || IsExcludedUpperUse(useId)) return;
@@ -129,18 +139,17 @@ namespace Zombera.GodotSpike
             {
                 float dtx = b.X - townX, dtz = b.Z - townZ;
                 if (dtx * dtx + dtz * dtz > 320f * 320f) return;
-                // Only skip genuinely flush/touching party walls (< 1.4m gap); dress all alley & corner return walls!
                 if (_fields != null && _fields.InsideBuilding(cx + wOut.X * 1.05f, cz + wOut.Z * 1.05f, 0.35f)) return;
             }
             EmitUpperWindowRows(cx, baseY, cz, wide, actualH, wRight, wOut, isSide: !isFront, buf, up);
         }
 
-        // Dresses tall Tier-1/2 neighbours flanking the cutaway building (6..24m away) without adding ground slabs near cutaway.
+        // Dresses tall Tier-1/2 commercial neighbours flanking the cutaway building (6..24m away) without ground slabs.
         private void TryEmitCutawayNeighborUpperRow(
             WorldSimBuildingMeta b, int heightTier, float townX, float townZ,
             ShopfrontBuffers buf, UpperAndShowcaseBuffers up)
         {
-            if (!IsShopfront(b.Use) || b.Width < 5.6f || b.Depth < 5.6f) return;
+            if (!IsShopfront(b.Use) || BuildingKitMatcher.UseIdOf(b.Use) == 0 || b.Width < 5.6f || b.Depth < 5.6f) return;
             var near = ResidentialPodiumGrader.FindNearestRoad(_scene, b.X, b.Z);
             if (near == null) return;
             float rdx = near.Value.X - b.X, rdz = near.Value.Z - b.Z;
@@ -158,43 +167,7 @@ namespace Zombera.GodotSpike
             }
         }
 
-        // Non-recessed UseId==0 tall buildings inside town core (e.g. green-roofed corner shops across from HARDWARE):
-        // dresses BOTH street face AND exposed corner return sides when non-setback and >= 7.2m tall.
-        private void TryEmitNonRecessedCommercialCornerUpperRow(
-            WorldSimBuildingMeta b, int heightTier, float townX, float townZ,
-            ShopfrontBuffers buf, UpperAndShowcaseBuffers up)
-        {
-            if (b.Height < 7.2f || b.Width < 5.8f || b.Depth < 5.8f) return;
-            if (heightTier < 1 && b.Height < BuildingKitMatcher.TowerMinH) return;
-            float dtx = b.X - townX, dtz = b.Z - townZ;
-            if (dtx * dtx + dtz * dtz > 180f * 180f) return;
-            if (BuildingKitMatcher.UseIdOf(b.Use) != 0 || ReferenceEquals(b, _carparkBuilding)) return;
-            float actualH = EstimateAssignedWallHeight(b.Height, b.X, b.Z, heightTier);
-            if (actualH < 7.2f) return;
-            if ((BuildingKitMatcher.SpatialHash(b.X * 2.71 + 11.3, b.Z * 1.93 - 37.7) % 3u) == 0u) return;
-            if (BuildingKitAssigner.ComputeCommercialForecourtSetback(
-                    b.X, b.Z, b.Width, b.Depth, b.YawRad, 1, 0, _scene, out _, out _, out _)) return;
-
-            var near = ResidentialPodiumGrader.FindNearestRoad(_scene, b.X, b.Z);
-            if (near == null) return;
-            float rdx = near.Value.X - b.X, rdz = near.Value.Z - b.Z;
-            if (rdx * rdx + rdz * rdz > 28f * 28f) return;
-            var walls = BuildWalls(b);
-            int door = FindRoadFacingWall(walls, rdx, rdz);
-            float cg = _ground.Sample(b.X, b.Z);
-            float baseY = Mathf.Min(b.Y != 0f ? b.Y : cg, cg);
-            for (int i = 0; i < 4; i++)
-            {
-                var w = walls[i];
-                if (w.wide < 5.6f) continue;
-                bool isFront = i == door;
-                float cx = b.X + w.nx * w.half, cz = b.Z + w.nz * w.half;
-                if (!isFront && _fields != null && _fields.InsideBuilding(cx + w.nx * 1.05f, cz + w.nz * 1.05f, 0.35f)) continue;
-                EmitUpperWindowRows(cx, baseY, cz, w.wide, actualH, new Vector3(w.nz, 0f, -w.nx), new Vector3(w.nx, 0f, w.nz), !isFront, buf, up);
-            }
-        }
-
-        // Row 1 cleanly ABOVE storefront signboards (y = 5.65..6.85m); Row 2 (y = 8.40..9.52m) ONLY when actualWallH >= 10.6m!
+        // Row 1 cleanly ABOVE storefront signboards (y = 5.50..6.65m); Row 2 (y = 8.35..9.45m) ONLY when actualWallH >= 10.6m!
         private static void EmitUpperWindowRows(
             float cx, float baseY, float cz, float wide, float actualWallH, Vector3 wRight, Vector3 wOut,
             bool isSide, ShopfrontBuffers buf, UpperAndShowcaseBuffers up)
@@ -205,23 +178,24 @@ namespace Zombera.GodotSpike
             float winW = MathF.Min(1.36f, bayStep - 0.52f);
             if (winW < 0.68f) return;
 
-            var stoneCol = new Color(0.70f, 0.68f, 0.63f);
+            var stoneCol = new Color(0.50f, 0.48f, 0.45f);
             float beltSpan = MathF.Min(wide * 0.78f, safeSpan + 0.90f);
-            AddUpperTrim(up, WallBox(cx, baseY, cz, wRight, wOut, beltSpan, 0.14f, 0.20f, 5.42f, 0.15f), stoneCol);
-            EmitSingleUpperWindowRow(cx, baseY, cz, safeSpan, bays, bayStep, winW, ySill: 5.65f, winH: 1.06f, floorIdx: 0, wRight, wOut, buf, up);
+            AddUpperTrim(up, WallBox(cx, baseY, cz, wRight, wOut, beltSpan, 0.14f, 0.20f, 5.28f, 0.15f), stoneCol);
+            EmitSingleUpperWindowRow(cx, baseY, cz, safeSpan, bays, bayStep, winW, ySill: 5.50f, winH: 1.04f, floorIdx: 0, wRight, wOut, buf, up);
 
             if (actualWallH < 10.6f) return;
-            AddUpperTrim(up, WallBox(cx, baseY, cz, wRight, wOut, beltSpan, 0.12f, 0.18f, 8.18f, 0.14f), stoneCol);
-            EmitSingleUpperWindowRow(cx, baseY, cz, safeSpan, bays, bayStep, winW, ySill: 8.40f, winH: 1.02f, floorIdx: 1, wRight, wOut, buf, up);
+            AddUpperTrim(up, WallBox(cx, baseY, cz, wRight, wOut, beltSpan, 0.12f, 0.18f, 8.14f, 0.14f), stoneCol);
+            EmitSingleUpperWindowRow(cx, baseY, cz, safeSpan, bays, bayStep, winW, ySill: 8.35f, winH: 1.00f, floorIdx: 1, wRight, wOut, buf, up);
         }
 
         private static void EmitSingleUpperWindowRow(
             float cx, float baseY, float cz, float safeSpan, int bays, float bayStep, float winW,
             float ySill, float winH, int floorIdx, Vector3 wRight, Vector3 wOut, ShopfrontBuffers buf, UpperAndShowcaseBuffers up)
         {
-            var stoneCol = new Color(0.70f, 0.68f, 0.63f);
-            var frameCol = new Color(0.76f, 0.74f, 0.70f);
-            var pierCol = new Color(0.60f, 0.58f, 0.54f);
+            // Muted warm limestone/slate trim (replaces stark white) so storm facades blend naturally while catching night spill.
+            var stoneCol = new Color(0.50f, 0.48f, 0.45f);
+            var frameCol = new Color(0.56f, 0.54f, 0.51f);
+            var pierCol = new Color(0.44f, 0.42f, 0.39f);
             var darkGlass = new Color(0.09f, 0.13f, 0.19f);
             float yMid = ySill + winH * 0.5f + 0.04f;
 
