@@ -60,6 +60,12 @@ namespace Zombera.GodotSpike
                 var style = FenceStyle(run.Prefab);
                 if (style < 0) { Skip(run.Prefab); continue; }
                 var piece = MathF.Max(0.8f, run.Piece);
+                // R30-A2 (04 #7): drop isolated short 2-point orphan gatepost stubs (< 2.35m / 62% of piece) protruding past yard corners.
+                if (run.Points.Length == 2)
+                {
+                    float stubLen = new Vector2(run.Points[1].X - run.Points[0].X, run.Points[1].Z - run.Points[0].Z).Length();
+                    if (stubLen < MathF.Max(2.35f, piece * 0.62f)) { Skip("fence-stub"); continue; }
+                }
                 var lastKept = false;
                 var lastB = Vector3.Zero;
                 for (var i = 1; i < run.Points.Length; i++)
@@ -78,6 +84,8 @@ namespace Zombera.GodotSpike
             }
             var n = Math.Max(1, (int)MathF.Floor(len / MathF.Max(0.85f, piece)));
             var panelLen = len / n;
+            float dx = (b.X - a.X) / len, dz = (b.Z - a.Z) / len;
+            float inset = MathF.Min(0.09f, panelLen * 0.14f); // keeps panel + 1.04x rail strictly inside post caps!
             for (var k = 0; k < n; k++)
             {
                 var pa = a.Lerp(b, (float)k / n);
@@ -89,12 +97,13 @@ namespace Zombera.GodotSpike
                 if (!keep && lastKept) AddPost(style, lastB);
                 if (keep)
                 {
-                    // Step each fence panel strictly horizontally (levelY = min(ga, gb)) -> ZERO basis shearing/spiking!
+                    // Step strictly horizontally (levelY = min(ga, gb)) & inset 0.09m inside both capped end-posts (zero overhang/spiking!).
                     float levelY = MathF.Min(ga, gb);
                     AddPost(style, gaPt);
                     Skip("kept-fence-panel");
-                    CellAt((pa.X + pb.X) * 0.5f, (pa.Z + pb.Z) * 0.5f).Panels.Add(
-                        new Panel { Style = style, A = new Vector3(pa.X, levelY, pa.Z), B = new Vector3(pb.X, levelY, pb.Z) });
+                    var inA = new Vector3(pa.X + dx * inset, levelY, pa.Z + dz * inset);
+                    var inB = new Vector3(pb.X - dx * inset, levelY, pb.Z - dz * inset);
+                    CellAt((pa.X + pb.X) * 0.5f, (pa.Z + pb.Z) * 0.5f).Panels.Add(new Panel { Style = style, A = inA, B = inB });
                 }
                 lastKept = keep;
                 lastB = gbPt;
@@ -289,6 +298,7 @@ namespace Zombera.GodotSpike
             var fogXf = new List<Transform3D>(4096); var fogCol = new List<Color>(4096);
             var curbXf = new List<Transform3D>(8192); var curbCol = new List<Color>(8192);
             var grateXf = new List<Transform3D>(2048); var grateCol = new List<Color>(2048);
+            bool hasCrossing = TryLocateBoulevardCrossing(townAnchor, out var crossing);
 
             for (var rIdx = 0; rIdx < _scene.Polylines.Count; rIdx++)
             {
@@ -307,11 +317,11 @@ namespace Zombera.GodotSpike
                     var a = pts[s]; var b = pts[s + 1];
                     float pY0 = hasProf ? road.profileY[s] : float.MinValue;
                     float pY1 = hasProf ? road.profileY[s + 1] : float.MinValue;
-                    EmitRoadEdgeSegment(road, a.x, a.y, b.x, b.y, pY0, pY1, hw, townAnchor, ref accumDist, fogXf, fogCol, curbXf, curbCol, grateXf, grateCol);
+                    EmitRoadEdgeSegment(road, a.x, a.y, b.x, b.y, pY0, pY1, hw, townAnchor, hasCrossing, in crossing, ref accumDist, fogXf, fogCol, curbXf, curbCol, grateXf, grateCol);
                 }
             }
 
-            EmitStorefrontBoulevardCrossing(townAnchor, fogXf, fogCol, curbXf, curbCol, grateXf, grateCol);
+            if (hasCrossing) EmitStorefrontBoulevardCrossing(in crossing, fogXf, fogCol, curbXf, curbCol, grateXf, grateCol);
 
             if (fogXf.Count > 0) AddColoredPool("RoadEdgeFogLines", fogXf, fogCol, rough: 0.78f);
             if (curbXf.Count > 0) AddColoredPool("RoadCurbsAndGutters", curbXf, curbCol, rough: 0.90f);
@@ -320,7 +330,8 @@ namespace Zombera.GodotSpike
         }
 
         private void EmitRoadEdgeSegment(
-            Zombera.World.Roads.RoadPolyline selfRoad, float ax, float az, float bx, float bz, float profY0, float profY1, float hw, Vector2 townAnchor, ref float accumDist,
+            Zombera.World.Roads.RoadPolyline selfRoad, float ax, float az, float bx, float bz, float profY0, float profY1, float hw,
+            Vector2 townAnchor, bool hasCrossing, in BoulevardCrossing crossing, ref float accumDist,
             List<Transform3D> fogXf, List<Color> fogCol, List<Transform3D> curbXf, List<Color> curbCol,
             List<Transform3D> grateXf, List<Color> grateCol)
         {
@@ -352,7 +363,7 @@ namespace Zombera.GodotSpike
                 float deckY = (y0 + y1) * 0.5f + 0.215f; // exact ZomberaRoads crown surface (+0.10 + 0.035 + 0.08)!
 
                 EmitRoadStepDetails(
-                    selfRoad, cx, cz, deckY, rx, rz, rightVec, upVec, fwd3D, len3D, hw, townAnchor, k, accumDist, stepLen,
+                    selfRoad, cx, cz, deckY, rx, rz, rightVec, upVec, fwd3D, len3D, hw, townAnchor, hasCrossing, in crossing, k, accumDist, stepLen,
                     fogXf, fogCol, curbXf, curbCol, grateXf, grateCol);
                 accumDist += stepLen;
             }
@@ -360,7 +371,8 @@ namespace Zombera.GodotSpike
 
         private void EmitRoadStepDetails(
             Zombera.World.Roads.RoadPolyline selfRoad, float cx, float cz, float deckY, float rx, float rz,
-            Vector3 rightVec, Vector3 upVec, Vector3 fwdVec, float len3D, float hw, Vector2 townAnchor, int k, float accumDist, float stepLen,
+            Vector3 rightVec, Vector3 upVec, Vector3 fwdVec, float len3D, float hw, Vector2 townAnchor,
+            bool hasCrossing, in BoulevardCrossing crossing, int k, float accumDist, float stepLen,
             List<Transform3D> fogXf, List<Color> fogCol, List<Transform3D> curbXf, List<Color> curbCol,
             List<Transform3D> grateXf, List<Color> grateCol)
         {
@@ -373,8 +385,10 @@ namespace Zombera.GodotSpike
             float bayW = isBoulevard ? 3.30f : 2.45f;
             float travelHalf = hasParkingBay ? hw - bayW : hw;
             bool isTownCore = hw >= 3.2f && (cx - townAnchor.X) * (cx - townAnchor.X) + (cz - townAnchor.Y) * (cz - townAnchor.Y) <= 420f * 420f;
+            bool inCrossMedian = hasCrossing && IsInsideCrossingZone(cx, cz, in crossing, 5.6f, 4.0f);
+            bool inCrossBulb = hasCrossing && IsInsideCrossingZone(cx, cz, in crossing, 4.6f, 12.0f);
 
-            if (isBoulevard)
+            if (isBoulevard && !inCrossMedian)
                 EmitBoulevardMedianAndLaneLines(cx, cz, deckY, rx, rz, rightVec, upVec, fwdVec, len3D, travelHalf, k, fogXf, fogCol);
 
             int drainSlot = (int)MathF.Floor(accumDist / 18f), prevDrain = (int)MathF.Floor((accumDist - stepLen) / 18f);
@@ -389,7 +403,7 @@ namespace Zombera.GodotSpike
                 fogXf.Add(RoadStrip(fx, fy, fz, rightVec, upVec, fwdVec, 0.14f, 0.012f, len3D + 0.06f));
                 fogCol.Add(colFog);
 
-                if (hasParkingBay)
+                if (hasParkingBay && !inCrossBulb)
                 {
                     float bayOff = hw - bayW;
                     float px = cx + rx * (side * bayOff), pz = cz + rz * (side * bayOff);
