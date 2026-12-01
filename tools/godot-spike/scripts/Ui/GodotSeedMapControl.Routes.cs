@@ -151,6 +151,61 @@ namespace Zombera.GodotSpike
                 AddOceanPerimeterLane(seaFlat, a, b, 14);
             }
             _seaPts = seaFlat.ToArray();
+            PushQuickTargetsToWaypoints();
+        }
+
+        private void PushQuickTargetsToWaypoints()
+        {
+            if (_waypoints == null) return;
+            var targets = new List<WaypointQuickTarget>(24);
+            for (var i = 0; i < _ports.Count; i++)
+                targets.Add(new WaypointQuickTarget(_ports[i].Name, "Port", new Vector3(_ports[i].NormX * _worldW, 0f, _ports[i].NormZ * _worldH)));
+            for (var i = 0; i < _railStations.Count && i < 6; i++)
+                targets.Add(new WaypointQuickTarget($"Rail Station {i + 1}", "Rail", new Vector3(_railStations[i].X * _worldW, 0f, _railStations[i].Y * _worldH)));
+            for (var i = 0; i < _crossings.Count && targets.Count < 16; i++)
+            {
+                var c = _crossings[i];
+                var mx = (c.X1 + c.X2) * 0.5f * _worldW; var mz = (c.Z1 + c.Z2) * 0.5f * _worldH;
+                targets.Add(new WaypointQuickTarget(c.IsBridge ? $"River Bridge {i + 1}" : $"Alpine Tunnel {i + 1}", c.IsBridge ? "Bridge" : "Tunnel", new Vector3(mx, 0f, mz)));
+            }
+            for (var i = 0; i < _sites.Count && targets.Count < 24; i++)
+                targets.Add(new WaypointQuickTarget(_sites[i].Name, _sites[i].Type, new Vector3(_sites[i].NormX * _worldW, 0f, _sites[i].NormZ * _worldH)));
+            _waypoints.SyncQuickTargets(targets);
+        }
+
+        private void TryPlotWaypointAt(Vector2 screenPos)
+        {
+            var rect = ComputeMapRect();
+            if (!rect.HasPoint(screenPos)) return;
+
+            var snapR2 = 18f * 18f;
+            float bestD2 = snapR2;
+            string bestLbl = null, bestCat = "Custom";
+            float bestNx = Math.Clamp((screenPos.X - rect.Position.X) / MathF.Max(1f, rect.Size.X), 0.01f, 0.99f);
+            float bestNz = Math.Clamp(1f - (screenPos.Y - rect.Position.Y) / MathF.Max(1f, rect.Size.Y), 0.01f, 0.99f);
+
+            void Consider(float nx, float nz, string lbl, string cat)
+            {
+                var d2 = NormToScreen(rect, nx, nz).DistanceSquaredTo(screenPos);
+                if (d2 < bestD2) { bestD2 = d2; bestNx = nx; bestNz = nz; bestLbl = lbl; bestCat = cat; }
+            }
+
+            if (_liveGameStart is { OwnsHome: true })
+                Consider(_liveGameStart.OwnedBuildingX / _worldW, _liveGameStart.OwnedBuildingZ / _worldH, "Owned Safehouse", "Safehouse");
+            for (var i = 0; i < _ports.Count; i++) Consider(_ports[i].NormX, _ports[i].NormZ, _ports[i].Name, "Port");
+            for (var i = 0; i < _railStations.Count; i++) Consider(_railStations[i].X, _railStations[i].Y, $"Rail Station {i + 1}", "Rail");
+            for (var i = 0; i < _crossings.Count; i++)
+                Consider((_crossings[i].X1 + _crossings[i].X2) * 0.5f, (_crossings[i].Z1 + _crossings[i].Z2) * 0.5f,
+                    _crossings[i].IsBridge ? $"River Bridge {i + 1}" : $"Alpine Tunnel {i + 1}", _crossings[i].IsBridge ? "Bridge" : "Tunnel");
+            for (var i = 0; i < _sites.Count; i++) Consider(_sites[i].NormX, _sites[i].NormZ, _sites[i].Name, _sites[i].Type);
+
+            var wx = bestNx * _worldW; var wz = bestNz * _worldH;
+            var label = bestLbl ?? $"Sector ({Mathf.RoundToInt(wx)}, {Mathf.RoundToInt(wz)})";
+            SelectedSiteName = label;
+            SelectedNormXZ = new Vector2(bestNx, bestNz);
+            _waypoints?.SetWaypointXZ(wx, wz, label, bestCat);
+            WaypointClicked?.Invoke(new Vector2(wx, wz), label, bestCat);
+            QueueRedraw();
         }
 
         private void AddTerrainGuidedRail(List<Vector2> flat, Vector2 a, Vector2 b, int segs)

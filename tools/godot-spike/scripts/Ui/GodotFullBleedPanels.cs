@@ -211,7 +211,7 @@ namespace Zombera.GodotSpike
             for (var i = 0; i < _siteBtns.Length; i++)
             {
                 var idx = i; var b = CT.MakeCompactButton($"Sector {i + 1}", i == 0, 11, 28); b.ClipText = true;
-                b.Pressed += () => { if (_seedMap != null) _seedMap.SelectSiteByName(b.Text, true); SetActive(_siteBtns, idx); }; idxCol.AddChild(b); _siteBtns[i] = b;
+                b.Pressed += () => { OnSiteIndexClicked(b.Text); SetActive(_siteBtns, idx); }; idxCol.AddChild(b); _siteBtns[i] = b;
             }
             var mid = MakeCol(row, 0, "DEEP-ZOOM VECTOR ATLAS", true);
             var st = new HBoxContainer(); st.AddThemeConstantOverride("separation", 6); mid.AddChild(st);
@@ -224,13 +224,16 @@ namespace Zombera.GodotSpike
             st.AddChild(surgeBtn);
             _seedMap = new GodotSeedMapControl { SizeFlagsVertical = SizeFlags.ExpandFill, SizeFlagsHorizontal = SizeFlags.ExpandFill };
             _seedMap.SiteSelected += (name, norm, kind) => _pinInfo = $"{name} ({kind}) @ [{norm.X:F2}, {norm.Y:F2}]";
+            WireSeedMapWaypointEvents();
             BuildMapLayerToggleRow(mid);
             _seedMap.LoadSeed(_repoRoot, _seedId, _liveHost?.WorldScene); mid.AddChild(_seedMap);
             ApplyLiveWorldBindingToMap();
             _outbreakOverlay = new GodotOutbreakMapOverlay();
             _seedMap.AddChild(_outbreakOverlay);
             if (_outbreakBridge != null) _outbreakOverlay.Bind(_seedMap, _outbreakBridge);
-            _mapIntel = MakeBody(MakeCol(row, 268, "SECTOR INTEL & WAYPOINT"), true);
+            var intelCol = MakeCol(row, 268, "SECTOR INTEL & WAYPOINT");
+            _mapIntel = MakeBody(intelCol, true);
+            BuildWaypointSidebarControls(intelCol);
             return row;
         }
 
@@ -397,6 +400,7 @@ namespace Zombera.GodotSpike
             SyncLiveWorldMapMarkers(frame);
             if (_mapIntel == null) return;
             _sb.Clear(); _sb.AppendLine($"WAYPOINT: {_pinInfo}");
+            AppendWaypointIntel(_sb, frame);
             if (!string.IsNullOrEmpty(_seedMap?.CountsText)) _sb.AppendLine(_seedMap.CountsText);
             _sb.AppendLine($"Seed: {_seedId} | Sector: {frame?.SettlementName ?? "Pacific Sector"}");
             _sb.AppendLine($"Day {frame?.DayNumber ?? 1} · {frame?.ClockText ?? "08:30"} ({frame?.OutbreakPhase ?? "incipient"})");

@@ -55,6 +55,7 @@ namespace Zombera.GodotSpike
         private Texture2D _reliefTex;
         private LoadedWorldSimScene _liveScene;
         private ResolvedGameStart _liveGameStart;
+        private GodotWaypointSystem _waypoints;
         private Vector2? _livePlayerXZ;
         private int _mapStyle;
         private float _zoom = 1.0f, _pulseAccum, _pulsePhase;
@@ -62,6 +63,11 @@ namespace Zombera.GodotSpike
         private bool _dragging, _movedDuringDrag;
 
         public event Action<string, Vector2, string> SiteSelected;
+        public event Action<Vector2, string, string> WaypointClicked;
+
+        public bool EnableWaypointClick { get; set; }
+        public float WorldWidthM => _worldW;
+        public float WorldHeightM => _worldH;
 
         public string ActiveSeedId { get; private set; } = "seed-1";
         public string CanonicalSeedId { get; private set; } = "seed-1";
@@ -124,6 +130,23 @@ namespace Zombera.GodotSpike
                 if (_sites.Count > 0) { SelectedSiteName = _sites[0].Name; SelectedNormXZ = new Vector2(_sites[0].NormX, _sites[0].NormZ); }
             }
             QueueRedraw();
+        }
+
+        public void BindWaypointSystem(GodotWaypointSystem waypoints)
+        {
+            if (_waypoints != null) _waypoints.WaypointChanged -= OnWaypointSystemChanged;
+            _waypoints = waypoints;
+            if (_waypoints != null)
+            {
+                _waypoints.WaypointChanged += OnWaypointSystemChanged;
+                PushQuickTargetsToWaypoints();
+            }
+            QueueRedraw();
+        }
+
+        private void OnWaypointSystemChanged()
+        {
+            if (GodotObject.IsInstanceValid(this)) QueueRedraw();
         }
 
         public void UpdateLiveMarkers(ResolvedGameStart gameStart, Vector2? playerXZ)
@@ -190,6 +213,7 @@ namespace Zombera.GodotSpike
             if (_layers[4]) DrawSitesAndLabels(rect);
             DrawLiveGameplayMarkers(rect);
             DrawSelectedPin(rect);
+            DrawGpsWaypointRoute(rect);
             DrawLegendOverlay();
             DrawRect(rect, GodotCrimsonTheme.Hairline, false, 1f);
         }
@@ -201,7 +225,11 @@ namespace Zombera.GodotSpike
             if (mb.ButtonIndex != MouseButton.Left) return;
             if (mb.Pressed) { _dragging = true; _movedDuringDrag = false; _dragStartPos = mb.Position; return; }
             _dragging = false;
-            if (!_movedDuringDrag) TryPickSiteAt(mb.Position);
+            if (!_movedDuringDrag)
+            {
+                if (EnableWaypointClick) TryPlotWaypointAt(mb.Position);
+                else TryPickSiteAt(mb.Position);
+            }
         }
 
         private void ApplyZoom(float factor, Vector2 cursor)

@@ -242,7 +242,7 @@ namespace Zombera.GodotSpike
         {
             c.DrawRect(new Rect2(0, 0, MapPx, MapPx), ColBg, true);
             DrawOutbreakUnderlay(c); DrawGrid(c); DrawRoads(c); DrawBuildings(c);
-            DrawFortificationsAndRts(c); DrawActors(c); DrawNorthAndBorder(c);
+            DrawFortificationsAndRts(c); DrawGpsWaypoint(c); DrawActors(c); DrawNorthAndBorder(c);
         }
 
         private void DrawOutbreakUnderlay(Control c)
@@ -342,6 +342,58 @@ namespace Zombera.GodotSpike
             c.DrawLine(new Vector2(HalfPx, HalfPx), tgt, new Color(ColRts.R, ColRts.G, ColRts.B, 0.55f), 1.3f, true);
             c.DrawArc(tgt, pulseR, 0f, MathF.Tau, 24, ColRts, 1.6f, true);
             c.DrawCircle(tgt, 2.6f, ColRts);
+        }
+
+        private void DrawGpsWaypoint(Control c)
+        {
+            var wp = _host?.Waypoints;
+            if (wp is not { HasWaypoint: true }) return;
+            var pr = _host?.Subsystems?.ActorSystem?.PlayerRoot;
+            var fromPx = pr != null ? WorldToMap(pr.GlobalPosition.X, pr.GlobalPosition.Z) : new Vector2(HalfPx, HalfPx);
+            var wpPx = WorldToMap(wp.WorldPos.X, wp.WorldPos.Z);
+            var delta = wpPx - fromPx;
+            var len = delta.Length();
+            if (len < 1f) return;
+
+            var dir = delta / len;
+            var inBounds = wpPx.X >= 9f && wpPx.X <= MapPx - 9f && wpPx.Y >= 9f && wpPx.Y <= MapPx - 9f;
+            var endPx = inBounds ? wpPx : ClampToMinimapEdge(fromPx, dir, 10f);
+            var segLen = fromPx.DistanceTo(endPx);
+            var col = CT.CrimsonBright;
+            for (var d = 0f; d < segLen; d += 10f)
+                c.DrawLine(fromPx + dir * d, fromPx + dir * MathF.Min(segLen, d + 5.5f), new Color(col.R, col.G, col.B, 0.85f), 1.6f, true);
+
+            if (inBounds)
+            {
+                var pulse = 6.5f + (MathF.Sin(_pulseSec * 5f) * 0.5f + 0.5f) * 3.5f;
+                c.DrawArc(wpPx, pulse, 0f, MathF.Tau, 20, col, 1.5f, true);
+                _quadPts[0] = wpPx + new Vector2(0f, -5.2f); _quadPts[1] = wpPx + new Vector2(5.2f, 0f);
+                _quadPts[2] = wpPx + new Vector2(0f, 5.2f); _quadPts[3] = wpPx + new Vector2(-5.2f, 0f);
+                c.DrawColoredPolygon(_quadPts, col);
+                c.DrawCircle(wpPx, 1.8f, Colors.White);
+                return;
+            }
+
+            var right = new Vector2(-dir.Y, dir.X);
+            _arrowPts[0] = endPx + dir * 5.5f;
+            _arrowPts[1] = endPx - dir * 4.5f + right * 4.8f;
+            _arrowPts[2] = endPx - dir * 4.5f - right * 4.8f;
+            c.DrawColoredPolygon(_arrowPts, col);
+            var dist = GodotWaypointSystem.FormatDistance(wp.ComputeDistanceMetersXZ(pr != null ? new Vector2(pr.GlobalPosition.X, pr.GlobalPosition.Z) : _centerXZ));
+            var tx = Math.Clamp(endPx.X - 18f, 4f, MapPx - 42f);
+            var ty = Math.Clamp(endPx.Y + (endPx.Y < 24f ? 14f : -8f), 14f, MapPx - 6f);
+            c.DrawRect(new Rect2(tx - 2f, ty - 10f, 40f, 12f), new Color(0.06f, 0.03f, 0.05f, 0.88f), true);
+            c.DrawString(ThemeDB.FallbackFont, new Vector2(tx, ty), dist, HorizontalAlignment.Left, -1, 9, Colors.White);
+        }
+
+        private static Vector2 ClampToMinimapEdge(Vector2 from, Vector2 dir, float pad)
+        {
+            var tMin = float.MaxValue;
+            if (dir.X > 1e-4f) tMin = MathF.Min(tMin, (MapPx - pad - from.X) / dir.X);
+            else if (dir.X < -1e-4f) tMin = MathF.Min(tMin, (pad - from.X) / dir.X);
+            if (dir.Y > 1e-4f) tMin = MathF.Min(tMin, (MapPx - pad - from.Y) / dir.Y);
+            else if (dir.Y < -1e-4f) tMin = MathF.Min(tMin, (pad - from.Y) / dir.Y);
+            return from + dir * MathF.Max(0f, tMin);
         }
 
         private void DrawActors(Control c)
