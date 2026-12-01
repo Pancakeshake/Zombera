@@ -88,7 +88,7 @@ void fragment() {
 		float sz = triplanar_rock(mod(v_world_pos + vec3(0.0, 0.0, 2.0), 256.0), v_world_norm, 1.0) - strata;
 		vec3 fn = normalize(v_world_norm + vec3(-sx, 0.0, -sz) * (6.0 + 10.0 * alpine));
 		NORMAL = normalize((VIEW_MATRIX * vec4(fn, 0.0)).xyz);
-		col *= 0.80 + 0.40 * smoothstep(0.35, 0.65, strata);
+		col *= 0.80 + 0.40 * smoothstep(0.35, 0.65, strata); col = mix(col, vec3(0.80, 0.81, 0.83), smoothstep(0.60, 0.96, alpine) * crag_mask * 0.42);
 	}
 	col = mix(col, sand_color * (0.9 + 0.2 * micro), sand_mask * (1.0 - rock_mask));
 	col *= 0.92 + 0.16 * micro;

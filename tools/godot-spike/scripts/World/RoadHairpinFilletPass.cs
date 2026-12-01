@@ -12,20 +12,33 @@ namespace Zombera.GodotSpike
     public static class RoadHairpinFilletPass
     {
         private const float AcuteDotThreshold = -0.45f;
-        private const float EndpointMergeTolM = 1.35f;
-        private const int ArcSteps = 8; // even so index ArcSteps/2 is exact midpoint for deg-2 split
+        private const float EndpointMergeTolM = 2.5f;
+        private const int ArcSteps = 14; // even so index ArcSteps/2 is exact midpoint for deg-2 split
+        private static float _maxCutM;
+
+        // Geometric non-overlapping setback: at this cut the two legs' paved strips sit >= 3.1*hw apart, so an
+        // acute fold can never fold its pavement onto itself. theta is half the opening angle between the legs.
+        private static float AcuteSetback(float foldDot, float hw, float availLeg)
+        {
+            var theta = MathF.Acos(Math.Clamp(-foldDot, -1f, 1f)) * 0.5f;
+            var minCut = hw * 1.55f / MathF.Max(0.14f, MathF.Sin(theta));
+            var cut = Math.Clamp(minCut, hw * 2.8f, MathF.Min(56.0f, availLeg * 0.45f));
+            if (cut > _maxCutM) _maxCutM = cut;
+            return cut;
+        }
 
         private readonly record struct EndpointRef(int RoadIdx, bool AtEnd, Vector2 Pos, Vector2 OutDir);
 
         public static int Condition(LoadedWorldSimScene scene)
         {
             if (scene?.Polylines == null || scene.Polylines.Count == 0) return 0;
+            _maxCutM = 0f;
             var joinFix = FilletAcuteJoins(scene);
             var tipFix = 0;
             for (var i = 0; i < scene.Polylines.Count; i++)
                 tipFix += FilletAcuteInteriorVertices(scene.Polylines[i], scene.Terrain);
             if (joinFix + tipFix > 0)
-                GD.Print($"[ROAD_HAIRPIN] Filleted {joinFix} acute junctions + {tipFix} hairpin tips");
+                GD.Print($"[ROAD_HAIRPIN] Filleted {joinFix} acute junctions + {tipFix} hairpin tips (maxCut {_maxCutM:F1} m)");
             return joinFix + tipFix;
         }
 
@@ -126,13 +139,22 @@ namespace Zombera.GodotSpike
             var lenA = PolyLength(ptsA, out var cumA);
             var lenB = PolyLength(ptsB, out var cumB);
             var hw = MathF.Max(2.6f, MathF.Max(roadA.widthMeters, roadB.widthMeters) * 0.5f);
-            var cut = MathF.Min(Math.Clamp(hw * 2.5f, 8.0f, 20.0f), MathF.Min(lenA * 0.42f, lenB * 0.42f));
+            var availLeg = MathF.Min(lenA, lenB);
+            var prelim = MathF.Min(Math.Clamp(hw * 2.5f, 8.0f, 20.0f), availLeg * 0.42f);
+            if (prelim < 4.0f) return false;
+
+            // Measure the fold angle at a preliminary setback, then back the cut off to the exact geometric
+            // non-overlap distance so a sharp hairpin can never fold its two paved strips into a pointed wedge.
+            SampleAlong(ptsA, cumA, lenA - prelim, out var d0In);
+            SampleAlong(ptsB, cumB, prelim, out var d0Out);
+            var fold = d0In.Dot(d0Out);
+            if (fold >= AcuteDotThreshold) return false;
+            var cut = AcuteSetback(fold, hw, availLeg);
             if (cut < 4.0f) return false;
 
             var sIn = lenA - cut;
             var pIn = SampleAlong(ptsA, cumA, sIn, out var dirIn);
             var pOut = SampleAlong(ptsB, cumB, cut, out var dirOut);
-            if (dirIn.Dot(dirOut) >= AcuteDotThreshold) return false;
 
             var corner = (ptsA[^1] + ptsB[0]) * 0.5f;
             var arc = BuildFilletArc(pIn, corner, pOut, dirIn, dirOut, hw, cut);
@@ -189,7 +211,11 @@ namespace Zombera.GodotSpike
 
                     var availBack = cum[i] - MathF.Max(1.5f, lastArcEndS);
                     var availFwd = (totalLen - 1.5f) - cum[i];
-                    var cut = MathF.Min(Math.Clamp(hw * 2.5f, 8.0f, 20.0f), MathF.Min(availBack * 0.85f, availFwd * 0.85f));
+                    var availLeg = MathF.Min(availBack, availFwd);
+                    var fold = dirIn.Dot(dirOut);
+                    var cut = fold < AcuteDotThreshold
+                        ? AcuteSetback(fold, hw, availLeg)
+                        : MathF.Min(Math.Clamp(hw * 2.5f, 8.0f, 20.0f), availLeg * 0.85f);
                     if (cut < 3.5f)
                     {
                         dst.Add(pts[i]); dstS.Add(cum[i]); dstY?.Add(ys[i]);

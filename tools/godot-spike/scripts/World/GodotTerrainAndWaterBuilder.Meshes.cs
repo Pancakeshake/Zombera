@@ -62,6 +62,20 @@ namespace Zombera.GodotSpike
                     verts[c].Y = sum / cnt;
                 }
             }
+            // R25-C1: far-ground tiles are smooth parabolic domes that read as flat paper cutouts; carve real
+            // ridged-multifractal alpine crests into high (>155 m) interior verts so distant peaks get 3D aretes.
+            // Done after the shelf blur so the sharp crests survive, before the normal recompute so they get lit.
+            if (grader == null && step >= 16f)
+            {
+                for (var cz = 1; cz < n - 1; cz++)
+                for (var cx = 1; cx < n - 1; cx++)
+                {
+                    int ci = cz * n + cx;
+                    float h = verts[ci].Y - yOffset;
+                    if (h <= 155f) continue;
+                    verts[ci].Y = AlpineCarve(verts[ci].X, verts[ci].Z, h) + yOffset;
+                }
+            }
             for (var gz = 1; gz < n - 1; gz++)
             for (var gx = 1; gx < n - 1; gx++)
             {
@@ -85,6 +99,41 @@ namespace Zombera.GodotSpike
             for (var gx = 0; gx < n - 1; gx++) { Skirt(gx, gx + 1); Skirt((n - 1) * n + gx + 1, (n - 1) * n + gx); }
             for (var gz = 0; gz < n - 1; gz++) { Skirt((gz + 1) * n, gz * n); Skirt(gz * n + (n - 1), (gz + 1) * n + (n - 1)); }
             return MakeMesh(vList.ToArray(), nList.ToArray(), iList.ToArray());
+        }
+
+        // Ridged-multifractal alpine relief for distant far-ground peaks: compresses bulbous >300 m domes and
+        // carves serrated crests/saddles along angled world-space ridge axes, blended in smoothly over 155..240 m.
+        private static float AlpineCarve(float x, float z, float h)
+        {
+            float t = Math.Clamp((h - 155f) / 85f, 0f, 1f);
+            t = t * t * (3f - 2f * t);
+            float baseH = h > 300f ? 300f + (h - 300f) * 0.62f : h;
+            float ax = x * 0.80f + z * 0.60f, az = -x * 0.60f + z * 0.80f;
+            float ridge = 0f, amp = 1f, freq = 0.0115f;
+            for (var o = 0; o < 4; o++)
+            {
+                float nz = Noise2(ax * freq, az * freq) * 2f - 1f;
+                float r = 1f - MathF.Abs(nz);
+                ridge += r * r * amp;
+                amp *= 0.5f; freq *= 2.1f;
+            }
+            return baseH + (ridge - 1.25f) * 62f * t; // ~ -75..+40 m serrated crests & saddles
+        }
+
+        private static float Noise2(float x, float z)
+        {
+            float ix = MathF.Floor(x), iz = MathF.Floor(z);
+            float fx = x - ix, fz = z - iz;
+            fx = fx * fx * (3f - 2f * fx); fz = fz * fz * (3f - 2f * fz);
+            float a = Hash(ix, iz), b = Hash(ix + 1f, iz);
+            float c = Hash(ix, iz + 1f), d = Hash(ix + 1f, iz + 1f);
+            return (a * (1f - fx) + b * fx) * (1f - fz) + (c * (1f - fx) + d * fx) * fz;
+        }
+
+        private static float Hash(float x, float z)
+        {
+            float p = MathF.Sin(x * 127.1f + z * 311.7f) * 43758.5453f;
+            return p - MathF.Floor(p);
         }
 
         private static int[] GridIndices(int n)
