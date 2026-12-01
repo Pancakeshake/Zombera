@@ -137,27 +137,44 @@ namespace Zombera.GodotSpike
         // Irregular asymmetric 3-lobe rounded dome crown on a darker sturdy trunk; swayed by foliage_wind.
         private static ArrayMesh BuildBroadleafOakMesh()
         {
-            var bark = new StandardMaterial3D { AlbedoColor = new Color(0.10f, 0.08f, 0.05f), Roughness = 0.92f, ResourceName = "Bark" };
-            var leaf = new StandardMaterial3D { AlbedoColor = new Color(0.12f, 0.22f, 0.10f), Roughness = 0.82f, ResourceName = "OakLeaf" };
+            var bark = new StandardMaterial3D { AlbedoColor = new Color(0.24f, 0.16f, 0.09f), Roughness = 0.9f, ResourceName = "Bark" };
+            var leaf = new StandardMaterial3D { AlbedoColor = new Color(0.16f, 0.30f, 0.12f), Roughness = 0.88f, Backlight = new Color(0.10f, 0.16f, 0.07f), ResourceName = "OakLeaf" };
             var mesh = new ArrayMesh();
             var ts = new SurfaceTool();
             ts.Begin(Mesh.PrimitiveType.Triangles);
-            ts.AppendFrom(new CylinderMesh { TopRadius = 0.16f, BottomRadius = 0.30f, Height = 2.6f, RadialSegments = 7 }, 0,
-                new Transform3D(Basis.Identity, new Vector3(0f, 1.3f, 0f)));
+            ts.AppendFrom(new CylinderMesh { TopRadius = 0.14f, BottomRadius = 0.30f, Height = 2.8f, RadialSegments = 7 }, 0,
+                new Transform3D(Basis.Identity, new Vector3(0f, 1.4f, 0f)));
+            for (var b = 0; b < 4; b++)  // 4 angled primary limbs reaching outward from the crown base
+            {
+                float a = b * 1.5708f + 0.6f;
+                var dir = new Vector3(MathF.Cos(a), 1.35f, MathF.Sin(a)).Normalized();
+                ts.AppendFrom(new CylinderMesh { TopRadius = 0.05f, BottomRadius = 0.12f, Height = 1.9f, RadialSegments = 5 }, 0,
+                    new Transform3D(BranchBasis(dir), new Vector3(0f, 2.7f, 0f) + dir * 0.9f));
+            }
             ts.Commit(mesh);
             mesh.SurfaceSetMaterial(0, bark);
             var fs = new SurfaceTool();
             fs.Begin(Mesh.PrimitiveType.Triangles);
-            float[] cx = { 0.0f, -0.9f, 0.8f };
-            float[] cy = { 3.5f, 3.0f, 3.1f };
-            float[] cz = { 0.1f, 0.7f, -0.6f };
-            float[] cr = { 1.7f, 1.25f, 1.35f };
-            for (var t = 0; t < 3; t++)
-                fs.AppendFrom(new SphereMesh { Radius = cr[t], Height = cr[t] * 2f, RadialSegments = 8, Rings = 6 }, 0,
-                    new Transform3D(Basis.Identity, new Vector3(cx[t], cy[t], cz[t])));
+            for (var k = 0; k < 16; k++)  // 16 small faceted foliage sub-clusters with deliberate sky gaps between them
+            {
+                float t = k * 2.39996323f;                       // golden-angle spread around the crown
+                float rad = 1.3f + 0.9f * ((k * 7 % 5) / 4f);
+                float cy = 3.2f + 1.3f * MathF.Sin(k * 1.3f);
+                float cr = 0.55f + 0.5f * ((k * 3 % 4) / 3f);     // 0.55..1.05 m clusters
+                var pos = new Vector3(MathF.Cos(t) * rad, cy, MathF.Sin(t) * rad);
+                fs.AppendFrom(new SphereMesh { Radius = cr, Height = cr * 1.9f, RadialSegments = 6, Rings = 4 }, 0,
+                    new Transform3D(Basis.Identity, pos));
+            }
             fs.Commit(mesh);
             mesh.SurfaceSetMaterial(1, leaf);
             return mesh;
+        }
+
+        // Rotate a Y-axis cylinder (the limb) so its length points along dir.
+        private static Basis BranchBasis(Vector3 dir)
+        {
+            var axis = Vector3.Up.Cross(dir);
+            return axis.LengthSquared() < 1e-6f ? Basis.Identity : new Basis(axis.Normalized(), Vector3.Up.AngleTo(dir));
         }
 
         private static bool IsVegetation(string name) =>
@@ -239,14 +256,44 @@ namespace Zombera.GodotSpike
             if (alpha < 1f) panelMat.Transparency = BaseMaterial3D.TransparencyEnum.AlphaDepthPrePass;
             var postMat = new StandardMaterial3D { AlbedoColor = prefab.Contains("Paling") ? new Color(0.36f, 0.27f, 0.18f) : new Color(0.42f, 0.43f, 0.44f), Roughness = 0.6f };
             var post = AddProto(new ProtoMesh { Name = "FencePost_" + prefab, Mesh = new BoxMesh { Size = Vector3.One, Material = postMat }, VisibleM = 320f, BaseH = 1f });
-            _fenceStyles.Add(new FenceStyleDef { Name = prefab, H = h, Panel = new BoxMesh { Size = Vector3.One, Material = panelMat }, Post = post });
+            _fenceStyles.Add(new FenceStyleDef { Name = prefab, H = h, Panel = CapPanelMesh(panelMat), Post = post });
             return _fenceStyles.Count - 1;
         }
 
         private void AddPost(int style, Vector3 at)
         {
             var h = _fenceStyles[style].H + 0.1f;
-            AddProp(_fenceStyles[style].Post, at.X, at.Y + h * 0.5f, at.Z, 0f, 0.08f, h, 0.08f);
+            AddProp(_fenceStyles[style].Post, at.X, at.Y + h * 0.5f, at.Z, 0f, 0.18f, h, 0.18f);
+            AddProp(FencePostCapProto(), at.X, at.Y + h + 0.03f, at.Z, 0f, 0.22f, 0.06f, 0.22f);
+        }
+
+        // Pale weathered-sandstone square cap on every fence post so ends read as a solid cap, not a tapering black spike.
+        private int FencePostCapProto()
+        {
+            if (_fencePostCap >= 0) return _fencePostCap;
+            var cap = new StandardMaterial3D { AlbedoColor = new Color(0.68f, 0.65f, 0.59f), Roughness = 0.85f, ResourceName = "FenceCap" };
+            _fencePostCap = AddProto(new ProtoMesh { Name = "FenceCap", Mesh = new BoxMesh { Size = Vector3.One, Material = cap }, VisibleM = 320f, BaseH = 1f });
+            return _fencePostCap;
+        }
+        private int _fencePostCap = -1;
+
+        // Composite capped panel: warm-cedar body with a distinct lighter sandstone top rail so the top edge catches light
+        // (a clean rail overhead in 04, and a crisp cap separating the perimeter boundary wall from shaded house fronts in 06).
+        private static ArrayMesh CapPanelMesh(Material body)
+        {
+            var cap = new StandardMaterial3D { AlbedoColor = new Color(0.68f, 0.65f, 0.59f), Roughness = 0.85f, ResourceName = "FenceRail" };
+            var mesh = new ArrayMesh();
+            var bs = new SurfaceTool();
+            bs.Begin(Mesh.PrimitiveType.Triangles);
+            bs.AppendFrom(new BoxMesh { Size = new Vector3(1f, 0.92f, 1f) }, 0, new Transform3D(Basis.Identity, new Vector3(0f, -0.04f, 0f)));
+            bs.Commit(mesh);
+            mesh.SurfaceSetMaterial(0, body);
+            var cs = new SurfaceTool();
+            cs.Begin(Mesh.PrimitiveType.Triangles);
+            cs.AppendFrom(new BoxMesh { Size = new Vector3(1.45f, 0.12f, 1.04f) }, 0, new Transform3D(Basis.Identity, new Vector3(0f, 0.5f, 0f)));
+            cs.Commit(mesh);
+            mesh.SurfaceSetMaterial(1, cap);
+            return mesh;
         }
 
         // Panels shear along the terrain: basis columns = thickness side, height, and the full A->B run.
