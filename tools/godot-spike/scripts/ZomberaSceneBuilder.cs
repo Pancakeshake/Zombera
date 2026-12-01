@@ -137,6 +137,7 @@ namespace Zombera.GodotSpike
             _terrain?.SetWetness(wetness);
             _kits?.SetWetness(wetness);
             _kits?.SetNight(isDay ? 0f : 1f);
+            _street?.SetNightShopGlow(!isDay);
             _street?.SetWind(weather == WeatherPreset.Storm ? 1f : weather == WeatherPreset.Overcast ? 0.5f : 0.25f);
             if (_roadMat == null) return;
             _roadMat.SetShaderParameter("rain_wetness", wetness);

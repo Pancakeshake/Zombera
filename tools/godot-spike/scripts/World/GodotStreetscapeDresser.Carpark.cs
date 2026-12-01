@@ -77,12 +77,20 @@ namespace Zombera.GodotSpike
             var gy = _ground.Sample(cx.X, cx.Y) + 0.02f; // sit the slab just above terrain to avoid z-fight
             var rot = Mathf.Atan2(_carparkAxisU.X, _carparkAxisU.Y); // Y-rotation of the +X axis to U
 
-            AddApronSlab(cx, new Vector2(_carparkLenU, _carparkLenV), gy, rot);
+            // PlaneMesh.Size.X runs along V (building->road), Size.Y along U (stall rows) for this rot; pass (V,U).
+            AddApronSlab(cx, new Vector2(_carparkLenV, _carparkLenU), gy, rot);
             if (_carparkDriveLen > 0.5f) // bridge lot-edge to the near road curb only, never across the road
             {
-                var driveMid = _carparkLenV + _carparkDriveLen * 0.5f;
-                var cut = _carparkOrigin + _carparkAxisU * (_carparkLenU * 0.5f) + _carparkAxisV * driveMid;
-                AddApronSlab(cut, new Vector2(5.0f, _carparkDriveLen), _ground.Sample(cut.X, cut.Y) + 0.015f, rot); // no road-side overhang
+                // Roads curve: clip the driveway far edge against the nearest road AT the edge, not the building's road.
+                var cutEnd = _carparkOrigin + _carparkAxisU * (_carparkLenU * 0.5f) + _carparkAxisV * (_carparkLenV + _carparkDriveLen);
+                if (ResidentialPodiumGrader.FindNearestRoad(_scene, cutEnd.X, cutEnd.Y) is { } fr && fr.Dist < fr.HalfWidth + 0.6f)
+                    _carparkDriveLen -= fr.HalfWidth + 0.6f - fr.Dist;
+                if (_carparkDriveLen >= 0.6f)
+                {
+                    var driveMid = _carparkLenV + _carparkDriveLen * 0.5f;
+                    var cut = _carparkOrigin + _carparkAxisU * (_carparkLenU * 0.5f) + _carparkAxisV * driveMid;
+                    AddApronSlab(cut, new Vector2(_carparkDriveLen, 5.0f), _ground.Sample(cut.X, cut.Y) + 0.015f, rot); // runs along V, no lane overhang
+                }
             }
             AddBayStripes(gy + 0.01f, rot);
             ParkCars(gy);
@@ -149,12 +157,26 @@ namespace Zombera.GodotSpike
                 {
                     var u = (i + 0.5f) * StallW;
                     var p = _carparkOrigin + _carparkAxisU * u + _carparkAxisV * v;
+                    if (NearOtherBuilding(p.X, p.Y)) continue; // never park in a planted gap/alley behind a building
                     var id = ResolveVehicle(fleet[n % fleet.Length], p.X, p.Y);
                     if (id < 0) continue;
                     AddProp(id, p.X, y, p.Y, yaw, 1f, 1f, 1f);
                     n++;
                 }
             }
+        }
+
+        // Reject a stall whose car would sit within 1.8 m of any building wall (circle approx of the footprint).
+        private bool NearOtherBuilding(float x, float z)
+        {
+            if (_scene?.Buildings == null) return false;
+            foreach (var b in _scene.Buildings)
+            {
+                float r = 0.5f * Mathf.Max(b.Width, b.Depth) + 1.8f;
+                float dx = b.X - x, dz = b.Z - z;
+                if (dx * dx + dz * dz < r * r) return true;
+            }
+            return false;
         }
 
         // Same building the 03 carpark shot frames: GodotQaShotPlan.FindCommercial, bounded to 450m of the city focus.

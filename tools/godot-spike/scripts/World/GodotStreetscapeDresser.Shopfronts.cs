@@ -35,6 +35,15 @@ namespace Zombera.GodotSpike
             new(0.78f, 0.84f, 0.74f), // muted sage
         };
 
+        private StandardMaterial3D _shopDoorGlassMat, _shopWindowGlowMat;
+
+        // Night lighting toggles warm amber shop glow on; storefront glass stays glossy-dark by day. Zero per-frame alloc.
+        public void SetNightShopGlow(bool night)
+        {
+            if (_shopDoorGlassMat != null) _shopDoorGlassMat.EmissionEnergyMultiplier = night ? 0.65f : 0f;
+            if (_shopWindowGlowMat != null) _shopWindowGlowMat.EmissionEnergyMultiplier = night ? 0.45f : 0f;
+        }
+
         private void RenderShopfronts()
         {
             if (_scene?.Buildings == null) return;
@@ -144,10 +153,16 @@ namespace Zombera.GodotSpike
                             }
                         }
                     }
-                    // Solid grounded weathered-concrete apron + a compact door-width entry step pair.
-                    sidewalk.Add(Box(w.wide + 2.0f, 1.05f, 2.2f, -0.50f, 1.1f));
-                    sidewalk.Add(Box(2.4f, 0.55f, 0.55f, -0.35f, 2.45f));
-                    sidewalk.Add(Box(2.4f, 0.45f, 0.55f, -0.50f, 3.00f));
+                    // Solid concrete apron skirted below the downhill verge (top flush at gy+0.02) + grounded step pair.
+                    float minGround = Mathf.Min(_ground.Sample(cx - wRight.X * w.wide * 0.48f, cz - wRight.Z * w.wide * 0.48f),
+                        Mathf.Min(_ground.Sample(cx, cz), _ground.Sample(cx + wRight.X * w.wide * 0.48f, cz + wRight.Z * w.wide * 0.48f)));
+                    float slabTop = gy + 0.02f, slabBot = Mathf.Min(minGround - 0.35f, slabTop - 0.8f);
+                    sidewalk.Add(Box(w.wide + 2.0f, slabTop - slabBot, 2.2f, (slabTop + slabBot) * 0.5f - gy, 1.1f));
+                    float stepGround = _ground.Sample(cx + nx * 3.0f, cz + nz * 3.0f);
+                    float stepBot = Mathf.Min(Mathf.Min(minGround, stepGround) - 0.25f, gy - 0.68f);
+                    float s1Top = gy - 0.075f, s2Top = gy - 0.275f;
+                    sidewalk.Add(Box(2.4f, s1Top - stepBot, 0.55f, (s1Top + stepBot) * 0.5f - gy, 2.45f));
+                    sidewalk.Add(Box(2.4f, s2Top - stepBot, 0.55f, (s2Top + stepBot) * 0.5f - gy, 3.00f));
                 }
                 AddRoofDetails(roof, b);
             }
@@ -159,10 +174,16 @@ namespace Zombera.GodotSpike
             AddColoredPool("ShopSignAccent", accent, accentCol);
             AddColoredPool("ShopAwnings", awning, awningCol);
             AddBoxPool("ShopDoorFrame", frame, new Color(0.16f, 0.17f, 0.19f), 0.5f, 0.55f, null, 0f);
-            AddBoxPool("ShopDoorGlass", glass, new Color(0.14f, 0.18f, 0.22f), 0.2f, 0.1f, new Color(1f, 0.82f, 0.5f), 0.18f);
+            _shopDoorGlassMat = AddBoxPool("ShopDoorGlass", glass, new Color(0.09f, 0.14f, 0.20f), 0.08f, 0.35f, new Color(1f, 0.70f, 0.40f), 0f);
             AddBoxPool("ShopStep", step, new Color(0.22f, 0.22f, 0.21f), 0.9f, 0f, null, 0f);
             if (sidewalk.Count > 0) AddBoxPool("ShopSidewalk", sidewalk, new Color(0.62f, 0.60f, 0.57f), 0.92f, 0f, null, 0f);
-            if (win.Count > 0) AddColoredPool("ShopWindowGlow", win, winCol, 0.22f, new Color(1f, 0.85f, 0.6f), 0.15f, 0.25f);
+            if (win.Count > 0)
+            {
+                _shopWindowGlowMat = AddColoredPool("ShopWindowGlow", win, winCol, 0f, null, 0.08f, 0.35f);
+                _shopWindowGlowMat.EmissionEnabled = true;
+                _shopWindowGlowMat.Emission = new Color(1f, 0.74f, 0.42f);
+                _shopWindowGlowMat.EmissionEnergyMultiplier = 0f; // night toggle via SetNightShopGlow
+            }
             if (roof.Count > 0) AddBoxPool("ShopRoofKit", roof, new Color(0.34f, 0.35f, 0.37f), 0.7f, 0.2f, null, 0f);
         }
 
@@ -201,13 +222,14 @@ namespace Zombera.GodotSpike
                 && !use.Contains("shed");
         }
 
-        private void AddBoxPool(string name, List<Transform3D> xforms, Color albedo, float rough, float metal, Color? emission, float emissionE)
+        private StandardMaterial3D AddBoxPool(string name, List<Transform3D> xforms, Color albedo, float rough, float metal, Color? emission, float emissionE)
         {
             var mat = new StandardMaterial3D { AlbedoColor = albedo, Roughness = rough, Metallic = metal };
             if (emission is { } e) { mat.EmissionEnabled = true; mat.Emission = e; mat.EmissionEnergyMultiplier = emissionE; }
             var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, Mesh = new BoxMesh { Size = Vector3.One, Material = mat }, InstanceCount = xforms.Count };
             for (var i = 0; i < xforms.Count; i++) mm.SetInstanceTransform(i, xforms[i]);
             _root.AddChild(new MultiMeshInstance3D { Name = name, Multimesh = mm, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
+            return mat;
         }
 
         private void AddSignPool(string name, List<Transform3D> xforms, Texture2D tex)
@@ -222,13 +244,14 @@ namespace Zombera.GodotSpike
             _root.AddChild(new MultiMeshInstance3D { Name = name, Multimesh = mm, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
         }
 
-        private void AddColoredPool(string name, List<Transform3D> xforms, List<Color> cols, float emissionE = 0f, Color? emission = null, float rough = 0.75f, float metal = 0f)
+        private StandardMaterial3D AddColoredPool(string name, List<Transform3D> xforms, List<Color> cols, float emissionE = 0f, Color? emission = null, float rough = 0.75f, float metal = 0f)
         {
             var mat = new StandardMaterial3D { AlbedoColor = new Color(1f, 1f, 1f), Roughness = rough, Metallic = metal, VertexColorUseAsAlbedo = true };
             if (emissionE > 0f) { mat.EmissionEnabled = true; mat.Emission = emission ?? new Color(1f, 0.85f, 0.6f); mat.EmissionEnergyMultiplier = emissionE; }
             var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseColors = true, Mesh = new BoxMesh { Size = Vector3.One, Material = mat }, InstanceCount = xforms.Count };
             for (var i = 0; i < xforms.Count; i++) { mm.SetInstanceTransform(i, xforms[i]); mm.SetInstanceColor(i, cols[i].SrgbToLinear()); }
             _root.AddChild(new MultiMeshInstance3D { Name = name, Multimesh = mm, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
+            return mat;
         }
     }
 }

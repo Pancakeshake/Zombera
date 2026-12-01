@@ -70,7 +70,21 @@ namespace Zombera.GodotSpike
                 float hdz = verts[c + n].Y - verts[c - n].Y;
                 normals[c] = new Vector3(-hdx, 2f * step, -hdz).Normalized();
             }
-            return MakeMesh(verts, normals, GridIndices(n));
+            // 8m downward perimeter skirts on all 4 tile borders close LOD horizon gaps (07 P0) and hillside steps (01).
+            var vList = new List<Vector3>(verts);
+            var nList = new List<Vector3>(normals);
+            var iList = new List<int>(GridIndices(n));
+            var down = new Vector3(0f, 8f, 0f);
+            void Skirt(int a, int b) // top edge a->b; double-sided wall down to -8m, reusing border normals for seamless shading
+            {
+                int aa = vList.Count; vList.Add(verts[a] - down); nList.Add(normals[a]);
+                int bb = vList.Count; vList.Add(verts[b] - down); nList.Add(normals[b]);
+                iList.Add(a); iList.Add(b); iList.Add(bb); iList.Add(a); iList.Add(bb); iList.Add(aa);
+                iList.Add(a); iList.Add(bb); iList.Add(b); iList.Add(a); iList.Add(aa); iList.Add(bb);
+            }
+            for (var gx = 0; gx < n - 1; gx++) { Skirt(gx, gx + 1); Skirt((n - 1) * n + gx + 1, (n - 1) * n + gx); }
+            for (var gz = 0; gz < n - 1; gz++) { Skirt((gz + 1) * n, gz * n); Skirt(gz * n + (n - 1), (gz + 1) * n + (n - 1)); }
+            return MakeMesh(vList.ToArray(), nList.ToArray(), iList.ToArray());
         }
 
         private static int[] GridIndices(int n)
