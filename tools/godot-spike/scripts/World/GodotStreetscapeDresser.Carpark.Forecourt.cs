@@ -89,8 +89,8 @@ namespace Zombera.GodotSpike
             float uMax = cU + cHalfU - 0.30f;
             float lift0 = ApronLiftM + 0.045f;
             float lift1 = SidewalkOverpassLiftM - 0.015f;
-            // Extend 2.65 m inward under the wall/plinth & dark portico canopy so inward building setbacks never expose grass.
-            float vLandStart = vFront - 2.65f;
+            // Extend 3.25 m inward under the wall/plinth & dark portico canopy so even 2.75 m inward setbacks never expose grass.
+            float vLandStart = vFront - 3.25f;
             float vLandEnd = MathF.Min(vWalkOut - 0.30f, vFront + 2.55f);
 
             // Continuous weathered-concrete entrance landing spanning cleanly under both porch and projecting dark canopy.

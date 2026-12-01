@@ -135,14 +135,15 @@ namespace Zombera.GodotSpike
             var sideSign = ((i & 1) == 0) ? 1f : -1f;
 
             // Full-span 0.84 inset on rectangular commercial kits breaks up dark flat roof wells from 320 m overview;
-            // only deep L-cutout kits (clinic/hardware-store/bank-2/post-office/pharmacy/bottle-shop) stay safely inset.
-            var isDeepCutout = e.Name.Equals("clinic", StringComparison.OrdinalIgnoreCase)
-                               || e.Name.Equals("hardware-store", StringComparison.OrdinalIgnoreCase)
+            // deep L-cutout kits stay safely inset (0.48 on deepest clinic/hardware-store, 0.56 on others) to prevent overhang.
+            var isClinicCutout = e.Name.Equals("clinic", StringComparison.OrdinalIgnoreCase)
+                                 || e.Name.Equals("hardware-store", StringComparison.OrdinalIgnoreCase);
+            var isDeepCutout = isClinicCutout
                                || e.Name.Equals("bank-2", StringComparison.OrdinalIgnoreCase)
                                || e.Name.Equals("post-office", StringComparison.OrdinalIgnoreCase)
                                || e.Name.Equals("pharmacy", StringComparison.OrdinalIgnoreCase)
                                || e.Name.Equals("bottle-shop", StringComparison.OrdinalIgnoreCase);
-            var inset = isDeepCutout ? 0.50f : 0.84f;
+            var inset = isClinicCutout ? 0.48f : isDeepCutout ? 0.56f : 0.84f;
             var safeW = effW * inset;
             var safeD = effD * inset;
             var masonryTone = PickMasonryTone(i);
@@ -151,27 +152,31 @@ namespace Zombera.GodotSpike
 
             var slot = ((a.RoofVariant % BuildingKitMatcher.CommercialRoofVariants) + BuildingKitMatcher.CommercialRoofVariants)
                        % BuildingKitMatcher.CommercialRoofVariants;
-            EmitRoofArchetype(slot, b.UseId == 0 && !isDeepCutout, origin, rot, effW, effD, safeW, safeD, wallH, sideSign, masonryTone, metalTone, cladTone);
+            EmitRoofArchetype(slot, b.UseId == 0 && !isDeepCutout, isDeepCutout, origin, rot, effW, effD, safeW, safeD, wallH, sideSign, masonryTone, metalTone, cladTone);
         }
 
         private void EmitRoofArchetype(
-            int slot, bool allowEntranceCanopy, Vector3 origin, Basis rot,
+            int slot, bool allowEntranceCanopy, bool isDeepCutout, Vector3 origin, Basis rot,
             float effW, float effD, float safeW, float safeD, float wallH, float sideSign,
             Color masonryTone, Color metalTone, Color cladTone)
         {
-            var isLongDeck = MathF.Max(effW, effD) >= 24f;
+            // Reserve long-deck stair bulkhead & open HVAC deck strictly for genuine long rectangular halls (>= 27.5 m, asp >= 1.60),
+            // so all compact Main Avenue shops (even wide 1.26x anchors) wear bold 3D pitched/sawtooth/monopitch rooflines!
+            var maxDim = MathF.Max(effW, effD);
+            var minDim = MathF.Max(1f, MathF.Min(effW, effD));
+            var isLongDeck = !isDeepCutout && maxDim >= 27.5f && (maxDim / minDim) >= 1.60f;
             switch (slot)
             {
-                case 0: // Full-span twin pitched commercial gables
+                case 0: // Twin cleanly-separated pitched skylight monitors with silver flashing collars & open central valley
                     EmitTwinGableCrown(origin, rot, safeW, safeD, sideSign, cladTone, metalTone);
                     break;
-                case 1: // Pitched-cap stepped setback tower + louvered enclosure + framed solar panel terrace
+                case 1: // Pitched-cap stepped setback tower + framed solar panel terrace
                     EmitSteppedSetbackAndSolar(origin, rot, safeW, safeD, sideSign, masonryTone, metalTone, cladTone);
                     break;
-                case 2: // Louvered silver-cap plant room + stair-access bulkhead (long decks) or ribbed skillion wing + portico
+                case 2: // Louvered silver-cap plant room + stair-access bulkhead (long halls) or sloped skillion wing + portico
                     EmitHeritagePedimentAndCanopy(allowEntranceCanopy, isLongDeck, origin, rot, effW, effD, safeW, safeD, wallH, sideSign, metalTone, cladTone);
                     break;
-                case 3: // Open mechanical HVAC equipment deck (long decks) or standing-seam sloped skillion roof (shops)
+                case 3: // Open mechanical HVAC equipment deck (long halls) or standing-seam sloped skillion roof (shops)
                     if (isLongDeck) EmitOpenMechanicalDeck(origin, rot, effW, effD, sideSign, metalTone);
                     else EmitSkillionPavilion(origin, rot, safeW, safeD, sideSign, cladTone, metalTone);
                     break;
@@ -184,16 +189,31 @@ namespace Zombera.GodotSpike
             }
         }
 
+        private static readonly float[] MonitorSideSigns = { -1f, 1f };
+
+        // Two cleanly separated pitched skylight monitors with generous parapet gravel margin, 1.35 m central valley,
+        // light-silver metal base flashing skirts, and crisp ridge cap strips (zero parapet crowding or overlap!).
         private void EmitTwinGableCrown(
             Vector3 origin, Basis rot, float safeW, float safeD, float sideSign, Color cladTone, Color metalTone)
         {
-            var spanW = MathF.Min(safeW * 1.08f, 16.0f);
-            var spanD = MathF.Min(safeD * 1.06f, 14.5f);
-            var ridgeH = Math.Clamp(MathF.Min(spanW, spanD) * 0.28f, 2.35f, 3.55f);
-            var bayW = spanW * 0.49f;
-            AddLocalBox(_pitchedPrisms, origin, rot, new Vector3(-spanW * 0.25f, ridgeH * 0.5f, 0f), new Vector3(bayW, ridgeH, spanD), cladTone);
-            AddLocalBox(_pitchedPrisms, origin, rot, new Vector3(spanW * 0.25f, ridgeH * 0.5f, 0f), new Vector3(bayW, ridgeH, spanD), cladTone * 0.94f);
-            AddLocalBox(_hvacBoxes, origin, rot, new Vector3(sideSign * safeW * 0.36f, 0.55f, -safeD * 0.34f), new Vector3(0.55f, 1.10f, 0.55f), metalTone);
+            var spanW = MathF.Min(safeW * 0.72f, 11.4f);
+            var spanD = MathF.Min(safeD * 0.68f, 9.8f);
+            const float valleyM = 1.35f;
+            var bayW = MathF.Max(2.2f, (spanW - valleyM) * 0.5f);
+            var ridgeH = Math.Clamp(bayW * 0.44f, 1.55f, 2.35f);
+            var offsetX = (bayW + valleyM) * 0.5f;
+            var silverFlash = new Color(0.76f, 0.78f, 0.81f);
+
+            foreach (var sign in MonitorSideSigns)
+            {
+                var cx = sign * offsetX;
+                // Crisp light-silver metal base flashing collar skirt framing each monitor cleanly above the gravel deck.
+                AddLocalBox(_hvacBoxes, origin, rot, new Vector3(cx, 0.09f, 0f), new Vector3(bayW + 0.24f, 0.18f, spanD + 0.24f), silverFlash);
+                AddLocalBox(_pitchedPrisms, origin, rot, new Vector3(cx, 0.18f + ridgeH * 0.5f, 0f), new Vector3(bayW, ridgeH, spanD), sign < 0f ? cladTone : cladTone * 0.94f);
+                // Slim silver metal ridge cap strip along the apex.
+                AddLocalBox(_hvacBoxes, origin, rot, new Vector3(cx, 0.18f + ridgeH + 0.03f, 0f), new Vector3(0.16f, 0.08f, spanD + 0.08f), silverFlash);
+            }
+            AddLocalBox(_hvacBoxes, origin, rot, new Vector3(sideSign * (offsetX + bayW * 0.5f + 0.75f), 0.48f, -spanD * 0.34f), new Vector3(0.48f, 0.96f, 0.48f), metalTone);
         }
 
         private void EmitSteppedSetbackAndSolar(
@@ -348,14 +368,16 @@ namespace Zombera.GodotSpike
         private void EmitSkillionPavilion(
             Vector3 origin, Basis rot, float safeW, float safeD, float sideSign, Color cladTone, Color metalTone)
         {
-            // Sweeping high-legibility monopitch roof spanning 80%+ of rectangular roofs while staying inset on recessed corners.
+            // Sweeping high-legibility monopitch roof spanning 80%+ of rectangular shops with crisp silver flashing trim.
             var pw = MathF.Min(safeW * 1.04f, 15.2f);
-            var pd = MathF.Min(safeD * 1.00f, 13.8f);
-            var ph = Math.Clamp(MathF.Min(pw, pd) * 0.26f, 2.05f, 3.25f);
+            var pd = MathF.Min(safeD * 0.96f, 13.4f);
+            var ph = Math.Clamp(MathF.Min(pw, pd) * 0.28f, 2.25f, 3.40f);
             var pRot = sideSign > 0f ? rot : rot * new Basis(Vector3.Up, MathF.PI);
-            AddLocalBox(_monopitchPrisms, origin, pRot, new Vector3(0f, ph * 0.5f, 0f), new Vector3(pw, ph, pd), cladTone);
-            AddLocalBox(_hvacBoxes, origin, rot, new Vector3(-sideSign * safeW * 0.30f, 0.95f, -safeD * 0.28f), new Vector3(1.75f, 1.10f, 1.75f), new Color(0.46f, 0.50f, 0.48f));
-            AddLocalBox(_hvacBoxes, origin, rot, new Vector3(sideSign * safeW * 0.28f, 0.38f, safeD * 0.26f), new Vector3(1.30f, 0.76f, 1.10f), metalTone);
+            var silverFlash = new Color(0.75f, 0.77f, 0.80f);
+            AddLocalBox(_hvacBoxes, origin, pRot, new Vector3(0f, 0.08f, 0f), new Vector3(pw + 0.22f, 0.16f, pd + 0.22f), silverFlash);
+            AddLocalBox(_monopitchPrisms, origin, pRot, new Vector3(0f, 0.16f + ph * 0.5f, 0f), new Vector3(pw, ph, pd), cladTone);
+            AddLocalBox(_hvacBoxes, origin, pRot, new Vector3(-pw * 0.35f, 0.16f + ph + 0.03f, 0f), new Vector3(0.18f, 0.09f, pd + 0.08f), silverFlash);
+            AddLocalBox(_hvacBoxes, origin, rot, new Vector3(sideSign * safeW * 0.28f, 0.38f, safeD * 0.26f), new Vector3(1.25f, 0.76f, 1.05f), metalTone);
         }
 
         private void EmitSawtoothMonitors(
