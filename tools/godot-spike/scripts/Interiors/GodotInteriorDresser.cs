@@ -114,6 +114,7 @@ namespace Zombera.GodotSpike
             _occupantMesh = CreateMultiMeshPool(_interiorsRoot, "InteriorNpcOccupants", MaxRenderedOccupants,
                 glbHumanoid ?? (Mesh)new CapsuleMesh { Radius = 0.24f, Height = 1.48f }, 0.82f, 0.0f, false, true);
             BuildCutawayLightingNodes();
+            InitializeRealPropLibrary();
         }
 
         private void ValidateCanonicalCatalog()
@@ -143,6 +144,7 @@ namespace Zombera.GodotSpike
                 var b0 = _scene.Buildings[sampleIdx];
                 GD.Print($"[Interiors] Props={ResolvedPropCount} Sockets={ActiveSocketCount} CityFocus=({focus.X:F1},{focus.Y:F1}) SampleBuildingXZ=({b0.X:F1},{b0.Z:F1})");
             }
+            LogCatalogRealPropStatus();
         }
 
         private void RenderActiveBuildingCutaway(int buildingIdx)
@@ -284,21 +286,7 @@ namespace Zombera.GodotSpike
             var invRot = Basis.FromEuler(new Vector3(0f, yawRad, 0f));
             var bRot = Basis.FromEuler(new Vector3(0f, -yawRad, 0f));
             var maxX = w * 0.5f - 0.36f; var maxZ = d * 0.5f - 0.36f;
-
-            var pCount = 0;
-            for (var i = 0; i < _activeProps.Count && pCount < MaxRenderedProps - 8; i++)
-            {
-                var p = _activeProps[i];
-                if (p.FloorLevel > _forcedMaxFloor) continue;
-                var local = invRot * (p.WorldPosition - groundOrigin);
-                var halfSpan = MathF.Max(p.EffectiveSize.X, p.EffectiveSize.Z) * 0.45f;
-                if (MathF.Abs(local.X) + halfSpan > maxX || MathF.Abs(local.Z) + halfSpan > maxZ) continue;
-                EmitDetailedCanonicalProp(ref pCount, p, local);
-            }
-
-            // Fill every Floor-0 room with recognizable multi-part furniture groupings (respecting walls & doors).
-            EmitSupplementalRoomFurnishing(ref pCount, bRot, groundOrigin, w, d, maxX, maxZ, rects, centerXZ, archetype);
-            _propMesh.VisibleInstanceCount = pCount;
+            var fpCount = UploadActiveRealAndFallbackProps(groundOrigin, invRot, bRot, w, d, maxX, maxZ, rects, centerXZ, archetype);
 
             var sCount = 0; var oCount = 0;
             for (var i = 0; i < _activeSockets.Count && sCount < MaxRenderedSockets; i++)
@@ -315,7 +303,7 @@ namespace Zombera.GodotSpike
                 if (oCount >= MaxRenderedOccupants) continue;
                 var supine = s.SocketType == GodotInteriorSocketType.Sleep_Supine;
                 var yOff = _occupantIsRealGlb ? (supine ? 0.16f : 0.02f) : (supine ? 0.28f : 0.76f);
-                var occLocal = supine ? local : ResolveClearOccupantLocalXZ(local, pCount, maxX, maxZ);
+                var occLocal = supine ? local : ResolveClearOccupantLocalXZ(local, fpCount, maxX, maxZ);
                 var occWorld = groundOrigin + bRot * new Vector3(occLocal.X, GetPropFloorBaseY() + yOff, occLocal.Z);
                 var basis = supine ? Basis.FromEuler(new Vector3(Mathf.Pi * 0.5f, 0f, 0f)) : Basis.FromEuler(new Vector3(0f, -yawRad + 0.55f, 0f));
                 _occupantMesh.SetInstanceTransform(oCount, new Transform3D(basis, occWorld));
@@ -386,6 +374,7 @@ namespace Zombera.GodotSpike
             RestoreBaselineShellIfHidden();
             ActiveCutawayBuildingIndex = -1;
             if (_propMesh != null) _propMesh.VisibleInstanceCount = 0;
+            ClearRealPropsVisible();
             if (_slabMesh != null) _slabMesh.VisibleInstanceCount = 0;
             if (_socketRingMesh != null) _socketRingMesh.VisibleInstanceCount = 0;
             if (_occupantMesh != null) _occupantMesh.VisibleInstanceCount = 0;

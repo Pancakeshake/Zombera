@@ -170,7 +170,7 @@ namespace Zombera.GodotSpike
             if (pCount >= MaxRenderedProps) return;
             _propMesh.SetInstanceTransform(pCount, new Transform3D(basis * Basis.FromScale(size), baseWorld + basis * localOffset));
             _propMesh.SetInstanceColor(pCount, col.SrgbToLinear());
-            _placedPropLocalXZ[pCount] = new Vector2(roomLocal.X, roomLocal.Z);
+            RecordPlacedFootprint(roomLocal.X, roomLocal.Z);
             pCount++;
         }
 
@@ -178,7 +178,7 @@ namespace Zombera.GodotSpike
             ref int pCount, Basis bRot, Vector3 origin, float w, float d, float maxX, float maxZ,
             IReadOnlyDictionary<string, InteriorRectXZ[]> rects, Vector2 centerXZ, string archetype)
         {
-            var canonicalCount = pCount;
+            var canonicalCount = _placedFootprintCount;
             var isShop = archetype == "corner-shop" || archetype == "clinic";
             var roomIdx = 0;
             foreach (var kv in rects)
@@ -194,9 +194,15 @@ namespace Zombera.GodotSpike
                 var lcx = r.CenterX - centerXZ.X; var lcz = -(r.CenterZ - centerXZ.Y);
                 var rw = MathF.Min(r.Width, w - 0.50f); var rd = MathF.Min(r.Depth, d - 0.50f);
 
-                if (rw >= 4.4f && rd >= 3.6f) { FurnishMainRetailHall(ref pCount, canonicalCount, bRot, origin, lcx, lcz, rw, rd, maxX, maxZ); continue; }
+                if (rw >= 4.4f && rd >= 3.6f)
+                {
+                    if (!TryFurnishRetailHallReal(canonicalCount, bRot, origin, lcx, lcz, rw, rd, maxX, maxZ))
+                        FurnishMainRetailHall(ref pCount, canonicalCount, bRot, origin, lcx, lcz, rw, rd, maxX, maxZ);
+                    continue;
+                }
                 if (CountExistingProps(canonicalCount, lcx, lcz, rw, rd) >= 5) continue;
-                FurnishZone(ref pCount, bRot, origin, lcx, lcz, rw, rd, maxX, maxZ, fn);
+                if (!TryFurnishZoneReal(bRot, origin, lcx, lcz, rw, rd, maxX, maxZ, fn))
+                    FurnishZone(ref pCount, bRot, origin, lcx, lcz, rw, rd, maxX, maxZ, fn);
             }
         }
 
@@ -358,7 +364,7 @@ namespace Zombera.GodotSpike
             var worldPos = origin + bRot * new Vector3(x, GetPropFloorBaseY() + baseY + sy * 0.5f, z);
             _propMesh.SetInstanceTransform(pCount, new Transform3D(bRot * Basis.FromScale(new Vector3(sx, sy, sz)), worldPos));
             _propMesh.SetInstanceColor(pCount, col.SrgbToLinear());
-            _placedPropLocalXZ[pCount] = new Vector2(x, z);
+            RecordPlacedFootprint(x, z);
             pCount++;
         }
 

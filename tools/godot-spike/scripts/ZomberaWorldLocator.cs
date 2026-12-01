@@ -27,6 +27,7 @@ namespace Zombera.GodotSpike
         public string VehiclesDir { get; init; } = "";
         public string CombatAssetsDir { get; init; } = "";
         public string InteriorBindingsPath { get; init; } = "";
+        public string InteriorPropsDir { get; init; } = "";
         public string KitIndexPath { get; init; } = "";
         public string EdgeKitIndexPath { get; init; } = "";
         public bool HasWorldSeed => File.Exists(SceneJsonPath) && File.Exists(TerrainBinPath);
@@ -104,6 +105,7 @@ namespace Zombera.GodotSpike
                 playerGlb);
             var vehiclesDir = FirstExistingDir(PathCombineSafe(dataAssets, "vehicles"), PathCombineSafe(repoAssets, "vehicles"));
             var combatDir = FirstExistingDir(PathCombineSafe(dataAssets, "combat"), PathCombineSafe(repoAssets, "combat"));
+            var interiorPropsDir = FirstExistingDir(PathCombineSafe(dataAssets, "interior-props"), PathCombineSafe(repoAssets, "interior-props"));
             var vehicleGlb = FirstExisting(
                 PathCombineSafe(vehiclesDir, "svp_sedan1.glb"),
                 PathCombineSafe(vehiclesDir, "svp_car1.glb"),
@@ -139,6 +141,7 @@ namespace Zombera.GodotSpike
                 VehiclesDir = vehiclesDir,
                 CombatAssetsDir = combatDir,
                 InteriorBindingsPath = interiorBindings,
+                InteriorPropsDir = interiorPropsDir,
                 KitIndexPath = kitIndex,
                 EdgeKitIndexPath = edgeKitIndex
             };
