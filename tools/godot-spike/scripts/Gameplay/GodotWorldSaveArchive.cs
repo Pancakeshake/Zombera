@@ -19,8 +19,8 @@ namespace Zombera.GodotSpike
         public const string DefaultSaveDirectory = @"A:\ZomberaTemp\saves";
         public const string FileExtension = ".zombera.json";
 
-        private static readonly JsonSerializerOptions WriteOpts = new() { WriteIndented = true };
-        private static readonly JsonSerializerOptions ReadOpts = new() { PropertyNameCaseInsensitive = true };
+        private static readonly JsonSerializerOptions WriteOpts = new() { WriteIndented = true, IncludeFields = true };
+        private static readonly JsonSerializerOptions ReadOpts = new() { PropertyNameCaseInsensitive = true, IncludeFields = true };
 
         private ZomberaMain _host;
         private string _saveDir = DefaultSaveDirectory;
@@ -208,6 +208,7 @@ namespace Zombera.GodotSpike
             };
 
             var damagedBuildings = _host.DestructibleBuildings?.CaptureSaveStates() ?? new List<BuildingDestructionState>();
+            var lootContainers = _host.WorldLoot?.CaptureSaveData() ?? new List<Zombera.Inventory.LootContainerSaveDataV1>();
             var perf = _host.GetPerfSnapshot();
             var summary = new WorldSaveSummaryDto
             {
@@ -222,7 +223,8 @@ namespace Zombera.GodotSpike
                 Barricades = _host.Fortifications?.BarricadeCount ?? 0,
                 OutbreakPeakHeat = outbreakState.PeakHeat,
                 OutbreakActiveCells = outbreakState.ActiveCells,
-                DamagedBuildings = damagedBuildings.Count
+                DamagedBuildings = damagedBuildings.Count,
+                LootContainers = lootContainers.Count
             };
 
             return new GodotWorldSaveDocument
@@ -234,7 +236,8 @@ namespace Zombera.GodotSpike
                 Weather = perf.Weather.ToString().ToLowerInvariant(), SimHours = perf.SimHours,
                 Summary = summary, Playtest = survival, TerrainJson = terrainJson,
                 Fortifications = fortState, Outbreak = outbreakState,
-                GameStart = _host.GameStartApplier?.ActiveGameStart, DamagedBuildings = damagedBuildings
+                GameStart = _host.GameStartApplier?.ActiveGameStart, DamagedBuildings = damagedBuildings,
+                LootContainers = lootContainers
             };
         }
 
@@ -257,6 +260,8 @@ namespace Zombera.GodotSpike
                 _host.OutbreakHeatmap?.ImportHeatGrid(doc.Outbreak.HeatCells, doc.Outbreak.SurgeCount, doc.Outbreak.LastSurgeLabel);
             if (doc.DamagedBuildings != null)
                 _host.DestructibleBuildings?.RestoreSaveStates(doc.DamagedBuildings);
+            if (doc.LootContainers != null)
+                _host.WorldLoot?.RestoreSaveData(doc.LootContainers);
 
             var weather = doc.Weather?.ToLowerInvariant() switch
             {

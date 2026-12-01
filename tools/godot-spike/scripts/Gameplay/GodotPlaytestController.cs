@@ -35,6 +35,7 @@ namespace Zombera.GodotSpike
         private readonly GodotRadioFeedWidget _radioFeed = new();
         private readonly GodotDiagnosticsAndHelpOverlay _diagHelp = new();
         private readonly GodotRedPenOverlay _redPen = new();
+        private readonly GodotLootContainerPanel _lootPanel = new();
 
         private ZomberaMain _main;
         private LoadedWorldSimScene _scene;
@@ -69,6 +70,7 @@ namespace Zombera.GodotSpike
         public GodotSquadFormationVisuals SquadVisuals => _squadVisuals;
         public GodotDiagnosticsAndHelpOverlay DiagHelp => _diagHelp;
         public GodotRedPenOverlay RedPen => _redPen;
+        public GodotLootContainerPanel LootPanel => _lootPanel;
         public bool IsBuildModeActive => _buildModeActive;
         public bool IsFollowCameraActive => _followPlayerCamera;
         public bool IsMenuActive => _bootFlow.IsMenuActive;
@@ -105,6 +107,7 @@ namespace Zombera.GodotSpike
             _radioFeed.Initialize(parent, _main?.WorldEvents);
             _diagHelp.Initialize(parent, _main);
             _redPen.Initialize(parent, _main, _audio, _main?.RedPenMode == true);
+            _lootPanel.Initialize(parent, _main?.WorldLoot, _audio, t => _lastActionToast = t, () => _cachedPlaytest = TryFetchPlaytestState());
             _bootFlow.CoopLobbyRequested += () => _coopLobby.Open();
             WireUiEvents();
             _cachedPlaytest = TryFetchPlaytestState();
@@ -180,6 +183,8 @@ namespace Zombera.GodotSpike
             SyncWorldRendererAnchor(frame);
             var anchorXZ = ResolveActionAnchorXZ();
             _main?.WorldEvents?.UpdateProximityPrompts(anchorXZ, showRadio);
+            var anchorY = SampleWalkableGroundY(anchorXZ.X, anchorXZ.Y);
+            _lootPanel.UpdateProximity(new Vector3(anchorXZ.X, anchorY, anchorXZ.Y), showRadio && !_buildModeActive && !_driveCtrl.IsActive);
             var anchorYaw = _actors?.PlayerRoot != null ? _actors.PlayerRoot.Rotation.Y : (_camera != null ? _camera.YawRad + Mathf.Pi : 0f);
             _driveCtrl.SyncMountState(_cachedPlaytest?.WorldMeta, anchorXZ, anchorYaw, SampleWalkableGroundY(anchorXZ.X, anchorXZ.Y));
             if (_camera != null) _camera.SuppressWasdPan = _driveCtrl.IsActive;
@@ -226,6 +231,7 @@ namespace Zombera.GodotSpike
 
         private void HandleKeyPress(Key code)
         {
+            if (_lootPanel.HandleOpenKey(code)) return;
             if (code >= Key.F1 && code <= Key.F8) { _crimsonUi.TogglePanel((int)(code - Key.F1)); return; }
             if (code >= Key.Key1 && code <= Key.Key4)
             {
@@ -262,7 +268,15 @@ namespace Zombera.GodotSpike
                     break;
                 case Key.Q: if (!_buildModeActive) ExecuteSimplePlaytestAction("combat.block"); break;
                 case Key.G: if (!_buildModeActive) ExecuteSimplePlaytestAction("combat.dodge"); break;
-                case Key.E: if (!_buildModeActive) ExecuteSimplePlaytestAction("vehicle.enter"); break;
+                case Key.E:
+                    if (!_buildModeActive)
+                    {
+                        var axz = ResolveActionAnchorXZ();
+                        var p3 = new Vector3(axz.X, SampleWalkableGroundY(axz.X, axz.Y), axz.Y);
+                        if (!_driveCtrl.IsActive && _lootPanel.TryOpenNearest(p3)) break;
+                        ExecuteSimplePlaytestAction("vehicle.enter");
+                    }
+                    break;
                 case Key.M: if (!_buildModeActive) ExecuteSimplePlaytestAction("riding.mount"); break;
                 case Key.K: if (!_buildModeActive) ExecuteSimplePlaytestAction("vehicle.repair"); break;
                 case Key.L:

@@ -27,6 +27,7 @@ namespace Zombera.GodotSpike
         private readonly GodotWorldEventDirector _worldEvents = new();
         private readonly GodotGameStartApplier _gameStartApplier = new();
         private readonly GodotDestructibleBuildingSystem _destruction = new();
+        private readonly GodotWorldLootSystem _worldLoot = new();
         private GodotTacticalMinimap _tacticalMinimap;
         private GodotCompassBarWidget _compassBar;
 
@@ -72,6 +73,7 @@ namespace Zombera.GodotSpike
         public GodotWorldEventDirector WorldEvents => _worldEvents;
         public GodotGameStartApplier GameStartApplier => _gameStartApplier;
         public GodotDestructibleBuildingSystem DestructibleBuildings => _destruction;
+        public GodotWorldLootSystem WorldLoot => _worldLoot;
         public GodotTacticalMinimap TacticalMinimap => _tacticalMinimap;
         public GodotCompassBarWidget CompassBar => _compassBar;
         public WeatherPreset CurrentWeather => _weather;
@@ -121,6 +123,7 @@ namespace Zombera.GodotSpike
             var gameplayMs = TimeStage(stageSw, () => {
                 _worldSaveArchive.Initialize(this);
                 _gameStartApplier.Initialize(this);
+                _worldLoot.Initialize(this);
                 _subsystems.GameplaySystem.Initialize(this, _worldScene, _simHost, _camera, _subsystems.ActorSystem);
                 var ptCtrl = _subsystems.GameplaySystem as GodotPlaytestController;
                 _destruction.Initialize(this, _worldScene, _subsystems.WorldBuilder, ptCtrl?.PhysicsAndNav, ptCtrl?.AudioBridge?.Spatial3D);
@@ -221,6 +224,7 @@ namespace Zombera.GodotSpike
             _outbreakHeatmap.Update(dt, _lastFrame);
             _worldEvents.Update(dt, _lastFrame, _weather, w => SetAtmosphereControl(null, w, null));
             _destruction.Update(_camera.TargetXZ, dt);
+            _worldLoot.Update(dt);
             _subsystems.WorldBuilder.ApplyAtmosphere(
                 _lastFrame?.SimHours ?? _simHourOverride, _weather, new Vector3(_camera.TargetXZ.X, focusY, _camera.TargetXZ.Y));
             _landscaping.SetRainWetness(_weather == WeatherPreset.Storm ? 0.92f : _weather == WeatherPreset.Overcast ? 0.28f : 0f);
@@ -461,6 +465,8 @@ namespace Zombera.GodotSpike
             GD.Print(redPenTest.FormatSmokeLine());
             var destructTest = _destruction.RunHeadlessSelfTest();
             GD.Print(destructTest.FormatSmokeLine());
+            var lootTest = _worldLoot.RunHeadlessSelfTest();
+            GD.Print(lootTest.FormatSmokeLine());
             GD.Print(
                 $"[SMOKE_OK] Tick={s.FixedTick} StepMs={s.SimStepMs:F2} " +
                 $"Buildings={s.Buildings} Kits={s.LoadedKits} RoadTris={s.RoadTris} " +
@@ -468,7 +474,7 @@ namespace Zombera.GodotSpike
                 $"Props={s.InteriorProps} Sockets={s.InteriorSockets} Jolt={s.JoltColliders} " +
                 $"NavMs={s.LastNavBakeMs:F1} PlayerGlb={s.PlayerGlbLoaded}");
             _coop.Dispose();
-            GetTree().Quit(coop.Ok && saveTest.Ok && minimapTest.Ok && compassTest.Ok && combatFbOk && unitBarsOk && pathsTest.Ok && streetCacheTest.Ok && kitCacheTest.Ok && terrainFastTest.Ok && eventsTest.Ok && destructTest.Ok && (diagTest?.Ok != false) && startsTest.Ok && redPenTest.Ok ? 0 : 1);
+            GetTree().Quit(coop.Ok && saveTest.Ok && minimapTest.Ok && compassTest.Ok && combatFbOk && unitBarsOk && pathsTest.Ok && streetCacheTest.Ok && kitCacheTest.Ok && terrainFastTest.Ok && eventsTest.Ok && destructTest.Ok && lootTest.Ok && (diagTest?.Ok != false) && startsTest.Ok && redPenTest.Ok ? 0 : 1);
         }
     }
 }
