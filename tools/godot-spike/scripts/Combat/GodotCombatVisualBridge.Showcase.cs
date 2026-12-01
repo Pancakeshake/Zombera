@@ -229,13 +229,13 @@ namespace Zombera.GodotSpike
                 poleW.Y = SampleWalkableY(poleW.X, poleW.Z, poleW.Y); zBW.Y = SampleWalkableY(zBW.X, zBW.Z, zBW.Y);
                 var pDir = (zBW - poleW).Normalized();
                 var pulse = Mathf.Clamp(1f - Mathf.Abs(phase01 - 0.55f) * 3.0f, 0f, 1f);
-                var pTip = zBW + new Vector3(0f, 1.24f, 0f) + pDir * (0.04f + 0.06f * pulse);
+                var pTip = zBW + new Vector3(0f, 1.20f, 0f) - pDir * (0.06f - 0.04f * pulse);
                 var pBase = pTip - pDir * 2.02f - new Vector3(0f, 0.14f, 0f);
                 OrientNodeAlongSegment(_showcasePolearmWeapon, (pBase + pTip) * 0.5f, pTip);
                 if (_showcaseStruckZombieB != null)
                     _showcaseStruckZombieB.Rotation = new Vector3(-(0.20f + 0.16f * pulse), _showcaseZombieBYaw, 0.06f + 0.10f * pulse);
                 if (_showcaseSpearImpact != null)
-                    OrientNodeAlongSegment(_showcaseSpearImpact, pTip - pDir * 0.04f, pTip + pDir * 0.42f);
+                    OrientNodeAlongSegment(_showcaseSpearImpact, pTip - pDir * 0.05f, pTip + pDir * 0.16f);
             }
 
             if (_showcaseStruckZombie != null)
@@ -352,10 +352,10 @@ namespace Zombera.GodotSpike
         private static Node3D CreateDirectionalImpactBurst()
         {
             var burst = new Node3D { Name = "SpearImpactBurst" };
-            var blood = new StandardMaterial3D { AlbedoColor = new Color(0.52f, 0.06f, 0.07f), Roughness = 0.35f, EmissionEnabled = true, Emission = new Color(0.45f, 0.05f, 0.06f), EmissionEnergyMultiplier = 0.55f };
-            var pts = new[] { new Vector3(0f, 0.02f, 0f), new Vector3(0.06f, 0.12f, 0.04f), new Vector3(-0.07f, 0.16f, -0.05f), new Vector3(0.04f, 0.24f, -0.04f), new Vector3(-0.05f, 0.08f, 0.07f) };
+            var blood = new StandardMaterial3D { AlbedoColor = new Color(0.46f, 0.05f, 0.06f), Roughness = 0.42f, EmissionEnabled = true, Emission = new Color(0.32f, 0.04f, 0.04f), EmissionEnergyMultiplier = 0.14f };
+            var pts = new[] { new Vector3(0f, 0.01f, 0f), new Vector3(0.04f, 0.05f, 0.03f), new Vector3(-0.04f, 0.07f, -0.03f), new Vector3(0.03f, 0.10f, -0.02f), new Vector3(-0.03f, 0.04f, 0.04f) };
             for (var i = 0; i < pts.Length; i++)
-                burst.AddChild(new MeshInstance3D { Mesh = new SphereMesh { Radius = i == 0 ? 0.065f : 0.036f, Height = i == 0 ? 0.13f : 0.072f, RadialSegments = 8, Rings = 5 }, Position = pts[i], CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, MaterialOverride = blood });
+                burst.AddChild(new MeshInstance3D { Mesh = new SphereMesh { Radius = i == 0 ? 0.042f : 0.024f, Height = i == 0 ? 0.084f : 0.048f, RadialSegments = 8, Rings = 5 }, Position = pts[i], CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, MaterialOverride = blood });
             return burst;
         }
 

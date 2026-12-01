@@ -236,7 +236,7 @@ namespace Zombera.GodotSpike
                 _vfxCooldown = 0.28f;
                 var away = new Vector3(nearest.X - playerPos.X, 0f, nearest.Z - playerPos.Z);
                 var awayDir = away.LengthSquared() > 1e-4f ? away.Normalized() : Vector3.Right;
-                var hitPos = new Vector3(nearest.X, playerPos.Y + 1.30f, nearest.Z) + awayDir * 0.38f;
+                var hitPos = new Vector3(nearest.X, playerPos.Y + 1.24f, nearest.Z) + awayDir * 0.04f;
                 _world?.TriggerVfxEvent("blood", hitPos, 0.10f);
             }
 

@@ -24,6 +24,8 @@ namespace Zombera.GodotSpike
         private readonly List<FootprintBox> _solidFootprints = new(MaxBuildingColliders + 32);
         private readonly List<NavigationObstacle3D> _dynamicObstacles = new(32);
         private readonly List<Node3D> _placedBarricades = new(32);
+        private readonly HashSet<int> _breachedBuildingIndices = new(32);
+        private readonly Dictionary<int, CollisionShape3D> _buildingColliderShapes = new(MaxBuildingColliders);
         private readonly Vector3[] _navTerrainFaces = new Vector3[NavGridSteps * NavGridSteps * 6];
         private readonly Vector3[] _navBoxFaces = new Vector3[24];
         private readonly Stopwatch _asyncBakeWatch = new();
@@ -35,6 +37,7 @@ namespace Zombera.GodotSpike
         private NavigationMesh _stagingNavMesh;
         private Callable _asyncBakeCallback;
         private bool _bakeInFlight;
+        private bool _isSmokeTest;
         private LoadedWorldSimScene _scene;
         private Vector2 _navCenterXZ;
         private PhysicsRayQueryParameters3D _rayQuery;
@@ -71,6 +74,8 @@ namespace Zombera.GodotSpike
             _solidFootprints.Clear();
             _dynamicObstacles.Clear();
             _placedBarricades.Clear();
+            _breachedBuildingIndices.Clear();
+            _buildingColliderShapes.Clear();
             _baseJoltColliderCount = 0;
             _editableTerrainColliderCount = 0;
             _navRebakePending = false;
@@ -90,6 +95,24 @@ namespace Zombera.GodotSpike
         }
 
         public void SetModifiedTerrainSampler(Func<float, float, float> sampler) => _modifiedTerrainSampler = sampler;
+
+        public void SetBuildingColliderExcluded(int buildingIndex, bool excluded)
+        {
+            if (buildingIndex < 0) return;
+            if (excluded) _breachedBuildingIndices.Add(buildingIndex);
+            else _breachedBuildingIndices.Remove(buildingIndex);
+            if (_buildingColliderShapes.TryGetValue(buildingIndex, out var shape) && GodotObject.IsInstanceValid(shape))
+                shape.Disabled = excluded;
+        }
+
+        public void NotifyBuildingBreached(Vector2 worldXZ, int buildingIndex = -1)
+        {
+            if (buildingIndex >= 0) SetBuildingColliderExcluded(buildingIndex, true);
+            if (_isSmokeTest || _scene == null || _navRegion == null) return;
+            if (_bakeInFlight) { _navRebakePending = true; _pendingNavCenterXZ = worldXZ; return; }
+            _navCenterXZ = worldXZ;
+            BeginAsyncNavigationBake(_scene, worldXZ);
+        }
 
         public void RequestTerrainNavRebake(Vector2 focusXZ, int editableTerrainColliderCount)
         {
@@ -240,7 +263,9 @@ namespace Zombera.GodotSpike
                     Transform = new Transform3D(Basis.FromEuler(new Vector3(0f, -b.YawRad, 0f)), new Vector3(b.X, groundY - 1.6f + h * 0.5f, b.Z))
                 };
                 body.SetMeta("building_idx", i);
-                body.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = new Vector3(w, h, d) } });
+                var colShape = new CollisionShape3D { Shape = new BoxShape3D { Size = new Vector3(w, h, d) } };
+                body.AddChild(colShape);
+                _buildingColliderShapes[i] = colShape;
                 group.AddChild(body);
 
                 _solidFootprints.Add(new FootprintBox(b.X, b.Z, w * 0.5f, d * 0.5f, b.YawRad));
@@ -264,6 +289,7 @@ namespace Zombera.GodotSpike
             _navRegion = new NavigationRegion3D { Name = "StreamingCityNavRegion", NavigationMesh = _navMesh };
             _root.AddChild(_navRegion);
             var opts = GodotRuntimeOptions.Parse(OS.GetCmdlineUserArgs());
+            _isSmokeTest = opts.SmokeTest;
             if (opts.FastPlaytest) return;
             if (opts.SmokeTest) BakeLocalNavigationMeshSync(scene, focusXZ);
             else BeginAsyncNavigationBake(scene, focusXZ);
@@ -357,6 +383,7 @@ namespace Zombera.GodotSpike
 
             for (var i = 0; i < scene.Buildings.Count; i++)
             {
+                if (_breachedBuildingIndices.Contains(i)) continue;
                 var b = scene.Buildings[i];
                 var dx = b.X - focusXZ.X; var dz = b.Z - focusXZ.Y;
                 if (dx * dx + dz * dz > r2) continue;

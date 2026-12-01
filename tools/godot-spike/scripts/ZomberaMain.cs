@@ -26,6 +26,7 @@ namespace Zombera.GodotSpike
         private readonly GodotWorldSaveArchive _worldSaveArchive = new();
         private readonly GodotWorldEventDirector _worldEvents = new();
         private readonly GodotGameStartApplier _gameStartApplier = new();
+        private readonly GodotDestructibleBuildingSystem _destruction = new();
         private GodotTacticalMinimap _tacticalMinimap;
         private GodotCompassBarWidget _compassBar;
 
@@ -70,6 +71,7 @@ namespace Zombera.GodotSpike
         public GodotWorldSaveArchive WorldSaveArchive => _worldSaveArchive;
         public GodotWorldEventDirector WorldEvents => _worldEvents;
         public GodotGameStartApplier GameStartApplier => _gameStartApplier;
+        public GodotDestructibleBuildingSystem DestructibleBuildings => _destruction;
         public GodotTacticalMinimap TacticalMinimap => _tacticalMinimap;
         public GodotCompassBarWidget CompassBar => _compassBar;
         public WeatherPreset CurrentWeather => _weather;
@@ -120,9 +122,11 @@ namespace Zombera.GodotSpike
                 _worldSaveArchive.Initialize(this);
                 _gameStartApplier.Initialize(this);
                 _subsystems.GameplaySystem.Initialize(this, _worldScene, _simHost, _camera, _subsystems.ActorSystem);
+                var ptCtrl = _subsystems.GameplaySystem as GodotPlaytestController;
+                _destruction.Initialize(this, _worldScene, _subsystems.WorldBuilder, ptCtrl?.PhysicsAndNav, ptCtrl?.AudioBridge?.Spatial3D);
                 _landscaping.Initialize(
                     this, _worldScene, _camera,
-                    (_subsystems.GameplaySystem as GodotPlaytestController)?.PhysicsAndNav,
+                    ptCtrl?.PhysicsAndNav,
                     (_subsystems.ActorSystem as GodotRealActorSystem)?.WalkableSurface);
                 _fortifications.Initialize(this, _simHost, _landscaping);
                 _coop.Initialize(_simHost);
@@ -170,6 +174,14 @@ namespace Zombera.GodotSpike
             var ptCtrl = _subsystems?.GameplaySystem as GodotPlaytestController;
             if (ptCtrl?.RedPen?.IsOpen == true) { ptCtrl.HandleInput(@event); return; }
             var isPlaying = ptCtrl?.IsMenuActive != true;
+            if (isPlaying && @event is InputEventKey key && key.Pressed && !key.Echo && key.Keycode == Key.X)
+            {
+                var p = _lastFrame?.Player;
+                var px = p?.X ?? _camera.TargetXZ.X; var pz = p?.Z ?? _camera.TargetXZ.Y;
+                var py = (_worldScene?.Terrain.Sample(px, pz) ?? 0f) + 1.2f;
+                var hit = _destruction.DamageBuildingAtPoint(new Vector3(px, py, pz), 140f, BuildingDamageSource.PlayerMelee);
+                if (hit.HasValue) return;
+            }
             if (_tacticalMinimap != null && _tacticalMinimap.HandleInput(@event, isPlaying)) return;
             if (_landscaping.HandleInput(@event, isPlaying)) return;
             _camera.HandleInput(@event);
@@ -208,6 +220,7 @@ namespace Zombera.GodotSpike
             _megaHorde.Update(dt, _elapsedSec);
             _outbreakHeatmap.Update(dt, _lastFrame);
             _worldEvents.Update(dt, _lastFrame, _weather, w => SetAtmosphereControl(null, w, null));
+            _destruction.Update(_camera.TargetXZ, dt);
             _subsystems.WorldBuilder.ApplyAtmosphere(
                 _lastFrame?.SimHours ?? _simHourOverride, _weather, new Vector3(_camera.TargetXZ.X, focusY, _camera.TargetXZ.Y));
             _landscaping.SetRainWetness(_weather == WeatherPreset.Storm ? 0.92f : _weather == WeatherPreset.Overcast ? 0.28f : 0f);
@@ -446,6 +459,8 @@ namespace Zombera.GodotSpike
             GD.Print(startsTest.FormatSmokeLine());
             var redPenTest = GodotRedPenExporter.RunHeadlessSelfTest();
             GD.Print(redPenTest.FormatSmokeLine());
+            var destructTest = _destruction.RunHeadlessSelfTest();
+            GD.Print(destructTest.FormatSmokeLine());
             GD.Print(
                 $"[SMOKE_OK] Tick={s.FixedTick} StepMs={s.SimStepMs:F2} " +
                 $"Buildings={s.Buildings} Kits={s.LoadedKits} RoadTris={s.RoadTris} " +
@@ -453,7 +468,7 @@ namespace Zombera.GodotSpike
                 $"Props={s.InteriorProps} Sockets={s.InteriorSockets} Jolt={s.JoltColliders} " +
                 $"NavMs={s.LastNavBakeMs:F1} PlayerGlb={s.PlayerGlbLoaded}");
             _coop.Dispose();
-            GetTree().Quit(coop.Ok && saveTest.Ok && minimapTest.Ok && compassTest.Ok && combatFbOk && unitBarsOk && pathsTest.Ok && streetCacheTest.Ok && kitCacheTest.Ok && terrainFastTest.Ok && eventsTest.Ok && (diagTest?.Ok != false) && startsTest.Ok && redPenTest.Ok ? 0 : 1);
+            GetTree().Quit(coop.Ok && saveTest.Ok && minimapTest.Ok && compassTest.Ok && combatFbOk && unitBarsOk && pathsTest.Ok && streetCacheTest.Ok && kitCacheTest.Ok && terrainFastTest.Ok && eventsTest.Ok && destructTest.Ok && (diagTest?.Ok != false) && startsTest.Ok && redPenTest.Ok ? 0 : 1);
         }
     }
 }

@@ -19,6 +19,7 @@ namespace Zombera.GodotSpike
         public int Barricades { get; set; }
         public float OutbreakPeakHeat { get; set; }
         public int OutbreakActiveCells { get; set; }
+        public int DamagedBuildings { get; set; }
         public long Bytes { get; set; }
     }
 
@@ -76,6 +77,7 @@ namespace Zombera.GodotSpike
         public SavedFortificationStateDto Fortifications { get; set; } = new();
         public SavedOutbreakStateDto Outbreak { get; set; } = new();
         public ResolvedGameStart GameStart { get; set; }
+        public List<BuildingDestructionState> DamagedBuildings { get; set; } = new();
     }
 
     public sealed class WorldSaveSlotInfo
