@@ -238,7 +238,7 @@ namespace Zombera.GodotSpike
         {
             bool open = _fields.RoadEdgeDist(it.X, it.Z) >= RoadSatM;
             float jx, jz;
-            if (open) OpenHillJitter(it.X, it.Z, out jx, out jz);
+            if (open) { if (!OpenHillSeat(it.X, it.Z, out jx, out jz) && Hash2(it.X * 3.1f, it.Z * 2.7f) < 0.5f) { Skip("wild-jitter-road"); return; } }
             else RoadsideJitter(it.X, it.Z, out jx, out jz);
             if (!SeatClear(ref jx, ref jz, it.X, it.Z)) { Skip("wild-jitter-blocked"); return; }
             bool openSeated = _fields.RoadEdgeDist(jx, jz) >= RoadSatM;
@@ -249,12 +249,19 @@ namespace Zombera.GodotSpike
         }
 
         // Polar offset (angle, sqrt radius) fills the row gaps uniformly instead of clustering on the square grid lines.
-        private void OpenHillJitter(float x, float z, out float jx, out float jz)
+        private bool OpenHillSeat(float x, float z, out float jx, out float jz)
         {
-            float ang = Hash2(x * 1.3f, z * 0.7f) * (2f * MathF.PI);
-            float rad = MathF.Sqrt(Hash2(z * 1.9f + 4.1f, x * 1.1f - 2.3f)) * OpenHillJitterM;
-            jx = x + MathF.Cos(ang) * rad;
-            jz = z + MathF.Sin(ang) * rad;
+            float baseAng = Hash2(x * 1.3f, z * 0.7f) * (2f * MathF.PI);
+            for (int i = 0; i < 4; i++)
+            {
+                float rad = 6f + Hash2(x * 1.9f + i * 4.1f, z * 1.1f - i * 2.3f) * OpenHillJitterM;
+                float ang = baseAng + i * 2.39996323f; // golden angle: each retry lands a fresh sector, never the grid row
+                jx = x + MathF.Cos(ang) * rad;
+                jz = z + MathF.Sin(ang) * rad;
+                if (Clear(jx, jz)) return true;
+            }
+            jx = x; jz = z;
+            return false;
         }
 
         private void RoadsideJitter(float x, float z, out float jx, out float jz)
@@ -304,12 +311,12 @@ namespace Zombera.GodotSpike
             for (var i = 0; i < n; i++)
             {
                 float ang = Hash2(cx * (1.3f + i), cz * (2.1f - i)) * (2f * MathF.PI);
-                float rad = 4.0f + Hash2(cz * (0.9f + i), cx * (1.7f + i)) * 6.0f;
+                float rad = 3.5f + Hash2(cz * (0.9f + i), cx * (1.7f + i)) * 8.0f;
                 float gx = cx + MathF.Cos(ang) * rad, gz = cz + MathF.Sin(ang) * rad;
                 if (!Clear(gx, gz)) continue;
                 int proto = GroveSpecies(gx, gz, streetProto);
                 var p = _protos[proto];
-                float h = 0.65f + Hash2(gx * 0.5f, gz * 0.5f) * 0.90f;  // 0.65x..1.55x
+                float h = 0.60f + Hash2(gx * 0.5f, gz * 0.5f) * 1.00f;  // 0.60x..1.60x
                 float w = 0.75f + Hash2(gx * 0.8f, gz * 0.6f) * 0.55f;
                 if (h * p.BaseH > OpenZoneMaxH) { float k = OpenZoneMaxH / (h * p.BaseH); w *= k; h *= k; }
                 AddProp(proto, gx, _ground.Sample(gx, gz), gz, Hash2(gx, gz) * (2f * MathF.PI), w, h, w);
