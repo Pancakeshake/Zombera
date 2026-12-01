@@ -16,9 +16,12 @@ namespace Zombera.GodotSpike
             _shopUpperWinMat, _shopUpperTrimMat, _shopShowcaseBackMat;
 
         // Daylight: 0.0 additive emission on ShopLitMerchandise so vivid red/green/orange/blue vertex colors stay 100% punchy!
-        // Night/storm: warm interior retail glow illuminates the wet commercial street.
+        // Storm: warm ground-floor retail glow while upper-storey bays remain dark recessed slate-blue glass.
+        // True night (AmbientLightSkyContribution < 0.05): selective warm-amber upper windows + subtle warm trim spill.
         public void SetNightShopGlow(bool night)
         {
+            var worldEnv = _root?.GetParent()?.GetNodeOrNull<WorldEnvironment>("WorldEnvironment");
+            bool trueNight = night && (worldEnv?.Environment == null || worldEnv.Environment.AmbientLightSkyContribution < 0.05f);
             if (_shopInteriorMat != null)
             {
                 _shopInteriorMat.EmissionEnergyMultiplier = night ? 0.38f : 0.0f;
@@ -29,15 +32,15 @@ namespace Zombera.GodotSpike
             if (_shopDoorLiteMat != null)
                 _shopDoorLiteMat.EmissionEnergyMultiplier = night ? 0.72f : 0.24f;
             if (_shopShowcaseBackMat != null)
-                _shopShowcaseBackMat.EmissionEnergyMultiplier = night ? 0.62f : 0.38f;
+                _shopShowcaseBackMat.EmissionEnergyMultiplier = night ? 0.24f : 0.10f;
             if (_shopUpperWinMat != null)
             {
-                _shopUpperWinMat.AlbedoColor = night ? new Color(0.88f, 0.74f, 0.50f) : new Color(0.18f, 0.23f, 0.30f);
-                _shopUpperWinMat.Roughness = night ? 0.28f : 0.12f;
-                _shopUpperWinMat.EmissionEnergyMultiplier = night ? 0.42f : 0.0f;
+                _shopUpperWinMat.AlbedoColor = trueNight ? new Color(0.90f, 0.76f, 0.52f) : new Color(0.16f, 0.21f, 0.28f);
+                _shopUpperWinMat.Roughness = trueNight ? 0.28f : 0.12f;
+                _shopUpperWinMat.EmissionEnergyMultiplier = trueNight ? 0.50f : 0.0f;
             }
             if (_shopUpperTrimMat != null)
-                _shopUpperTrimMat.EmissionEnergyMultiplier = night ? 0.24f : 0.0f;
+                _shopUpperTrimMat.EmissionEnergyMultiplier = trueNight ? 0.26f : 0.0f;
             if (_shopWindowGlowMat != null)
             {
                 _shopWindowGlowMat.AlbedoColor = night ? new Color(0.92f, 0.80f, 0.62f, 1.0f) : Colors.White;
@@ -77,7 +80,12 @@ namespace Zombera.GodotSpike
             {
                 var b = _scene.Buildings[bIdx];
                 if (hasCut && (b.X - cutX) * (b.X - cutX) + (b.Z - cutZ) * (b.Z - cutZ) < 24f * 24f) continue;
-                if (!IsShopfront(b.Use) || b.Width < 4f || b.Depth < 4f) continue;
+                if (b.Width < 4f || b.Depth < 4f) continue;
+                if (!IsShopfront(b.Use))
+                {
+                    TryEmitNonRecessedCommercialCornerUpperRow(b, heightTiers[bIdx], townX, townZ, buf, up);
+                    continue;
+                }
                 var near = ResidentialPodiumGrader.FindNearestRoad(_scene, b.X, b.Z);
                 if (near == null) continue;
                 var road = near.Value;
@@ -127,7 +135,7 @@ namespace Zombera.GodotSpike
                     EmitBusinessEntrance(cx, gy, cz, wRight, wOut, word, in arch, buf);
                     EmitBrightEntranceOverlay(cx, gy, cz, wRight, wOut, in arch, buf, doorLiteXf, doorLiteCol);
                     EmitBusinessDisplayWindows(cx, gy, cz, w.wide, wRight, wOut, word, in arch, buf);
-                    EmitShowcaseWarmBackingAndProduce(cx, gy, cz, w.wide, wRight, wOut, word, in arch, up);
+                    EmitShowcaseWarmBackingAndProduce(cx, gy, cz, w.wide, wRight, wOut, word, in arch, buf, up);
                     float wallToRoadEdge = (rdx * nx + rdz * nz) - road.HalfWidth - w.half;
                     EmitLowSidewalkAndStairs(cx, gy, cz, w.wide, wallToRoadEdge, wRight, wOut, word, in arch, buf);
                     TryStageAbandonedCurbsideVignette(cx, cz, w.wide, wallToRoadEdge, road.HalfWidth, wRight, wOut, word, townX, townZ, abandonedAnchors, cartAnchors, buf);
@@ -214,11 +222,11 @@ namespace Zombera.GodotSpike
             if (doorLiteXf.Count > 0)
                 _shopDoorLiteMat = AddColoredPool("ShopEntranceDoorLites", doorLiteXf, doorLiteCol, emissionE: 0.24f, emission: new Color(0.92f, 0.78f, 0.52f), rough: 0.42f, metal: 0.04f);
             if (up.ShowcaseBack.Count > 0)
-                _shopShowcaseBackMat = AddColoredPool("ShopShowcaseBacking", up.ShowcaseBack, up.ShowcaseBackCol, emissionE: 0.38f, emission: new Color(0.96f, 0.90f, 0.78f), rough: 0.62f, metal: 0.04f);
+                _shopShowcaseBackMat = AddColoredPool("ShopShowcaseBacking", up.ShowcaseBack, up.ShowcaseBackCol, emissionE: 0.10f, emission: new Color(0.72f, 0.64f, 0.52f), rough: 0.78f, metal: 0.04f);
             if (up.UpperWin.Count > 0)
             {
-                _shopUpperWinMat = AddChunkedColoredPool("ShopUpperFloorWindows", up.UpperWin, up.UpperWinCol, emissionE: 0.0f, emission: new Color(0.88f, 0.66f, 0.34f), rough: 0.12f, metal: 0.16f, visibleM: 260f);
-                _shopUpperWinMat.AlbedoColor = new Color(0.18f, 0.23f, 0.30f);
+                _shopUpperWinMat = AddChunkedColoredPool("ShopUpperFloorWindows", up.UpperWin, up.UpperWinCol, emissionE: 0.0f, emission: new Color(0.92f, 0.68f, 0.34f), rough: 0.12f, metal: 0.16f, visibleM: 260f);
+                _shopUpperWinMat.AlbedoColor = new Color(0.16f, 0.21f, 0.28f);
             }
             if (up.UpperTrim.Count > 0)
                 _shopUpperTrimMat = AddChunkedColoredPool("ShopUpperTrim", up.UpperTrim, up.UpperTrimCol, emissionE: 0.0f, emission: new Color(0.38f, 0.31f, 0.22f), rough: 0.78f, metal: 0.08f, visibleM: 260f);
