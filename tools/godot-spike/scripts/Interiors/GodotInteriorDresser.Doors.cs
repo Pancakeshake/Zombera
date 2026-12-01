@@ -145,7 +145,8 @@ namespace Zombera.GodotSpike
             for (var i = _detectedDoors.Count - 1; i >= 0; i--)
             {
                 var d = _detectedDoors[i];
-                var valid = d.Width >= 0.55f && d.Width <= 2.35f && d.Thickness <= 0.48f && (d.MaxY - d.MinY) >= 1.15f;
+                var valid = d.Width >= 0.55f && d.Width <= 2.35f && d.Thickness <= 0.48f && (d.MaxY - d.MinY) >= 1.15f
+                    && (_kitFloorTris.Count == 0 || IsPointInKitFloor(d.CenterX, d.CenterZ));
                 if (!valid) _detectedDoors.RemoveAt(i);
             }
         }

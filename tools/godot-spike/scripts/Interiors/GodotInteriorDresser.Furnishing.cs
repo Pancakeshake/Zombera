@@ -99,12 +99,15 @@ namespace Zombera.GodotSpike
             var maxZ = _hasKitBounds ? MathF.Min(limZ, _kitMaxZ - 0.34f) : limZ - 0.08f;
             var x0 = MathF.Max(minX, cx - rw * 0.5f); var x1 = MathF.Min(maxX, cx + rw * 0.5f);
             var z0 = MathF.Max(minZ, cz - rd * 0.5f); var z1 = MathF.Min(maxZ, cz + rd * 0.5f);
-            var cw = x1 - x0; var cd = z1 - z0;
-            if (cw >= 0.4f && cd >= 0.4f)
+            if (TryClipRectToKitFloor(ref x0, ref x1, ref z0, ref z1, rw, rd))
             {
-                var midX = (x0 + x1) * 0.5f; var midZ = (z0 + z1) * 0.5f;
-                EmitSlab(ref cursor, bRot, origin, new Vector3(midX, floorY, midZ), new Vector3(cw, 0.014f, cd), TerrazzoLight);
-                PlaceSalesFloorTiledOverlay(bRot, origin, new Vector3(midX, floorY + 0.011f, midZ), cw, cd);
+                var cw = x1 - x0; var cd = z1 - z0;
+                if (cw >= 0.4f && cd >= 0.4f)
+                {
+                    var midX = (x0 + x1) * 0.5f; var midZ = (z0 + z1) * 0.5f;
+                    EmitSlab(ref cursor, bRot, origin, new Vector3(midX, floorY, midZ), new Vector3(cw, 0.014f, cd), TerrazzoLight);
+                    PlaceSalesFloorTiledOverlay(bRot, origin, new Vector3(midX, floorY + 0.011f, midZ), cw, cd);
+                }
             }
             EmitEntranceWelcomeMatDetail(ref cursor, bRot, origin, cx, cz, rw, rd, floorY, limX, limZ);
         }
@@ -138,13 +141,14 @@ namespace Zombera.GodotSpike
             ref int cursor, Basis bRot, Vector3 origin, float lx, float ly, float lz,
             float sx, float sy, float sz, Color col, float limX, float limZ)
         {
-            var minX = _hasKitBounds ? MathF.Max(-limX, _kitMinX + 0.28f) : -limX;
-            var maxX = _hasKitBounds ? MathF.Min(limX, _kitMaxX - 0.28f) : limX;
-            var minZ = _hasKitBounds ? MathF.Max(-limZ, _kitMinZ + 0.28f) : -limZ;
-            var maxZ = _hasKitBounds ? MathF.Min(limZ, _kitMaxZ - 0.28f) : limZ;
+            var minX = _hasKitBounds ? MathF.Max(-limX, _kitMinX + 0.30f) : -limX;
+            var maxX = _hasKitBounds ? MathF.Min(limX, _kitMaxX - 0.30f) : limX;
+            var minZ = _hasKitBounds ? MathF.Max(-limZ, _kitMinZ + 0.30f) : -limZ;
+            var maxZ = _hasKitBounds ? MathF.Min(limZ, _kitMaxZ - 0.30f) : limZ;
             var x0 = MathF.Max(minX, lx - sx * 0.5f); var x1 = MathF.Min(maxX, lx + sx * 0.5f);
             var z0 = MathF.Max(minZ, lz - sz * 0.5f); var z1 = MathF.Min(maxZ, lz + sz * 0.5f);
-            if (x1 - x0 < 0.06f || z1 - z0 < 0.06f) return;
+            if (!TryClipRectToKitFloor(ref x0, ref x1, ref z0, ref z1, sx, sz)) return;
+            if (x1 - x0 <= 0.02f || z1 - z0 <= 0.02f) return;
             EmitSlab(ref cursor, bRot, origin, new Vector3((x0 + x1) * 0.5f, ly, (z0 + z1) * 0.5f), new Vector3(x1 - x0, sy, z1 - z0), col);
         }
 

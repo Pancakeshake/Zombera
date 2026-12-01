@@ -160,6 +160,42 @@ namespace Zombera.GodotSpike
                 && IsPointInKitFloor(cx - px, cz + pz) && IsPointInKitFloor(cx + px, cz + pz);
         }
 
+        private bool TryClipRectToKitFloor(ref float x0, ref float x1, ref float z0, ref float z1, float origW, float origD)
+        {
+            if (_kitFloorTris.Count == 0) return true;
+            const float pad = 0.08f;
+            const float step = 0.12f;
+            var minW = origW >= 0.35f ? 0.16f : 0.022f;
+            var minD = origD >= 0.35f ? 0.16f : 0.022f;
+
+            for (var iter = 0; iter < 48; iter++)
+            {
+                if (x1 - x0 < minW || z1 - z0 < minD) return false;
+                var mx = 0.5f * (x0 + x1); var mz = 0.5f * (z0 + z1);
+                var bl = IsPointInKitFloor(x0 - pad, z0 - pad);
+                var br = IsPointInKitFloor(x1 + pad, z0 - pad);
+                var tl = IsPointInKitFloor(x0 - pad, z1 + pad);
+                var tr = IsPointInKitFloor(x1 + pad, z1 + pad);
+                var ml = IsPointInKitFloor(x0 - pad, mz);
+                var mr = IsPointInKitFloor(x1 + pad, mz);
+                var mb = IsPointInKitFloor(mx, z0 - pad);
+                var mt = IsPointInKitFloor(mx, z1 + pad);
+                if (bl && br && tl && tr && ml && mr && mb && mt && IsPointInKitFloor(mx, mz)) return true;
+
+                var cL = (bl ? 0 : 1) + (ml ? 0 : 1) + (tl ? 0 : 1);
+                var cR = (br ? 0 : 1) + (mr ? 0 : 1) + (tr ? 0 : 1);
+                var cB = (bl ? 0 : 1) + (mb ? 0 : 1) + (br ? 0 : 1);
+                var cT = (tl ? 0 : 1) + (mt ? 0 : 1) + (tr ? 0 : 1);
+                var maxBad = Math.Max(Math.Max(cL, cR), Math.Max(cB, cT));
+                if (maxBad == 0) return false;
+                if (cL == maxBad) x0 += step;
+                if (cR == maxBad) x1 -= step;
+                if (cB == maxBad) z0 += step;
+                if (cT == maxBad) z1 -= step;
+            }
+            return false;
+        }
+
         private bool IsPointInKitFloor(float px, float pz)
         {
             for (var i = 0; i < _kitFloorTris.Count; i++)
