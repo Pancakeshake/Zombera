@@ -123,10 +123,23 @@ namespace Zombera.GodotSpike
             // Anti-solar cool sky-bounce fill: SDFGI overrides AmbientLightColor on shaded opaque walls, so a
             // zero-shadow directional from the opposite hemisphere is what actually lights the golden-hour house
             // fronts and inner boundary wall without washing the sunlit golden roofs or softening the sun shadows.
-            var skyFillOn = IsDay && weather != WeatherPreset.Storm && sunset > 0.05f;
-            _skyFill.Visible = skyFillOn;
-            _skyFill.LightEnergy = skyFillOn ? 0.56f * sunset : 0f;
-            if (skyFillOn) _skyFill.RotationDegrees = new Vector3(-38f, _sunYaw + 180f, 0f);
+            // Day (Defect #5): anti-solar cool sky-bounce fill lifts MARKET's shaded awning, stair risers & rack legs.
+            // Night (Defect #14): oblique cool blue-slate moon/sky bounce separates right-hand upper facades from shadow.
+            var dayFill = IsDay && weather != WeatherPreset.Storm;
+            _skyFill.Visible = dayFill || !IsDay;
+            if (dayFill)
+            {
+                _skyFill.LightColor = new Color(0.64f, 0.74f, 0.94f);
+                _skyFill.LightEnergy = 0.36f + 0.08f * sunset;
+                _skyFill.RotationDegrees = new Vector3(-31f, _sunYaw + 180f, 0f);
+                _sun.LightEnergy *= 0.96f; // trim direct sun so the added fill keeps sunlit road exposure fixed
+            }
+            else if (!IsDay)
+            {
+                _skyFill.LightColor = new Color(0.52f, 0.60f, 0.74f);
+                _skyFill.LightEnergy = 0.22f;
+                _skyFill.RotationDegrees = new Vector3(-22f, 128f, 0f);
+            }
             ApplyFog(sunset, weather);
             _env.Sky.SkyMaterial = weather == WeatherPreset.Storm ? _stormSky : _sky;
             _sky.GroundColor = weather == WeatherPreset.Storm
