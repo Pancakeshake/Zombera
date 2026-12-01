@@ -130,10 +130,26 @@ namespace Zombera.GodotSpike
                 buf[o] = t.Basis.X.X; buf[o + 1] = t.Basis.Y.X; buf[o + 2] = t.Basis.Z.X; buf[o + 3] = t.Origin.X;
                 buf[o + 4] = t.Basis.X.Y; buf[o + 5] = t.Basis.Y.Y; buf[o + 6] = t.Basis.Z.Y; buf[o + 7] = t.Origin.Y;
                 buf[o + 8] = t.Basis.X.Z; buf[o + 9] = t.Basis.Y.Z; buf[o + 10] = t.Basis.Z.Z; buf[o + 11] = t.Origin.Z;
-                var tint = BuildingKitMatcher.WallTints[Math.Clamp(_assign[i].Tint, 0, BuildingKitMatcher.WallTints.Length - 1)];
-                buf[o + 12] = tint.R; buf[o + 13] = tint.G; buf[o + 14] = tint.B; buf[o + 15] = 1f;
+                var tint = BuildingKitMatcher.ResolveWallTint(_assign[i].Tint);
+                buf[o + 12] = tint.R; buf[o + 13] = tint.G; buf[o + 14] = tint.B;
+                buf[o + 15] = RoofStyleCustomAlpha(i);
             }
             mm.Buffer = buf;
+        }
+
+        // Encode 6 distinct commercial flat-roof finishes in INSTANCE_CUSTOM.a (0.083..0.917); residential/gabled stays 1.0.
+        private float RoofStyleCustomAlpha(int i)
+        {
+            ref readonly var b = ref _recs[i];
+            ref readonly var a = ref _assign[i];
+            if (b.District == 0 || a.Kit < 0) return 1f;
+            if (b.UseId is 4 or 8 or 19 or 20) return 1f;
+            var name = _lib.Entries[a.Kit].Name;
+            if (BuildingKitMatcher.IsGabledKitName(name) || name.Contains("gas", StringComparison.OrdinalIgnoreCase))
+                return 1f;
+            var slot = ((a.RoofVariant % BuildingKitMatcher.CommercialRoofVariants) + BuildingKitMatcher.CommercialRoofVariants)
+                       % BuildingKitMatcher.CommercialRoofVariants;
+            return (slot + 0.5f) / BuildingKitMatcher.CommercialRoofVariants;
         }
 
         private Transform3D KitTransform(int i)
@@ -158,9 +174,11 @@ namespace Zombera.GodotSpike
         {
             ref readonly var b = ref _recs[i];
             ref readonly var a = ref _assign[i];
+            var quarterTurn = MathF.Abs(MathF.Sin(a.YawOffsetRad)) > 0.5f;
             var h = Math.Clamp(b.H * MathF.Max(0.45f, a.HeightMod), 3f, 160f);
-            var basis = new Basis(Vector3.Up, b.YawRad + a.YawOffsetRad) *
-                        Basis.FromScale(new Vector3(MathF.Max(2f, b.W * MathF.Max(0.55f, a.WidthMod)), h, MathF.Max(2f, b.D * MathF.Max(0.55f, a.DepthMod))));
+            var w = MathF.Max(2f, (quarterTurn ? b.D : b.W) * MathF.Max(0.55f, a.WidthMod));
+            var d = MathF.Max(2f, (quarterTurn ? b.W : b.D) * MathF.Max(0.55f, a.DepthMod));
+            var basis = new Basis(Vector3.Up, b.YawRad + a.YawOffsetRad) * Basis.FromScale(new Vector3(w, h, d));
             return new Transform3D(basis, new Vector3(b.Cx + a.OffsetX, a.FloorY, b.Cz + a.OffsetZ));
         }
     }

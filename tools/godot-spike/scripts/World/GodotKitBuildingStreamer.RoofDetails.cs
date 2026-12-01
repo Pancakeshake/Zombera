@@ -1,6 +1,7 @@
-// GodotKitBuildingStreamer.RoofDetails.cs — GPU-instanced commercial rooftop architectural variety
-// (stairwell penthouses, stepped parapet crowns, HVAC chiller arrays, exhaust vents, clerestory
-// skylights, and comms masts) so adjacent flat commercial roofs never clone-repeat in day or night.
+// GodotKitBuildingStreamer.RoofDetails.cs — GPU-instanced commercial rooftop architectural diversity
+// (6 neighbor-avoided strictly-inset archetypes: low-slope metal monitor, dark-blue solar arrays,
+// asymmetric stairwell penthouse, galvanized water-tank + chillers, slim smoked-glass clerestory,
+// and clean minimal mast roof). Every MultiMesh color converts sRGB -> Linear inline.
 
 using System;
 using System.Collections.Generic;
@@ -27,25 +28,25 @@ namespace Zombera.GodotSpike
             {
                 VertexColorUseAsAlbedo = true,
                 AlbedoColor = Colors.White,
-                Roughness = 0.88f,
-                Metallic = 0.04f,
+                Roughness = 0.86f,
+                Metallic = 0.05f,
             };
             var metalMat = new StandardMaterial3D
             {
                 VertexColorUseAsAlbedo = true,
                 AlbedoColor = Colors.White,
-                Roughness = 0.52f,
-                Metallic = 0.45f,
+                Roughness = 0.44f,
+                Metallic = 0.42f,
             };
             _skylightMat = new StandardMaterial3D
             {
                 VertexColorUseAsAlbedo = true,
                 AlbedoColor = Colors.White,
-                Roughness = 0.25f,
-                Metallic = 0.15f,
+                Roughness = 0.16f,
+                Metallic = 0.25f,
                 EmissionEnabled = true,
                 Emission = new Color(1.0f, 0.78f, 0.46f),
-                EmissionEnergyMultiplier = 0.15f,
+                EmissionEnergyMultiplier = 0.02f,
             };
 
             _penthousePool = NewRoofDetailPool("RoofPenthouses", masonryMat);
@@ -69,7 +70,7 @@ namespace Zombera.GodotSpike
         private void SetRoofDetailsNight(float night)
         {
             if (_skylightMat != null)
-                _skylightMat.EmissionEnergyMultiplier = Mathf.Lerp(0.08f, 1.35f, Math.Clamp(night, 0f, 1f));
+                _skylightMat.EmissionEnergyMultiplier = Mathf.Lerp(0.02f, 1.25f, Math.Clamp(night, 0f, 1f));
         }
 
         private void WriteRoofDetails()
@@ -96,7 +97,7 @@ namespace Zombera.GodotSpike
             ref readonly var b = ref _recs[i];
             ref readonly var a = ref _assign[i];
             if (b.District == 0 || a.Kit < 0) return;
-            if (b.UseId is 4 or 8 or 19 or 20) return; // skip gas-station canopies, churches, parks, water towers
+            if (b.UseId is 4 or 8 or 19 or 20) return;
             if (b.W < 6.0f || b.D < 6.0f || b.H < 3.6f || b.H > 32f) return;
 
             var e = _lib.Entries[a.Kit];
@@ -109,95 +110,102 @@ namespace Zombera.GodotSpike
             var sx = effW / MathF.Max(0.1f, e.Width);
             var sz = effD / MathF.Max(0.1f, e.Depth);
             var sy = (sx + sz) * 0.5f * MathF.Max(0.45f, a.HeightMod);
-            var wallH = e.Height * sy;
-            var roofY = a.FloorY + wallH - 0.25f;
+            var roofY = a.FloorY + e.Height * sy - 0.22f;
 
             var rot = new Basis(Vector3.Up, b.YawRad + MathF.PI + a.YawOffsetRad);
             var origin = new Vector3(b.Cx + a.OffsetX, roofY, b.Cz + a.OffsetZ);
-            var hw = effW * 0.5f;
-            var hd = effD * 0.5f;
             var sideSign = ((i & 1) == 0) ? 1f : -1f;
 
-            var concreteTone = (i % 3) switch
+            // Strictly inset safe zone (<= 56% of effW/effD) so L-shaped/recessed-corner kits never show overhanging boxes.
+            var safeW = effW * 0.54f;
+            var safeD = effD * 0.54f;
+
+            var masonryTone = (i % 4) switch
             {
-                0 => new Color(0.36f, 0.35f, 0.34f),
-                1 => new Color(0.44f, 0.41f, 0.37f),
-                _ => new Color(0.30f, 0.31f, 0.34f),
+                0 => new Color(0.52f, 0.36f, 0.30f), // heritage terracotta brick
+                1 => new Color(0.56f, 0.50f, 0.42f), // warm sandstone
+                2 => new Color(0.36f, 0.39f, 0.42f), // slate masonry
+                _ => new Color(0.42f, 0.44f, 0.39f), // weathered sage concrete
             };
-            var hvacTone = (i % 2 == 0) ? new Color(0.56f, 0.58f, 0.60f) : new Color(0.46f, 0.49f, 0.52f);
+            var metalTone = (i % 3) switch
+            {
+                0 => new Color(0.56f, 0.59f, 0.63f), // galvanized zinc
+                1 => new Color(0.30f, 0.36f, 0.43f), // blue-slate steel
+                _ => new Color(0.44f, 0.46f, 0.48f), // matte duct steel
+            };
 
-            AddRoofVariantFixture(a.RoofVariant, origin, rot, effW, effD, hw, hd, sideSign, concreteTone, hvacTone);
-            if (MathF.Max(effW, effD) >= 20f)
-                AddLongCommercialArticulation(i, origin, rot, effW, effD, wallH, concreteTone);
+            var slot = ((a.RoofVariant % BuildingKitMatcher.CommercialRoofVariants) + BuildingKitMatcher.CommercialRoofVariants)
+                       % BuildingKitMatcher.CommercialRoofVariants;
+            EmitRoofArchetype(slot, origin, rot, safeW, safeD, sideSign, masonryTone, metalTone);
         }
 
-        private void AddRoofVariantFixture(
-            int variant, Vector3 origin, Basis rot, float w, float d, float hw, float hd, float sideSign,
-            Color concreteTone, Color hvacTone)
+        private void EmitRoofArchetype(
+            int slot, Vector3 origin, Basis rot, float safeW, float safeD, float sideSign,
+            Color masonryTone, Color metalTone)
         {
-            switch (variant % 5)
+            switch (slot)
             {
-                case 0: // Stairwell penthouse bulkhead + twin HVAC chillers
-                    AddLocalBox(_penthouseBoxes, origin, rot, new Vector3(sideSign * hw * 0.42f, 1.05f, -hd * 0.32f), new Vector3(MathF.Min(3.4f, w * 0.32f), 2.1f, MathF.Min(3.8f, d * 0.34f)), concreteTone);
-                    AddLocalBox(_hvacBoxes, origin, rot, new Vector3(-sideSign * hw * 0.34f, 0.48f, hd * 0.22f), new Vector3(1.7f, 0.96f, 1.3f), hvacTone);
-                    AddLocalBox(_hvacBoxes, origin, rot, new Vector3(-sideSign * hw * 0.34f, 0.42f, -hd * 0.10f), new Vector3(1.4f, 0.84f, 1.1f), hvacTone);
-                    break;
-                case 1: // Central clerestory skylight monitor + dual exhaust vents
-                    AddLocalBox(_penthouseBoxes, origin, rot, new Vector3(0f, 0.35f, 0f), new Vector3(w * 0.48f, 0.70f, d * 0.30f), concreteTone);
-                    AddLocalBox(_skylightBoxes, origin, rot, new Vector3(0f, 0.64f, 0f), new Vector3(w * 0.42f, 0.26f, d * 0.24f), new Color(0.76f, 0.68f, 0.54f));
-                    AddLocalBox(_hvacBoxes, origin, rot, new Vector3(sideSign * hw * 0.55f, 0.40f, -hd * 0.45f), new Vector3(0.85f, 0.80f, 0.85f), hvacTone);
-                    break;
-                case 2: // Raised front parapet false-front crown (inset cleanly inside outer wall) + mechanical housing
-                    AddLocalBox(_penthouseBoxes, origin, rot, new Vector3(0f, 0.62f, hd * 0.78f), new Vector3(w * 0.86f, 1.24f, 0.70f), concreteTone);
-                    AddLocalBox(_hvacBoxes, origin, rot, new Vector3(sideSign * hw * 0.38f, 0.72f, -hd * 0.36f), new Vector3(2.1f, 1.44f, 1.8f), hvacTone);
-                    break;
-                case 3: // Industrial triple HVAC chiller array + galvanized duct spine
-                    AddLocalBox(_hvacBoxes, origin, rot, new Vector3(-hw * 0.35f, 0.52f, 0f), new Vector3(1.6f, 1.04f, 1.4f), hvacTone);
-                    AddLocalBox(_hvacBoxes, origin, rot, new Vector3(0f, 0.52f, 0.35f), new Vector3(1.5f, 1.04f, 1.3f), hvacTone);
-                    AddLocalBox(_hvacBoxes, origin, rot, new Vector3(hw * 0.35f, 0.44f, -0.35f), new Vector3(1.3f, 0.88f, 1.2f), hvacTone);
-                    AddLocalBox(_hvacBoxes, origin, rot, new Vector3(0f, 0.32f, -hd * 0.34f), new Vector3(w * 0.58f, 0.48f, 0.52f), new Color(0.52f, 0.54f, 0.56f));
-                    break;
-                default: // Rear mechanical mezzanine + slim rooftop mast & service box
-                    AddLocalBox(_penthouseBoxes, origin, rot, new Vector3(-sideSign * hw * 0.25f, 0.80f, -hd * 0.34f), new Vector3(MathF.Min(4.2f, w * 0.42f), 1.60f, MathF.Min(3.2f, d * 0.32f)), concreteTone);
-                    AddLocalBox(_hvacBoxes, origin, rot, new Vector3(sideSign * hw * 0.46f, 1.65f, -hd * 0.48f), new Vector3(0.18f, 3.30f, 0.18f), new Color(0.42f, 0.44f, 0.48f));
-                    AddLocalBox(_hvacBoxes, origin, rot, new Vector3(sideSign * hw * 0.36f, 0.42f, hd * 0.28f), new Vector3(1.2f, 0.84f, 1.0f), hvacTone);
-                    break;
-            }
-        }
-
-        private static readonly float[] BayFracs = { -0.18f, 0.18f };
-
-        // Segment long commercial blocks (>= 20 m) with stepped parapet bay dividers & exterior pilasters so no monolithic slab forms.
-        private void AddLongCommercialArticulation(
-            int index, Vector3 origin, Basis rot, float effW, float effD, float wallH, Color baseTone)
-        {
-            var trimTone = (index % 2 == 0)
-                ? new Color(baseTone.R * 0.82f, baseTone.G * 0.80f, baseTone.B * 0.78f)
-                : new Color(0.28f, 0.29f, 0.32f);
-            var pilasterH = MathF.Max(2.8f, wallH - 0.35f);
-            var pilasterY = -wallH * 0.5f + 0.12f;
-
-            if (effW >= effD)
-            {
-                foreach (var frac in BayFracs)
+                case 0: // Low-slope stepped corrugated metal hipped monitor cap + compact exhaust stack
                 {
-                    var x = effW * frac;
-                    AddLocalBox(_penthouseBoxes, origin, rot, new Vector3(x, 0.48f, 0f), new Vector3(0.42f, 0.96f, effD * 0.92f), trimTone);
-                    AddLocalBox(_penthouseBoxes, origin, rot, new Vector3(x, pilasterY, effD * 0.5f + 0.04f), new Vector3(0.44f, pilasterH, 0.22f), trimTone);
-                    AddLocalBox(_penthouseBoxes, origin, rot, new Vector3(x, pilasterY, -effD * 0.5f - 0.04f), new Vector3(0.44f, pilasterH, 0.22f), trimTone);
+                    var capW = MathF.Min(safeW * 0.88f, 9.5f);
+                    var capD = MathF.Min(safeD * 0.78f, 6.2f);
+                    AddLocalBox(_hvacBoxes, origin, rot, new Vector3(0f, 0.28f, 0f), new Vector3(capW, 0.56f, capD), metalTone);
+                    AddLocalBox(_hvacBoxes, origin, rot, new Vector3(0f, 0.64f, 0f), new Vector3(capW * 0.72f, 0.36f, capD * 0.66f), metalTone * 0.90f);
+                    AddLocalBox(_hvacBoxes, origin, rot, new Vector3(sideSign * safeW * 0.34f, 0.55f, -safeD * 0.26f), new Vector3(0.48f, 1.10f, 0.48f), new Color(0.28f, 0.30f, 0.33f));
+                    break;
                 }
-                AddLocalBox(_penthouseBoxes, origin, rot, new Vector3(0f, 0.44f, effD * 0.46f), new Vector3(effW * 0.32f, 0.88f, 0.42f), baseTone);
-                return;
+                case 1: // Modern dark-blue photovoltaic solar panel array + slim side inverter cabinet
+                {
+                    var solarBlue = new Color(0.14f, 0.20f, 0.31f);
+                    var frameGrey = new Color(0.62f, 0.65f, 0.68f);
+                    var bankW = MathF.Min(safeW * 0.84f, 8.6f);
+                    var bankD = MathF.Min(safeD * 0.26f, 1.65f);
+                    var rows = safeD >= 7.5f ? 3 : 2;
+                    for (var r = 0; r < rows; r++)
+                    {
+                        var z = (r - (rows - 1) * 0.5f) * (bankD + 1.05f);
+                        AddLocalBox(_hvacBoxes, origin, rot, new Vector3(0f, 0.14f, z), new Vector3(bankW + 0.18f, 0.14f, bankD + 0.14f), frameGrey);
+                        AddLocalBox(_hvacBoxes, origin, rot, new Vector3(0f, 0.24f, z), new Vector3(bankW, 0.10f, bankD), solarBlue);
+                    }
+                    AddLocalBox(_hvacBoxes, origin, rot, new Vector3(-sideSign * safeW * 0.34f, 0.36f, safeD * 0.34f), new Vector3(0.95f, 0.72f, 0.75f), metalTone);
+                    break;
+                }
+                case 2: // Asymmetric heritage stairwell penthouse bulkhead + twin dark-louvered exhaust fans
+                {
+                    var bw = MathF.Min(3.2f, safeW * 0.44f);
+                    var bd = MathF.Min(3.4f, safeD * 0.44f);
+                    AddLocalBox(_penthouseBoxes, origin, rot, new Vector3(sideSign * safeW * 0.24f, 0.92f, -safeD * 0.22f), new Vector3(bw, 1.84f, bd), masonryTone);
+                    AddLocalBox(_hvacBoxes, origin, rot, new Vector3(sideSign * safeW * 0.24f, 1.90f, -safeD * 0.22f), new Vector3(bw + 0.22f, 0.16f, bd + 0.22f), metalTone * 0.85f);
+                    AddLocalBox(_hvacBoxes, origin, rot, new Vector3(-sideSign * safeW * 0.26f, 0.34f, safeD * 0.20f), new Vector3(1.15f, 0.68f, 1.15f), new Color(0.28f, 0.30f, 0.34f));
+                    AddLocalBox(_hvacBoxes, origin, rot, new Vector3(-sideSign * safeW * 0.26f, 0.32f, -safeD * 0.14f), new Vector3(0.95f, 0.64f, 0.95f), new Color(0.32f, 0.34f, 0.37f));
+                    break;
+                }
+                case 3: // Compact rooftop water tank on steel stand + twin matte HVAC chillers
+                {
+                    var tankTone = new Color(0.46f, 0.50f, 0.48f);
+                    AddLocalBox(_hvacBoxes, origin, rot, new Vector3(-sideSign * safeW * 0.24f, 0.36f, -safeD * 0.20f), new Vector3(1.65f, 0.72f, 1.65f), new Color(0.28f, 0.30f, 0.32f));
+                    AddLocalBox(_hvacBoxes, origin, rot, new Vector3(-sideSign * safeW * 0.24f, 1.18f, -safeD * 0.20f), new Vector3(1.95f, 1.15f, 1.95f), tankTone);
+                    AddLocalBox(_hvacBoxes, origin, rot, new Vector3(sideSign * safeW * 0.22f, 0.42f, safeD * 0.18f), new Vector3(1.55f, 0.84f, 1.25f), metalTone);
+                    AddLocalBox(_hvacBoxes, origin, rot, new Vector3(sideSign * safeW * 0.22f, 0.38f, -safeD * 0.12f), new Vector3(1.30f, 0.76f, 1.05f), metalTone * 0.92f);
+                    break;
+                }
+                case 4: // Slim dark-framed smoked-glass clerestory strip (modest size, NEVER giant cream slab!)
+                {
+                    var cw = MathF.Min(safeW * 0.52f, 5.2f);
+                    var cd = MathF.Min(safeD * 0.28f, 2.1f);
+                    AddLocalBox(_penthouseBoxes, origin, rot, new Vector3(0f, 0.26f, 0f), new Vector3(cw + 0.36f, 0.52f, cd + 0.36f), new Color(0.26f, 0.28f, 0.31f));
+                    AddLocalBox(_skylightBoxes, origin, rot, new Vector3(0f, 0.46f, 0f), new Vector3(cw, 0.18f, cd), new Color(0.28f, 0.34f, 0.40f));
+                    AddLocalBox(_hvacBoxes, origin, rot, new Vector3(sideSign * safeW * 0.32f, 0.34f, -safeD * 0.28f), new Vector3(0.95f, 0.68f, 0.85f), metalTone);
+                    break;
+                }
+                default: // Clean minimal commercial roof: tall slim antenna mast + single condenser + roof access hatch
+                {
+                    AddLocalBox(_hvacBoxes, origin, rot, new Vector3(sideSign * safeW * 0.28f, 1.55f, -safeD * 0.26f), new Vector3(0.16f, 3.10f, 0.16f), new Color(0.45f, 0.48f, 0.52f));
+                    AddLocalBox(_hvacBoxes, origin, rot, new Vector3(-sideSign * safeW * 0.22f, 0.36f, safeD * 0.16f), new Vector3(1.25f, 0.72f, 1.05f), metalTone);
+                    AddLocalBox(_penthouseBoxes, origin, rot, new Vector3(sideSign * safeW * 0.18f, 0.22f, safeD * 0.22f), new Vector3(1.15f, 0.44f, 1.15f), masonryTone);
+                    break;
+                }
             }
-
-            foreach (var frac in BayFracs)
-            {
-                var z = effD * frac;
-                AddLocalBox(_penthouseBoxes, origin, rot, new Vector3(0f, 0.48f, z), new Vector3(effW * 0.92f, 0.96f, 0.42f), trimTone);
-                AddLocalBox(_penthouseBoxes, origin, rot, new Vector3(effW * 0.5f + 0.04f, pilasterY, z), new Vector3(0.22f, pilasterH, 0.44f), trimTone);
-                AddLocalBox(_penthouseBoxes, origin, rot, new Vector3(-effW * 0.5f - 0.04f, pilasterY, z), new Vector3(0.22f, pilasterH, 0.44f), trimTone);
-            }
-            AddLocalBox(_penthouseBoxes, origin, rot, new Vector3(effW * 0.46f, 0.44f, 0f), new Vector3(0.42f, 0.88f, effD * 0.32f), baseTone);
         }
 
         private static void AddLocalBox(List<RoofBox> dst, Vector3 origin, Basis rot, Vector3 localPos, Vector3 size, Color srgb)

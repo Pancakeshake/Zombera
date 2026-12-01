@@ -12,10 +12,10 @@ namespace Zombera.GodotSpike
 {
     public sealed partial class GodotStreetscapeDresser
     {
-        private const float StallW = 2.65f, StallD = 4.30f, AisleW = 5.60f;
-        private const float ApronSidePad = 0.90f;
+        private const float StallW = 2.70f, StallD = 4.40f, AisleW = 5.60f;
+        private const float ApronSidePad = 1.05f;
         private const int StallsPerRow = 5;
-        private const float DrivewayWidthM = 6.80f;
+        private const float DrivewayWidthM = 7.00f;
         private const float ApronCarMarginM = 0.80f;
         // RoadMeshStreamBuilder strip outside carriageway HalfWidth: curb (0.28) + verge (0.88) + sidewalk (1.45) = 2.61 m.
         private const float RoadCorridorOutsideAsphaltM = 2.61f;
@@ -24,6 +24,7 @@ namespace Zombera.GodotSpike
         private const float RoadShoulderLiftM = 0.215f;     // blends flush onto ZomberaRoads asphalt (~0.18..0.20 m)
 
         private WorldSimBuildingMeta _carparkBuilding;
+        private float _carparkPullbackM; // matches BuildingKitAssigner forecourt pullback for deep >= 6 m reversing aisle
         private Vector2 _carparkOrigin;  // apron min corner (world XZ)
         private Vector2 _carparkAxisU;   // along stall rows (parallel to facade & road)
         private Vector2 _carparkAxisV;   // building -> road normal (unit, world)
@@ -45,7 +46,14 @@ namespace Zombera.GodotSpike
             var toRoad = new Vector2(road.X - b.X, road.Z - b.Z);
             SelectBuildingAlignedAxes(b, toRoad, out _carparkAxisU, out _carparkAxisV, out var halfV);
 
-            float startDist = halfV + 0.18f;
+            // Match BuildingKitAssigner's deterministic forecourt pullback so the facade sits back and opens a >= 6 m reversing aisle.
+            _carparkPullbackM = 0f;
+            var useId = BuildingKitMatcher.UseIdOf(b.Use);
+            if (BuildingKitAssigner.ComputeCommercialForecourtSetback(
+                    b.X, b.Z, b.Width, b.Depth, b.YawRad, 1, useId, _scene, out _, out var pullbackM, out _))
+                _carparkPullbackM = pullbackM;
+
+            float startDist = (halfV - _carparkPullbackM) + 0.18f;
             float distToAsphalt = MathF.Max(startDist + 7.2f, toRoad.Dot(_carparkAxisV) - road.HalfWidth);
             float totalToAsphalt = distToAsphalt - startDist;
             float totalToWalkIn = MathF.Max(5.8f, totalToAsphalt - RoadCorridorOutsideAsphaltM);
@@ -54,7 +62,7 @@ namespace Zombera.GodotSpike
             if (totalToWalkIn < 2f * StallD + AisleW)
             {
                 _carparkSingleRow = true;
-                _carparkLenV = Math.Clamp(totalToWalkIn + 0.12f, StallD + 2.4f, 11.5f);
+                _carparkLenV = Math.Clamp(totalToWalkIn + 0.12f, StallD + 2.4f, 12.2f);
             }
             else
             {
@@ -371,12 +379,13 @@ namespace Zombera.GodotSpike
             return n;
         }
 
-        // Exact OBB clearance check (1.15 m wall pad) so stalls never clip walls or get falsely rejected on long sides.
+        // Exact OBB clearance check (1.15 m wall pad) respecting the pulled-back facade of the featured carpark building.
         private bool NearOtherBuilding(float x, float z)
         {
             if (_scene?.Buildings == null) return false;
             foreach (var b in _scene.Buildings)
             {
+                if (ReferenceEquals(b, _carparkBuilding) && _carparkPullbackM > 0.01f) continue;
                 float dx = x - b.X, dz = z - b.Z;
                 float maxR = 0.5f * Mathf.Max(b.Width, b.Depth) + 2.0f;
                 if (dx * dx + dz * dz > maxR * maxR) continue;
