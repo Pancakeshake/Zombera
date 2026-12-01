@@ -251,7 +251,7 @@ namespace Zombera.GodotSpike
                 if (_fenceStyles[i].Name == prefab) return i;
             var (h, col, alpha) = prefab.Contains("Chainlink") ? (1.5f, new Color(0.55f, 0.57f, 0.58f), 0.42f)
                 : prefab.Contains("Paling") ? (1.6f, new Color(0.60f, 0.50f, 0.38f), 1f)
-                : (1.8f, new Color(0.58f, 0.54f, 0.48f), 1f);
+                : (1.8f, new Color(0.76f, 0.73f, 0.67f), 1f);  // pale cream-limestone perimeter wall reads clear of shaded house fronts (06 #10)
             var panelMat = new StandardMaterial3D { AlbedoColor = new Color(col.R, col.G, col.B, alpha), Roughness = 0.8f, CullMode = alpha < 1f ? BaseMaterial3D.CullModeEnum.Disabled : BaseMaterial3D.CullModeEnum.Back };
             if (alpha < 1f) panelMat.Transparency = BaseMaterial3D.TransparencyEnum.AlphaDepthPrePass;
             var postMat = new StandardMaterial3D { AlbedoColor = prefab.Contains("Paling") ? new Color(0.36f, 0.27f, 0.18f) : new Color(0.42f, 0.43f, 0.44f), Roughness = 0.6f };
@@ -281,7 +281,7 @@ namespace Zombera.GodotSpike
         // (a clean rail overhead in 04, and a crisp cap separating the perimeter boundary wall from shaded house fronts in 06).
         private static ArrayMesh CapPanelMesh(Material body)
         {
-            var cap = new StandardMaterial3D { AlbedoColor = new Color(0.76f, 0.73f, 0.67f), Roughness = 0.85f, ResourceName = "FenceRail" };
+            var cap = new StandardMaterial3D { AlbedoColor = new Color(0.88f, 0.85f, 0.79f), Roughness = 0.85f, ResourceName = "FenceRail" };  // crisp light coping cap tops the pale wall (06 #10)
             var mesh = new ArrayMesh();
             var bs = new SurfaceTool();
             bs.Begin(Mesh.PrimitiveType.Triangles);

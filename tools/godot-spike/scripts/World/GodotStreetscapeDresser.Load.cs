@@ -243,7 +243,7 @@ namespace Zombera.GodotSpike
             {
                 if (_fields.NearestLowBuildingH(it.X, it.Z, 40f, 12f) < 0) // wilderness hillside road, no low building near
                 {
-                    if (WarpedClearingMask(it.X, it.Z) < 0.50f) { Skip("wild-clearing-road"); return; }
+                    if (!FeatheredKeep(WarpedClearingMask(it.X, it.Z), it.X * 2.9f + 5.1f, it.Z * 3.7f - 2.4f)) { Skip("wild-clearing-road"); return; }
                     jx = it.X + (Hash2(it.X * 1.7f, it.Z * 0.9f) - 0.5f) * 24f;
                     jz = it.Z + (Hash2(it.Z * 1.3f, it.X * 2.1f) - 0.5f) * 24f;
                 }
@@ -252,7 +252,7 @@ namespace Zombera.GodotSpike
             if (!SeatClear(ref jx, ref jz, it.X, it.Z)) { Skip("wild-jitter-blocked"); return; }
             bool openSeated = _fields.RoadEdgeDist(jx, jz) >= RoadSatM;
             float mask = WarpedClearingMask(jx, jz);
-            if (openSeated && mask < 0.50f) { Skip("wild-clearing"); return; }  // 100% clear below the cross-slope meadow threshold
+            if (openSeated && !FeatheredKeep(mask, jx * 3.1f - 4.2f, jz * 2.6f + 7.7f)) { Skip("wild-clearing"); return; }  // feathered taper, 0.18 solitary floor
             EmitWildTree(jx, jz, WildSpeciesProto(jx, jz, streetProto), roadside: !openSeated);
             if (openSeated && mask > 0.53f) EmitGroveCompanions(jx, jz, streetProto);
         }
@@ -280,6 +280,17 @@ namespace Zombera.GodotSpike
             jz = z + (Hash2(z * 1.9f + 4.1f, x * 1.1f - 2.3f) - 0.5f) * 2f * RoadsideJitterM;
         }
 
+        // Smooth feathered taper over the clearing mask (smoothstep 0.24..0.68) with a 0.18 sparse solitary floor, so the
+        // woodland edge above town (01 #2) tapers in irregular pockets and lone vanguard trees always survive below the
+        // perimeter wall (06 #8) instead of a hard binary cliff. Deterministic per-point keep via a decorrelated hash.
+        private static bool FeatheredKeep(float mask, float hx, float hz)
+        {
+            float keepProb = Mathf.Clamp((mask - 0.24f) / 0.44f, 0f, 1f);
+            keepProb = keepProb * keepProb * (3f - 2f * keepProb);
+            keepProb = MathF.Max(keepProb, 0.18f);
+            return Hash2(hx, hz) <= keepProb;
+        }
+
         // Domain-warped two-octave mask (90 m warp, rotated 70 m + 32 m octaves) so clearings undulate as organic
         // meadows instead of parallel contour bands (06). Returns ~[0,1).
         private float WarpedClearingMask(float x, float z)
@@ -289,7 +300,15 @@ namespace Zombera.GodotSpike
             const float c = 0.843f, s = 0.537f;  // ~32.5 deg: non-axis-aligned so bands can't align to the row grid
             float rx = wx * c - wz * s, rz = wx * s + wz * c;
             // dominant ~170 m band -> 85-150 m cross-slope meadows; the finer octave only varies their width
-            return ValueNoise(rx, rz, 170f) * 0.70f + ValueNoise(rz + 50f, rx - 30f, 70f) * 0.30f;
+            float m = ValueNoise(rx, rz, 170f) * 0.70f + ValueNoise(rz + 50f, rx - 30f, 70f) * 0.30f;
+            // Two non-axis-aligned rotated octaves (+37 deg, -58 deg) break the right-ridge diagonal strips (06 #9) into
+            // varied-width organic groves stepping out into the central gap.
+            const float ca = 0.7986f, sa = 0.6018f;   // +37 deg
+            float ax = wx * ca - wz * sa, az = wx * sa + wz * ca;
+            const float cb = 0.5299f, sb = -0.8480f;  // -58 deg
+            float bx = wx * cb - wz * sb, bz = wx * sb + wz * cb;
+            float ripple = (ValueNoise(ax, az, 95f) - 0.5f) * 0.22f + (ValueNoise(bx, bz, 55f) - 0.5f) * 0.16f;
+            return Mathf.Clamp(m + ripple, 0f, 1f);
         }
 
         // Keep a jittered point off roads/carparks/buildings; try one alternate offset before giving up.
