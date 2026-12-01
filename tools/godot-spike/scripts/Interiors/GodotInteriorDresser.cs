@@ -103,6 +103,7 @@ namespace Zombera.GodotSpike
             _occupantIsRealGlb = glbHumanoid != null;
             _occupantMesh = CreateMultiMeshPool(_interiorsRoot, "InteriorNpcOccupants", MaxRenderedOccupants,
                 glbHumanoid ?? (Mesh)new CapsuleMesh { Radius = 0.24f, Height = 1.48f }, 0.82f, 0.0f, false, true);
+            BuildCutawayLightingNodes();
         }
 
         private void ValidateCanonicalCatalog()
@@ -153,6 +154,7 @@ namespace Zombera.GodotSpike
 
             BuildCutawayArchitecture(groundOrigin, b.YawRad, w, d, rects, centerXZ, bp.BuildingId);
             UploadActivePropsSocketsAndOccupants(groundOrigin, b.YawRad, w, d, rects, centerXZ, bp.BuildingId);
+            SyncCutawayLighting(groundOrigin, b.YawRad, w, d);
         }
 
         private float ResolveActiveFloorDeckRelY(Vector3 groundOrigin)
@@ -375,6 +377,7 @@ namespace Zombera.GodotSpike
             if (_slabMesh != null) _slabMesh.VisibleInstanceCount = 0;
             if (_socketRingMesh != null) _socketRingMesh.VisibleInstanceCount = 0;
             if (_occupantMesh != null) _occupantMesh.VisibleInstanceCount = 0;
+            ClearCutawayLighting();
         }
 
         private void HideBaselineShellForCutaway(int idx)

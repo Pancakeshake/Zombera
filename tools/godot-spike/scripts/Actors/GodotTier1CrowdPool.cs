@@ -224,11 +224,11 @@ namespace Zombera.GodotSpike
                 TryPushOutsideBuildings(_nearbyBuildings, ref wx, ref wz, 2.0f, z.Id);
                 var dx = focusX - wx; var dz = focusZ - wz;
                 var dSq = dx * dx + dz * dz;
-                // Keep ambient zombies outside the 3.4 m central showcase duel ring so they never tangle the hero/target!
-                if (totalTarget < 100 && dSq < 3.4f * 3.4f)
+                // Keep ambient zombies outside the 4.9 m central showcase skirmish arena so silhouettes stay crisp!
+                if (totalTarget < 100 && dSq < 4.9f * 4.9f)
                 {
                     var ang = dSq > 1e-3f ? MathF.Atan2(-dz, -dx) : Hash01(z.Id) * MathF.PI * 2f;
-                    var r = 3.7f + Hash01(z.Id + 29) * 1.4f;
+                    var r = 5.2f + Hash01(z.Id + 29) * 1.6f;
                     wx = focusX + MathF.Cos(ang) * r; wz = focusZ + MathF.Sin(ang) * r;
                     dx = focusX - wx; dz = focusZ - wz; dSq = dx * dx + dz * dz;
                 }
@@ -252,10 +252,24 @@ namespace Zombera.GodotSpike
             var remExtra = Math.Min(Math.Max(0, extraStressZombies), MaxTier1Zombies - written);
             for (var k = 0; k < remExtra; k++)
             {
+                var id = 10000 + k;
                 ComputeOrganicHordeSlot(k, Math.Max(1, remExtra), focusX, focusZ, timeSec, _nearbyBuildings, out var wx, out var wz, out var yaw);
+                if (totalTarget < 100)
+                {
+                    var ex = wx - focusX; var ez = wz - focusZ;
+                    if (ex * ex + ez * ez < 4.9f * 4.9f)
+                    {
+                        var ang = (ex * ex + ez * ez > 1e-3f) ? MathF.Atan2(ez, ex) : Hash01(id) * MathF.PI * 2f;
+                        var r = 5.3f + Hash01(id + 37) * 2.2f;
+                        wx = focusX + MathF.Cos(ang) * r; wz = focusZ + MathF.Sin(ang) * r;
+                    }
+                    RepelForegroundZombie(ref wx, ref wz, fgCount, id);
+                    if (fgCount < MaxForegroundTracked) { _fgPos[fgCount] = new Vector2(wx, wz); _fgVar[fgCount] = PickVariantIndex(id, wx, wz); fgCount++; }
+                    yaw = MathF.Atan2(focusX - wx, focusZ - wz);
+                }
                 var scaleY = 0.90f + Hash01(k * 17 + 5) * 0.18f;
                 var scaleXZ = 0.92f + Hash01(k * 31 + 11) * 0.16f;
-                WriteZombieToVariant(PickVariantIndex(10000 + k, wx, wz), wx, 0f, wz, yaw, 2.3f, 10000 + k, scaleXZ, scaleY, terrain, surface, timeSec, PickHordeZombieTint(10000 + k, (k & 3) == 0));
+                WriteZombieToVariant(PickVariantIndex(id, wx, wz), wx, 0f, wz, yaw, 2.3f, id, scaleXZ, scaleY, terrain, surface, timeSec, PickHordeZombieTint(id, (k & 3) == 0));
             }
             return FlushZombieBatches();
         }
