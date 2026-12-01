@@ -308,7 +308,10 @@ namespace Zombera.GodotSpike
             const float cb = 0.5299f, sb = -0.8480f;  // -58 deg
             float bx = wx * cb - wz * sb, bz = wx * sb + wz * cb;
             float ripple = (ValueNoise(ax, az, 95f) - 0.5f) * 0.22f + (ValueNoise(bx, bz, 55f) - 0.5f) * 0.16f;
-            return Mathf.Clamp(m + ripple, 0f, 1f);
+            // Cross-slope valley carving: 35-65 m grassy glades cut straight DOWN across both horizontal ridge
+            // strips (06 #10), so no long parallel tree band can climb the right ridge. fbm (m) jitters their edges.
+            float crossBand = 0.5f + 0.5f * MathF.Sin(wx * 0.022f + wz * 0.008f + 1.8f * m);
+            return Mathf.Clamp((m + ripple) * crossBand, 0f, 1f);
         }
 
         // Keep a jittered point off roads/carparks/buildings; try one alternate offset before giving up.

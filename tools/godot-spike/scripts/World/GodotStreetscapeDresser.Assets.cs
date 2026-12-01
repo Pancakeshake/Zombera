@@ -250,7 +250,7 @@ namespace Zombera.GodotSpike
             for (var i = 0; i < _fenceStyles.Count; i++)
                 if (_fenceStyles[i].Name == prefab) return i;
             var (h, col, alpha) = prefab.Contains("Chainlink") ? (1.5f, new Color(0.55f, 0.57f, 0.58f), 0.42f)
-                : prefab.Contains("Paling") ? (1.6f, new Color(0.60f, 0.50f, 0.38f), 1f)
+                : prefab.Contains("Paling") ? (1.18f, new Color(0.68f, 0.58f, 0.46f), 1f)
                 : (1.8f, new Color(0.76f, 0.73f, 0.67f), 1f);  // pale cream-limestone perimeter wall reads clear of shaded house fronts (06 #10)
             var panelMat = new StandardMaterial3D { AlbedoColor = new Color(col.R, col.G, col.B, alpha), Roughness = 0.8f, CullMode = alpha < 1f ? BaseMaterial3D.CullModeEnum.Disabled : BaseMaterial3D.CullModeEnum.Back };
             if (alpha < 1f) panelMat.Transparency = BaseMaterial3D.TransparencyEnum.AlphaDepthPrePass;
@@ -283,10 +283,20 @@ namespace Zombera.GodotSpike
         {
             var cap = new StandardMaterial3D { AlbedoColor = new Color(0.88f, 0.85f, 0.79f), Roughness = 0.85f, ResourceName = "FenceRail" };  // crisp light coping cap tops the pale wall (06 #10)
             var mesh = new ArrayMesh();
-            var bs = new SurfaceTool();
-            bs.Begin(Mesh.PrimitiveType.Triangles);
-            bs.AppendFrom(new BoxMesh { Size = new Vector3(1f, 0.92f, 1f) }, 0, new Transform3D(Basis.Identity, new Vector3(0f, -0.04f, 0f)));
-            bs.Commit(mesh);
+            // Build the pale body box from BoxMesh arrays and tilt the 4 vertical side-face normals toward the sky
+            // (n + Up*0.5): from a 62 deg overhead pitch the sun-shaded west side renders pitch-black with a flat
+            // side normal and spikes past the cap (04 #7); the lift lets it catch soft overhead sky light.
+            var arr = new BoxMesh { Size = new Vector3(1f, 0.92f, 1f) }.SurfaceGetArrays(0);
+            var verts = arr[(int)Mesh.ArrayType.Vertex].As<Vector3[]>();
+            var norms = arr[(int)Mesh.ArrayType.Normal].As<Vector3[]>();
+            for (int vi = 0; vi < verts.Length; vi++)
+            {
+                verts[vi] += new Vector3(0f, -0.04f, 0f);
+                if (MathF.Abs(norms[vi].Y) < 0.5f) norms[vi] = (norms[vi] + Vector3.Up * 0.50f).Normalized();
+            }
+            arr[(int)Mesh.ArrayType.Vertex] = verts;
+            arr[(int)Mesh.ArrayType.Normal] = norms;
+            mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arr);
             mesh.SurfaceSetMaterial(0, body);
             var cs = new SurfaceTool();
             cs.Begin(Mesh.PrimitiveType.Triangles);
