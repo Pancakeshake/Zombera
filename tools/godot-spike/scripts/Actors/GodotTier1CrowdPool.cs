@@ -256,6 +256,7 @@ namespace Zombera.GodotSpike
             for (var k = 0; k < remExtra; k++)
             {
                 var id = 10000 + k;
+                if (excluded.Contains(PackKey(roleZombie, id))) continue;
                 ComputeOrganicHordeSlot(k, Math.Max(1, remExtra), focusX, focusZ, timeSec, _nearbyBuildings, out var wx, out var wz, out var yaw);
                 var variant = PickVariantIndex(id, wx, wz);
                 if (totalTarget < 100)

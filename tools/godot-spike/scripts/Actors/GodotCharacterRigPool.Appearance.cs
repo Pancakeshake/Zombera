@@ -4,6 +4,7 @@
 using System;
 using System.Collections.Generic;
 using Godot;
+using ZomberaOrchHub.WorldSim;
 
 namespace Zombera.GodotSpike
 {
@@ -139,13 +140,13 @@ namespace Zombera.GodotSpike
             }
         }
 
-        // Lightweight 2-3 part everyday civilian zombie outfits for close-up Tier-0 rigs (zero backpacks/SWAT).
+        // Layered everyday civilian zombie outfits for close-up Tier-0 rigs (zero smooth mannequin tees, zero backpacks/SWAT).
         private static readonly string[][] Tier0MaleZombieOutfits =
         {
             new[] { "G_Chest_Plaid_Jacket", "G_Legs_Police_Pants", "G_Feet_Black_Canvas_Shoes" },
             new[] { "G_Chest_Denim_Jacket", "G_Legs_Suit_Pants", "G_Feet_Black_Canvas_Shoes" },
-            new[] { "G_Chest_Long_shirt", "G_Legs_Camo_Pants", "G_Feet_Black_Dress_Shoes" },
-            new[] { "G_Chest_White_Shirt", "G_Legs_Gym_Shorts", "G_Feet_Black_Canvas_Shoes" }
+            new[] { "G_Chest_Brown_Leather_Jacket", "G_Legs_Camo_Pants", "G_Feet_Black_Dress_Shoes" },
+            new[] { "G_Chest_Button_Up_Shirt", "G_Legs_Police_Pants", "G_Feet_Black_Canvas_Shoes" }
         };
 
         private static readonly string[][] Tier0FemaleZombieOutfits =
@@ -153,14 +154,100 @@ namespace Zombera.GodotSpike
             new[] { "G_Chest_Button_Up_Shirt", "G_Legs_Denim_Shorts", "G_Feet_Black_Canvas_Shoes" },
             new[] { "G_Chest_Brown_Leather_Jacket", "G_Legs_Leather_Pants", "G_Feet_Black_Dress_Shoes" },
             new[] { "G_Chest_Plaid_Jacket", "G_Legs_Suit_Pants", "G_Feet_Black_Canvas_Shoes" },
-            new[] { "G_Chest_Singlet_Shirt", "G_Legs_Camo_Pants", "G_Feet_Black_Canvas_Shoes" }
+            new[] { "G_Chest_Denim_Jacket", "G_Legs_Camo_Pants", "G_Feet_Black_Canvas_Shoes" }
         };
 
         private static readonly Color[] Tier0ZombieShirtTints =
         {
             new(0.42f, 0.24f, 0.22f), new(0.26f, 0.34f, 0.44f),
-            new(0.30f, 0.36f, 0.26f), new(0.46f, 0.40f, 0.28f)
+            new(0.32f, 0.26f, 0.20f), new(0.40f, 0.36f, 0.28f)
         };
+
+        private readonly Vector2[] _tier0PlacedXZ = new Vector2[MaxTier0Slots];
+        private int _tier0PlacedCount;
+
+        private Vector2 ResolveTier0PriorityOriginXZ(GameSimFrame frame)
+        {
+            var cam = _root != null && _root.IsInsideTree() ? _root.GetViewport()?.GetCamera3D() : null;
+            if (cam != null) { var p = cam.GlobalPosition; return new Vector2(p.X, p.Z); }
+            return new Vector2(frame.FocusX, frame.FocusZ);
+        }
+
+        private int CollectNearestTier0Candidates(GameSimFrame frame, int extraStressZombies, float timeSec)
+        {
+            if (_maleTemplate == null) return 0;
+            var count = 0;
+            var fx = frame.FocusX; var fz = frame.FocusZ;
+            var camXZ = ResolveTier0PriorityOriginXZ(frame);
+            var cx = camXZ.X; var cz = camXZ.Y;
+
+            if (!SuppressTier0ForShowcase)
+            {
+                if (frame.Squad != null)
+                    for (var i = 0; i < frame.Squad.Count; i++)
+                    {
+                        var s = frame.Squad[i]; var dSq = DistSq(s.X, s.Z, cx, cz);
+                        if (dSq <= Tier0RadiusSq) TryInsertCandidate(ref count, PackKey(RoleSquad, s.Id), RoleSquad, dSq, IsFemaleSex(s.Sex), s.X, s.Y, s.Z, s.Yaw, s.Speed, s.Speed > 2.4f);
+                    }
+                if (frame.Pedestrians != null)
+                    for (var i = 0; i < frame.Pedestrians.Count; i++)
+                    {
+                        var p = frame.Pedestrians[i]; var dSq = DistSq(p.X, p.Z, cx, cz);
+                        if (dSq <= Tier0RadiusSq) TryInsertCandidate(ref count, PackKey(RolePed, p.Id), RolePed, dSq, IsFemaleSex(p.Sex), p.X, p.Y, p.Z, p.Yaw, p.Speed, p.Fleeing);
+                    }
+            }
+
+            CollectTier0ZombieCandidates(frame, extraStressZombies, timeSec, fx, fz, cx, cz, ref count);
+            return count;
+        }
+
+        private void CollectTier0ZombieCandidates(
+            GameSimFrame frame, int extraStressZombies, float timeSec, float fx, float fz, float cx, float cz, ref int count)
+        {
+            var simCount = frame.Zombies?.Count ?? 0;
+            var totalTarget = simCount + Math.Max(0, extraStressZombies);
+            if (frame.Zombies != null)
+                for (var i = 0; i < simCount; i++)
+                {
+                    var z = frame.Zombies[i];
+                    var wx = z.X; var wz = z.Z;
+                    if (SuppressTier0ForShowcase && DistSq(wx, wz, fx, fz) < 6.4f * 6.4f) continue;
+                    var dSq = DistSq(wx, wz, cx, cz);
+                    if (dSq <= Tier0RadiusSq) TryInsertCandidate(ref count, PackKey(RoleZombie, z.Id), RoleZombie, dSq, IsFemaleSex(z.Sex), wx, z.Y, wz, z.Yaw, z.Speed, string.Equals(z.State, "chasing", StringComparison.OrdinalIgnoreCase));
+                }
+
+            // During combat showcase (24 ambient zombies, < 100 stress cap), promote the closest-to-camera extra zombies to full Tier-0 Modular Rigs!
+            if (extraStressZombies <= 0 || totalTarget >= 100) return;
+            for (var k = 0; k < extraStressZombies; k++)
+            {
+                GodotTier1CrowdPool.ComputeShowcaseExtraSlot(k, extraStressZombies, fx, fz, timeSec, _nearbyBuildings, out var id, out var wx, out var wz, out var yaw, out var spd);
+                var dSq = DistSq(wx, wz, cx, cz);
+                if (dSq <= Tier0RadiusSq) TryInsertCandidate(ref count, PackKey(RoleZombie, id), RoleZombie, dSq, (k & 1) == 1, wx, 0f, wz, -yaw, spd, (k & 3) == 0);
+            }
+        }
+
+        private void EnforceTier0ShowcaseAndRepulsion(ref float cx, ref float cz, float focusX, float focusZ, int key)
+        {
+            if (SuppressTier0ForShowcase)
+            {
+                var dx = cx - focusX; var dz = cz - focusZ;
+                var dSq = dx * dx + dz * dz;
+                if (dSq < 6.6f * 6.6f)
+                {
+                    var ang = dSq > 1e-4f ? MathF.Atan2(dz, dx) : (Math.Abs(key) % 12) * (MathF.Tau / 12f);
+                    cx = focusX + MathF.Cos(ang) * 6.8f; cz = focusZ + MathF.Sin(ang) * 6.8f;
+                }
+            }
+            for (var i = 0; i < _tier0PlacedCount; i++)
+            {
+                var dx = cx - _tier0PlacedXZ[i].X; var dz = cz - _tier0PlacedXZ[i].Y;
+                var dSq = dx * dx + dz * dz;
+                if (dSq >= 2.1f * 2.1f) continue;
+                var ang = dSq > 1e-4f ? MathF.Atan2(dz, dx) : (Math.Abs(key + i * 17) % 12) * (MathF.Tau / 12f);
+                var push = 2.15f - MathF.Sqrt(MathF.Max(1e-4f, dSq));
+                cx += MathF.Cos(ang) * push; cz += MathF.Sin(ang) * push;
+            }
+        }
 
         private void ApplyTier0RoleOutfit(SkinnedSlot slot, int role, int key)
         {
@@ -178,8 +265,7 @@ namespace Zombera.GodotSpike
                 var table = slot.IsFemale ? Tier0FemaleZombieOutfits : Tier0MaleZombieOutfits;
                 _garments.AttachOutfit(slot.Skeleton, slot.IsFemale, table[variant], attached);
                 TintChestGarments(attached, Tier0ZombieShirtTints[variant]);
-                if (slot.IsFemale || variant != 2)
-                    GodotCharacterHairBuilder.AttachHairToSkeleton(slot.Skeleton, slot.IsFemale, HairTints[variant % HairTints.Length].Darkened(0.22f), out _);
+                GodotCharacterHairBuilder.AttachHairToSkeleton(slot.Skeleton, slot.IsFemale, HairTints[variant % HairTints.Length].Darkened(0.22f), out _);
             }
             else
             {

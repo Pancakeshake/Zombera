@@ -27,8 +27,8 @@ namespace Zombera.GodotSpike
                 new(0.46f, 0.51f, 0.42f), new(0.36f, 0.19f, 0.18f), new(0.16f, 0.18f, 0.22f), new Color(0.18f, 0.14f, 0.11f)),
             new("zomb_v6_m1", false,  3, new[] { "G_Chest_Denim_Jacket", "G_Legs_Suit_Pants" },
                 new(0.44f, 0.48f, 0.44f), new(0.22f, 0.29f, 0.37f), new(0.28f, 0.26f, 0.21f), new Color(0.14f, 0.14f, 0.14f)),
-            new("zomb_v6_m2", false,  4, new[] { "G_Chest_Long_shirt", "G_Legs_Camo_Pants" },
-                new(0.49f, 0.46f, 0.40f), new(0.26f, 0.31f, 0.22f), new(0.17f, 0.17f, 0.16f), null),
+            new("zomb_v7_m2", false,  4, new[] { "G_Chest_Button_Up_Shirt", "G_Legs_Camo_Pants" },
+                new(0.49f, 0.46f, 0.40f), new(0.26f, 0.31f, 0.22f), new(0.17f, 0.17f, 0.16f), new Color(0.20f, 0.16f, 0.12f)),
             new("zomb_v6_m3", false,  5, new[] { "G_Chest_White_Shirt", "G_Legs_Gym_Shorts" },
                 new(0.43f, 0.47f, 0.40f), new(0.46f, 0.44f, 0.39f), new(0.16f, 0.19f, 0.25f), new Color(0.34f, 0.26f, 0.18f)),
             new("zomb_v6_m4", false,  6, new[] { "G_Chest_Button_Up_Shirt", "G_Legs_Leather_Pants" },
@@ -165,6 +165,23 @@ namespace Zombera.GodotSpike
             var inward = MathF.Atan2(focusX - wx, focusZ - wz);
             var scatter = (u3 - 0.5f) * 2.55f; // Wide +/- 73 deg organic milling & flanking headings
             yaw = (k % 4 == 0) ? (u4 * MathF.Tau) : (inward + scatter);
+        }
+
+        public static void ComputeShowcaseExtraSlot(
+            int k, int total, float focusX, float focusZ, float timeSec,
+            List<WorldSimBuildingMeta> nearbyBuildings, out int id, out float wx, out float wz, out float yaw, out float speed)
+        {
+            id = 10000 + k;
+            ComputeOrganicHordeSlot(k, Math.Max(1, total), focusX, focusZ, timeSec, nearbyBuildings, out wx, out wz, out _);
+            var ex = wx - focusX; var ez = wz - focusZ;
+            if (ex * ex + ez * ez < 6.4f * 6.4f)
+            {
+                var ang = (ex * ex + ez * ez > 1e-3f) ? MathF.Atan2(ez, ex) : Hash01(id) * MathF.PI * 2f;
+                var r = 6.7f + Hash01(id + 37) * 2.4f;
+                wx = focusX + MathF.Cos(ang) * r; wz = focusZ + MathF.Sin(ang) * r;
+            }
+            yaw = MathF.Atan2(focusX - wx, focusZ - wz) + (Hash01(id * 29 + 17) - 0.5f) * 0.92f;
+            speed = 1.45f + Hash01(id * 43 + 7) * 1.75f;
         }
 
         public static void CollectNearbyBuildings(

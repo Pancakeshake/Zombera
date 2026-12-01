@@ -183,45 +183,11 @@ namespace Zombera.GodotSpike
         private float ResolveActiveFloorDeckRelY(Vector3 groundOrigin, float yawRad)
         {
             _hasKitBounds = false;
+            _kitFloorTris.Clear();
             if (_world == null || _world.LoadedKitCount <= 0) return FloorTopY;
             var cut = FindCutawayMeshNode(_interiorsRoot?.GetParent());
             if (cut == null || cut.Mesh == null) return FloorTopY + 0.135f;
-
-            var cutBaseY = cut.GlobalPosition.Y;
-            var minY = cutBaseY - 0.10f; var maxY = cutBaseY + 0.65f;
-            var bestFloorY = cutBaseY + 0.10f; var foundFloor = false;
-            var xf = cut.GlobalTransform; var isId = xf == Transform3D.Identity;
-            var invRot = Basis.FromEuler(new Vector3(0f, yawRad, 0f));
-            float kMinX = float.MaxValue, kMaxX = float.MinValue, kMinZ = float.MaxValue, kMaxZ = float.MinValue;
-
-            for (var s = 0; s < cut.Mesh.GetSurfaceCount(); s++)
-            {
-                if (cut.Mesh is ArrayMesh am && am.SurfaceGetPrimitiveType(s) != Mesh.PrimitiveType.Triangles) continue;
-                var arr = cut.Mesh.SurfaceGetArrays(s);
-                if (arr == null || arr.Count <= (int)Mesh.ArrayType.Vertex) continue;
-                var verts = arr[(int)Mesh.ArrayType.Vertex].AsVector3Array();
-                if (verts == null || verts.Length < 3) continue;
-                var idx = arr.Count > (int)Mesh.ArrayType.Index ? arr[(int)Mesh.ArrayType.Index].AsInt32Array() : null;
-                var hasIdx = idx != null && idx.Length >= 3;
-                var triCount = hasIdx ? idx.Length / 3 : verts.Length / 3;
-                for (var t = 0; t < triCount; t++)
-                {
-                    var i0 = hasIdx ? idx[t * 3] : t * 3; var i1 = hasIdx ? idx[t * 3 + 1] : t * 3 + 1; var i2 = hasIdx ? idx[t * 3 + 2] : t * 3 + 2;
-                    if ((uint)i0 >= (uint)verts.Length || (uint)i1 >= (uint)verts.Length || (uint)i2 >= (uint)verts.Length) continue;
-                    var a = isId ? verts[i0] : xf * verts[i0]; var b = isId ? verts[i1] : xf * verts[i1]; var c = isId ? verts[i2] : xf * verts[i2];
-                    if (MathF.Abs(a.Y - b.Y) > 0.03f || MathF.Abs(a.Y - c.Y) > 0.03f) continue;
-                    if (a.Y < minY || a.Y > maxY) continue;
-                    var area2 = MathF.Abs((b.X - a.X) * (c.Z - a.Z) - (c.X - a.X) * (b.Z - a.Z));
-                    if (area2 < 0.50f) continue;
-                    if (!foundFloor || a.Y > bestFloorY) { bestFloorY = a.Y; foundFloor = true; }
-                    ExpandLocalXZ(invRot * (a - groundOrigin), ref kMinX, ref kMaxX, ref kMinZ, ref kMaxZ);
-                    ExpandLocalXZ(invRot * (b - groundOrigin), ref kMinX, ref kMaxX, ref kMinZ, ref kMaxZ);
-                    ExpandLocalXZ(invRot * (c - groundOrigin), ref kMinX, ref kMaxX, ref kMinZ, ref kMaxZ);
-                }
-            }
-            if (foundFloor && kMaxX - kMinX >= 4f && kMaxZ - kMinZ >= 4f)
-            { _kitMinX = kMinX; _kitMaxX = kMaxX; _kitMinZ = kMinZ; _kitMaxZ = kMaxZ; _hasKitBounds = true; }
-            return bestFloorY - groundOrigin.Y;
+            return ScanKitCutawayFloorGeometry(cut, groundOrigin, yawRad);
         }
 
         private static void ExpandLocalXZ(Vector3 p, ref float minX, ref float maxX, ref float minZ, ref float maxZ)
@@ -311,12 +277,13 @@ namespace Zombera.GodotSpike
             var fpCount = UploadActiveRealAndFallbackProps(groundOrigin, invRot, bRot, w, d, maxX, maxZ, rects, centerXZ, archetype);
 
             var sCount = 0; var oCount = 0;
+            GetInteriorPropBounds(maxX, maxZ, 0.55f, out var bMinX, out var bMaxX, out var bMinZ, out var bMaxZ);
             for (var i = 0; i < _activeSockets.Count && sCount < MaxRenderedSockets; i++)
             {
                 var s = _activeSockets[i];
                 if (s.FloorLevel > _forcedMaxFloor) continue;
                 var local = invRot * (s.WorldPosition - groundOrigin);
-                if (MathF.Abs(local.X) > maxX - 0.3f || MathF.Abs(local.Z) > maxZ - 0.3f) continue;
+                if (local.X < bMinX || local.X > bMaxX || local.Z < bMinZ || local.Z > bMaxZ) continue;
                 _socketRingMesh.SetInstanceTransform(sCount, new Transform3D(Basis.Identity, s.WorldPosition + new Vector3(0f, 0.03f, 0f)));
                 var sockCol = _loader.InteractionKinds.TryGetValue(s.RawKind, out var kdef) ? kdef.AccentColor : new Color(0.35f, 0.80f, 0.95f);
                 _socketRingMesh.SetInstanceColor(sCount, sockCol.SrgbToLinear());

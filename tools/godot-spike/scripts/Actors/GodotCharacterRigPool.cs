@@ -12,9 +12,9 @@ namespace Zombera.GodotSpike
 {
     public sealed partial class GodotCharacterRigPool
     {
-        private const int MaxTier0Slots = 8;
+        private const int MaxTier0Slots = 10;
         private const int PrewarmTier0Slots = 6;
-        private const float Tier0RadiusSq = 26f * 26f;
+        private const float Tier0RadiusSq = 28f * 28f;
         private const int RoleSquad = 1, RolePed = 2, RoleZombie = 3;
 
         private static readonly string[] PlayerGarments =
@@ -122,8 +122,8 @@ namespace Zombera.GodotSpike
             if (frame == null) return;
             GodotTier1CrowdPool.CollectNearbyBuildings(buildings, frame.FocusX, frame.FocusZ, 48f, _nearbyBuildings);
             SyncPlayer(frame.Player, terrain, surface);
-            var candCount = CollectNearestTier0Candidates(frame);
-            SyncTier0Slots(candCount, terrain, surface);
+            var candCount = CollectNearestTier0Candidates(frame, extraStressZombies, timeSec);
+            SyncTier0Slots(candCount, frame.FocusX, frame.FocusZ, terrain, surface);
             _tier1.SyncAll(frame, _tier0ActiveKeys, RoleSquad, RolePed, RoleZombie, terrain, surface, buildings, timeSec, extraStressZombies);
         }
 
@@ -359,31 +359,6 @@ namespace Zombera.GodotSpike
                 _targetRing.GlobalPosition = new Vector3(p.TargetX.Value, SampleWalkableY(terrain, surface, p.TargetX.Value, p.TargetZ.Value, y) + 0.12f, p.TargetZ.Value);
         }
 
-        private int CollectNearestTier0Candidates(GameSimFrame frame)
-        {
-            if (_maleTemplate == null || SuppressTier0ForShowcase) return 0;
-            var count = 0; var fx = frame.FocusX; var fz = frame.FocusZ;
-            if (frame.Squad != null)
-                for (var i = 0; i < frame.Squad.Count; i++)
-                {
-                    var s = frame.Squad[i]; var dSq = DistSq(s.X, s.Z, fx, fz);
-                    if (dSq <= Tier0RadiusSq) TryInsertCandidate(ref count, PackKey(RoleSquad, s.Id), RoleSquad, dSq, IsFemaleSex(s.Sex), s.X, s.Y, s.Z, s.Yaw, s.Speed, s.Speed > 2.4f);
-                }
-            if (frame.Pedestrians != null)
-                for (var i = 0; i < frame.Pedestrians.Count; i++)
-                {
-                    var p = frame.Pedestrians[i]; var dSq = DistSq(p.X, p.Z, fx, fz);
-                    if (dSq <= Tier0RadiusSq) TryInsertCandidate(ref count, PackKey(RolePed, p.Id), RolePed, dSq, IsFemaleSex(p.Sex), p.X, p.Y, p.Z, p.Yaw, p.Speed, p.Fleeing);
-                }
-            if (frame.Zombies != null)
-                for (var i = 0; i < frame.Zombies.Count; i++)
-                {
-                    var z = frame.Zombies[i]; var dSq = DistSq(z.X, z.Z, fx, fz);
-                    if (dSq <= Tier0RadiusSq) TryInsertCandidate(ref count, PackKey(RoleZombie, z.Id), RoleZombie, dSq, IsFemaleSex(z.Sex), z.X, z.Y, z.Z, z.Yaw, z.Speed, string.Equals(z.State, "chasing", StringComparison.OrdinalIgnoreCase));
-                }
-            return count;
-        }
-
         private void TryInsertCandidate(
             ref int count, int key, int role, float distSq, bool isFemale,
             float x, float y, float z, float yaw, float speed, bool fastFlag)
@@ -401,9 +376,10 @@ namespace Zombera.GodotSpike
             _candidates[slotIdx] = new Tier0Candidate { Key = key, Role = role, DistSq = distSq, IsFemale = isFemale, X = x, Y = y, Z = z, Yaw = yaw, Speed = speed, FastFlag = fastFlag };
         }
 
-        private void SyncTier0Slots(int candCount, WorldTerrainSampler terrain, GodotWalkableSurfaceSampler surface)
+        private void SyncTier0Slots(int candCount, float focusX, float focusZ, WorldTerrainSampler terrain, GodotWalkableSurfaceSampler surface)
         {
             _tier0ActiveKeys.Clear();
+            _tier0PlacedCount = 0;
             for (var i = 0; i < _tier0Pool.Count; i++) _tier0Pool[i].UsedThisFrame = false;
             var active = 0;
             for (var c = 0; c < candCount; c++)
@@ -411,8 +387,9 @@ namespace Zombera.GodotSpike
                 ref readonly var cand = ref _candidates[c];
                 var slot = AcquireSlotForCandidate(in cand);
                 if (slot == null) continue;
+                var switched = slot.AssignedKey != cand.Key;
                 slot.UsedThisFrame = true; slot.AssignedKey = cand.Key;
-                ApplyCandidateToSlot(slot, in cand, terrain, surface);
+                ApplyCandidateToSlot(slot, in cand, focusX, focusZ, switched, terrain, surface);
                 _tier0ActiveKeys.Add(cand.Key); active++;
             }
             for (var i = 0; i < _tier0Pool.Count; i++)
@@ -429,11 +406,13 @@ namespace Zombera.GodotSpike
             return null;
         }
 
-        private void ApplyCandidateToSlot(SkinnedSlot slot, in Tier0Candidate cand, WorldTerrainSampler terrain, GodotWalkableSurfaceSampler surface)
+        private void ApplyCandidateToSlot(SkinnedSlot slot, in Tier0Candidate cand, float focusX, float focusZ, bool switched, WorldTerrainSampler terrain, GodotWalkableSurfaceSampler surface)
         {
             var cx = cand.X; var cz = cand.Z;
             GodotTier1CrowdPool.TryPushOutsideBuildings(_nearbyBuildings, ref cx, ref cz, 2.0f, cand.Key);
-            surface?.TryNudgeOffElevatedPaint(terrain, _nearbyBuildings, null, 0, ref cx, ref cz, cx, cz, 0f, 0.055f);
+            EnforceTier0ShowcaseAndRepulsion(ref cx, ref cz, focusX, focusZ, cand.Key);
+            surface?.TryNudgeOffElevatedPaint(terrain, _nearbyBuildings, _tier0PlacedXZ, _tier0PlacedCount, ref cx, ref cz, focusX, focusZ, SuppressTier0ForShowcase ? 6.6f : 0f, SuppressTier0ForShowcase ? 0.005f : 0.055f);
+            if (_tier0PlacedCount < _tier0PlacedXZ.Length) _tier0PlacedXZ[_tier0PlacedCount++] = new Vector2(cx, cz);
             var y = SampleWalkableY(terrain, surface, cx, cz, cand.Y);
             slot.Root.GlobalPosition = new Vector3(cx, y, cz);
             slot.Root.Rotation = new Vector3(0f, -cand.Yaw, 0f);
@@ -448,7 +427,15 @@ namespace Zombera.GodotSpike
                     if (slot.BackpackMesh != null) slot.BackpackMesh.Visible = cand.Role == RoleSquad;
                 }
             }
-            if (slot.Anim != null) PlayClipIfExists(slot.Anim, SelectAnimationClip(cand.Role, cand.Speed, cand.FastFlag), ref slot.ActiveClip, 0.16f);
+            if (slot.Anim != null)
+            {
+                PlayClipIfExists(slot.Anim, SelectAnimationClip(cand.Role, cand.Speed, cand.FastFlag), ref slot.ActiveClip, 0.16f);
+                if (switched && !string.IsNullOrEmpty(slot.ActiveClip) && slot.Anim.HasAnimation(slot.ActiveClip))
+                {
+                    var clipLen = slot.Anim.GetAnimation(slot.ActiveClip)?.Length ?? 0f;
+                    if (clipLen > 0.1f) slot.Anim.Seek(((Math.Abs(cand.Key * 37) % 100) * 0.01f) * clipLen, true);
+                }
+            }
         }
 
         private static string SelectAnimationClip(int role, float speed, bool fastFlag)

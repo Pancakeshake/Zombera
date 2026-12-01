@@ -56,13 +56,11 @@ namespace Zombera.GodotSpike
             ref int pCount, Basis bRot, Vector3 origin, float x, float z, float shW, int variant,
             float rCx, float rCz, float rw, float rd, float maxX, float maxZ)
         {
-            var loX = MathF.Max(rCx - rw * 0.5f + 0.24f + shW * 0.5f, -maxX + shW * 0.5f);
-            var hiX = MathF.Min(rCx + rw * 0.5f - 0.24f - shW * 0.5f, maxX - shW * 0.5f);
-            var loZ = MathF.Max(rCz - rd * 0.5f + 0.24f + 0.30f, -maxZ + 0.30f);
-            var hiZ = MathF.Min(rCz + rd * 0.5f - 0.24f - 0.30f, maxZ - 0.30f);
-            if (loX > hiX || loZ > hiZ) return;
-
-            var cx = Math.Clamp(x, loX, hiX); var cz = Math.Clamp(z, loZ, hiZ);
+            GetInteriorPropBounds(maxX, maxZ, KitPropWallInsetM, out var bMinX, out var bMaxX, out var bMinZ, out var bMaxZ);
+            var rMinX = MathF.Max(rCx - rw * 0.5f + 0.30f, bMinX); var rMaxX = MathF.Min(rCx + rw * 0.5f - 0.30f, bMaxX);
+            var rMinZ = MathF.Max(rCz - rd * 0.5f + 0.30f, bMinZ); var rMaxZ = MathF.Min(rCz + rd * 0.5f - 0.30f, bMaxZ);
+            var cx = x; var cz = z;
+            if (!TryFitPropInsideFloor(ref cx, ref cz, shW * 0.5f, 0.30f, rCx, rCz, rMinX, rMaxX, rMinZ, rMaxZ, 0.90f)) return;
             var worldBase = origin + bRot * new Vector3(cx, GetPropFloorBaseY(), cz);
             var local = new Vector3(cx, 0f, cz);
             var d = 0.56f;

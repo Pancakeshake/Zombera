@@ -148,14 +148,14 @@ namespace Zombera.GodotSpike
             EmitSlab(ref cursor, bRot, origin, new Vector3((x0 + x1) * 0.5f, ly, (z0 + z1) * 0.5f), new Vector3(x1 - x0, sy, z1 - z0), col);
         }
 
-        private void EmitDetailedCanonicalProp(ref int pCount, GodotResolvedInteriorProp p, Vector3 local)
+        private void EmitDetailedCanonicalProp(ref int pCount, GodotResolvedInteriorProp p, Vector3 pos, Vector3 local)
         {
             if (pCount == 0) _shelfCategorySeq = 0;
             var k = $"{p.PropKey} {p.Role}".ToLowerInvariant();
             var sx = Math.Clamp(p.EffectiveSize.X, 0.42f, 2.2f);
             var sy = Math.Clamp(p.EffectiveSize.Y, 0.40f, 1.8f);
             var sz = Math.Clamp(p.EffectiveSize.Z, 0.42f, 2.2f);
-            var pos = p.WorldPosition; var basis = p.WorldBasis;
+            var basis = p.WorldBasis;
 
             if (k.Contains("counter") || k.Contains("desk") || k.Contains("table") || k.Contains("recept") || k.Contains("cash") || k.Contains("bench"))
             {
@@ -377,13 +377,11 @@ namespace Zombera.GodotSpike
             float rCx, float rCz, float rw, float rd, float maxX, float maxZ)
         {
             if (pCount >= MaxRenderedProps) return;
-            var loX = MathF.Max(rCx - rw * 0.5f + 0.24f + sx * 0.5f, -maxX + sx * 0.5f);
-            var hiX = MathF.Min(rCx + rw * 0.5f - 0.24f - sx * 0.5f, maxX - sx * 0.5f);
-            var loZ = MathF.Max(rCz - rd * 0.5f + 0.24f + sz * 0.5f, -maxZ + sz * 0.5f);
-            var hiZ = MathF.Min(rCz + rd * 0.5f - 0.24f - sz * 0.5f, maxZ - sz * 0.5f);
-            if (loX > hiX || loZ > hiZ) return;
-
-            var x = Math.Clamp(lx, loX, hiX); var z = Math.Clamp(lz, loZ, hiZ);
+            GetInteriorPropBounds(maxX, maxZ, KitPropWallInsetM, out var bMinX, out var bMaxX, out var bMinZ, out var bMaxZ);
+            var rMinX = MathF.Max(rCx - rw * 0.5f + 0.28f, bMinX); var rMaxX = MathF.Min(rCx + rw * 0.5f - 0.28f, bMaxX);
+            var rMinZ = MathF.Max(rCz - rd * 0.5f + 0.28f, bMinZ); var rMaxZ = MathF.Min(rCz + rd * 0.5f - 0.28f, bMaxZ);
+            var x = lx; var z = lz;
+            if (!TryFitPropInsideFloor(ref x, ref z, sx * 0.5f, sz * 0.5f, rCx, rCz, rMinX, rMaxX, rMinZ, rMaxZ, 0.90f)) return;
             var worldPos = origin + bRot * new Vector3(x, GetPropFloorBaseY() + baseY + sy * 0.5f, z);
             _propMesh.SetInstanceTransform(pCount, new Transform3D(bRot * Basis.FromScale(new Vector3(sx, sy, sz)), worldPos));
             _propMesh.SetInstanceColor(pCount, col.SrgbToLinear());
