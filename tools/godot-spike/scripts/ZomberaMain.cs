@@ -149,6 +149,7 @@ namespace Zombera.GodotSpike
 
         public override void _ExitTree()
         {
+            FlushPendingPngSaves();
             _coop.Dispose();
             _subsystems?.ControlBridge.Stop();
         }
@@ -241,17 +242,6 @@ namespace Zombera.GodotSpike
         {
             var y = _worldScene?.Terrain.Sample(_camera.TargetXZ.X, _camera.TargetXZ.Y) ?? 0f;
             _subsystems.CombatSystem.SetShowcaseScenario(scenarioName, new Vector3(_camera.TargetXZ.X, y, _camera.TargetXZ.Y));
-        }
-
-        public bool CaptureViewportPng(string outputPath)
-        {
-            if (string.IsNullOrWhiteSpace(outputPath)) return false;
-            var dir = System.IO.Path.GetDirectoryName(outputPath);
-            if (!string.IsNullOrEmpty(dir)) System.IO.Directory.CreateDirectory(dir);
-            var img = GetViewport().GetTexture().GetImage();
-            var ok = img != null && img.SavePng(outputPath) == Error.Ok;
-            if (ok) GD.Print($"[SCREENSHOT_OK] {outputPath}");
-            return ok;
         }
 
         public GodotPerfSnapshot GetPerfSnapshot()

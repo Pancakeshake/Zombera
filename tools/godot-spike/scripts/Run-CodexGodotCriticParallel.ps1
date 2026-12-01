@@ -1,10 +1,11 @@
 ﻿<#
 .SYNOPSIS
-  4-Worker Parallel & Streaming Codex Red-Pen Visual QA Critic (EXP-014 / EXP-026 / EXP-032 / EXP-033).
-  Supports both synchronous batch mode and pipelined streaming mode (-CaptureDoneFile <path>),
-  overlapping Codex worker execution with live Godot QA capture using 0-race PNG IEND validation,
-  parallel 1280px JPEG downscaling, delta-anchored prior-round comparisons, and exact critique.json schema.
-  Windows PowerShell 5.1 compatible.
+  Parallel & Streaming Codex Red-Pen Visual QA Critic (EXP-014 / EXP-026 / EXP-032 / EXP-033 / EXP-036).
+  Supports synchronous batch mode (4 workers) and pipelined streaming mode (-CaptureDoneFile <path>,
+  default 6 concurrent workers to eliminate Wave-2 queueing), 0-race PNG IEND validation compatible
+  with atomic .tmp->.png saves, asymmetric JPEG upload downscaling (1280x720 q=92 current vs
+  854x480 q=80 prior-round reference = 3.5x fewer ref vision tokens), delta-anchored comparison,
+  and exact 5-key critique.json schema. Windows PowerShell 5.1 compatible.
 #>
 [CmdletBinding()]
 param(
@@ -12,21 +13,27 @@ param(
     [string]$RoundDir = '',
     [string]$PrevRoundDir = '',
     [string]$CaptureDoneFile = '',
-    [int]$PollIntervalMs = 400,
+    [int]$PollIntervalMs = 200,
     [int]$StreamWatchdogSeconds = 300,
     [string]$Model = 'gpt-6.2-astra',
     [ValidateSet('low', 'medium', 'high')][string]$Effort = 'medium',
     [int]$Gate = 3,
     [int]$Workers = 4,
+    [int]$StreamWorkers = 6,
     [string]$OutCritiquePath = '',
     [int]$UploadMaxWidth = 1280,
     [int]$UploadJpegQuality = 92,
+    [int]$RefUploadMaxWidth = 854,
+    [int]$RefUploadJpegQuality = 80,
+    [bool]$AttachPrevImage = $true,
     [int]$TimeoutSeconds = 180,
     [switch]$DryRun
 )
 
 $ErrorActionPreference = 'Stop'
 $totalSw = [System.Diagnostics.Stopwatch]::StartNew()
+. (Join-Path $PSScriptRoot 'GodotCriticHelpers.ps1')
+
 $factory = 'A:\Zombera\artifacts\godot-factory\claude'
 $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
 $streamMode = (-not [string]::IsNullOrWhiteSpace($CaptureDoneFile))
@@ -106,120 +113,70 @@ function Build-WorkerDeltaContext([string[]]$shotFiles) {
     return "`n## Prior Round Baseline ($prevRoundTag)`n" + ($lines -join "`n") + "`n"
 }
 
-function Quote-Arg([string]$a) { if ($a -match '[\s"]') { return '"' + ($a -replace '"', '\"') + '"' }; return $a }
-function Clamp-Int([int]$v, [int]$lo, [int]$hi) { if ($v -lt $lo) { return $lo }; if ($v -gt $hi) { return $hi }; return $v }
-
-function Build-WorkerTelemetry([object]$t, [string[]]$shotFiles) {
-    if ($null -eq $t) { return '{}' }
-    $subset = if ($null -ne $t.shots) { @($t.shots | Where-Object { $shotFiles -contains [string]$_.file }) } else { @() }
-    return ([ordered]@{
-        resolution = $t.resolution; driver = $t.driver; adapter = $t.adapter
-        avgFps = $t.avgFps; onePctLowFps = $t.onePctLowFps; p95SimStepMs = $t.p95SimStepMs
-        gpuP99Ms = $t.gpuP99Ms; vfxSpikeMs = $t.vfxSpikeMs; drawCalls = $t.drawCalls; vramMb = $t.vramMb
-        shots = $subset
-    } | ConvertTo-Json -Depth 5 -Compress)
-}
-
-# 0-race PNG completeness check: size > 10KB, unchanged >= 300ms, exclusive open, and exact 8-byte PNG IEND+CRC trailer at EOF
-$pngIendTail = [byte[]]@(0x49, 0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82)
-$pngObs = @{}
-function Test-PngReady([System.IO.FileInfo]$Fi, [long]$NowMs) {
-    if ($null -eq $Fi -or -not (Test-Path -LiteralPath $Fi.FullName)) { return $false }
-    $Fi.Refresh()
-    $len = $Fi.Length
-    if ($len -le 10000) { return $false }
-    $key = $Fi.FullName.ToLowerInvariant()
-    if (-not $pngObs.ContainsKey($key)) {
-        $pngObs[$key] = @{ Size = $len; FirstMs = $NowMs }
-        return $false
-    }
-    $rec = $pngObs[$key]
-    if ($rec.Size -ne $len) {
-        $rec.Size = $len; $rec.FirstMs = $NowMs
-        return $false
-    }
-    if (($NowMs - $rec.FirstMs) -lt 300) { return $false }
-    $fs = $null
-    try {
-        $fs = [System.IO.File]::Open($Fi.FullName, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::None)
-        if ($fs.Length -lt 16) { return $false }
-        [void]$fs.Seek(-8, [System.IO.SeekOrigin]::End)
-        $buf = New-Object byte[] 8
-        $read = $fs.Read($buf, 0, 8)
-        if ($read -ne 8) { return $false }
-        for ($i = 0; $i -lt 8; $i++) { if ($buf[$i] -ne $pngIendTail[$i]) { return $false } }
-        return $true
-    } catch { return $false }
-    finally { if ($null -ne $fs) { $fs.Dispose() } }
-}
-
 $passScore = if ($Gate -ge 3) { 95 } else { 70 }
 $tempBase = if ($env:LOCALAPPDATA -and (Test-Path -LiteralPath (Join-Path $env:LOCALAPPDATA 'Temp'))) { Join-Path $env:LOCALAPPDATA 'Temp' } else { [System.IO.Path]::GetTempPath() }
 $scratchDir = Join-Path $tempBase ("codex-godot-par-" + [Guid]::NewGuid().ToString('N').Substring(0, 10))
 $emptyCwd = Join-Path $scratchDir 'cwd'
 $uploadDir = Join-Path $scratchDir 'upload'
-New-Item -ItemType Directory -Force -Path $emptyCwd | Out-Null
-New-Item -ItemType Directory -Force -Path $uploadDir | Out-Null
+$refUploadDir = Join-Path $scratchDir 'upload-ref'
+New-Item -ItemType Directory -Force -Path $emptyCwd, $uploadDir, $refUploadDir | Out-Null
 
-function Ensure-DownscalerLoaded() {
-    if ([System.Management.Automation.PSTypeName]'ZomberaDownscaler'.Type) { return }
-    Add-Type -AssemblyName System.Drawing
-    $cacheDir = Join-Path $tempBase 'zombera-annotator'
-    New-Item -ItemType Directory -Force -Path $cacheDir | Out-Null
-    $dsDll = Join-Path $cacheDir 'zombera-godot-downscaler-v1.dll'
-    if (Test-Path -LiteralPath $dsDll) { try { Add-Type -Path $dsDll } catch { Remove-Item -LiteralPath $dsDll -Force -ErrorAction SilentlyContinue } }
-    if ([System.Management.Automation.PSTypeName]'ZomberaDownscaler'.Type) { return }
-    $dsCs = @'
-using System; using System.Drawing; using System.Drawing.Drawing2D; using System.Drawing.Imaging; using System.Linq; using System.Threading.Tasks;
-public static class ZomberaDownscaler {
-    public static void ResizeJpegAll(string[] srcs, string[] dsts, int maxW, long quality) {
-        var enc = ImageCodecInfo.GetImageEncoders().First(c => c.FormatID == ImageFormat.Jpeg.Guid);
-        Parallel.For(0, srcs.Length, i => {
-            using (var src = Image.FromFile(srcs[i])) {
-                int w = src.Width > maxW ? maxW : src.Width;
-                int h = Math.Max(1, (int)Math.Round(src.Height * ((double)w / src.Width)));
-                using (var bmp = new Bitmap(w, h, PixelFormat.Format24bppRgb))
-                using (var g = Graphics.FromImage(bmp))
-                using (var ep = new EncoderParameters(1)) {
-                    g.InterpolationMode = InterpolationMode.HighQualityBicubic;
-                    g.CompositingMode = CompositingMode.SourceCopy;
-                    g.DrawImage(src, 0, 0, w, h);
-                    ep.Param[0] = new EncoderParameter(Encoder.Quality, quality);
-                    bmp.Save(dsts[i], enc, ep);
-                }
-            }
-        });
+$attachByName = @{}; $refAttachByName = @{}; $canonByStem = @{}
+$prepUploadMs = 0; $currUploadBytes = 0L; $refUploadBytes = 0L; $refImagesAttached = 0
+$currUploadSize = ''; $refUploadSize = ''
+
+function Find-PrevShotPath([string]$ShotName) {
+    if ([string]::IsNullOrWhiteSpace($resolvedPrevDir)) { return '' }
+    foreach ($c in @((Join-Path $resolvedPrevDir $ShotName), (Join-Path (Join-Path $resolvedPrevDir 'shots') $ShotName))) {
+        if (Test-Path -LiteralPath $c) { return $c }
     }
-}
-'@
-    $tmpDll = Join-Path $cacheDir ("ds-" + [Guid]::NewGuid().ToString('N').Substring(0, 8) + ".dll")
-    $prevT = $env:TEMP; $prevTmp = $env:TMP
-    try { $env:TEMP = $cacheDir; $env:TMP = $cacheDir; Add-Type -TypeDefinition $dsCs -ReferencedAssemblies @('System.Drawing.dll', 'System.Core.dll') -OutputAssembly $tmpDll -ErrorAction Stop }
-    finally { $env:TEMP = $prevT; $env:TMP = $prevTmp }
-    try { if (-not (Test-Path -LiteralPath $dsDll)) { Copy-Item -LiteralPath $tmpDll -Destination $dsDll -Force -ErrorAction SilentlyContinue } } catch {}
-    $loadDll = if (Test-Path -LiteralPath $dsDll) { $dsDll } else { $tmpDll }
-    Add-Type -Path $loadDll
-    Remove-Item -LiteralPath $tmpDll -Force -ErrorAction SilentlyContinue
+    return ''
 }
 
-$attachByName = @{}; $canonByStem = @{}; $prepUploadMs = 0; $uploadBytesTotal = 0L
 function Prepare-UploadFiles([System.IO.FileInfo[]]$FileList) {
     foreach ($im in $FileList) {
         $canonByStem[[System.IO.Path]::GetFileNameWithoutExtension($im.Name)] = $im.Name
         $attachByName[$im.Name] = $im.FullName
     }
-    if ($UploadMaxWidth -le 0 -or $DryRun) {
-        foreach ($im in $FileList) { $script:uploadBytesTotal += $im.Length }
-        return
-    }
     $pSw = [System.Diagnostics.Stopwatch]::StartNew()
-    Ensure-DownscalerLoaded
-    $srcArr = [string[]]@($FileList | ForEach-Object { $_.FullName })
-    $dstArr = [string[]]@($FileList | ForEach-Object { Join-Path $uploadDir ([System.IO.Path]::GetFileNameWithoutExtension($_.Name) + '.jpg') })
-    [ZomberaDownscaler]::ResizeJpegAll($srcArr, $dstArr, $UploadMaxWidth, [long](Clamp-Int $UploadJpegQuality 50 100))
-    for ($k = 0; $k -lt $FileList.Count; $k++) {
-        $attachByName[$FileList[$k].Name] = $dstArr[$k]
-        $script:uploadBytesTotal += (Get-Item -LiteralPath $dstArr[$k]).Length
+    if ($UploadMaxWidth -gt 0) {
+        Ensure-DownscalerLoaded $tempBase
+        $srcArr = [string[]]@($FileList | ForEach-Object { $_.FullName })
+        $dstArr = [string[]]@($FileList | ForEach-Object { Join-Path $uploadDir ([System.IO.Path]::GetFileNameWithoutExtension($_.Name) + '.jpg') })
+        [ZomberaDownscalerV2]::ResizeJpegAll($srcArr, $dstArr, $UploadMaxWidth, [long](Clamp-Int $UploadJpegQuality 50 100))
+        for ($k = 0; $k -lt $FileList.Count; $k++) {
+            $attachByName[$FileList[$k].Name] = $dstArr[$k]
+            $script:currUploadBytes += (Get-Item -LiteralPath $dstArr[$k]).Length
+            if ($script:currUploadSize -eq '') { $script:currUploadSize = [ZomberaDownscalerV2]::GetImageSize($dstArr[$k]) }
+        }
+    } else {
+        foreach ($im in $FileList) { $script:currUploadBytes += $im.Length }
+    }
+
+    # EXP-036 Asymmetric Delta-Anchor Reference Resize: 854x480 q=80 (~3.5x fewer vision tokens than 1280x720 curr!)
+    if ($AttachPrevImage -and $resolvedPrevDir -ne '' -and $RefUploadMaxWidth -gt 0) {
+        $refNames = New-Object System.Collections.ArrayList
+        $refSrcs = New-Object System.Collections.ArrayList
+        $refDsts = New-Object System.Collections.ArrayList
+        foreach ($im in $FileList) {
+            $prevFile = Find-PrevShotPath $im.Name
+            if ($prevFile -ne '') {
+                [void]$refNames.Add($im.Name)
+                [void]$refSrcs.Add($prevFile)
+                [void]$refDsts.Add((Join-Path $refUploadDir ('prev-' + [System.IO.Path]::GetFileNameWithoutExtension($im.Name) + '.jpg')))
+            }
+        }
+        if ($refSrcs.Count -gt 0) {
+            Ensure-DownscalerLoaded $tempBase
+            [ZomberaDownscalerV2]::ResizeJpegAll([string[]]$refSrcs.ToArray(), [string[]]$refDsts.ToArray(), $RefUploadMaxWidth, [long](Clamp-Int $RefUploadJpegQuality 50 100))
+            for ($r = 0; $r -lt $refNames.Count; $r++) {
+                $rDst = [string]$refDsts[$r]
+                $refAttachByName[[string]$refNames[$r]] = $rDst
+                $script:refUploadBytes += (Get-Item -LiteralPath $rDst).Length
+                $script:refImagesAttached++
+                if ($script:refUploadSize -eq '') { $script:refUploadSize = [ZomberaDownscalerV2]::GetImageSize($rDst) }
+            }
+        }
     }
     $pSw.Stop(); $script:prepUploadMs += [int]$pSw.ElapsedMilliseconds
 }
@@ -250,15 +207,23 @@ function Start-CriticWorker([System.IO.FileInfo[]]$Batch) {
         }
     }
 
-    $manifest = ($shotFiles | ForEach-Object { "- $_" }) -join "`n"
+    $manifestLines = New-Object System.Collections.ArrayList
+    $attIdx = 0
+    foreach ($sf in $shotFiles) {
+        $attIdx++; [void]$manifestLines.Add("- Attachment ${attIdx}: CURRENT $sf (SCORE THIS IMAGE)")
+        if ($refAttachByName.ContainsKey($sf)) {
+            $attIdx++; [void]$manifestLines.Add("- Attachment ${attIdx}: PRIOR $prevRoundTag reference for $sf (${RefUploadMaxWidth}px delta-comparison ONLY; do NOT score or emit defects for prior reference)")
+        }
+    }
+    $manifest = $manifestLines.ToArray() -join "`n"
     $telJson = Build-WorkerTelemetry $telObj $shotFiles
     $deltaBlock = Build-WorkerDeltaContext $shotFiles
-    $deltaRule = if ($deltaBlock -ne '') { "`n6. DELTA ANCHOR: Compare directly against the prior round's listed score and defects for each shot; keep score stable (within +/-2 pts) unless a listed defect visibly improved, was fixed, or visibly regressed, and mention prior defect status in your shot verdict." } else { '' }
+    $deltaRule = if ($deltaBlock -ne '') { "`n6. DELTA ANCHOR: Compare each CURRENT shot directly against its prior round baseline/reference; keep score stable (within +/-2 pts) unless a listed defect visibly improved, was fixed, or visibly regressed, and mention prior defect status in your shot verdict." } else { '' }
     $maxDefs = [math]::Max(3, $Batch.Count * 2)
     $prompt = @"
 You are an independent, strict visual QA critic for Zombera, a zombie-survival open world being ported
 to Godot 4.7.2 Forward+ (D3D12, RX 6800 XT, 2560x1440). Judge it against a shipped AAA Unity URP game.
-Inspect ONLY the $($Batch.Count) attached screenshot(s) directly via vision - do NOT run shell commands or read files.
+Inspect ONLY the attached screenshot(s) directly via vision - do NOT run shell commands or read files.
 File names indicate each shot's purpose:
 01 day overview, 02 street close-up, 03 commercial car park, 04 interior cutaway, 05 combat action,
 06 golden hour, 07 storm rain, 08 night with a 260-zombie horde.
@@ -270,9 +235,9 @@ Lane a-* is Track A (world, buildings, lighting, rendering); lane b-* is Track B
 
 RULES:
 1. Return ONLY JSON matching the schema.
-2. 'image' is the exact attached file name. 'bboxNorm1000' is [x1,y1,x2,y2] in 0..1000 tightly around the defect.
-3. Report 2-$maxDefs highest-impact real defects across ONLY the attached screenshot(s). Do not invent defects in clean images.
-4. Score every attached shot 0-100 in shotScores, and set overallScore to their mean.
+2. 'image' is the exact CURRENT file name (never a prior reference). 'bboxNorm1000' is [x1,y1,x2,y2] in 0..1000 tightly around the defect.
+3. Report 2-$maxDefs highest-impact real defects across ONLY the CURRENT screenshot(s). Do not invent defects in clean images.
+4. Score every CURRENT shot 0-100 in shotScores, and set overallScore to their mean.
 5. readyForGate is true only with 0 critical defects and overallScore >= $passScore.$deltaRule
 
 ## Attached screenshots (in attachment order)
@@ -287,7 +252,10 @@ $telJson
     foreach ($a in @('exec', '--skip-git-repo-check', '--ephemeral', '--ignore-user-config', '--ignore-rules',
         '-C', $emptyCwd, '-s', 'read-only', '-c', 'approval_policy=never', '-c', 'project_doc_max_bytes=0',
         '-c', "model_reasoning_effort=$Effort", '-m', $Model, '--output-schema', $schemaPath, '-o', $outJson)) { [void]$argList.Add($a) }
-    foreach ($img in $Batch) { [void]$argList.Add('-i'); [void]$argList.Add($attachByName[$img.Name]) }
+    foreach ($img in $Batch) {
+        [void]$argList.Add('-i'); [void]$argList.Add($attachByName[$img.Name])
+        if ($refAttachByName.ContainsKey($img.Name)) { [void]$argList.Add('-i'); [void]$argList.Add($refAttachByName[$img.Name]) }
+    }
     [void]$argList.Add('-')
 
     $psi = New-Object System.Diagnostics.ProcessStartInfo
@@ -306,7 +274,9 @@ $telJson
 }
 
 $streamedShots = 0; $streamedBeforeDone = 0; $firstWorkerStartMs = -1; $captureDoneSeenAtMs = -1; $maxConcurrentSeen = 0
-$wCount = Clamp-Int $Workers 1 8
+$effectiveReqWorkers = if ($streamMode -and -not $PSBoundParameters.ContainsKey('Workers')) { $StreamWorkers } else { $Workers }
+$wCount = Clamp-Int $effectiveReqWorkers 1 8
+$pngObs = @{}
 
 try {
     if ($streamMode) {
@@ -332,7 +302,7 @@ try {
                 Where-Object { $_.Name -match '^\d{2}-.+\.png$' -and $_.Name -notmatch '-(annotated|redpen)\.png$' } | Sort-Object Name)
             foreach ($fi in $candPngs) {
                 if ($seenNames.Contains($fi.Name)) { continue }
-                if (Test-PngReady $fi $nowMs) {
+                if (Test-PngReady $fi $nowMs $pngObs) {
                     [void]$seenNames.Add($fi.Name)
                     $readyQueue.Enqueue($fi)
                 }
@@ -448,13 +418,17 @@ try {
     $totalSw.Stop()
     $overlapSavedMs = if ($streamMode -and $captureDoneSeenAtMs -ge 0 -and $firstWorkerStartMs -ge 0) { [math]::Max(0, $captureDoneSeenAtMs - $firstWorkerStartMs) } else { 0 }
     $postCaptureTailMs = if ($streamMode -and $captureDoneSeenAtMs -ge 0) { [math]::Max(0, [int]$totalSw.ElapsedMilliseconds - $captureDoneSeenAtMs) } else { [int]$totalSw.ElapsedMilliseconds }
+    $totalUploadBytes = $currUploadBytes + $refUploadBytes
 
     [ordered]@{
         ok = $true; round = $Round; roundDir = $roundDirPath; critiquePath = $targetCritiquePath
         streamMode = $streamMode; streamedShots = $streamedShots; streamedBeforeDone = $streamedBeforeDone
         overlapSavedMs = $overlapSavedMs; postCaptureTailMs = $postCaptureTailMs; maxConcurrentWorkers = $maxConcurrentSeen
         deltaAnchored = $deltaAnchored; prevRoundDir = $resolvedPrevDir; prevRoundTag = $prevRoundTag; passScoreBar = $passScore
-        model = $Model; effort = $Effort; workers = $wCount; uploadMaxWidth = $UploadMaxWidth; prepUploadMs = $prepUploadMs; uploadKb = [math]::Round($uploadBytesTotal / 1024.0, 1)
+        model = $Model; effort = $Effort; workers = $wCount; streamWorkers = $StreamWorkers
+        uploadMaxWidth = $UploadMaxWidth; uploadJpegQuality = $UploadJpegQuality; currUploadSize = $currUploadSize; currUploadKb = [math]::Round($currUploadBytes / 1024.0, 1)
+        refUploadMaxWidth = $RefUploadMaxWidth; refUploadJpegQuality = $RefUploadJpegQuality; refUploadSize = $refUploadSize; refUploadKb = [math]::Round($refUploadBytes / 1024.0, 1); refImagesAttached = $refImagesAttached
+        prepUploadMs = $prepUploadMs; uploadKb = [math]::Round($totalUploadBytes / 1024.0, 1)
         elapsedMs = [int]$totalSw.ElapsedMilliseconds; workerTimesMs = @($workerTimes.ToArray()); shotCount = $mergedShots.Count
         overallScore = $avgScore; readyForGate = $ready; critical = $nCrit; major = $nMaj; minor = $nMin; summary = $summary
     } | ConvertTo-Json -Depth 4

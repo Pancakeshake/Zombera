@@ -325,13 +325,17 @@ $mergeScriptPath = Join-Path $PSScriptRoot 'Invoke-GodotGate3MergeAndRun.ps1'
 $criticParPath = Join-Path $PSScriptRoot 'Run-CodexGodotCriticParallel.ps1'
 $fastShotPath = Join-Path $PSScriptRoot 'Capture-GodotSingleShotFast.ps1'
 $workpackPath = Join-Path $PSScriptRoot 'Build-GodotLaneAWorkpack.ps1'
+$pngAsyncPath = Join-Path $PSScriptRoot 'ZomberaMain.PngAsync.cs'
+$qaTunePath = Join-Path $PSScriptRoot 'Ensure-Gate3QaTuning.ps1'
 $hasVisualInvGate = (Test-Path -LiteralPath $invScriptPath)
 $hasPerfRegGuard = (Test-Path -LiteralPath $mergeScriptPath) -and ([System.IO.File]::ReadAllText($mergeScriptPath) -match 'gate3-baseline\.json')
 $criticParTxt = if (Test-Path -LiteralPath $criticParPath) { [System.IO.File]::ReadAllText($criticParPath) } else { '' }
 $hasDeltaCritic = ($criticParTxt -match 'DELTA ANCHOR')
 $hasStreamCritic = ($criticParTxt -match '\$CaptureDoneFile')
+$hasAsymRefResize = ($criticParTxt -match '\$RefUploadMaxWidth')
 $hasFastShotPreflight = (Test-Path -LiteralPath $fastShotPath) -and ([System.IO.File]::ReadAllText($fastShotPath) -match 'http_qa_plan_not_present_in_worktree')
 $hasLaneAWorkpack = (Test-Path -LiteralPath $workpackPath)
+$hasAsyncAtomicPng = (Test-Path -LiteralPath $pngAsyncPath) -and (Test-Path -LiteralPath $qaTunePath)
 
 $laneADispatchGuard = [ordered]@{
     maxMinutes = $guardMaxMin
@@ -353,6 +357,8 @@ $autonomyGuards = [ordered]@{
     fastShotCapabilityGuard = $hasFastShotPreflight
     e2eBottleneckTelemetry = $true
     laneAContextWorkpack = $hasLaneAWorkpack
+    asyncAtomicPngSave = $hasAsyncAtomicPng
+    asymmetricRefResize = $hasAsymRefResize
 }
 
 $sw.Stop()

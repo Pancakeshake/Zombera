@@ -202,6 +202,11 @@ try {
     }
 
     Ensure-CriticRoundDirSupport $wt
+    $qaTuneScript = Join-Path $PSScriptRoot 'Ensure-Gate3QaTuning.ps1'
+    if (Test-Path -LiteralPath $qaTuneScript) {
+        $qtOut = (& powershell.exe -NoProfile -ExecutionPolicy Bypass -File $qaTuneScript -WorktreeDir $wt | Out-String).Trim()
+        Write-Host "[GATE3_QA_TUNE] $qtOut"
+    }
     $mergeSw.Stop()
     Write-Host "[GATE3_MERGE_TIME] mergeMs=$($mergeSw.ElapsedMilliseconds)"
     $priorityScript = Join-Path $PSScriptRoot 'Set-GodotContenderPriority.ps1'

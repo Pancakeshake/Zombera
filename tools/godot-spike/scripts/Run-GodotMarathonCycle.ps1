@@ -175,8 +175,8 @@ if ($QaSuite) {
     # Remove any stale PNGs from a prior run in same directory so streaming critic only sees fresh captures
     if ($useStreamCritic) {
         Get-ChildItem -LiteralPath $qaOut -Filter '*.png' -File -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue
-        Write-Host "[STREAM_CRITIC_START] Launching pipelined Codex critic alongside Godot QA capture (flag=$captureDoneFlag)"
-        $streamedCriticJob = Start-AsyncPsJob @($parallelCritic, '-RoundDir', $qaOut, '-Gate', "$Gate", '-CaptureDoneFile', $captureDoneFlag)
+        Write-Host "[STREAM_CRITIC_START] Launching pipelined Codex critic (6w stream + 854px ref) alongside Godot QA capture (flag=$captureDoneFlag)"
+        $streamedCriticJob = Start-AsyncPsJob @($parallelCritic, '-RoundDir', $qaOut, '-Gate', "$Gate", '-StreamWorkers', '6', '-CaptureDoneFile', $captureDoneFlag)
     }
 
     $qaFailed = $false
