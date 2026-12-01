@@ -228,7 +228,7 @@ namespace Zombera.GodotSpike
         }
 
         private const float WildJitterM = 4.8f;
-        private const float OpenHillJitterM = 58.0f;  // uniform-disk radius > WorldSim ~30 m contour spacing: dissolves row stripes (06)
+        private const float OpenHillJitterM = 74.0f;  // wide uniform-disk: trees wander the grassy strip between the right-ridge bands (06 #11)
         private const float RoadsideJitterM = 1.8f;
         private const float RoadSatM = 5.0f;          // RoadEdgeDist saturates at 5.1 m; >= this means "far from any road"
 
@@ -254,7 +254,7 @@ namespace Zombera.GodotSpike
             float mask = WarpedClearingMask(jx, jz);
             if (openSeated && !FeatheredKeep(mask, jx * 3.1f - 4.2f, jz * 2.6f + 7.7f)) { Skip("wild-clearing"); return; }  // feathered taper, 0.18 solitary floor
             EmitWildTree(jx, jz, WildSpeciesProto(jx, jz, streetProto), roadside: !openSeated);
-            if (openSeated && mask > 0.53f) EmitGroveCompanions(jx, jz, streetProto);
+            if (openSeated && mask > 0.52f) EmitGroveCompanions(jx, jz, streetProto);  // bridging copses stitch the parallel ribbons (06 #11)
         }
 
         // Uniform-disk polar offset (angle, sqrt radius over 0..34 m) fills the row gaps evenly instead of clustering on
@@ -310,7 +310,8 @@ namespace Zombera.GodotSpike
             float ripple = (ValueNoise(ax, az, 95f) - 0.5f) * 0.22f + (ValueNoise(bx, bz, 55f) - 0.5f) * 0.16f;
             // Cross-slope valley carving: 35-65 m grassy glades cut straight DOWN across both horizontal ridge
             // strips (06 #10), so no long parallel tree band can climb the right ridge. fbm (m) jitters their edges.
-            float crossBand = 0.5f + 0.5f * MathF.Sin(wx * 0.022f + wz * 0.008f + 1.8f * m);
+            float cwave = 0.5f + 0.5f * MathF.Sin(wx * 0.022f + wz * 0.008f + 1.8f * m);
+            float crossBand = cwave * cwave;  // squared: ~55-85 m clearings cut cleanly through BOTH ribbons, leaving interconnected patches (06 #11)
             return Mathf.Clamp((m + ripple) * crossBand, 0f, 1f);
         }
 
@@ -344,7 +345,7 @@ namespace Zombera.GodotSpike
             for (var i = 0; i < n; i++)
             {
                 float ang = Hash2(cx * (1.3f + i), cz * (2.1f - i)) * (2f * MathF.PI);
-                float rad = 7.0f + Hash2(cz * (0.9f + i), cx * (1.7f + i)) * 15.0f;  // 7..22 m polar offset
+                float rad = 12.0f + Hash2(cz * (0.9f + i), cx * (1.7f + i)) * 22.0f;  // 12..34 m up/down-slope: copse spans the open strip between bands
                 float gx = cx + MathF.Cos(ang) * rad, gz = cz + MathF.Sin(ang) * rad;
                 if (!Clear(gx, gz)) continue;
                 int proto = GroveSpecies(gx, gz, streetProto);
