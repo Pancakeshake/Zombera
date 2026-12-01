@@ -39,15 +39,15 @@ namespace Zombera.GodotSpike
                 ScreenshotPath = GetValue(args, "--screenshot") ?? "",
                 ShotsDir = GetValue(args, "--shots-dir") ?? "",
                 SeedOverride = GetValue(args, "--seed") ?? "",
-                HourOverride = ParseFloat(GetValue(args, "--hour")),
+                HourOverride = ParseHour(GetValue(args, "--hour")),
                 WeatherOverride = ParseWeather(GetValue(args, "--weather")),
-                OutbreakOverride = ParseFloat(GetValue(args, "--outbreak")),
-                HordeOverride = ParseInt(GetValue(args, "--horde")),
+                OutbreakOverride = ParseUnitFloat(GetValue(args, "--outbreak")),
+                HordeOverride = ParseNonNegativeInt(GetValue(args, "--horde")),
                 CameraSpec = GetValue(args, "--cam") ?? "",
                 Scenario = GetValue(args, "--scenario") ?? "",
-                BenchmarkFrames = ParseInt(GetValue(args, "--benchmark-frames")) ?? 0,
+                BenchmarkFrames = ParseNonNegativeInt(GetValue(args, "--benchmark-frames")) ?? 0,
                 DisableVsync = HasFlag(args, "--disable-vsync"),
-                BridgePort = ParseInt(GetValue(args, "--bridge-port")) ?? 8794,
+                BridgePort = ParsePort(GetValue(args, "--bridge-port"), 8794),
                 HideHud = HasFlag(args, "--hide-hud"),
                 FastPlaytest = HasFlag(args, "--fast-playtest"),
                 GameStartsLab = HasFlag(args, "--game-starts-lab"),
@@ -63,11 +63,13 @@ namespace Zombera.GodotSpike
             var parts = spec.Split(',');
             if (parts.Length < 5) return false;
             var inv = CultureInfo.InvariantCulture;
-            return float.TryParse(parts[0], NumberStyles.Float, inv, out x)
+            var ok = float.TryParse(parts[0], NumberStyles.Float, inv, out x)
                 && float.TryParse(parts[1], NumberStyles.Float, inv, out z)
                 && float.TryParse(parts[2], NumberStyles.Float, inv, out yawDeg)
                 && float.TryParse(parts[3], NumberStyles.Float, inv, out pitchDeg)
                 && float.TryParse(parts[4], NumberStyles.Float, inv, out dist);
+            return ok && float.IsFinite(x) && float.IsFinite(z) && float.IsFinite(yawDeg)
+                && float.IsFinite(pitchDeg) && float.IsFinite(dist) && dist > 0.1f;
         }
 
         private static bool HasFlag(string[] args, string flag)
@@ -80,17 +82,49 @@ namespace Zombera.GodotSpike
 
         private static string GetValue(string[] args, string flag)
         {
-            for (var i = 0; i < args.Length - 1; i++)
-                if (string.Equals(args[i], flag, StringComparison.OrdinalIgnoreCase))
+            var prefix = flag + "=";
+            for (var i = 0; i < args.Length; i++)
+            {
+                if (args[i] == null) continue;
+                if (args[i].StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                    return args[i].Substring(prefix.Length);
+                if (i < args.Length - 1 && string.Equals(args[i], flag, StringComparison.OrdinalIgnoreCase))
                     return args[i + 1];
+            }
             return null;
         }
 
         private static float? ParseFloat(string raw) =>
-            float.TryParse(raw, NumberStyles.Float, CultureInfo.InvariantCulture, out var v) ? v : null;
+            float.TryParse(raw, NumberStyles.Float, CultureInfo.InvariantCulture, out var v) && float.IsFinite(v) ? v : null;
+
+        private static float? ParseHour(string raw)
+        {
+            var h = ParseFloat(raw);
+            if (!h.HasValue) return null;
+            var wrapped = h.Value % 24f;
+            return wrapped < 0f ? wrapped + 24f : wrapped;
+        }
+
+        private static float? ParseUnitFloat(string raw)
+        {
+            var v = ParseFloat(raw);
+            return v.HasValue ? Math.Clamp(v.Value, 0f, 1f) : null;
+        }
 
         private static int? ParseInt(string raw) =>
             int.TryParse(raw, NumberStyles.Integer, CultureInfo.InvariantCulture, out var v) ? v : null;
+
+        private static int? ParseNonNegativeInt(string raw)
+        {
+            var v = ParseInt(raw);
+            return v.HasValue ? Math.Max(0, v.Value) : null;
+        }
+
+        private static int ParsePort(string raw, int fallback)
+        {
+            var v = ParseInt(raw);
+            return v.HasValue && v.Value >= 0 && v.Value <= 65535 ? v.Value : fallback;
+        }
 
         private static WeatherPreset? ParseWeather(string raw)
         {
