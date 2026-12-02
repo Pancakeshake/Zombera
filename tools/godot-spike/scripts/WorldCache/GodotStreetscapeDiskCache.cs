@@ -46,6 +46,7 @@ namespace Zombera.GodotSpike
         private const uint CacheEndMagic = 0x444E455Au; // "ZEND"
         private const int FormatVersion = 1;
         private const int MaxCacheFiles = 4;
+        private static readonly FastDiskHitCache<StreetCacheSnapshot> FastHitCache = new(2);
 
         public static bool IsDisabled() =>
             string.Equals(System.Environment.GetEnvironmentVariable("ZOMBERA_DISABLE_STREET_CACHE"), "1", StringComparison.Ordinal) ||
@@ -85,6 +86,13 @@ namespace Zombera.GodotSpike
             if (!File.Exists(path)) return false;
 
             var sw = Stopwatch.StartNew();
+            if (FastHitCache.TryGet(path, fingerprint, out var memHit, out _))
+            {
+                sw.Stop();
+                loadMs = sw.ElapsedMilliseconds;
+                snapshot = memHit;
+                return true;
+            }
             try
             {
                 using var fs = new FileStream(path, FileMode.Open, System.IO.FileAccess.Read, FileShare.Read, 1 << 20);
@@ -94,13 +102,9 @@ namespace Zombera.GodotSpike
 
                 var fenceNames = ReadStringArray(br, 4096);
                 var protoNames = ReadStringArray(br, 4096);
-                var lampFloats = ReadStructArray<float>(br, 3_000_000);
-                if (fenceNames == null || protoNames == null || lampFloats == null || lampFloats.Length % 3 != 0)
+                var lamps = ReadLampVectors(br, 3_000_000);
+                if (fenceNames == null || protoNames == null || lamps == null)
                     return false;
-
-                var lamps = new Vector3[lampFloats.Length / 3];
-                for (var i = 0; i < lamps.Length; i++)
-                    lamps[i] = new Vector3(lampFloats[i * 3], lampFloats[i * 3 + 1], lampFloats[i * 3 + 2]);
 
                 var cellCount = br.ReadInt32();
                 if (cellCount < 0 || cellCount > 250_000) return false;
@@ -129,6 +133,7 @@ namespace Zombera.GodotSpike
                     TotalProps = totalProps,
                     FileBytes = fs.Length,
                 };
+                FastHitCache.Put(path, fingerprint, fs.Length, snapshot);
                 return true;
             }
             catch (Exception ex)
@@ -159,14 +164,7 @@ namespace Zombera.GodotSpike
                     bw.Write(fingerprint);
                     WriteStringArray(bw, snapshot.FenceStyleNames);
                     WriteStringArray(bw, snapshot.ProtoNames);
-
-                    var lampFloats = new float[snapshot.LampHeads.Length * 3];
-                    for (var i = 0; i < snapshot.LampHeads.Length; i++)
-                    {
-                        var l = snapshot.LampHeads[i];
-                        lampFloats[i * 3] = l.X; lampFloats[i * 3 + 1] = l.Y; lampFloats[i * 3 + 2] = l.Z;
-                    }
-                    WriteStructArray(bw, lampFloats);
+                    WriteLampVectors(bw, snapshot.LampHeads);
 
                     bw.Write(snapshot.Cells.Length);
                     foreach (var cell in snapshot.Cells)
@@ -182,6 +180,7 @@ namespace Zombera.GodotSpike
                 }
 
                 File.Move(tmpPath, finalPath, overwrite: true);
+                FastHitCache.Put(finalPath, fingerprint, bytesWritten, snapshot);
                 PruneOldCaches(cacheDir, MaxCacheFiles);
                 sw.Stop();
                 saveMs = sw.ElapsedMilliseconds;
@@ -241,10 +240,7 @@ namespace Zombera.GodotSpike
             foreach (var name in tracked)
             {
                 var p = Path.Combine(worldDir, name);
-                if (!File.Exists(p)) continue;
-                AppendUtf8(sha, $"src:{name}\n");
-                sha.AppendData(Encoding.UTF8.GetBytes(File.ReadAllText(p).Replace("\r\n", "\n")));
-                count++;
+                if (WorldCacheFastMemo.AppendNormalizedFile(sha, $"src:{name}\n", p)) count++;
             }
             return count;
         }
@@ -264,6 +260,41 @@ namespace Zombera.GodotSpike
             var arr = new string[n];
             for (var i = 0; i < n; i++) arr[i] = br.ReadString();
             return arr;
+        }
+
+        private static void WriteLampVectors(BinaryWriter bw, Vector3[] lamps)
+        {
+            var arr = lamps ?? Array.Empty<Vector3>();
+            bw.Write(arr.Length * 3);
+            if (arr.Length == 0) return;
+            if (Unsafe.SizeOf<Vector3>() == sizeof(float) * 3)
+            {
+                bw.Write(MemoryMarshal.AsBytes(arr.AsSpan()));
+                return;
+            }
+            for (var i = 0; i < arr.Length; i++) { bw.Write(arr[i].X); bw.Write(arr[i].Y); bw.Write(arr[i].Z); }
+        }
+
+        private static Vector3[] ReadLampVectors(BinaryReader br, int maxFloats)
+        {
+            var floatCount = br.ReadInt32();
+            if (floatCount < 0 || floatCount > maxFloats || floatCount % 3 != 0) return null;
+            if (floatCount == 0) return Array.Empty<Vector3>();
+            var lamps = new Vector3[floatCount / 3];
+            if (Unsafe.SizeOf<Vector3>() == sizeof(float) * 3)
+            {
+                var bytes = MemoryMarshal.AsBytes(lamps.AsSpan());
+                var read = 0;
+                while (read < bytes.Length)
+                {
+                    var r = br.BaseStream.Read(bytes.Slice(read));
+                    if (r <= 0) return null;
+                    read += r;
+                }
+                return lamps;
+            }
+            for (var i = 0; i < lamps.Length; i++) lamps[i] = new Vector3(br.ReadSingle(), br.ReadSingle(), br.ReadSingle());
+            return lamps;
         }
 
         private static void WriteStructArray<T>(BinaryWriter bw, T[] arr) where T : unmanaged

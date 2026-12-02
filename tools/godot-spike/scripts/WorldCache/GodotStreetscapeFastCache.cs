@@ -28,6 +28,9 @@ namespace Zombera.GodotSpike
         private const uint FieldsMagic = 0x3146535Au, PlacesMagic = 0x314C505Au, EndMagic = 0x444E455Au;
         private const int FormatVersion = 2, MaxCacheFiles = 4;
         private const float RoadCellM = 2f, RoadUnitM = 0.02f, RoadFarM = 255f * RoadUnitM;
+        private sealed class RawFieldEntry { public int Rw, Rh; public byte[] Road; }
+        private static readonly FastDiskHitCache<RawFieldEntry> FastFieldsCache = new(2);
+        private static readonly FastDiskHitCache<Dictionary<string, CachedPlacementGroup>> FastPlacesCache = new(2);
         public static bool IsDisabled() => string.Equals(System.Environment.GetEnvironmentVariable("ZOMBERA_DISABLE_WORLDSIM_CACHE"), "1", StringComparison.Ordinal) || string.Equals(System.Environment.GetEnvironmentVariable("ZOMBERA_DISABLE_STREET_CACHE"), "1", StringComparison.Ordinal);
         public static object BuildOrRestoreFields(Type fieldsType, LoadedWorldSimScene scene, Array buildings, float worldX, float worldZ, out long ms, out bool hit) => BuildOrRestoreFieldsInDir(fieldsType, scene, buildings, worldX, worldZ, GodotStreetscapeDiskCache.ResolveCacheDirectory(), ProjectSettings.GlobalizePath("res://scripts/World"), out ms, out hit);
         public static object BuildOrRestoreFieldsInDir(Type fieldsType, LoadedWorldSimScene scene, Array buildings, float worldX, float worldZ, string cacheDir, string worldDir, out long ms, out bool hit)
@@ -141,17 +144,19 @@ namespace Zombera.GodotSpike
         private static bool TryLoadRaw(string dir, string fp, int rw, int rh, out byte[] road, out long fBytes)
         {
             road = null; fBytes = 0; var p = string.IsNullOrWhiteSpace(dir) ? null : Path.Combine(dir, $"fields-{fp.Substring(0, 16)}.zsf1"); if (string.IsNullOrEmpty(p) || !File.Exists(p)) return false;
-            try { using var fs = new FileStream(p, FileMode.Open, System.IO.FileAccess.Read, FileShare.Read, 1 << 20); using var br = new BinaryReader(fs, Encoding.UTF8, leaveOpen: false); if (br.ReadUInt32() != FieldsMagic || br.ReadInt32() != FormatVersion || !string.Equals(br.ReadString(), fp, StringComparison.Ordinal) || br.ReadInt32() != rw || br.ReadInt32() != rh) return false; var dst = new byte[rw * rh]; fs.ReadExactly(dst); if (br.ReadUInt32() != EndMagic) return false; road = dst; fBytes = fs.Length; return true; } catch { return false; }
+            if (FastFieldsCache.TryGet(p, fp, out var mem, out var memBytes) && mem.Rw == rw && mem.Rh == rh) { road = mem.Road; fBytes = memBytes; return true; }
+            try { using var fs = new FileStream(p, FileMode.Open, System.IO.FileAccess.Read, FileShare.Read, 1 << 20); using var br = new BinaryReader(fs, Encoding.UTF8, leaveOpen: false); if (br.ReadUInt32() != FieldsMagic || br.ReadInt32() != FormatVersion || !string.Equals(br.ReadString(), fp, StringComparison.Ordinal) || br.ReadInt32() != rw || br.ReadInt32() != rh) return false; var dst = new byte[rw * rh]; fs.ReadExactly(dst); if (br.ReadUInt32() != EndMagic) return false; road = dst; fBytes = fs.Length; FastFieldsCache.Put(p, fp, fBytes, new RawFieldEntry { Rw = rw, Rh = rh, Road = dst }); return true; } catch { return false; }
         }
         private static void SaveRaw(string dir, string fp, int rw, int rh, byte[] road, out long fBytes)
         {
             fBytes = 0; if (string.IsNullOrWhiteSpace(dir)) return; Directory.CreateDirectory(dir);
             var finalP = Path.Combine(dir, $"fields-{fp.Substring(0, 16)}.zsf1"); var tmpP = $"{finalP}.{System.Environment.ProcessId}.{Guid.NewGuid():N}.tmp";
-            try { using (var fs = new FileStream(tmpP, FileMode.Create, System.IO.FileAccess.Write, FileShare.None, 1 << 20)) using (var bw = new BinaryWriter(fs, Encoding.UTF8, leaveOpen: false)) { bw.Write(FieldsMagic); bw.Write(FormatVersion); bw.Write(fp); bw.Write(rw); bw.Write(rh); bw.Flush(); fs.Write(road); bw.Write(EndMagic); bw.Flush(); fBytes = fs.Length; } File.Move(tmpP, finalP, overwrite: true); Prune(dir, "fields-*.zsf1"); } catch { try { if (File.Exists(tmpP)) File.Delete(tmpP); } catch { } }
+            try { using (var fs = new FileStream(tmpP, FileMode.Create, System.IO.FileAccess.Write, FileShare.None, 1 << 20)) using (var bw = new BinaryWriter(fs, Encoding.UTF8, leaveOpen: false)) { bw.Write(FieldsMagic); bw.Write(FormatVersion); bw.Write(fp); bw.Write(rw); bw.Write(rh); bw.Flush(); fs.Write(road); bw.Write(EndMagic); bw.Flush(); fBytes = fs.Length; } File.Move(tmpP, finalP, overwrite: true); FastFieldsCache.Put(finalP, fp, fBytes, new RawFieldEntry { Rw = rw, Rh = rh, Road = road }); Prune(dir, "fields-*.zsf1"); } catch { try { if (File.Exists(tmpP)) File.Delete(tmpP); } catch { } }
         }
         private static bool TryLoadPlacements(string dir, string fp, string[] pats, Dictionary<string, string[]> byPat, out Dictionary<string, CachedPlacementGroup> res, out long bytes)
         {
             res = null; bytes = 0; var p = string.IsNullOrWhiteSpace(dir) ? null : Path.Combine(dir, $"places-{fp.Substring(0, 16)}.zpl1"); if (string.IsNullOrEmpty(p) || !File.Exists(p)) return false;
+            if (FastPlacesCache.TryGet(p, fp, out var mem, out var memBytes)) { res = mem; bytes = memBytes; return true; }
             try {
                 using var fs = new FileStream(p, FileMode.Open, System.IO.FileAccess.Read, FileShare.Read, 1 << 20); using var br = new BinaryReader(fs, Encoding.UTF8, leaveOpen: false);
                 if (br.ReadUInt32() != PlacesMagic || br.ReadInt32() != FormatVersion || !string.Equals(br.ReadString(), fp, StringComparison.Ordinal)) return false;
@@ -167,7 +172,7 @@ namespace Zombera.GodotSpike
                     }
                     dict[pat] = new CachedPlacementGroup { Pool = pool, FileItems = fiArr, FileLines = flArr };
                 }
-                if (br.ReadUInt32() != EndMagic) return false; res = dict; bytes = fs.Length; return true;
+                if (br.ReadUInt32() != EndMagic) return false; res = dict; bytes = fs.Length; FastPlacesCache.Put(p, fp, bytes, dict); return true;
             } catch { return false; }
         }
         private static bool SavePlacements(string dir, string fp, string[] pats, string[] pool, Dictionary<string, CachedPlacementGroup> data, out long bytes)
@@ -180,7 +185,7 @@ namespace Zombera.GodotSpike
                     foreach (var pat in pats) { var g = data[pat]; bw.Write(g.FileItems.Length); for (var fi = 0; fi < g.FileItems.Length; fi++) { var its = g.FileItems[fi]; bw.Write(its.Length); if (its.Length > 0) bw.Write(MemoryMarshal.AsBytes(its.AsSpan())); var lns = g.FileLines[fi]; bw.Write(lns.Length); for (var k = 0; k < lns.Length; k++) { bw.Write(lns[k].PrefabId); bw.Write(lns[k].Piece); bw.Write(lns[k].Points.Length); if (lns[k].Points.Length > 0) bw.Write(MemoryMarshal.AsBytes(lns[k].Points.AsSpan())); } } }
                     bw.Write(EndMagic); bw.Flush(); bytes = fs.Length;
                 }
-                File.Move(tmpP, finalP, overwrite: true); Prune(dir, "places-*.zpl1"); return true;
+                File.Move(tmpP, finalP, overwrite: true); FastPlacesCache.Put(finalP, fp, bytes, data); Prune(dir, "places-*.zpl1"); return true;
             } catch { try { if (File.Exists(tmpP)) File.Delete(tmpP); } catch { } return false; }
         }
         private static T[] ReadStructs<T>(Stream s, int count) where T : unmanaged { var a = new T[count]; s.ReadExactly(MemoryMarshal.AsBytes(a.AsSpan())); return a; }
@@ -191,7 +196,8 @@ namespace Zombera.GodotSpike
             using var sha = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
             sha.AppendData(Encoding.UTF8.GetBytes($"ZSF1-v{FormatVersion}|seed={scene?.Seed ?? 0}|r={roads?.Count ?? 0}|rw={rw}|rh={rh}|dig={h:x16}\n"));
             var fPath = string.IsNullOrEmpty(worldDir) ? null : Path.Combine(worldDir, "GodotStreetscapeFields.cs");
-            if (!string.IsNullOrEmpty(fPath) && File.Exists(fPath)) { var t = File.ReadAllText(fPath).Replace("\r\n", "\n"); sha.AppendData(Encoding.UTF8.GetBytes($"fsrc:{t.Length}\n{t}\n")); }
+            var fText = WorldCacheFastMemo.GetNormalizedText(fPath);
+            if (fText != null) { sha.AppendData(Encoding.UTF8.GetBytes($"fsrc:{fText.Length}\n")); WorldCacheFastMemo.AppendNormalizedFile(sha, null, fPath); sha.AppendData(Encoding.UTF8.GetBytes("\n")); }
             return Convert.ToHexString(sha.GetHashAndReset()).ToLowerInvariant();
         }
         private static void Prune(string dir, string pat) { var f = new DirectoryInfo(dir).GetFiles(pat); if (f.Length <= MaxCacheFiles) return; Array.Sort(f, (a, b) => b.LastWriteTimeUtc.CompareTo(a.LastWriteTimeUtc)); for (var i = MaxCacheFiles; i < f.Length; i++) { try { f[i].Delete(); } catch { } } }

@@ -31,6 +31,7 @@ namespace Zombera.GodotSpike.ShadersVfx
         private static readonly string[] TextureExtensions = { ".tga", ".png", ".jpg", ".jpeg" };
 
         private readonly Dictionary<string, List<string>> _effectBuckets = new(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, string> _preferredFlipbookByCategory = new(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<string, string> _bulletHoleBySurface = new(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<string, ImageTexture> _textureCache = new(StringComparer.OrdinalIgnoreCase);
 
@@ -56,6 +57,7 @@ namespace Zombera.GodotSpike.ShadersVfx
             _warFxTextures.Clear();
             _terrainTextures.Clear();
             _effectBuckets.Clear();
+            _preferredFlipbookByCategory.Clear();
             _bulletHoleBySurface.Clear();
 
             var roots = ResolveSearchRoots(assetPaths);
@@ -68,6 +70,7 @@ namespace Zombera.GodotSpike.ShadersVfx
             IndexTextures(_kriptoFxTextures);
             IndexTextures(_warFxTextures);
             IndexBulletHoles(_warFxTextures);
+            CachePreferredFlipbooks();
             VerifyDiscoveredAssets();
         }
 
@@ -81,9 +84,18 @@ namespace Zombera.GodotSpike.ShadersVfx
         public bool HasVerifiedFlipbookCategory(string category)
         {
             if (string.IsNullOrWhiteSpace(category)) return false;
-            if (!_effectBuckets.TryGetValue(category, out var list) || list.Count == 0) return false;
-            var picked = PickPreferredFlipbook(list, category);
-            return !string.IsNullOrEmpty(picked) && File.Exists(picked);
+            return _preferredFlipbookByCategory.TryGetValue(category, out var picked) &&
+                   !string.IsNullOrEmpty(picked) && File.Exists(picked);
+        }
+
+        private void CachePreferredFlipbooks()
+        {
+            foreach (var kv in _effectBuckets)
+            {
+                if (kv.Value.Count == 0) continue;
+                var best = PickPreferredFlipbook(kv.Value, kv.Key);
+                _preferredFlipbookByCategory[kv.Key] = !string.IsNullOrEmpty(best) ? best : kv.Value[0];
+            }
         }
 
         private void VerifyDiscoveredAssets()
@@ -101,12 +113,8 @@ namespace Zombera.GodotSpike.ShadersVfx
 
         public string PickEffectTexture(string category)
         {
-            if (_effectBuckets.TryGetValue(category, out var list) && list.Count > 0)
-            {
-                var best = PickPreferredFlipbook(list, category);
-                if (!string.IsNullOrEmpty(best)) return best;
-                return list[0];
-            }
+            if (!string.IsNullOrEmpty(category) && _preferredFlipbookByCategory.TryGetValue(category, out var cached))
+                return cached;
             if (_vefectsTextures.Count > 0) return _vefectsTextures[0];
             if (_warFxTextures.Count > 0) return _warFxTextures[0];
             return _kriptoFxTextures.Count > 0 ? _kriptoFxTextures[0] : "";
@@ -169,6 +177,7 @@ namespace Zombera.GodotSpike.ShadersVfx
         {
             _textureCache.Clear();
             _effectBuckets.Clear();
+            _preferredFlipbookByCategory.Clear();
             _bulletHoleBySurface.Clear();
         }
 

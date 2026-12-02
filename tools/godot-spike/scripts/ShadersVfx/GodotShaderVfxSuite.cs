@@ -4,6 +4,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using Godot;
 using Zombera.GodotSpike.WeatherWater;
@@ -34,13 +35,36 @@ namespace Zombera.GodotSpike.ShadersVfx
             (ProShaderSlot.VefectsFlipbook, "res://shaders/vefects_flipbook_vfx.gdshader"),
         };
 
+        private static readonly StringName ParamWetness = new("wetness");
+        private static readonly StringName ParamNightIntensity = new("night_intensity");
+        private static readonly StringName ParamSimTime = new("sim_time");
+        private static readonly StringName ParamSnowAmount = new("snow_amount");
+        private static readonly StringName ParamWindDir = new("wind_dir");
+        private static readonly StringName ParamRippleCenter = new("ripple_center");
+        private static readonly StringName ParamRippleAge = new("ripple_age");
+        private static readonly StringName ParamCols = new("cols");
+        private static readonly StringName ParamRows = new("rows");
+        private static readonly StringName ParamFps = new("fps");
+        private static readonly StringName ParamTintColor = new("tint_color");
+        private static readonly StringName ParamEmissionBoost = new("emission_boost");
+        private static readonly StringName ParamSoftFadeDist = new("soft_fade_dist");
+        private static readonly StringName ParamAlbedoTex = new("albedo_tex");
+        private static readonly StringName ParamUseAlbedoTex = new("use_albedo_tex");
+        private static readonly StringName ParamFlipbookTex = new("flipbook_tex");
+
         private readonly GodotVfxAssetCatalog _catalog = new();
         private readonly Dictionary<ProShaderSlot, Shader> _shaders = new();
         private readonly List<(ProShaderSlot Slot, WeakReference<ShaderMaterial> Ref)> _tracked = new();
         private readonly List<ShaderMaterial> _ownedMaterials = new();
+        private readonly GodotVfxDecalAndFlipbookPool _decalPool = new();
 
+        private GodotFrameBudgetGovernor _governor;
         private bool _initialized;
         private float _simTime;
+        private float _lastPushedWetness = float.NaN;
+        private float _lastPushedSnow = float.NaN;
+        private float _lastPushedNight = float.NaN;
+        private Vector2 _lastPushedWind = new(float.NaN, float.NaN);
         private int _proShadersReady;
 
         public float Wetness { get; private set; }
@@ -65,6 +89,21 @@ namespace Zombera.GodotSpike.ShadersVfx
         public ShaderMaterial BuildingMaterial { get; private set; }
         public ShaderMaterial WaterMaterial { get; private set; }
         public ShaderMaterial FireFlipbookMaterial { get; private set; }
+        public GodotVfxDecalAndFlipbookPool DecalPool => _decalPool;
+
+        public void BindFrameGovernor(GodotFrameBudgetGovernor governor) => _governor = governor;
+
+        public void AttachDecalPool(Node3D parent)
+        {
+            if (parent == null || _decalPool.IsAttached) return;
+            _decalPool.Initialize(parent, CreateBulletHoleMaterial("generic"), FireFlipbookMaterial);
+        }
+
+        public bool SpawnBulletHoleDecal(Vector3 pos, Vector3 normal, float scale, Color tint, bool isBurstSpike = false) =>
+            _decalPool.SpawnBulletHole(pos, normal, scale, tint, _governor, isBurstSpike);
+
+        public bool SpawnFlipbookDecal(Vector3 pos, float scale, float lifeSec, Color tint, bool isBurstSpike = false) =>
+            _decalPool.SpawnFlipbook(pos, scale, lifeSec, tint, _governor, isBurstSpike);
 
         public void Initialize(ZomberaAssetPaths assetPaths)
         {
@@ -78,7 +117,11 @@ namespace Zombera.GodotSpike.ShadersVfx
             BuildingMaterial = CreateBuildingProMaterial();
             WaterMaterial = CreateWaterProMaterial();
             FireFlipbookMaterial = CreateVefectsFlipbookMaterial("fire");
-            _ownedMaterials.AddRange(new[] { TerrainMaterial, RoadMaterial, BuildingMaterial, WaterMaterial, FireFlipbookMaterial });
+            _ownedMaterials.Add(TerrainMaterial);
+            _ownedMaterials.Add(RoadMaterial);
+            _ownedMaterials.Add(BuildingMaterial);
+            _ownedMaterials.Add(WaterMaterial);
+            _ownedMaterials.Add(FireFlipbookMaterial);
         }
 
         public Shader GetShader(ProShaderSlot slot) => _shaders.TryGetValue(slot, out var s) ? s : null;
@@ -91,8 +134,8 @@ namespace Zombera.GodotSpike.ShadersVfx
             mat.SetMeta("source_texture", texPath);
             var tex = _catalog.TryLoadTexture(texPath);
             if (tex == null) return mat;
-            mat.SetShaderParameter("albedo_tex", tex);
-            mat.SetShaderParameter("use_albedo_tex", true);
+            mat.SetShaderParameter(ParamAlbedoTex, tex);
+            mat.SetShaderParameter(ParamUseAlbedoTex, true);
             return mat;
         }
 
@@ -102,8 +145,8 @@ namespace Zombera.GodotSpike.ShadersVfx
         public ShaderMaterial CreateWaterProMaterial()
         {
             var mat = BuildMaterial(ProShaderSlot.WaterPro);
-            mat.SetShaderParameter("ripple_center", Vector3.Zero);
-            mat.SetShaderParameter("ripple_age", 99.0f);
+            mat.SetShaderParameter(ParamRippleCenter, Vector3.Zero);
+            mat.SetShaderParameter(ParamRippleAge, 99.0f);
             return mat;
         }
 
@@ -111,19 +154,19 @@ namespace Zombera.GodotSpike.ShadersVfx
         {
             var preset = GodotVfxAssetCatalog.ResolveFlipbookPreset(effectKind);
             var mat = BuildMaterial(ProShaderSlot.VefectsFlipbook);
-            mat.SetShaderParameter("cols", preset.Cols);
-            mat.SetShaderParameter("rows", preset.Rows);
-            mat.SetShaderParameter("fps", preset.Fps);
-            mat.SetShaderParameter("tint_color", preset.Tint);
-            mat.SetShaderParameter("emission_boost", preset.EmissionBoost);
-            mat.SetShaderParameter("soft_fade_dist", preset.SoftFade);
+            mat.SetShaderParameter(ParamCols, preset.Cols);
+            mat.SetShaderParameter(ParamRows, preset.Rows);
+            mat.SetShaderParameter(ParamFps, preset.Fps);
+            mat.SetShaderParameter(ParamTintColor, preset.Tint);
+            mat.SetShaderParameter(ParamEmissionBoost, preset.EmissionBoost);
+            mat.SetShaderParameter(ParamSoftFadeDist, preset.SoftFade);
 
             var texPath = _catalog.PickEffectTexture(preset.Category);
             if (!string.IsNullOrEmpty(texPath))
             {
                 mat.SetMeta("source_texture", texPath);
                 var tex = _catalog.TryLoadTexture(texPath);
-                if (tex != null) mat.SetShaderParameter("flipbook_tex", tex);
+                if (tex != null) mat.SetShaderParameter(ParamFlipbookTex, tex);
             }
             return mat;
         }
@@ -161,6 +204,7 @@ namespace Zombera.GodotSpike.ShadersVfx
 
         public void UpdateFromWorld(float dt, WeatherPreset weather, GodotWeatherAndBoatsSystem weatherWater, float simHours)
         {
+            var t0 = Stopwatch.GetTimestamp();
             _simTime += Math.Clamp(dt, 0f, 0.25f);
             var season = weatherWater?.Season;
             var wetness = Math.Clamp(MathF.Max(ComputeWeatherWetness(weather), season?.Wetness ?? 0f), 0f, 1f);
@@ -171,6 +215,8 @@ namespace Zombera.GodotSpike.ShadersVfx
             var wind = new Vector2(MathF.Cos(windAngle), MathF.Sin(windAngle)) * windMag;
 
             ApplyEnvironmentState(wetness, snow, night, wind, _simTime);
+            _decalPool.Tick(dt, _governor);
+            _governor?.RecordVfxWorkMs(GodotFrameBudgetGovernor.ElapsedMsSince(t0));
         }
 
         public void ApplyEnvironmentState(
@@ -184,8 +230,10 @@ namespace Zombera.GodotSpike.ShadersVfx
             PushEnvironmentUniforms();
         }
 
-        public void PushWaterRipple(Vector3 center, float ageSec)
+        public void PushWaterRipple(Vector3 center, float ageSec, bool bypassCull = false)
         {
+            if (!bypassCull && _governor != null && !_governor.IsPointVisible(center, 4f)) return;
+            var clampedAge = MathF.Max(0f, ageSec);
             for (int i = _tracked.Count - 1; i >= 0; i--)
             {
                 if (_tracked[i].Slot != ProShaderSlot.WaterPro) continue;
@@ -194,8 +242,8 @@ namespace Zombera.GodotSpike.ShadersVfx
                     _tracked.RemoveAt(i);
                     continue;
                 }
-                mat.SetShaderParameter("ripple_center", center);
-                mat.SetShaderParameter("ripple_age", MathF.Max(0f, ageSec));
+                mat.SetShaderParameter(ParamRippleCenter, center);
+                mat.SetShaderParameter(ParamRippleAge, clampedAge);
             }
         }
 
@@ -210,7 +258,7 @@ namespace Zombera.GodotSpike.ShadersVfx
             var muzzleMat = CreateVefectsFlipbookMaterial("muzzleflash");
 
             var uniformSyncOk = VerifyUniformSync(terrainMat, roadMat, buildingMat, waterMat, fireMat, muzzleMat);
-            var bulletHolesOk = VerifyBulletHoleMaterials();
+            var bulletHolesOk = VerifyBulletHoleMaterials() && GodotVfxDecalAndFlipbookPool.RunPoolSelfTest();
             var flipbooksOk = VerifyFlipbookPresets();
             var texturesOk = _catalog.VefectsTextures.Count > 0 && _catalog.WarFxTextures.Count > 0;
             var proReady = ProShadersReady;
@@ -228,11 +276,17 @@ namespace Zombera.GodotSpike.ShadersVfx
 
         public void Dispose()
         {
+            _decalPool.Dispose();
             _ownedMaterials.Clear();
             _tracked.Clear();
             _catalog.Dispose();
             _shaders.Clear();
             _proShadersReady = 0;
+            _governor = null;
+            _lastPushedWetness = float.NaN;
+            _lastPushedSnow = float.NaN;
+            _lastPushedNight = float.NaN;
+            _lastPushedWind = new(float.NaN, float.NaN);
             _initialized = false;
         }
 
@@ -243,17 +297,17 @@ namespace Zombera.GodotSpike.ShadersVfx
             var (prevWet, prevSnow, prevNight, prevWind, prevTime) = (Wetness, SnowAmount, NightIntensity, WindDir, _simTime);
 
             ApplyEnvironmentState(0.90f, 0.0f, 0.0f, new Vector2(1.1f, 0.5f), 12.5f);
-            var stormOk = Approx(terrainMat, "wetness", 0.90f) && Approx(roadMat, "wetness", 0.90f);
+            var stormOk = Approx(terrainMat, ParamWetness, 0.90f) && Approx(roadMat, ParamWetness, 0.90f);
 
             ApplyEnvironmentState(0.15f, 0.85f, 0.0f, new Vector2(0.6f, 0.8f), 18.0f);
-            var winterOk = Approx(terrainMat, "snow_amount", 0.85f) && Approx(buildingMat, "snow_amount", 0.85f);
+            var winterOk = Approx(terrainMat, ParamSnowAmount, 0.85f) && Approx(buildingMat, ParamSnowAmount, 0.85f);
 
             ApplyEnvironmentState(0.10f, 0.20f, 1.0f, new Vector2(0.7f, 0.7f), 24.0f);
-            var nightOk = Approx(buildingMat, "night_intensity", 1.0f) && Approx(waterMat, "night_intensity", 1.0f);
+            var nightOk = Approx(buildingMat, ParamNightIntensity, 1.0f) && Approx(waterMat, ParamNightIntensity, 1.0f);
 
-            PushWaterRipple(new Vector3(42f, 0f, -18f), 0.35f);
-            var rippleOk = Approx(waterMat, "ripple_age", 0.35f);
-            var vfxOk = fireMat.GetShaderParameter("fps").AsSingle() > 0f && muzzleMat.GetShaderParameter("emission_boost").AsSingle() > 0f;
+            PushWaterRipple(new Vector3(42f, 0f, -18f), 0.35f, bypassCull: true);
+            var rippleOk = Approx(waterMat, ParamRippleAge, 0.35f);
+            var vfxOk = fireMat.GetShaderParameter(ParamFps).AsSingle() > 0f && muzzleMat.GetShaderParameter(ParamEmissionBoost).AsSingle() > 0f;
 
             ApplyEnvironmentState(prevWet, prevSnow, prevNight, prevWind, prevTime);
             return stormOk && winterOk && nightOk && rippleOk && vfxOk;
@@ -277,7 +331,7 @@ namespace Zombera.GodotSpike.ShadersVfx
             foreach (var category in GodotVfxAssetCatalog.CoreFlipbookCategories)
             {
                 var mat = CreateVefectsFlipbookMaterial(category);
-                if (mat.Shader == null || mat.GetShaderParameter("fps").AsSingle() <= 0f) return false;
+                if (mat.Shader == null || mat.GetShaderParameter(ParamFps).AsSingle() <= 0f) return false;
                 var path = mat.HasMeta("source_texture") ? mat.GetMeta("source_texture").AsString() : "";
                 if (!string.IsNullOrEmpty(path) && File.Exists(path)) validCount++;
             }
@@ -334,13 +388,18 @@ namespace Zombera.GodotSpike.ShadersVfx
         {
             var mat = new ShaderMaterial();
             if (_shaders.TryGetValue(slot, out var shader)) mat.Shader = shader;
-            SyncMaterialUniforms(mat, slot);
+            SyncMaterialUniforms(mat, slot, true, true, true, true);
             _tracked.Add((slot, new WeakReference<ShaderMaterial>(mat)));
             return mat;
         }
 
         private void PushEnvironmentUniforms()
         {
+            var wetDirty = float.IsNaN(_lastPushedWetness) || MathF.Abs(Wetness - _lastPushedWetness) > 1e-4f;
+            var snowDirty = float.IsNaN(_lastPushedSnow) || MathF.Abs(SnowAmount - _lastPushedSnow) > 1e-4f;
+            var nightDirty = float.IsNaN(_lastPushedNight) || MathF.Abs(NightIntensity - _lastPushedNight) > 1e-4f;
+            var windDirty = float.IsNaN(_lastPushedWind.X) || WindDir.DistanceSquaredTo(_lastPushedWind) > 1e-6f;
+
             for (int i = _tracked.Count - 1; i >= 0; i--)
             {
                 if (!_tracked[i].Ref.TryGetTarget(out var mat) || !GodotObject.IsInstanceValid(mat))
@@ -348,19 +407,24 @@ namespace Zombera.GodotSpike.ShadersVfx
                     _tracked.RemoveAt(i);
                     continue;
                 }
-                SyncMaterialUniforms(mat, _tracked[i].Slot);
+                SyncMaterialUniforms(mat, _tracked[i].Slot, wetDirty, snowDirty, nightDirty, windDirty);
             }
+
+            if (wetDirty) _lastPushedWetness = Wetness;
+            if (snowDirty) _lastPushedSnow = SnowAmount;
+            if (nightDirty) _lastPushedNight = NightIntensity;
+            if (windDirty) _lastPushedWind = WindDir;
         }
 
-        private void SyncMaterialUniforms(ShaderMaterial mat, ProShaderSlot slot)
+        private void SyncMaterialUniforms(ShaderMaterial mat, ProShaderSlot slot, bool wetDirty, bool snowDirty, bool nightDirty, bool windDirty)
         {
-            mat.SetShaderParameter("wetness", Wetness);
-            mat.SetShaderParameter("night_intensity", NightIntensity);
-            mat.SetShaderParameter("sim_time", _simTime);
+            if (wetDirty) mat.SetShaderParameter(ParamWetness, Wetness);
+            if (nightDirty) mat.SetShaderParameter(ParamNightIntensity, NightIntensity);
+            mat.SetShaderParameter(ParamSimTime, _simTime);
             if (slot != ProShaderSlot.VefectsFlipbook)
             {
-                mat.SetShaderParameter("snow_amount", SnowAmount);
-                mat.SetShaderParameter("wind_dir", WindDir);
+                if (snowDirty) mat.SetShaderParameter(ParamSnowAmount, SnowAmount);
+                if (windDirty) mat.SetShaderParameter(ParamWindDir, WindDir);
             }
         }
 
@@ -386,7 +450,7 @@ namespace Zombera.GodotSpike.ShadersVfx
             return Math.Clamp((7.5f - h) / 2.5f, 0f, 1f);
         }
 
-        private static bool Approx(ShaderMaterial mat, string param, float expected) =>
+        private static bool Approx(ShaderMaterial mat, StringName param, float expected) =>
             MathF.Abs(mat.GetShaderParameter(param).AsSingle() - expected) < 0.01f;
     }
 }

@@ -14,6 +14,7 @@ namespace Zombera.GodotSpike
         {
             WeatherWater = new GodotWeatherAndBoatsSystem();
             WeatherWater.Initialize(this, _worldScene?.Terrain);
+            WeatherWater.BindFrameGovernor(EnsureFrameGovernor());
         }
 
         partial void TickParityG40(float dt) => WeatherWater?.Tick(G40Focus, CurrentWeather, dt);

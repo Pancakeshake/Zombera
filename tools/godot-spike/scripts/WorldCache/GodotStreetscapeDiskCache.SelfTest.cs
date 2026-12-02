@@ -27,10 +27,13 @@ namespace Zombera.GodotSpike
 
                 if (!Save(tempDir, fp, orig, out _, out _))
                     return new StreetCacheSelfTestReport(false, 0, 0, 0, 0, "Save returned false");
+                FastHitCache.Invalidate(GetCachePath(tempDir, fp));
                 if (!TryLoad(tempDir, fp, out var loaded, out _))
-                    return new StreetCacheSelfTestReport(false, 0, 0, 0, 0, "TryLoad miss on valid cache");
+                    return new StreetCacheSelfTestReport(false, 0, 0, 0, 0, "TryLoad disk miss on valid cache");
                 if (!VerifyRoundtripEqual(orig, loaded))
                     return new StreetCacheSelfTestReport(false, 0, 0, 0, 0, "Roundtrip data mismatch");
+                if (!TryLoad(tempDir, fp, out var fastHit, out var fastMs) || fastMs > 1 || !VerifyRoundtripEqual(orig, fastHit))
+                    return new StreetCacheSelfTestReport(false, 0, 0, 0, 0, $"Fast cache hit failed (ms={fastMs})");
                 if (TryLoad(tempDir, "ffffffffffffffff0123456789abcdef0123456789abcdef0123456789abcdef", out _, out _))
                     return new StreetCacheSelfTestReport(false, 0, 0, 0, 0, "Accepted mismatched fingerprint");
 

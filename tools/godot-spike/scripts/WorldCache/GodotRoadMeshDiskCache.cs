@@ -38,6 +38,7 @@ namespace Zombera.GodotSpike
         private const uint CacheEndMagic = 0x444E455Au; // "ZEND"
         private const int FormatVersion = 2; // EXP-053: bump v1->v2 to invalidate pre-RoadHairpinFilletPass caches
         private const int MaxCacheFiles = 8;
+        private static readonly FastDiskHitCache<RoadMeshCacheData> FastHitCache = new(4);
 
         public static bool IsDisabled() =>
             string.Equals(System.Environment.GetEnvironmentVariable("ZOMBERA_DISABLE_ROAD_CACHE"), "1", StringComparison.Ordinal) ||
@@ -70,6 +71,13 @@ namespace Zombera.GodotSpike
             if (!File.Exists(path)) return false;
 
             var sw = Stopwatch.StartNew();
+            if (FastHitCache.TryGet(path, fingerprint, out var memHit, out _))
+            {
+                sw.Stop();
+                loadMs = sw.ElapsedMilliseconds;
+                data = memHit;
+                return true;
+            }
             try
             {
                 using var fs = new FileStream(path, FileMode.Open, System.IO.FileAccess.Read, FileShare.Read, 1 << 20);
@@ -87,9 +95,10 @@ namespace Zombera.GodotSpike
                 if (verts == null || norms == null || cols == null) return false;
                 if (br.ReadUInt32() != CacheEndMagic) return false;
 
+                data = new RoadMeshCacheData { Tris = tris, Juncs = juncs, Verts = verts, Norms = norms, Cols = cols, FileBytes = fs.Length };
+                FastHitCache.Put(path, fingerprint, fs.Length, data);
                 sw.Stop();
                 loadMs = sw.ElapsedMilliseconds;
-                data = new RoadMeshCacheData { Tris = tris, Juncs = juncs, Verts = verts, Norms = norms, Cols = cols, FileBytes = fs.Length };
                 return true;
             }
             catch (Exception ex)
@@ -126,6 +135,7 @@ namespace Zombera.GodotSpike
                     bytesWritten = fs.Length;
                 }
                 File.Move(tmpPath, finalPath, overwrite: true);
+                FastHitCache.Put(finalPath, fingerprint, bytesWritten, new RoadMeshCacheData { Tris = tris, Juncs = juncs, Verts = verts, Norms = norms, Cols = cols, FileBytes = bytesWritten });
                 PruneOldCaches(cacheDir, MaxCacheFiles);
                 sw.Stop(); saveMs = sw.ElapsedMilliseconds;
                 return true;
@@ -158,9 +168,12 @@ namespace Zombera.GodotSpike
                 var cols = new[] { new Color(0.22f, 0.22f, 0.22f), new Color(0.22f, 0.22f, 0.22f), new Color(0.9f, 0.9f, 0.85f), new Color(0.4f, 0.4f, 0.4f), new Color(0.4f, 0.4f, 0.4f), new Color(0.4f, 0.4f, 0.4f) };
 
                 if (!Save(tempDir, fp, 2, 1, verts, norms, cols, out _, out _)) return new RoadMeshCacheSelfTestReport(false, 0, 0, "Save failed");
-                if (!TryLoad(tempDir, fp, out var loaded, out _)) return new RoadMeshCacheSelfTestReport(false, 0, 0, "TryLoad miss");
+                FastHitCache.Invalidate(GetCachePath(tempDir, fp));
+                if (!TryLoad(tempDir, fp, out var loaded, out _)) return new RoadMeshCacheSelfTestReport(false, 0, 0, "TryLoad disk miss");
                 if (loaded.Tris != 2 || loaded.Juncs != 1 || loaded.Verts.Length != 6 || loaded.Norms[4] != norms[4] || loaded.Cols[2] != cols[2] || loaded.Verts[5] != verts[5])
                     return new RoadMeshCacheSelfTestReport(false, 0, 0, "Roundtrip data mismatch");
+                if (!TryLoad(tempDir, fp, out var fastHit, out var fastMs) || fastMs > 1 || fastHit.Verts.Length != 6)
+                    return new RoadMeshCacheSelfTestReport(false, 0, 0, $"Fast cache hit failed (ms={fastMs})");
                 if (TryLoad(tempDir, "9999999999999999112233445566778811223344556677881122334455667788", out _, out _))
                     return new RoadMeshCacheSelfTestReport(false, 0, 0, "Accepted mismatched fingerprint");
                 var file = GetCachePath(tempDir, fp);
@@ -205,7 +218,8 @@ namespace Zombera.GodotSpike
         // never cause false ZRD1 misses across rounds (EXP-047). Falls back to full file if the signature is absent.
         private static void AppendRoadMethodHash(IncrementalHash sha, string label, string path)
         {
-            var text = File.ReadAllText(path).Replace("\r\n", "\n");
+            var text = WorldCacheFastMemo.GetNormalizedText(path);
+            if (text == null) return;
             var start = text.IndexOf("BuildRoadNetworkMesh(", StringComparison.Ordinal);
             if (start < 0) { AppendFileHash(sha, label, path); return; }
             var openBrace = text.IndexOf('{', start);
@@ -227,11 +241,8 @@ namespace Zombera.GodotSpike
             return -1;
         }
 
-        private static void AppendFileHash(IncrementalHash sha, string label, string path)
-        {
-            AppendUtf8(sha, $"src:{label}\n");
-            sha.AppendData(Encoding.UTF8.GetBytes(File.ReadAllText(path).Replace("\r\n", "\n")));
-        }
+        private static void AppendFileHash(IncrementalHash sha, string label, string path) =>
+            WorldCacheFastMemo.AppendNormalizedFile(sha, $"src:{label}\n", path);
 
         private static void AppendUtf8(IncrementalHash sha, string s) => sha.AppendData(Encoding.UTF8.GetBytes(s));
 
