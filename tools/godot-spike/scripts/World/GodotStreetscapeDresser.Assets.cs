@@ -145,7 +145,7 @@ namespace Zombera.GodotSpike
                 float t = k * 2.39996323f, ring = k < 4 ? 0.55f : 1.05f + 0.72f * ((k * 5 % 7) / 6f);
                 float cy = (k < 4 ? 4.45f : 3.45f) + 0.75f * MathF.Sin(k * 1.4f);
                 float rx = 0.78f + 0.32f * ((k * 3 % 5) / 4f), ry = 0.70f + 0.24f * ((k * 7 % 4) / 3f);
-                AddOrganicPuff(fs, new Vector3(MathF.Cos(t) * ring, cy, MathF.Sin(t) * ring), new Vector3(rx, ry, rx * 0.94f), k + 11, 7, 4);
+                AddOrganicPuff(fs, new Vector3(MathF.Cos(t) * ring * (0.72f + 0.52f * (k % 3)), cy + 0.26f * (k % 3 - 1), MathF.Sin(t) * ring * (1.16f - 0.30f * (k % 2))), new Vector3(rx, ry, rx * 0.94f), k + 11, 7, 4);
             }
             fs.Commit(mesh);
             mesh.SurfaceSetMaterial(1, MakeLeafMat(new Color(0.16f, 0.30f, 0.12f), "OakLeaf"));
@@ -193,7 +193,7 @@ namespace Zombera.GodotSpike
                 float ring = k < 3 ? 0.35f : k < 9 ? 0.95f : 1.42f;
                 float cy = k < 3 ? 5.10f + 0.25f * k : k < 9 ? 4.25f + 0.42f * MathF.Sin(k * 1.7f) : 3.35f + 0.38f * MathF.Cos(k * 1.3f);
                 float r = 0.68f + 0.26f * ((k * 5 % 4) / 3f);
-                AddOrganicPuff(fs, new Vector3(MathF.Cos(t) * ring, cy, MathF.Sin(t) * ring), new Vector3(r * 1.04f, r * 0.92f, r), k + 71, 8, 5);
+                AddOrganicPuff(fs, new Vector3(MathF.Cos(t) * ring * (0.74f + 0.48f * (k % 3)), cy + 0.24f * (k % 3 - 1), MathF.Sin(t) * ring * (1.14f - 0.28f * (k % 2))), new Vector3(r * 1.04f, r * 0.92f, r), k + 71, 8, 5);
             }
             fs.Commit(mesh);
             mesh.SurfaceSetMaterial(1, MakeLeafMat(new Color(0.15f, 0.28f, 0.12f), "StreetLeaf"));
@@ -313,7 +313,7 @@ namespace Zombera.GodotSpike
             var id = family + (1 + (int)(Hash2(x, z) * 5f) % 5);
             if (_protoByKey.TryGetValue(id, out var cached)) return cached;
             var mesh = LoadMergedGlb(Path.Combine(_vehiclesDir ?? "", id + ".glb"));
-            return _protoByKey[id] = mesh == null ? -1 : AddProto(new ProtoMesh { Name = id, Mesh = mesh, VisibleM = 900f, BaseH = 1.5f });
+            return _protoByKey[id] = mesh == null ? -1 : AddProto(new ProtoMesh { Name = id, Mesh = mesh, VisibleM = 480f, BaseH = 1.5f });
         }
 
         private static ArrayMesh LoadMergedGlb(string path)

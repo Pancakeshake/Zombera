@@ -21,10 +21,11 @@ namespace Zombera.GodotSpike
             return (wRight - wOut * 0.46f).Normalized();
         }
 
-        // R39-C2 01 #3: the Main Diagonal Shopping Avenue still read as empty gray pavement from 320 m. Stage 5 tight
-        // 3-4 vehicle abandoned curb clusters (alternating curbs so BOTH sides read full, 18-24 vehicles total) plus
-        // one 2-van delivery/evacuation stop near the NE crossing, all on the single widest road threading past town
-        // center. Clusters stay >= 26 m off town center so 02's MARKET/CAFE bays & 05's central duel stay clear.
+        // R45-C2 01 #2: the Main Diagonal Shopping Avenue still read as unused in R44 — d<=130 m avenues plus a
+        // per-polyline spacing tracker that reset at every short 20-35 m junction segment left the upper/mid avenue
+        // empty. Collect EVERY wide-avenue segment within 220 m of town, sort SW->NE along the diagonal axis, and walk
+        // with ONE shared cumulative spacing tracker so 7 irregular sunlit curb clusters span the whole avenue. Every
+        // station stays >= 30 m off town center so 02's MARKET/CAFE close-ups & 05's duel stay clear (no van by MARKET).
         private bool _avenueOverviewStaged;
         private int _avenueOverviewDeliveries;
 
@@ -32,65 +33,54 @@ namespace Zombera.GodotSpike
         {
             _avenueOverviewStaged = true;
             if (_scene?.Polylines == null) return;
-            // R39-C2 fix: picking ONE widest polyline grabbed an outer highway and skipped the Main Diagonal
-            // Shopping Avenue (many hw>=6 segments between junctions). Seed EVERY avenue within 130 m of town,
-            // nearest-first so the Main Diagonal (closest) always gets clusters first, until the 6-cluster budget runs out.
-            var avenues = new List<(float dist, List<UnityEngine.Vector2> pts, float hw)>();
+            var stations = new List<(float axis, Vector2 mid, Vector2 dir, float hw, Zombera.World.Roads.RoadPolyline road)>();
             foreach (var road in _scene.Polylines)
             {
                 if (road?.pointsXZ == null || road.pointsXZ.Count < 2) continue;
                 float hw = road.widthMeters > 0f ? road.widthMeters * 0.5f : 0f;
-                if (hw < 6.0f) continue;
-                float d = NearestDistToTown(road.pointsXZ, townX, townZ);
-                if (d <= 130f) avenues.Add((d, road.pointsXZ, hw));
+                if (hw >= 6.0f) CollectAvenueStations(road, hw, townX, townZ, stations);
             }
-            avenues.Sort((a, b) => a.dist.CompareTo(b.dist));
-            int budget = 10; // 7+ tight car clusters + 2 delivery stops down the full 220 m avenue, both curbs
-            foreach (var a in avenues)
-            {
-                if (budget <= 0) break;
-                budget -= StageAvenueClusters(a.pts, a.hw, townX, townZ, budget, vehicleAnchors, buf);
-            }
+            stations.Sort((a, b) => a.axis.CompareTo(b.axis)); // SW -> NE along the Main Diagonal
+            WalkAvenueStations(stations, vehicleAnchors, buf);
         }
 
-        private static float NearestDistToTown(List<UnityEngine.Vector2> pts, float townX, float townZ)
+        private static void CollectAvenueStations(
+            Zombera.World.Roads.RoadPolyline road, float hw, float townX, float townZ,
+            List<(float axis, Vector2 mid, Vector2 dir, float hw, Zombera.World.Roads.RoadPolyline road)> stations)
         {
-            float best = float.MaxValue;
-            foreach (var p in pts)
-            {
-                float dx = p.x - townX, dz = p.y - townZ;
-                float d2 = dx * dx + dz * dz;
-                if (d2 < best) best = d2;
-            }
-            return MathF.Sqrt(best);
-        }
-
-        private int StageAvenueClusters(
-            List<UnityEngine.Vector2> pts, float hw, float townX, float townZ, int budget, List<Vector2> vehicleAnchors, ShopfrontBuffers buf)
-        {
-            int placed = 0;
-            float sinceLast = 50f; // allow an early first drop
-            for (int i = 1; i < pts.Count && placed < budget; i++)
+            var pts = road.pointsXZ;
+            for (int i = 1; i < pts.Count; i++)
             {
                 float ax = pts[i - 1].x, az = pts[i - 1].y, sx = pts[i].x - ax, sz = pts[i].y - az;
                 float segLen = MathF.Sqrt(sx * sx + sz * sz);
-                if (segLen < 1f) continue;
-                sinceLast += segLen;
-                if (sinceLast < 24f) continue; // ~24 m centers fill the whole avenue; the anchor test below stops merges
+                if (segLen < 8f) continue; // skip tiny junction stubs
                 float mx = ax + sx * 0.5f, mz = az + sz * 0.5f;
-                float dtx = mx - townX, dtz = mz - townZ;
-                float d2 = dtx * dtx + dtz * dtz;
-                if (d2 < 18f * 18f || d2 > 230f * 230f) continue; // >=18 m keeps 05's central duel clear
-                sinceLast = 0f;
-                var mid = new Vector2(mx, mz);
-                var dir = new Vector2(sx / segLen, sz / segLen);
-                bool delivery = _avenueOverviewDeliveries < 2 && (placed & 3) == 0; // 2 delivery stops spread along the avenue
-                int side = (placed & 1) == 0 ? 1 : -1; // alternate curbs cluster-to-cluster so both sides of the avenue fill
-                bool ok = delivery ? EmitAvenueDeliveryStop(mid, dir, hw, vehicleAnchors, buf)
-                                   : EmitAvenueCarRow(mid, dir, hw, side, vehicleAnchors);
-                if (ok) placed++;
+                float dtx = mx - townX, dtz = mz - townZ, d2 = dtx * dtx + dtz * dtz;
+                if (d2 < 30f * 30f || d2 > 220f * 220f) continue; // >= 30 m clears MARKET/CAFE close-ups & 05's duel
+                stations.Add(((mx + mz) * 0.70710678f, new Vector2(mx, mz), new Vector2(sx / segLen, sz / segLen), hw, road));
             }
-            return placed;
+        }
+
+        private void WalkAvenueStations(
+            List<(float axis, Vector2 mid, Vector2 dir, float hw, Zombera.World.Roads.RoadPolyline road)> stations,
+            List<Vector2> vehicleAnchors, ShopfrontBuffers buf)
+        {
+            int placed = 0;
+            var lastMid = Vector2.Zero;
+            bool have = false;
+            foreach (var st in stations)
+            {
+                if (placed >= 7) break;
+                float spacing = 24f + Hash2(st.mid.X, st.mid.Y) * 11f; // irregular gaps leave clear open space between clusters
+                if (have && (st.mid - lastMid).Length() < spacing) continue;
+                if (IsInsideIntersectingRoad(st.road, st.mid.X, st.mid.Y)) continue; // skip intersections
+                bool delivery = _avenueOverviewDeliveries < 2 && (placed % 3) == 1; // 2 delivery stops spread down the avenue
+                int side = (placed & 1) == 0 ? 1 : -1; // alternate curbs so both sides of the avenue fill
+                bool ok = delivery ? EmitAvenueDeliveryStop(st.mid, st.dir, st.hw, vehicleAnchors, buf)
+                                   : EmitAvenueCarRow(st.mid, st.dir, st.hw, side, vehicleAnchors);
+                if (!ok) continue;
+                placed++; lastMid = st.mid; have = true;
+            }
         }
 
         private bool EmitAvenueCarRow(Vector2 mid, Vector2 dir, float hw, int side, List<Vector2> vehicleAnchors)
@@ -198,13 +188,15 @@ namespace Zombera.GodotSpike
             float maxOut = wallToRoadEdge + roadHalfW - 7.5f; // never within 7.5 m of the centerline (keeps 05 clear)
             float bayOut = MathF.Min(wallToRoadEdge + (roadHalfW >= 7.5f ? 1.72f : 1.32f), maxOut);
             if (bayOut < wallToRoadEdge + 1.2f) return; // road too narrow to seat the van clear of the duel lane
-            const float downCurb = 2.2f; // van body +0.2..+4.2 m sits squarely in 02's lower-right bay; steps + CAFE-side bay stay clear
+            // R45-C2 02 #3: a sleek lower-profile sedan parked well down-curb (+5.2 m) instead of a van keeps an unobstructed
+            // curb->MARKET-door sightline and leaves ZERO repeated blue vans across 02/05 (CAFE keeps its single van).
+            const float downCurb = 5.2f;
             float vanX = cx + wOut.X * bayOut + wRight.X * downCurb;
             float vanZ = cz + wOut.Z * bayOut + wRight.Z * downCurb;
             if (HasAnchorWithin(vehicleAnchors, vanX, vanZ, 10f) || InDriveway(vanX, vanZ)) return;
             if (_fields != null && _fields.InsideBuilding(vanX, vanZ, 1.8f)) return;
             float roadY = SampleNearestRoadDeckY(vanX, vanZ);
-            PlaceCurbDeliveryVan(vanX, roadY, vanZ, wRight);
+            PlaceCurbParkedSedan(vanX, roadY, vanZ, wRight);
             EmitSlattedCargoCluster(cx, roadY, cz, bayOut - 0.20f, downCurb - 2.3f, wRight, wOut, withTarp: false, buf);
             EmitShoppingCart(cx, roadY, cz, bayOut + 0.30f, downCurb - 2.3f, -0.55f, wRight, wOut, buf); // displaced red-handled metal handcart behind the rear bumper
             EmitTrafficCone(cx, roadY, cz, bayOut + 1.05f, downCurb - 3.3f, wRight, wOut, buf);
@@ -248,7 +240,7 @@ namespace Zombera.GodotSpike
                     continue;
                 }
                 var mesh = LoadMergedGlb(Path.Combine(_vehiclesDir ?? "", id + ".glb"));
-                int proto = mesh == null ? -1 : AddProto(new ProtoMesh { Name = id, Mesh = mesh, VisibleM = 900f, BaseH = 2.0f });
+                int proto = mesh == null ? -1 : AddProto(new ProtoMesh { Name = id, Mesh = mesh, VisibleM = 650f, BaseH = 2.0f });
                 _protoByKey[id] = proto;
                 if (proto >= 0) return proto;
             }
