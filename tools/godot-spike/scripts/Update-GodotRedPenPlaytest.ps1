@@ -76,14 +76,14 @@ if (-not $wtExists) { throw "Playtest worktree not found: $PlaytestWorktree" }
 
 function Resolve-PlaytestConflicts([string]$RepoDir) {
     $conflicts = @(Invoke-FastGit $RepoDir @('diff', '--name-only', '--diff-filter=U') | ForEach-Object { ([string]$_).Trim() } | Where-Object { $_ -ne '' })
-    $allowed = @('tools/godot-spike/scripts/ZomberaWorldLocator.cs', 'tools/godot-spike/shaders/terrain_splat.gdshader')
+    $allowed = @('tools/godot-spike/scripts/ZomberaWorldLocator.cs', 'tools/godot-spike/shaders/terrain_splat.gdshader', 'tools/godot-spike/scripts/ZomberaEntityRenderer.cs')
     $unknown = @($conflicts | Where-Object { $allowed -notcontains $_ })
     if ($conflicts.Count -eq 0 -or $unknown.Count -gt 0) {
         $null = Invoke-FastGit $RepoDir @('merge', '--abort')
         throw "Unexpected merge conflict(s) in playtest update: $($conflicts -join ', ')"
     }
     foreach ($c in $conflicts) {
-        if ($c -eq 'tools/godot-spike/scripts/ZomberaWorldLocator.cs') {
+        if ($c -eq 'tools/godot-spike/scripts/ZomberaWorldLocator.cs' -or $c -eq 'tools/godot-spike/scripts/ZomberaEntityRenderer.cs') {
             $null = Invoke-FastGit $RepoDir @('checkout', '--ours', '--', $c)
             if ($LASTEXITCODE -ne 0) { $null = Invoke-FastGit $RepoDir @('merge', '--abort'); throw "Failed resolving $c" }
             $null = Invoke-FastGit $RepoDir @('add', '--', $c)
@@ -108,8 +108,16 @@ function Resolve-PlaytestConflicts([string]$RepoDir) {
     if ($LASTEXITCODE -ne 0) { $null = Invoke-FastGit $RepoDir @('merge', '--abort'); throw "Failed committing auto-resolved playtest merge" }
 }
 
-$genSc = Join-Path $PlaytestWorktree 'tools\godot-spike\scripts\World\GodotStreetscapeDresser.DiskCache.cs'
-if (Test-Path -LiteralPath $genSc) { Remove-Item -LiteralPath $genSc -Force -ErrorAction SilentlyContinue }
+foreach ($genRel in @(
+    'tools\godot-spike\scripts\World\GodotStreetscapeDresser.DiskCache.cs',
+    'tools\godot-spike\scripts\World\GodotStreetscapeFastCache.cs',
+    'tools\godot-spike\scripts\World\GodotShopfrontFastCache.cs',
+    'tools\godot-spike\scripts\World\GodotRoadHairpinDiskCache.cs',
+    'tools\godot-spike\scripts\World\GodotTerrainFastBuilder.cs'
+)) {
+    $genPath = Join-Path $PlaytestWorktree $genRel
+    if (Test-Path -LiteralPath $genPath) { Remove-Item -LiteralPath $genPath -Force -ErrorAction SilentlyContinue }
+}
 $null = Invoke-FastGit $PlaytestWorktree @('checkout', '--', 'tools/godot-spike/scripts/')
 $null = Invoke-FastGit $PlaytestWorktree @('checkout', '-B', 'godot/playtest-integrated', $AgyBranch)
 if ($LASTEXITCODE -ne 0) { throw "Failed checking out $AgyBranch in $PlaytestWorktree" }
