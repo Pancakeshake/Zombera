@@ -97,6 +97,7 @@ namespace Zombera.GodotSpike
             _turntablePivot.Rotation = new Vector3(0f, _orbitYaw, 0f);
             if (_previewActor == null) return;
             var pos = _previewActor.Position; pos.Y = 0.08f + MathF.Sin(_breathPhase) * 0.008f; _previewActor.Position = pos;
+            GodotLiveCharacterStudio.SyncHeadSpaceOnSkinMaterials(_previewActor, _previewSkeleton, _loadedIsFemale);
         }
 
         private GodotSurvivorDraft CurrentDraft => _config.Household[Math.Clamp(_selectedMember, 0, _config.Household.Count - 1)];
@@ -216,20 +217,21 @@ namespace Zombera.GodotSpike
             root.AddChild(new WorldEnvironment { Environment = new Godot.Environment
             {
                 BackgroundMode = Godot.Environment.BGMode.Color, BackgroundColor = new Color(0.048f, 0.050f, 0.064f),
-                AmbientLightSource = Godot.Environment.AmbientSource.Color, AmbientLightColor = new Color(0.46f, 0.48f, 0.54f),
-                AmbientLightEnergy = 0.70f, TonemapMode = Godot.Environment.ToneMapper.Aces
+                AmbientLightSource = Godot.Environment.AmbientSource.Color, AmbientLightColor = new Color(0.42f, 0.44f, 0.50f),
+                AmbientLightEnergy = 0.38f, TonemapMode = Godot.Environment.ToneMapper.Aces
             }});
-            // 3-point portrait studio rig aimed at the +Z face side: warm front-right key + cool front-left fill + crimson rim.
-            AddStudioDirLight(root, "StudioKeyLight", new Color(1f, 0.95f, 0.88f), 1.65f, new Vector3(1.55f, 2.15f, 3.10f), new Vector3(0f, 1.35f, 0f));
-            AddStudioDirLight(root, "StudioFillLight", new Color(0.76f, 0.84f, 0.98f), 0.75f, new Vector3(-2.20f, 1.70f, 2.60f), new Vector3(0f, 1.35f, 0f));
-            var rimPos = new Vector3(-2.1f, 2.2f, -2.2f);
-            root.AddChild(new SpotLight3D { Name = "StudioRimLight", LightColor = new Color(0.95f, 0.34f, 0.38f), LightEnergy = 2.6f, SpotRange = 10f, SpotAngle = 42f,
+            // Sculpted 3-point portrait rig: 42deg warm key + cool soft opposite fill + crimson rim so face planes read crisply.
+            AddStudioDirLight(root, "StudioKeyLight", new Color(1f, 0.94f, 0.86f), 1.18f, new Vector3(2.35f, 2.35f, 2.20f), new Vector3(0f, 1.32f, 0f));
+            AddStudioDirLight(root, "StudioFillLight", new Color(0.72f, 0.82f, 0.98f), 0.42f, new Vector3(-2.50f, 1.50f, 1.65f), new Vector3(0f, 1.25f, 0f));
+            var rimPos = new Vector3(-1.85f, 2.15f, -2.30f);
+            root.AddChild(new SpotLight3D { Name = "StudioRimLight", LightColor = new Color(0.95f, 0.34f, 0.38f), LightEnergy = 2.2f, SpotRange = 10f, SpotAngle = 44f,
                 Transform = new Transform3D(Basis.LookingAt((new Vector3(0f, 1.15f, 0f) - rimPos).Normalized(), Vector3.Up), rimPos) });
             root.AddChild(new MeshInstance3D { Name = "StudioPedestal", Position = new Vector3(0f, 0.01f, 0f),
                 Mesh = new CylinderMesh { TopRadius = 0.78f, BottomRadius = 0.86f, Height = 0.14f, RadialSegments = 40 },
                 MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(0.11f, 0.12f, 0.15f), Roughness = 0.52f, Metallic = 0.32f } });
-            var camEye = new Vector3(0f, 1.15f, 2.95f);
-            root.AddChild(new Camera3D { Fov = 34f, Current = true, Transform = new Transform3D(Basis.LookingAt((new Vector3(0f, 1.00f, 0f) - camEye).Normalized(), Vector3.Up), camEye) });
+            // Full-body showcase framing: comfortable headroom above hair AND clear breathing room below both shoes/pedestal.
+            var camEye = new Vector3(0f, 1.08f, 3.48f);
+            root.AddChild(new Camera3D { Fov = 35f, Current = true, Transform = new Transform3D(Basis.LookingAt((new Vector3(0f, 0.98f, 0f) - camEye).Normalized(), Vector3.Up), camEye) });
             _turntablePivot = new Node3D { Name = "SurvivorTurntable" }; root.AddChild(_turntablePivot);
         }
 
@@ -389,6 +391,7 @@ namespace Zombera.GodotSpike
             if (_previewActor == null) return;
             var d = CurrentDraft;
             GodotCharacterRigPool.ApplyUmaBodySkinAndHide(_previewActor, SkinColors[Math.Abs(d.SkinTintIdx) % SkinColors.Length], d.IsFemale);
+            GodotLiveCharacterStudio.SyncHeadSpaceOnSkinMaterials(_previewActor, _previewSkeleton, d.IsFemale);
         }
 
         private void CollectPreviewMaterials(Node node)
@@ -464,7 +467,7 @@ namespace Zombera.GodotSpike
                         || n.Contains("gun", StringComparison.OrdinalIgnoreCase) || n.Contains("combat", StringComparison.OrdinalIgnoreCase)) continue;
                     chosen = n; break;
                 }
-                if (!string.IsNullOrEmpty(chosen)) ap.Play(chosen);
+                if (!string.IsNullOrEmpty(chosen)) { ap.Play(chosen); ap.Advance(0.0); }
                 return;
             }
             for (var i = 0; i < root.GetChildCount(); i++) PlayIdleIfAvailable(root.GetChild(i));
