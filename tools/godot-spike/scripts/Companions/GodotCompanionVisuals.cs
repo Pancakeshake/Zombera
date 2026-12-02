@@ -7,8 +7,74 @@ using Godot;
 
 namespace Zombera.GodotSpike
 {
+    internal sealed partial class K9FenceClearanceGuard : Node
+    {
+        private Node3D _k9Root;
+        private ZomberaMain _host;
+        private float _prevX, _prevZ;
+        private bool _initialized;
+
+        public void Bind(Node3D k9Root)
+        {
+            _k9Root = k9Root;
+            _host = k9Root?.GetParent() as ZomberaMain;
+            ProcessPriority = 100;
+        }
+
+        public override void _Process(double delta)
+        {
+            var solver = GodotCompanionVisuals.FenceClearanceSolver;
+            if (solver == null || _k9Root == null || !GodotObject.IsInstanceValid(_k9Root)) return;
+            var pos = _k9Root.Position;
+            if (!_initialized) { _prevX = pos.X; _prevZ = pos.Z; _initialized = true; return; }
+            float px = pos.X, pz = pos.Z;
+            var pr = _host?.Subsystems?.ActorSystem?.PlayerRoot;
+            if (pr != null && GodotObject.IsInstanceValid(pr)) { px = pr.GlobalPosition.X; pz = pr.GlobalPosition.Z; }
+            else if (_host?.LastFrame?.Player is { } pl) { px = pl.X; pz = pl.Z; }
+
+            float dx = pos.X, dz = pos.Z;
+            if ((dx - _prevX) * (dx - _prevX) + (dz - _prevZ) * (dz - _prevZ) > 36f * 36f)
+            { _prevX = dx; _prevZ = dz; }
+
+            if (solver(ref dx, ref dz, _prevX, _prevZ, px, pz))
+            {
+                _k9Root.Position = new Vector3(dx, pos.Y, dz);
+                if (_host?.K9Companion?.Dog is { } dog) dog.Position = new Vector3(dx, dog.Position.Y, dz);
+            }
+            _prevX = dx; _prevZ = dz;
+        }
+    }
+
     internal static class GodotCompanionVisuals
     {
+        public delegate bool CompanionFenceClearanceDelegate(ref float x, ref float z, float prevX, float prevZ, float playerX, float playerZ);
+        public static CompanionFenceClearanceDelegate FenceClearanceSolver { get; set; }
+
+        public static bool PushCompanionClearOfFenceSegment(
+            ref float x, ref float z, float prevX, float prevZ,
+            float ax, float az, float bx, float bz, float clearanceM = 0.85f)
+        {
+            float abx = bx - ax, abz = bz - az, lenSq = abx * abx + abz * abz;
+            if (lenSq < 1e-5f) return false;
+            var invL = 1f / MathF.Sqrt(lenSq);
+            float nx = -abz * invL, nz = abx * invL;
+            float t = Math.Clamp(((x - ax) * abx + (z - az) * abz) / lenSq, 0f, 1f);
+            float cx = ax + abx * t, cz = az + abz * t;
+            float dx = x - cx, dz = z - cz, d2 = dx * dx + dz * dz;
+
+            // Detect fence-plane crossing between prev and current XZ so companion never slices through wooden fence boards.
+            float prevSigned = (prevX - ax) * nx + (prevZ - az) * nz;
+            float curSigned = (x - ax) * nx + (z - az) * nz;
+            float tPrev = ((prevX - ax) * abx + (prevZ - az) * abz) / lenSq;
+            var crossedSpan = prevSigned * curSigned < 0f && t > -0.05f && t < 1.05f && tPrev > -0.15f && tPrev < 1.15f;
+            if (!crossedSpan && d2 >= clearanceM * clearanceM) return false;
+
+            var sideSign = MathF.Abs(prevSigned) > 0.02f ? MathF.Sign(prevSigned) : (curSigned >= 0f ? 1f : -1f);
+            x = cx + nx * sideSign * (clearanceM + 0.04f);
+            z = cz + nz * sideSign * (clearanceM + 0.04f);
+            return true;
+        }
+
         public static bool TryAttachExternalGlb(ZomberaMain host, Node3D parent, string pattern)
         {
             var root = host?.AssetPaths?.RepoRoot;
@@ -112,6 +178,12 @@ namespace Zombera.GodotSpike
                 CastShadow = GeometryInstance3D.ShadowCastingSetting.Off
             };
             parent.AddChild(instance);
+            if (string.Equals(name, "K9ScentPips", StringComparison.Ordinal))
+            {
+                var guard = new K9FenceClearanceGuard { Name = "K9FenceGuard" };
+                guard.Bind(parent);
+                parent.AddChild(guard);
+            }
             for (var i = 0; i < count; i++)
             {
                 mm.SetInstanceColor(i, srgbColor.SrgbToLinear());

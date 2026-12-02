@@ -13,6 +13,8 @@ namespace Zombera.GodotSpike
 {
     public sealed partial class GodotPlaytestController
     {
+        private Node3D _combatFeedbackRootCache;
+
         public PlaytestActionResult ExecuteBridgePlaytestAction(PlaytestActionRequest req)
         {
             if (_simHost == null)
@@ -85,10 +87,14 @@ namespace Zombera.GodotSpike
         {
             ownsShotFlag = false;
             Vector3? aimPt = null;
-            if (args != null && args.ContainsKey("aimX") && args.ContainsKey("aimZ"))
+            var reqTargetId = ReadIntArg(args, "targetId", -1);
+            if (reqTargetId >= 0) _squadVisuals.PinCombatTarget(reqTargetId);
+            var pXZ = _directPoseInitialized ? _directPosXZ : (_main?.LastFrame?.Player != null ? new Vector2(_main.LastFrame.Player.X, _main.LastFrame.Player.Z) : _directPosXZ);
+            if (_main?.LastFrame != null) _squadVisuals.StabilizeEngagedZombies(_main.LastFrame, pXZ, 0f);
+            if ((args != null && args.ContainsKey("aimX") && args.ContainsKey("aimZ")) || reqTargetId >= 0)
             {
-                var ax = ReadFloatArg(args, "aimX", _directPosXZ.X);
-                var az = ReadFloatArg(args, "aimZ", _directPosXZ.Y);
+                float ax = ReadFloatArg(args, "aimX", pXZ.X), az = ReadFloatArg(args, "aimZ", pXZ.Y);
+                if (TryResolveLiveEngagedZombiePos(reqTargetId, ax, az, out var zx, out var zz)) { ax = zx; az = zz; }
                 aimPt = new Vector3(ax, SampleWalkableGroundY(ax, az), az);
                 FaceTowardWorldPoint(aimPt.Value);
             }
@@ -151,13 +157,11 @@ namespace Zombera.GodotSpike
             var instanceId = ReadLongArg(args, "instanceId", 0L);
             if (instanceId <= 0L)
             {
-                var snap = _simHost.GetPlaytestState();
-                var nearby = snap?.Inventory?.NearbyLoot;
+                var nearby = _simHost.GetPlaytestState()?.Inventory?.NearbyLoot;
                 if (nearby == null || nearby.Count == 0)
                 {
                     _simHost.ExecutePlaytestAction(new PlaytestActionRequest { Action = "inventory.refill_loot", Args = Args(("label", "Supply Footlocker")) });
-                    snap = _simHost.GetPlaytestState();
-                    nearby = snap?.Inventory?.NearbyLoot;
+                    nearby = _simHost.GetPlaytestState()?.Inventory?.NearbyLoot;
                 }
                 if (nearby != null && nearby.Count > 0) instanceId = nearby[0].InstanceId;
             }
@@ -168,16 +172,10 @@ namespace Zombera.GodotSpike
 
         private PlaytestActionResult ExecuteExtinguishFire(Dictionary<string, JsonElement> args)
         {
-            var snap = _simHost.GetPlaytestState();
-            var hasLit = false;
-            var fires = snap?.Base?.Fires;
-            if (fires != null)
-                for (var i = 0; i < fires.Count; i++)
-                    if (fires[i].Lit) { hasLit = true; break; }
-
+            var fires = _simHost.GetPlaytestState()?.Base?.Fires; var hasLit = false;
+            if (fires != null) for (var i = 0; i < fires.Count; i++) if (fires[i].Lit) { hasLit = true; break; }
             if (!hasLit && ReadBoolArg(args, "ensureLit", false))
                 _simHost.ExecutePlaytestAction(new PlaytestActionRequest { Action = "fire.ignite", Args = Args(("fuel", 2f)) });
-
             return _simHost.ExecutePlaytestAction(new PlaytestActionRequest { Action = "fire.extinguish", Args = args });
         }
 
@@ -250,23 +248,14 @@ namespace Zombera.GodotSpike
             var cue = action switch
             {
                 "place_wall" or "build.place" or "place_generator" or "power.add" => "build_place",
-                "craft_item" or "craft.execute" => "craft_done",
-                "loot_container" or "inventory.loot" => "loot_open",
-                "extinguish_fire" or "fire.extinguish" => "fire_extinguish",
-                "wanted_escalate_clear" or "wanted.commit" => "wanted_alert",
-                "combat.melee" => "melee_hit",
-                "combat.fire" => "gunshot",
+                "craft_item" or "craft.execute" => "craft_done", "loot_container" or "inventory.loot" => "loot_open",
+                "extinguish_fire" or "fire.extinguish" => "fire_extinguish", "wanted_escalate_clear" or "wanted.commit" => "wanted_alert",
+                "combat.melee" => "melee_hit", "combat.fire" => "gunshot",
                 "combat_attack" => (_isMeleeWeaponEquipped || res.State?.Combat?.IsMelee == true) ? "melee_hit" : "gunshot",
                 _ => "ui_click"
             };
-            var isSpatial = cue is "build_place" or "loot_open" or "fire_extinguish" or "melee_hit" or "gunshot";
-            if (isSpatial)
-            {
-                var anchor = ResolveActionAnchorXZ();
-                var worldPos = new Vector3(anchor.X, SampleWalkableGroundY(anchor.X, anchor.Y) + 1.2f, anchor.Y);
-                _audio.PlaySpatialCue(cue, worldPos);
-                return;
-            }
+            if (cue is "build_place" or "loot_open" or "fire_extinguish" or "melee_hit" or "gunshot")
+            { var a = ResolveActionAnchorXZ(); _audio.PlaySpatialCue(cue, new Vector3(a.X, SampleWalkableGroundY(a.X, a.Y) + 1.2f, a.Y)); return; }
             _audio.PlayCue(cue);
         }
 
@@ -313,12 +302,37 @@ namespace Zombera.GodotSpike
                     _combatFeedback.SpawnOrder(headPos + new Vector3(0.2f, 1.55f, -1.1f), formTag);
                     break;
                 case "rts_move_order":
-                    var movePos = _rtsOverlay.MarkerActive
-                        ? _rtsOverlay.ActiveTargetWorld + new Vector3(0f, 1.50f, 0f)
-                        : headPos;
+                    ClearCompetingMoveOrderLabels();
+                    var movePos = _rtsOverlay.MarkerActive ? _rtsOverlay.ActiveTargetWorld + new Vector3(0f, 1.50f, 0f) : headPos;
                     _combatFeedback.SpawnOrder(movePos, "MOVE ORDER");
                     break;
             }
+        }
+
+        private bool TryResolveLiveEngagedZombiePos(int targetId, float hintX, float hintZ, out float zx, out float zz)
+        {
+            zx = hintX; zz = hintZ;
+            var zombies = _main?.LastFrame?.Zombies;
+            if (zombies == null || zombies.Count == 0) return false;
+            var bestSq = 12f * 12f; var found = false;
+            for (var i = 0; i < zombies.Count; i++)
+            {
+                var z = zombies[i];
+                if (targetId >= 0 && z.Id == targetId) { zx = z.X; zz = z.Z; return true; }
+                float dx = z.X - hintX, dz = z.Z - hintZ, d2 = dx * dx + dz * dz;
+                if (d2 < bestSq) { bestSq = d2; zx = z.X; zz = z.Z; found = true; }
+            }
+            return found;
+        }
+
+        private void ClearCompetingMoveOrderLabels()
+        {
+            if (_combatFeedbackRootCache == null || !GodotObject.IsInstanceValid(_combatFeedbackRootCache))
+                _combatFeedbackRootCache = _main?.GetNodeOrNull<Node3D>("GodotCombatFeedback3D");
+            if (_combatFeedbackRootCache == null) return;
+            for (var i = 0; i < _combatFeedbackRootCache.GetChildCount(); i++)
+                if (_combatFeedbackRootCache.GetChild(i) is Label3D lbl && lbl.Visible && string.Equals(lbl.Text, "MOVE ORDER", StringComparison.Ordinal))
+                { lbl.Visible = false; lbl.Text = ""; }
         }
 
         private void EmitCombatAttackPopup(Vector3 headPos, PlaytestActionResult res)
@@ -389,20 +403,14 @@ namespace Zombera.GodotSpike
             return slots.TryGetValue("Melee", out var m) && !string.IsNullOrWhiteSpace(m) ? m : "";
         }
 
-        private static PlaytestInventoryItemDto ResolveTargetWeaponItem(
-            List<PlaytestInventoryItemDto> items, string requestedId, string activeItemId, string activeWeaponId)
+        private static PlaytestInventoryItemDto ResolveTargetWeaponItem(List<PlaytestInventoryItemDto> items, string requestedId, string activeItemId, string activeWeaponId)
         {
             if (items == null || items.Count == 0) return null;
-            if (!string.IsNullOrWhiteSpace(requestedId))
-                for (var i = 0; i < items.Count; i++)
-                    if (string.Equals(items[i].ItemId, requestedId, StringComparison.OrdinalIgnoreCase)) return items[i];
-
+            if (!string.IsNullOrWhiteSpace(requestedId)) for (var i = 0; i < items.Count; i++) if (string.Equals(items[i].ItemId, requestedId, StringComparison.OrdinalIgnoreCase)) return items[i];
             PlaytestInventoryItemDto fallback = null;
             for (var i = 0; i < items.Count; i++)
             {
-                var it = items[i];
-                if (!it.IsWeapon) continue;
-                fallback ??= it;
+                var it = items[i]; if (!it.IsWeapon) continue; fallback ??= it;
                 var matchesItem = !string.IsNullOrWhiteSpace(activeItemId) && string.Equals(it.ItemId, activeItemId, StringComparison.OrdinalIgnoreCase);
                 var matchesWep = !string.IsNullOrWhiteSpace(activeWeaponId) && activeWeaponId.StartsWith(it.ItemId, StringComparison.OrdinalIgnoreCase);
                 if (!matchesItem && !matchesWep) return it;
@@ -452,28 +460,20 @@ namespace Zombera.GodotSpike
         {
             var focus = _camera != null ? _camera.TargetXZ : Vector2.Zero;
             _ghostWorldPos = new Vector3(focus.X, SampleWalkableGroundY(focus.X, focus.Y), focus.Y);
-            _ghostValid = !_physicsNav.IsPlacementBlocked(_ghostWorldPos, BuildPieceSizes[_selectedPieceIdx] * 0.5f);
-            SyncGhostVisualTransform();
+            _ghostValid = !_physicsNav.IsPlacementBlocked(_ghostWorldPos, BuildPieceSizes[_selectedPieceIdx] * 0.5f); SyncGhostVisualTransform();
         }
 
         private void UpdateBuildGhostFromScreenPos(Vector2 screenPos)
         {
-            var cam = _camera?.Camera;
-            if (cam == null) return;
+            var cam = _camera?.Camera; if (cam == null) return;
             var from = cam.ProjectRayOrigin(screenPos);
             if (!_physicsNav.TryRaycastWorld(from, from + cam.ProjectRayNormal(screenPos) * BuildRayLength, out var hitPos, out _, out _)) return;
-            _ghostWorldPos = hitPos;
-            _ghostValid = !_physicsNav.IsPlacementBlocked(_ghostWorldPos, BuildPieceSizes[_selectedPieceIdx] * 0.5f);
-            SyncGhostVisualTransform();
+            _ghostWorldPos = hitPos; _ghostValid = !_physicsNav.IsPlacementBlocked(_ghostWorldPos, BuildPieceSizes[_selectedPieceIdx] * 0.5f); SyncGhostVisualTransform();
         }
 
         private void SyncGhostVisualTransform()
         {
-            if (_buildGhost != null)
-            {
-                _buildGhost.SetPieceFootprint(BuildPieceSizes[_selectedPieceIdx]);
-                _buildGhost.UpdatePreview(_ghostWorldPos, _buildYawDeg, _ghostValid, _blueprintBuild.FormatSelectedPieceIngredients(BuildPieceIds[_selectedPieceIdx]));
-            }
+            if (_buildGhost != null) { _buildGhost.SetPieceFootprint(BuildPieceSizes[_selectedPieceIdx]); _buildGhost.UpdatePreview(_ghostWorldPos, _buildYawDeg, _ghostValid, _blueprintBuild.FormatSelectedPieceIngredients(BuildPieceIds[_selectedPieceIdx])); }
             if (_ghostMesh != null) _ghostMesh.Visible = false;
         }
 

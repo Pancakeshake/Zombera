@@ -31,6 +31,7 @@ namespace Zombera.GodotSpike.Crowd
     }
 
     public readonly record struct MovementObstacleCircle(float X, float Z, float Radius);
+    public struct EngagedZombieTrack { public int ZombieId; public float X, Z, Yaw, LastTime; public bool Active; }
 
     public readonly record struct MovementHabitsSelfTestResult(
         bool Ok, bool HordeSepOk, bool CascadeAggroOk, bool PedHabitsOk, bool SidewalkBiasOk, bool SmoothYawOk)
@@ -47,28 +48,17 @@ namespace Zombera.GodotSpike.Crowd
         public const float LungeDistanceM = 4.50f, SidewalkCurbOffsetM = 1.35f;
         public const float MinStage3HordeSpeedMps = 1.30f, MaxStage3HordeSpeedMps = 2.20f;
 
-        public static uint HashU(int seed)
-        {
-            unchecked { var u = (uint)seed * 0x9E3779B1u; u ^= u >> 16; u *= 0x85EBCA6Bu; u ^= u >> 13; return u; }
-        }
-
+        public static uint HashU(int seed) { unchecked { var u = (uint)seed * 0x9E3779B1u; u ^= u >> 16; u *= 0x85EBCA6Bu; u ^= u >> 13; return u; } }
         public static float Hash01(int seed) => (HashU(seed) & 0x00FFFFFFu) / 16777215f;
-
-        public static float ComputeImmediateHordeSpeed(int seed) =>
-            MinStage3HordeSpeedMps + Hash01(seed * 59 + 13) * (MaxStage3HordeSpeedMps - MinStage3HordeSpeedMps);
-
+        public static float ComputeImmediateHordeSpeed(int seed) => MinStage3HordeSpeedMps + Hash01(seed * 59 + 13) * (MaxStage3HordeSpeedMps - MinStage3HordeSpeedMps);
         public static float ComputeShoulderHeadSway(float gaitFreq, float phaseOffset, float timeSec) =>
             MathF.Sin(timeSec * gaitFreq + phaseOffset) * 0.085f + MathF.Sin(timeSec * gaitFreq * 0.5f + phaseOffset * 1.3f) * 0.035f;
 
         public static ZombieGaitProfile BuildZombieGait(int seed) => new(
-            SpeedScale: 0.72f + Hash01(seed * 17 + 3) * 0.60f,
-            GaitFreq: 2.30f + Hash01(seed * 31 + 11) * 2.30f,
-            LurchAmp: 0.08f + Hash01(seed * 47 + 23) * 0.16f,
-            LimpBias: (Hash01(seed * 71 + 41) - 0.5f) * 0.90f,
-            PhaseOffset: Hash01(seed * 97 + 59) * MathF.Tau,
-            YawSlewRadPerSec: 2.60f + Hash01(seed * 131 + 7) * 2.20f,
-            FlankBias: (Hash01(seed * 163 + 19) - 0.5f) * 2.0f,
-            PersonalRadius: MinZombiePersonalRadius + Hash01(seed * 199 + 29) * (MaxZombiePersonalRadius - MinZombiePersonalRadius));
+            0.72f + Hash01(seed * 17 + 3) * 0.60f, 2.30f + Hash01(seed * 31 + 11) * 2.30f,
+            0.08f + Hash01(seed * 47 + 23) * 0.16f, (Hash01(seed * 71 + 41) - 0.5f) * 0.90f,
+            Hash01(seed * 97 + 59) * MathF.Tau, 2.60f + Hash01(seed * 131 + 7) * 2.20f,
+            (Hash01(seed * 163 + 19) - 0.5f) * 2.0f, MinZombiePersonalRadius + Hash01(seed * 199 + 29) * (MaxZombiePersonalRadius - MinZombiePersonalRadius));
 
         public static void ComputeShamblingLurch(
             float gaitFreq, float phaseOffset, float lurchAmp, float limpBias,
@@ -76,10 +66,7 @@ namespace Zombera.GodotSpike.Crowd
             out float lateralWeave, out float speedMod, out float rollLean, out float pitchLean)
         {
             var t = timeSec * gaitFreq + phaseOffset;
-            var primary = MathF.Sin(t);
-            var limp = MathF.Sin(t * 0.5f + limpBias * 1.4f);
-            var strideMask = Math.Clamp(speedRatio, 0f, 1.35f);
-
+            float primary = MathF.Sin(t), limp = MathF.Sin(t * 0.5f + limpBias * 1.4f), strideMask = Math.Clamp(speedRatio, 0f, 1.35f);
             lateralWeave = (primary * 0.72f + limp * 0.28f) * lurchAmp * strideMask;
             speedMod = Math.Clamp(1.0f + primary * limpBias * 0.16f + MathF.Cos(t * 2f) * 0.05f, 0.76f, 1.24f);
             rollLean = limpBias * 0.14f + primary * (0.06f + lurchAmp * 0.35f) * MathF.Max(0.25f, strideMask);
@@ -92,11 +79,7 @@ namespace Zombera.GodotSpike.Crowd
             };
         }
 
-        public static float WrapAnglePi(float angle)
-        {
-            var a = (angle + MathF.PI) % MathF.Tau;
-            return (a < 0f ? a + MathF.Tau : a) - MathF.PI;
-        }
+        public static float WrapAnglePi(float angle) { var a = (angle + MathF.PI) % MathF.Tau; return (a < 0f ? a + MathF.Tau : a) - MathF.PI; }
 
         public static float StepSmoothYaw(float currentYaw, float targetYaw, float maxRadPerSec, float dt)
         {
@@ -238,6 +221,37 @@ namespace Zombera.GodotSpike.Crowd
                 pushed = true;
             }
             return pushed;
+        }
+
+        public static bool StepEngagedZombieTowardPlayer(
+            ref EngagedZombieTrack tr, int zombieId, float simX, float simZ, float simYaw,
+            float playerX, float playerZ, float nowSec, float dt,
+            out float outX, out float outZ, out float outYaw, out float outSpeed)
+        {
+            var stepDt = Math.Clamp(dt, 0.005f, 0.10f);
+            var fresh = !tr.Active || tr.ZombieId != zombieId || (nowSec - tr.LastTime) > 1.5f;
+            if (fresh)
+            {
+                tr.Active = true; tr.ZombieId = zombieId; tr.X = simX; tr.Z = simZ;
+                tr.Yaw = MathF.Atan2(playerX - simX, playerZ - simZ);
+            }
+            tr.LastTime = nowSec;
+            float toPx = playerX - tr.X, toPz = playerZ - tr.Z;
+            var dist = MathF.Sqrt(toPx * toPx + toPz * toPz);
+            var faceYaw = dist > 1e-4f ? MathF.Atan2(toPx, toPz) : tr.Yaw;
+            tr.Yaw = StepSmoothYaw(tr.Yaw, faceYaw, 7.5f, stepDt);
+            var combatSpd = 0.80f + Hash01(zombieId * 43 + 7) * 0.45f; // 0.80..1.25 m/s controlled combat approach
+            if (dist > 1.48f)
+            {
+                var step = MathF.Min(dist - 1.45f, combatSpd * stepDt);
+                tr.X += (toPx / dist) * step; tr.Z += (toPz / dist) * step;
+                outSpeed = step / stepDt;
+            }
+            else outSpeed = 0.25f;
+            var sway = MathF.Sin(nowSec * 3.1f + zombieId) * 0.025f;
+            outX = tr.X + MathF.Cos(tr.Yaw) * sway; outZ = tr.Z - MathF.Sin(tr.Yaw) * sway; outYaw = tr.Yaw;
+            float errX = simX - outX, errZ = simZ - outZ;
+            return (errX * errX + errZ * errZ) > 0.09f || MathF.Abs(WrapAnglePi(simYaw - outYaw)) > 0.45f;
         }
 
         public static void EvaluateTimeOfDayRoutine(
@@ -471,7 +485,13 @@ namespace Zombera.GodotSpike.Crowd
                 GodotSquadFormationVisuals.StepMemberKinematics(ref idleSt, 2, 5f, 5f, 0.2f, obs, 0, i * 0.05f, 0.05f);
             var idleOk = idleSt.IdleSeconds > 1.0f && MathF.Abs(idleSt.WatchYawOffset) > 0.05f
                 && (MathF.Abs(idleSt.BreathOffsetY) > 1e-4f || MathF.Abs(idleSt.WeightShiftX) > 1e-4f);
-            return sawAvoid && clearedCrate && maxLat > 0.85f && idleOk;
+            var zTrack = default(EngagedZombieTrack); float zx = 0f, zz = 5.5f, zy = 0f, zSpd = 0f;
+            for (var i = 0; i < 20; i++) StepEngagedZombieTowardPlayer(ref zTrack, 42, -i * 0.4f, 5.5f, -1.5f, 0f, 0f, i * 0.05f, 0.05f, out zx, out zz, out zy, out zSpd);
+            var engageOk = zz < 5.0f && zz > 1.3f && MathF.Abs(zx) < 0.15f && zSpd >= 0.78f && zSpd <= 1.28f && MathF.Cos(WrapAnglePi(zy - MathF.PI)) > 0.95f;
+            float dogX = 0f, dogZ = 0.2f;
+            GodotCompanionVisuals.PushCompanionClearOfFenceSegment(ref dogX, ref dogZ, 0f, -1.5f, -5f, 0f, 5f, 0f, 0.85f);
+            var dogOk = dogZ <= -0.84f;
+            return sawAvoid && clearedCrate && maxLat > 0.85f && idleOk && engageOk && dogOk;
         }
     }
 }
