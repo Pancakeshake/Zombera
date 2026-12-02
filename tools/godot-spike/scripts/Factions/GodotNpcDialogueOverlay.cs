@@ -13,7 +13,11 @@ namespace Zombera.GodotSpike
         private const float DefaultTalkRadiusM = 16f;
         private const int MaxChoiceButtons = 4;
 
+        // Shared full-bleed-open signal read by ZomberaHud's top-left mini-strip (same gate the Wanted badge uses).
+        public static bool AnyFullBleedPanelOpen;
+
         private GodotFactionPatrolAndWantedSystem _system;
+        private ZomberaMain _host;
         private string _repoRoot = @"A:\Zombera";
         private Action<string> _onOpenSocialForFaction;
 
@@ -43,6 +47,7 @@ namespace Zombera.GodotSpike
         {
             if (parent == null || system == null || _layer != null) return;
             _system = system;
+            _host = parent as ZomberaMain;
             _repoRoot = string.IsNullOrWhiteSpace(repoRoot) ? @"A:\Zombera" : repoRoot;
             _onOpenSocialForFaction = onOpenSocialForFaction;
             GodotOrchDialogueLibrary.EnsureLoaded(_repoRoot);
@@ -120,9 +125,15 @@ namespace Zombera.GodotSpike
         public void UpdateHud(float dt, Vector3 playerPos, bool isPlaying, bool hideHud)
         {
             _pulseAccum += dt;
+            var blocked = IsBlockedByFullBleedUi();
+            AnyFullBleedPanelOpen = blocked;
             UpdatePromptBar(playerPos, isPlaying && !hideHud && !IsOpen);
-            UpdateWantedBadge(isPlaying && !hideHud);
+            UpdateWantedBadge(isPlaying && !hideHud && !blocked);
         }
+
+        // Any F1-F8 / Character Creator / Pause / Settings / Trade / Loot full-bleed panel open (crowd-talk's gate).
+        private bool IsBlockedByFullBleedUi() =>
+            _host?.Subsystems?.GameplaySystem is GodotPlaytestController pt && pt.IsAnyUiOverlayOpen;
 
         private void BuildDialogueModal(CanvasLayer parent)
         {

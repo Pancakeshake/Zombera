@@ -150,6 +150,9 @@ namespace Zombera.GodotSpike
             GameSimFrame frame, int buildings, int roadTris, int extraHorde,
             WeatherPreset weather, bool highGfx, bool paused, double smoothedFps = 0.0)
         {
+            // Hide the top-left mini-strip behind any full-bleed panel; restore it when they close.
+            if (_layer != null)
+                _layer.Visible = _requestedVisible && _devHudEnabled && !GodotNpcDialogueOverlay.AnyFullBleedPanelOpen;
             if (_statsLabel == null || _layer == null || !_layer.Visible) return;
             var fps = smoothedFps > 1.0 ? smoothedFps : Engine.GetFramesPerSecond();
             var frameMs = fps > 0.1 ? 1000.0 / fps : 0.0;

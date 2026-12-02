@@ -224,7 +224,10 @@ namespace Zombera.GodotSpike
         {
             if (string.IsNullOrWhiteSpace(propKeyOrId)) return false;
             var n = propKeyOrId.ToLowerInvariant();
-            return n.Contains("bookcase") || n.Contains("tallopenbookcase");
+            // Any tall dark multi-cubby grid shelf variant — residential swaps these for the low warm oak bookcase.
+            return n.Contains("bookcase") || n.Contains("tallopenbookcase") || n.Contains("gridshelf")
+                || n.Contains("shelfgrid") || n.Contains("cubby") || n.Contains("cubeshelf")
+                || n.Contains("openshelf") || n.Contains("etagere");
         }
 
         private int UploadActiveRealAndFallbackProps(
