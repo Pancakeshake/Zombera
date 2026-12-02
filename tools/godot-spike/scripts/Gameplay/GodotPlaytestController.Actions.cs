@@ -23,35 +23,40 @@ namespace Zombera.GodotSpike
             if (string.IsNullOrEmpty(rawAction))
                 return new PlaytestActionResult { Ok = false, Action = "", Summary = "Missing action name" };
 
-            PlaytestActionResult result = rawAction switch
+            var ownsShotFlag = false;
+            try
             {
-                "place_wall" => ExecutePlaceWall(args),
-                "place_generator" => ExecuteAlias("power.add", MergeDefaults(args, ("kind", "generator"))),
-                "plant_crop" => ExecuteAlias("farm.plant", MergeDefaults(args, ("cropId", "potato"), ("plotId", 2L))),
-                "ignite_fire" => ExecuteAlias("fire.ignite", MergeDefaults(args, ("fuel", 3f))),
-                "extinguish_fire" or "fire.extinguish" => ExecuteExtinguishFire(args),
-                "combat_attack" => ExecuteCombatAttack(args),
-                "vehicle_toggle" => ExecuteAlias("vehicle.enter", args),
-                "heal_wound" => ExecuteAlias("health.heal", MergeDefaults(args, ("kind", "bandage"), ("part", "LeftLeg"))),
-                "craft_item" => ExecuteCraftItem(args),
-                "loot_container" or "inventory.loot" => ExecuteLootContainer(args),
-                "equip_weapon" => ExecuteEquipWeapon(args),
-                "inventory.equip" => ExecuteInventoryEquip(args),
-                "npc_talk" => ExecuteNpcTalk(args),
-                "trade_buy_sell" => ExecuteTradeBuySell(args),
-                "wanted_escalate_clear" => ExecuteWantedEscalateClear(args),
-                "squad_order_formation" => ExecuteSquadOrderFormation(args),
-                "rts_move_order" => ExecuteRtsMoveOrder(args),
-                "apply_creator_profile" => ExecuteApplyCreatorProfile(args),
-                "drive_vehicle_step" => ExecuteDriveVehicleStep(args),
-                "save_and_reload" => ExecuteSaveAndReload(args),
-                _ => TryExecuteExpandedParityAction(rawAction, args, out var expanded) ? expanded : ExecuteRawTier1(rawAction, args)
-            };
+                PlaytestActionResult result = rawAction switch
+                {
+                    "place_wall" => ExecutePlaceWall(args),
+                    "place_generator" => ExecuteAlias("power.add", MergeDefaults(args, ("kind", "generator"))),
+                    "plant_crop" => ExecuteAlias("farm.plant", MergeDefaults(args, ("cropId", "potato"), ("plotId", 2L))),
+                    "ignite_fire" => ExecuteAlias("fire.ignite", MergeDefaults(args, ("fuel", 3f))),
+                    "extinguish_fire" or "fire.extinguish" => ExecuteExtinguishFire(args),
+                    "combat_attack" or "combat.fire" or "combat.melee" => ExecuteCombatAttack(rawAction, args, out ownsShotFlag),
+                    "vehicle_toggle" => ExecuteAlias("vehicle.enter", args),
+                    "heal_wound" => ExecuteAlias("health.heal", MergeDefaults(args, ("kind", "bandage"), ("part", "LeftLeg"))),
+                    "craft_item" => ExecuteCraftItem(args),
+                    "loot_container" or "inventory.loot" => ExecuteLootContainer(args),
+                    "equip_weapon" => ExecuteEquipWeapon(args),
+                    "inventory.equip" => ExecuteInventoryEquip(args),
+                    "npc_talk" => ExecuteNpcTalk(args),
+                    "trade_buy_sell" => ExecuteTradeBuySell(args),
+                    "wanted_escalate_clear" => ExecuteWantedEscalateClear(args),
+                    "squad_order_formation" => ExecuteSquadOrderFormation(args),
+                    "rts_move_order" => ExecuteRtsMoveOrder(args),
+                    "apply_creator_profile" => ExecuteApplyCreatorProfile(args),
+                    "drive_vehicle_step" => ExecuteDriveVehicleStep(args),
+                    "save_and_reload" => ExecuteSaveAndReload(args),
+                    _ => TryExecuteExpandedParityAction(rawAction, args, out var expanded) ? expanded : ExecuteRawTier1(rawAction, args)
+                };
 
-            TriggerAudioForAction(rawAction, result);
-            EmitCombatFeedbackForAction(rawAction, result);
-            ApplyPlaytestActionResult(rawAction, result);
-            return result;
+                TriggerAudioForAction(rawAction, result);
+                EmitCombatFeedbackForAction(rawAction, result);
+                ApplyPlaytestActionResult(rawAction, result);
+                return result;
+            }
+            finally { if (ownsShotFlag) _hasLiveShotResult = false; }
         }
 
         public CombatFeedbackSelfTestReport RunCombatFeedbackSelfTest(Vector2 centerXZ)
@@ -76,24 +81,42 @@ namespace Zombera.GodotSpike
             return _simHost.ExecutePlaytestAction(new PlaytestActionRequest { Action = "build.place", Args = merged });
         }
 
-        private PlaytestActionResult ExecuteCombatAttack(Dictionary<string, JsonElement> args)
+        private PlaytestActionResult ExecuteCombatAttack(string requestedAction, Dictionary<string, JsonElement> args, out bool ownsShotFlag)
         {
+            ownsShotFlag = false;
+            Vector3? aimPt = null;
             if (args != null && args.ContainsKey("aimX") && args.ContainsKey("aimZ"))
             {
                 var ax = ReadFloatArg(args, "aimX", _directPosXZ.X);
                 var az = ReadFloatArg(args, "aimZ", _directPosXZ.Y);
-                FaceTowardWorldPoint(new Vector3(ax, SampleWalkableGroundY(ax, az), az));
+                aimPt = new Vector3(ax, SampleWalkableGroundY(ax, az), az);
+                FaceTowardWorldPoint(aimPt.Value);
             }
             var snap = _simHost.GetPlaytestState();
-            var isMelee = snap?.Combat?.IsMelee == true || IsLikelyMeleeWeapon(snap?.Combat?.EquippedWeaponId, snap?.Combat?.EquippedWeaponName);
-            var targetAction = isMelee ? "combat.melee" : "combat.fire";
-            var res = _simHost.ExecutePlaytestAction(new PlaytestActionRequest { Action = targetAction, Args = args });
-            if (!res.Ok && !isMelee)
+            var isMelee = requestedAction == "combat.melee"
+                || (requestedAction != "combat.fire" && (snap?.Combat?.IsMelee == true || IsLikelyMeleeWeapon(snap?.Combat?.EquippedWeaponId, snap?.Combat?.EquippedWeaponName)));
+            if (!_hasLiveShotResult)
             {
-                // Auto-reload if magazine emptied, then fire cleanly.
-                _simHost.ExecutePlaytestAction(new PlaytestActionRequest { Action = "combat.reload", Args = new Dictionary<string, JsonElement>() });
-                res = _simHost.ExecutePlaytestAction(new PlaytestActionRequest { Action = "combat.melee", Args = args });
+                if (_actors?.PlayerRoot != null && !aimPt.HasValue) _directVisualYaw = _actors.PlayerRoot.Rotation.Y;
+                ResolveLiveShotHitscan(aimPt, isMelee);
+                ownsShotFlag = true;
+                var realActors = _actors as GodotRealActorSystem;
+                if (isMelee) { _meleeSwingAnimTimer = 0.36f; realActors?.TriggerOneShotActionClip(MeleeSwingClips, 0.45f); }
+                else realActors?.TriggerOneShotActionClip(FirearmShotClips, 0.28f);
             }
+            if (_actors?.PlayerRoot != null) _actors.PlayerRoot.Rotation = new Vector3(0f, _directVisualYaw, 0f);
+
+            var dir = _liveShotImpactPos - _liveShotMuzzlePos;
+            var aimYaw = dir.LengthSquared() > 1e-4f ? MathF.Atan2(dir.X, dir.Z) : _directVisualYaw;
+            var shotArgs = MergeDefaults(args, ("aimYaw", aimYaw), ("aimX", _liveShotImpactPos.X), ("aimZ", _liveShotImpactPos.Z));
+            var targetAction = isMelee ? "combat.melee" : "combat.fire";
+            var res = _simHost.ExecutePlaytestAction(new PlaytestActionRequest { Action = targetAction, Args = shotArgs });
+            if (!res.Ok && !isMelee && requestedAction == "combat_attack")
+            {
+                _simHost.ExecutePlaytestAction(new PlaytestActionRequest { Action = "combat.reload", Args = new Dictionary<string, JsonElement>() });
+                res = _simHost.ExecutePlaytestAction(new PlaytestActionRequest { Action = "combat.melee", Args = shotArgs });
+            }
+            if (res.Ok && !isMelee) _main?.Ballistics?.FireVisualShot(_liveShotMuzzlePos, dir, Math.Clamp(dir.Length(), 4f, 48f));
             return res;
         }
 
@@ -321,38 +344,32 @@ namespace Zombera.GodotSpike
                 SyncActiveWeaponStateFromSnapshot(_cachedPlaytest);
                 SyncCameraProfileFromMeta(_cachedPlaytest.WorldMeta, true);
                 _worldRenderer.SyncFromSnapshot(_cachedPlaytest, _scene);
+                if ((action == "vehicle.enter" || action == "vehicle_toggle") && _driveCtrl.IsActive && _cachedPlaytest.WorldMeta?.InVehicle != true)
+                {
+                    var axz = ResolveActionAnchorXZ();
+                    _driveCtrl.SyncMountState(_cachedPlaytest.WorldMeta, axz, _directVisualYaw, SampleWalkableGroundY(axz.X, axz.Y));
+                    _worldRenderer.ApplyDrivenPose(_driveCtrl);
+                    if (_driveCtrl.JustExitedVehicle) _directPosXZ = new Vector2(_driveCtrl.LastExitPosition.X, _driveCtrl.LastExitPosition.Z);
+                }
             }
             _lastActionToast = string.IsNullOrWhiteSpace(res?.Summary) ? action : res.Summary;
             _crimsonUi.Refresh(null, _cachedPlaytest, _physicsNav, _buildModeActive, _followPlayerCamera, _lastActionToast);
             SyncCameraModeButtonLabel();
         }
 
-        private Vector2 ResolveActionAnchorXZ()
-        {
-            if (_actors?.PlayerRoot != null)
-            {
-                var p = _actors.PlayerRoot.GlobalPosition;
-                return new Vector2(p.X, p.Z);
-            }
-            return _camera != null ? _camera.TargetXZ : Vector2.Zero;
-        }
+        private Vector2 ResolveActionAnchorXZ() =>
+            _actors?.PlayerRoot != null ? new Vector2(_actors.PlayerRoot.GlobalPosition.X, _actors.PlayerRoot.GlobalPosition.Z) : (_camera != null ? _camera.TargetXZ : Vector2.Zero);
 
-        private float SampleWalkableGroundY(float x, float z)
-        {
-            var sampler = (_actors as GodotRealActorSystem)?.WalkableSurface;
-            return sampler != null
-                ? sampler.SampleGroundY(_scene?.Terrain, x, z)
-                : (_scene?.Terrain != null ? _scene.Terrain.Sample(x, z) : 0f);
-        }
+        private float SampleWalkableGroundY(float x, float z) =>
+            (_actors as GodotRealActorSystem)?.WalkableSurface is { } s ? s.SampleGroundY(_scene?.Terrain, x, z) : (_scene?.Terrain != null ? _scene.Terrain.Sample(x, z) : 0f);
 
-        private static string ResolveActiveWeaponItemId(Dictionary<string, string> equippedSlots)
+        private static string ResolveActiveWeaponItemId(Dictionary<string, string> slots)
         {
-            if (equippedSlots == null) return "";
-            if (equippedSlots.TryGetValue("Primary", out var p) && !string.IsNullOrWhiteSpace(p)) return p;
-            if (equippedSlots.TryGetValue("Secondary", out var s) && !string.IsNullOrWhiteSpace(s)) return s;
-            if (equippedSlots.TryGetValue("Holster", out var h) && !string.IsNullOrWhiteSpace(h)) return h;
-            if (equippedSlots.TryGetValue("Melee", out var m) && !string.IsNullOrWhiteSpace(m)) return m;
-            return "";
+            if (slots == null) return "";
+            if (slots.TryGetValue("Primary", out var p) && !string.IsNullOrWhiteSpace(p)) return p;
+            if (slots.TryGetValue("Secondary", out var s) && !string.IsNullOrWhiteSpace(s)) return s;
+            if (slots.TryGetValue("Holster", out var h) && !string.IsNullOrWhiteSpace(h)) return h;
+            return slots.TryGetValue("Melee", out var m) && !string.IsNullOrWhiteSpace(m) ? m : "";
         }
 
         private static PlaytestInventoryItemDto ResolveTargetWeaponItem(
@@ -360,11 +377,8 @@ namespace Zombera.GodotSpike
         {
             if (items == null || items.Count == 0) return null;
             if (!string.IsNullOrWhiteSpace(requestedId))
-            {
                 for (var i = 0; i < items.Count; i++)
-                    if (string.Equals(items[i].ItemId, requestedId, StringComparison.OrdinalIgnoreCase))
-                        return items[i];
-            }
+                    if (string.Equals(items[i].ItemId, requestedId, StringComparison.OrdinalIgnoreCase)) return items[i];
 
             PlaytestInventoryItemDto fallback = null;
             for (var i = 0; i < items.Count; i++)
@@ -372,12 +386,9 @@ namespace Zombera.GodotSpike
                 var it = items[i];
                 if (!it.IsWeapon) continue;
                 fallback ??= it;
-                var matchesActiveItem = !string.IsNullOrWhiteSpace(activeItemId)
-                    && string.Equals(it.ItemId, activeItemId, StringComparison.OrdinalIgnoreCase);
-                var matchesActiveWeapon = !string.IsNullOrWhiteSpace(activeWeaponId)
-                    && activeWeaponId.StartsWith(it.ItemId, StringComparison.OrdinalIgnoreCase);
-                if (!matchesActiveItem && !matchesActiveWeapon)
-                    return it;
+                var matchesItem = !string.IsNullOrWhiteSpace(activeItemId) && string.Equals(it.ItemId, activeItemId, StringComparison.OrdinalIgnoreCase);
+                var matchesWep = !string.IsNullOrWhiteSpace(activeWeaponId) && activeWeaponId.StartsWith(it.ItemId, StringComparison.OrdinalIgnoreCase);
+                if (!matchesItem && !matchesWep) return it;
             }
             return fallback;
         }
@@ -388,40 +399,26 @@ namespace Zombera.GodotSpike
         private static bool ContainsAnyKeyword(string a, string b, string[] keywords)
         {
             var s = $"{a} {b}";
-            for (var i = 0; i < keywords.Length; i++)
-                if (s.Contains(keywords[i], StringComparison.OrdinalIgnoreCase)) return true;
+            for (var i = 0; i < keywords.Length; i++) if (s.Contains(keywords[i], StringComparison.OrdinalIgnoreCase)) return true;
             return false;
         }
 
         private static bool IsLikelyMeleeWeapon(string itemId, string displayName) => ContainsAnyKeyword(itemId, displayName, MeleeKeywords);
         private static bool IsHolsterSidearm(string itemId, string displayName) => ContainsAnyKeyword(itemId, displayName, HolsterSidearmKeywords);
 
-        private static Dictionary<string, JsonElement> MergeDefaults(
-            Dictionary<string, JsonElement> src, params (string Key, object Val)[] defaults)
+        private static Dictionary<string, JsonElement> MergeDefaults(Dictionary<string, JsonElement> src, params (string Key, object Val)[] defaults)
         {
-            var dict = src != null
-                ? new Dictionary<string, JsonElement>(src, StringComparer.OrdinalIgnoreCase)
-                : new Dictionary<string, JsonElement>(StringComparer.OrdinalIgnoreCase);
+            var dict = src != null ? new Dictionary<string, JsonElement>(src, StringComparer.OrdinalIgnoreCase) : new Dictionary<string, JsonElement>(StringComparer.OrdinalIgnoreCase);
             for (var i = 0; i < defaults.Length; i++)
-                if (!dict.ContainsKey(defaults[i].Key))
-                    dict[defaults[i].Key] = JsonSerializer.SerializeToElement(defaults[i].Val);
+                if (!dict.ContainsKey(defaults[i].Key)) dict[defaults[i].Key] = JsonSerializer.SerializeToElement(defaults[i].Val);
             return dict;
         }
 
-        private static string ReadStrArg(Dictionary<string, JsonElement> a, string key, string def) =>
-            a != null && a.TryGetValue(key, out var v) && v.ValueKind == JsonValueKind.String ? (v.GetString() ?? def) : def;
-
-        private static int ReadIntArg(Dictionary<string, JsonElement> a, string key, int def) =>
-            a != null && a.TryGetValue(key, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetInt32(out var r) ? r : def;
-
-        private static long ReadLongArg(Dictionary<string, JsonElement> a, string key, long def) =>
-            a != null && a.TryGetValue(key, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetInt64(out var r) ? r : def;
-
-        private static float ReadFloatArg(Dictionary<string, JsonElement> a, string key, float def) =>
-            a != null && a.TryGetValue(key, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetSingle(out var r) ? r : def;
-
-        private static bool ReadBoolArg(Dictionary<string, JsonElement> a, string key, bool def) =>
-            a != null && a.TryGetValue(key, out var v) && (v.ValueKind == JsonValueKind.True || v.ValueKind == JsonValueKind.False) ? v.GetBoolean() : def;
+        private static string ReadStrArg(Dictionary<string, JsonElement> a, string key, string def) => a != null && a.TryGetValue(key, out var v) && v.ValueKind == JsonValueKind.String ? (v.GetString() ?? def) : def;
+        private static int ReadIntArg(Dictionary<string, JsonElement> a, string key, int def) => a != null && a.TryGetValue(key, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetInt32(out var r) ? r : def;
+        private static long ReadLongArg(Dictionary<string, JsonElement> a, string key, long def) => a != null && a.TryGetValue(key, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetInt64(out var r) ? r : def;
+        private static float ReadFloatArg(Dictionary<string, JsonElement> a, string key, float def) => a != null && a.TryGetValue(key, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetSingle(out var r) ? r : def;
+        private static bool ReadBoolArg(Dictionary<string, JsonElement> a, string key, bool def) => a != null && a.TryGetValue(key, out var v) && (v.ValueKind == JsonValueKind.True || v.ValueKind == JsonValueKind.False) ? v.GetBoolean() : def;
 
         private void BuildGhostPreview(Node3D parent)
         {
@@ -437,8 +434,7 @@ namespace Zombera.GodotSpike
         private void UpdateGhostDefaultAheadOfCamera()
         {
             var focus = _camera != null ? _camera.TargetXZ : Vector2.Zero;
-            var y = SampleWalkableGroundY(focus.X, focus.Y);
-            _ghostWorldPos = new Vector3(focus.X, y, focus.Y);
+            _ghostWorldPos = new Vector3(focus.X, SampleWalkableGroundY(focus.X, focus.Y), focus.Y);
             _ghostValid = !_physicsNav.IsPlacementBlocked(_ghostWorldPos, BuildPieceSizes[_selectedPieceIdx] * 0.5f);
             SyncGhostVisualTransform();
         }
@@ -448,9 +444,7 @@ namespace Zombera.GodotSpike
             var cam = _camera?.Camera;
             if (cam == null) return;
             var from = cam.ProjectRayOrigin(screenPos);
-            var to = from + cam.ProjectRayNormal(screenPos) * BuildRayLength;
-            if (!_physicsNav.TryRaycastWorld(from, to, out var hitPos, out _, out _)) return;
-
+            if (!_physicsNav.TryRaycastWorld(from, from + cam.ProjectRayNormal(screenPos) * BuildRayLength, out var hitPos, out _, out _)) return;
             _ghostWorldPos = hitPos;
             _ghostValid = !_physicsNav.IsPlacementBlocked(_ghostWorldPos, BuildPieceSizes[_selectedPieceIdx] * 0.5f);
             SyncGhostVisualTransform();
@@ -458,22 +452,18 @@ namespace Zombera.GodotSpike
 
         private void SyncGhostVisualTransform()
         {
-            var pieceId = BuildPieceIds[_selectedPieceIdx];
-            var size = BuildPieceSizes[_selectedPieceIdx];
             if (_buildGhost != null)
             {
-                _buildGhost.SetPieceFootprint(size);
-                _buildGhost.UpdatePreview(_ghostWorldPos, _buildYawDeg, _ghostValid, _blueprintBuild.FormatSelectedPieceIngredients(pieceId));
+                _buildGhost.SetPieceFootprint(BuildPieceSizes[_selectedPieceIdx]);
+                _buildGhost.UpdatePreview(_ghostWorldPos, _buildYawDeg, _ghostValid, _blueprintBuild.FormatSelectedPieceIngredients(BuildPieceIds[_selectedPieceIdx]));
             }
-            if (_ghostMesh == null) return;
-            _ghostMesh.Visible = false;
+            if (_ghostMesh != null) _ghostMesh.Visible = false;
         }
 
         private void TryPlaceBarricadeAtGhost()
         {
             if (!_ghostValid) { _lastActionToast = "Placement blocked by structure or obstacle"; return; }
-            var pieceId = BuildPieceIds[_selectedPieceIdx];
-            _blueprintBuild.PlaceBlueprint(pieceId, _ghostWorldPos, _buildYawDeg, _bootFlow.WorldConfig);
+            _blueprintBuild.PlaceBlueprint(BuildPieceIds[_selectedPieceIdx], _ghostWorldPos, _buildYawDeg, _bootFlow.WorldConfig);
         }
 
         private void OnBlueprintCompleted(ActiveBuildBlueprint bp)
@@ -482,8 +472,7 @@ namespace Zombera.GodotSpike
             var recipe = GodotBlueprintCatalog.GetRecipe(bp.PieceId);
             _worldRenderer.AddConstructedBlueprintPiece(bp.PieceId, bp.Position, bp.YawDeg, bp.ResultQuality);
             _physicsNav.AddBarricadeObstacle(bp.Position, recipe.Size, Mathf.DegToRad(bp.YawDeg));
-            var args = Args(("pieceId", bp.PieceId), ("tier", 1), ("x", bp.Position.X), ("y", bp.Position.Y), ("z", bp.Position.Z), ("yawDeg", bp.YawDeg), ("free", true));
-            DispatchPlaytest("build.place", args);
+            DispatchPlaytest("build.place", Args(("pieceId", bp.PieceId), ("tier", 1), ("x", bp.Position.X), ("y", bp.Position.Y), ("z", bp.Position.Z), ("yawDeg", bp.YawDeg), ("free", true)));
         }
     }
 }

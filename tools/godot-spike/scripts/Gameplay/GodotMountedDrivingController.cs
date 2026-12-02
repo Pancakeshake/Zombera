@@ -56,6 +56,9 @@ namespace Zombera.GodotSpike
         public bool HasRegisteredVehicle => _hasRegisteredVehicle;
         public Vector3 RegisteredVehiclePos => _registeredVehiclePos;
         public float RegisteredVehicleYawRad => _registeredVehicleYawRad;
+        public float RegisteredVehiclePitchRad { get; private set; }
+        public float RegisteredVehicleRollRad { get; private set; }
+        public float SlopeWheelLiftM { get; private set; }
         public bool JustExitedVehicle { get; private set; }
         public Vector3 LastExitPosition { get; private set; }
 
@@ -133,8 +136,10 @@ namespace Zombera.GodotSpike
                 _hasRegisteredVehicle = true;
                 _registeredVehiclePos = new Vector3(_posX, _posY, _posZ);
                 _registeredVehicleYawRad = _yawRad;
-                // Step player cleanly outside the left (driver-side) door: -right = (-cos(yaw), +sin(yaw)).
-                LastExitPosition = new Vector3(_posX - MathF.Cos(_yawRad) * 1.55f, _posY, _posZ + MathF.Sin(_yawRad) * 1.55f);
+                RegisteredVehiclePitchRad = _pitchRad;
+                RegisteredVehicleRollRad = _rollRad;
+                // Step player cleanly 1.65 m outside the left driver-side door (+X local = (cos(yaw), -sin(yaw))).
+                LastExitPosition = new Vector3(_posX + MathF.Cos(_yawRad) * 1.65f, _posY, _posZ - MathF.Sin(_yawRad) * 1.65f);
                 JustExitedVehicle = true;
             }
             if (!nowActive) { _speedMps = 0f; _isBraking = false; _isBoosting = false; }
@@ -260,26 +265,39 @@ namespace Zombera.GodotSpike
                 _hasRegisteredVehicle = true;
                 _registeredVehiclePos = new Vector3(_posX, _posY, _posZ);
                 _registeredVehicleYawRad = _yawRad;
+                RegisteredVehiclePitchRad = _pitchRad;
+                RegisteredVehicleRollRad = _rollRad;
             }
             TickMovementAudio(audio, dt);
         }
 
         private void AlignToGroundSlope(WorldTerrainSampler terrain, GodotWalkableSurfaceSampler sampler, float fwdX, float fwdZ)
         {
-            var rightX = fwdZ;
-            var rightZ = -fwdX;
+            var leftX = fwdZ;
+            var leftZ = -fwdX;
             var halfLen = _isHorse ? 0.85f : 1.55f;
             var halfWid = _isHorse ? 0.35f : 0.90f;
 
             var yc = SampleGround(terrain, sampler, _posX, _posZ);
-            var yf = SampleGround(terrain, sampler, _posX + fwdX * halfLen, _posZ + fwdZ * halfLen);
-            var yr = SampleGround(terrain, sampler, _posX - fwdX * halfLen, _posZ - fwdZ * halfLen);
-            var yl = SampleGround(terrain, sampler, _posX - rightX * halfWid, _posZ - rightZ * halfWid);
-            var yri = SampleGround(terrain, sampler, _posX + rightX * halfWid, _posZ + rightZ * halfWid);
+            var yfl = SampleGround(terrain, sampler, _posX + fwdX * halfLen + leftX * halfWid, _posZ + fwdZ * halfLen + leftZ * halfWid);
+            var yfr = SampleGround(terrain, sampler, _posX + fwdX * halfLen - leftX * halfWid, _posZ + fwdZ * halfLen - leftZ * halfWid);
+            var yrl = SampleGround(terrain, sampler, _posX - fwdX * halfLen + leftX * halfWid, _posZ - fwdZ * halfLen + leftZ * halfWid);
+            var yrr = SampleGround(terrain, sampler, _posX - fwdX * halfLen - leftX * halfWid, _posZ - fwdZ * halfLen - leftZ * halfWid);
 
-            _posY = yc;
+            var yf = (yfl + yfr) * 0.5f;
+            var yr = (yrl + yrr) * 0.5f;
+            var yLeft = (yfl + yrl) * 0.5f;
+            var yRight = (yfr + yrr) * 0.5f;
+            var yAvg = (yfl + yfr + yrl + yrr) * 0.25f;
+            var yMaxCorner = MathF.Max(MathF.Max(yfl, yfr), MathF.Max(yrl, yrr));
+
+            // Keep _posY within <= 0.12 m of center ground for drive_vehicle_step parity, and export extra wheel-corner lift.
+            _posY = MathF.Max(yc, MathF.Min(yc + 0.12f, MathF.Max(yAvg, yMaxCorner - 0.10f)));
             _pitchRad = Math.Clamp(MathF.Atan2(yr - yf, halfLen * 2f), -0.35f, 0.35f);
-            _rollRad = Math.Clamp(MathF.Atan2(yl - yri, halfWid * 2f), -0.30f, 0.30f);
+            // Local +X = left; positive roll around +Z lifts +X (left), so uphill left (yLeft > yRight) needs positive roll.
+            _rollRad = Math.Clamp(MathF.Atan2(yLeft - yRight, halfWid * 2f), -0.30f, 0.30f);
+            var slopeClear = MathF.Abs(MathF.Sin(_pitchRad)) * 0.28f + MathF.Abs(MathF.Sin(_rollRad)) * 0.22f;
+            SlopeWheelLiftM = Math.Clamp(MathF.Max(0f, yMaxCorner - _posY - 0.08f) + slopeClear, 0f, 0.44f);
         }
 
         private void TickMovementAudio(GodotAudioBridge audio, float dt)
