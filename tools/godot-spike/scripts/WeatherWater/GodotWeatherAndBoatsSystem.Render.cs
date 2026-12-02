@@ -139,7 +139,9 @@ namespace Zombera.GodotSpike.WeatherWater
                 var t = _ripples[i].Age / _ripples[i].Life;
                 var r = 0.4f + t * 3.5f;
                 _rippleMm.SetInstanceTransform(n, new Transform3D(Basis.Identity.Scaled(new Vector3(r, 1f, r)), c));
-                _rippleMm.SetInstanceColor(n, new Color(0.72f, 0.86f, 0.96f, 1f - t).SrgbToLinear());
+                var ripCol = new Color(0.72f, 0.86f, 0.96f).Lerp(new Color(0.42f, 0.56f, 0.78f), _cachedNightFactor);
+                ripCol.A = (1f - t) * Mathf.Lerp(1f, 0.75f, _cachedNightFactor);
+                _rippleMm.SetInstanceColor(n, ripCol.SrgbToLinear());
                 n++;
 
                 float dx = c.X - focus.X, dz = c.Z - focus.Y;
@@ -225,6 +227,206 @@ namespace Zombera.GodotSpike.WeatherWater
         static void SetRange(MultiMeshInstance3D node, float distM)
         {
             if (node != null && GodotObject.IsInstanceValid(node)) node.VisibilityRangeEnd = distM;
+        }
+
+        // ---- W3-A4: Seamless coastal ocean (kills SDFGI Cascade-0 seam + syncs Water/FarWater sky_color),
+        //      true dark midnight-navy 22:30 night (strictly darker than 18:00 dusk), and constant Probe 17 haze ----
+        static readonly StringName ParamWaterSkyColor = new("sky_color");
+        static readonly StringName ParamStormTop = new("top_color");
+        static readonly StringName ParamStormHorizon = new("horizon_color");
+        static readonly StringName ParamStormBase = new("cloud_base");
+        static readonly StringName ParamStormMid = new("cloud_mid");
+        static readonly StringName ParamStormEdge = new("cloud_edge");
+
+        void SyncLiveAtmosphereAndOcean(Vector2 focus, WeatherPreset weather)
+        {
+            if (_sceneRoot == null || !GodotObject.IsInstanceValid(_sceneRoot)) return;
+            var groundY = _terrain != null ? Ground(focus.X, focus.Y) : 99f;
+            var overWater = _overWaterActive ? groundY <= WeatherWaterMath.SeaLevel + 3.2f : groundY <= WeatherWaterMath.SeaLevel + 2.0f;
+            var simHours = ResolveCurrentSimHours();
+            var atmo = WeatherAtmosphereCurve.Evaluate(simHours, weather, overWater);
+            _cachedNightFactor = atmo.NightFactor;
+
+            ApplyLiveAtmosphereContinuity(weather, overWater, in atmo);
+
+            var changed = weather != _lastAtmoWeather || overWater != _lastAtmoOverWater
+                || float.IsNaN(_lastAtmoHour) || MathF.Abs(simHours - _lastAtmoHour) >= 0.015f;
+            if (!changed) return;
+            _lastAtmoWeather = weather; _lastAtmoOverWater = overWater; _lastAtmoHour = simHours;
+            // Re-enforce after WorldBuilder.ApplyAtmosphere runs later in the same _Process frame (zero 1-frame flash).
+            _deferredAtmoApply.CallDeferred();
+        }
+
+        void ReapplyCachedAtmosphere()
+        {
+            if (_root == null || !GodotObject.IsInstanceValid(_root) || _sceneRoot == null || !GodotObject.IsInstanceValid(_sceneRoot)) return;
+            var weather = _host?.CurrentWeather ?? _lastAtmoWeather;
+            if ((int)weather < 0) return;
+            var simHours = ResolveCurrentSimHours();
+            var atmo = WeatherAtmosphereCurve.Evaluate(simHours, weather, _lastAtmoOverWater);
+            _cachedNightFactor = atmo.NightFactor;
+            ApplyLiveAtmosphereContinuity(weather, _lastAtmoOverWater, in atmo);
+        }
+
+        float ResolveCurrentSimHours()
+        {
+            var frame = _host?.LastFrame;
+            if (frame != null) return (float)frame.SimHours;
+            return _host != null ? (float)_host.GetPerfSnapshot().SimHours : 12.0f;
+        }
+
+        void EnsureSceneAtmosphereNodes()
+        {
+            if (_cachedWorldEnv == null || !GodotObject.IsInstanceValid(_cachedWorldEnv))
+                _cachedWorldEnv = _sceneRoot.GetNodeOrNull<WorldEnvironment>("WorldEnvironment");
+            if (_cachedSunLight == null || !GodotObject.IsInstanceValid(_cachedSunLight))
+                _cachedSunLight = _sceneRoot.GetNodeOrNull<DirectionalLight3D>("SunLight");
+            if (_cachedSkyFill == null || !GodotObject.IsInstanceValid(_cachedSkyFill))
+                _cachedSkyFill = _sceneRoot.GetNodeOrNull<DirectionalLight3D>("SkyFillLight");
+            if (_cachedTerrainAndWater == null || !GodotObject.IsInstanceValid(_cachedTerrainAndWater))
+                _cachedTerrainAndWater = _sceneRoot.GetNodeOrNull<Node3D>("TerrainAndWater");
+        }
+
+        void ApplyLiveAtmosphereContinuity(WeatherPreset weather, bool overWater, in AtmosphereLightingState atmo)
+        {
+            EnsureSceneAtmosphereNodes();
+            var env = _cachedWorldEnv?.Environment;
+            if (env == null) return;
+
+            ApplyCoastalOceanContinuity(env, _cachedSunLight, overWater, in atmo);
+            ApplyConstantOvercastHaze(env, weather, in atmo);
+            ApplyMidnightNavyNightTuning(env, _cachedSunLight, _cachedSkyFill, weather, in atmo);
+        }
+
+        void ApplyCoastalOceanContinuity(Godot.Environment env, DirectionalLight3D sun, bool overWater, in AtmosphereLightingState atmo)
+        {
+            if (overWater)
+            {
+                if (!_overWaterActive)
+                {
+                    if (!_savedSdfgiCaptured)
+                    {
+                        _savedSdfgiEnabled = env.SdfgiEnabled;
+                        _savedSdfgiOcclusion = env.SdfgiUseOcclusion;
+                        _savedSdfgiCaptured = true;
+                    }
+                    _overWaterActive = true;
+                }
+                // Kills the world-axis-aligned SDFGI Cascade-0 (+/-25.6m) specular occlusion seam across coastal water,
+                // and extends volumetric fog range past the horizon so no mid-ocean fog band appears.
+                if (env.SdfgiEnabled) env.SdfgiEnabled = false;
+                if (env.SdfgiUseOcclusion) env.SdfgiUseOcclusion = false;
+                if (env.VolumetricFogLength < 256f) env.VolumetricFogLength = 256f;
+            }
+            else if (_overWaterActive)
+            {
+                RestoreSdfgiIfOverridden();
+            }
+
+            if (sun != null)
+            {
+                if (!sun.DirectionalShadowBlendSplits) sun.DirectionalShadowBlendSplits = true;
+                if (sun.DirectionalShadowFadeStart < 0.84f) sun.DirectionalShadowFadeStart = 0.85f;
+            }
+            SyncWaterMaterialsSkyColor(atmo.WaterSkyColor);
+        }
+
+        void RestoreSdfgiIfOverridden()
+        {
+            _overWaterActive = false;
+            if (!_savedSdfgiCaptured) return;
+            var env = _cachedWorldEnv != null && GodotObject.IsInstanceValid(_cachedWorldEnv) ? _cachedWorldEnv.Environment : null;
+            if (env != null) { env.SdfgiEnabled = _savedSdfgiEnabled; env.SdfgiUseOcclusion = _savedSdfgiOcclusion; }
+        }
+
+        void SyncWaterMaterialsSkyColor(Color skyColor)
+        {
+            if (_cachedTerrainAndWater == null || !GodotObject.IsInstanceValid(_cachedTerrainAndWater)) return;
+            var count = _cachedTerrainAndWater.GetChildCount();
+            if (count != _lastTerrainWaterChildren)
+            {
+                _lastTerrainWaterChildren = count;
+                _cachedWaterMats.Clear();
+                _cachedWaterMatIds.Clear();
+                CollectWaterMaterials(_cachedTerrainAndWater);
+            }
+            for (var i = 0; i < _cachedWaterMats.Count; i++)
+            {
+                var mat = _cachedWaterMats[i];
+                if (mat != null && GodotObject.IsInstanceValid(mat))
+                    mat.SetShaderParameter(ParamWaterSkyColor, skyColor);
+            }
+        }
+
+        void CollectWaterMaterials(Node node)
+        {
+            for (var i = 0; i < node.GetChildCount(); i++)
+            {
+                var ch = node.GetChild(i);
+                if (ch is MeshInstance3D mi && (mi.Name == "Water" || mi.Name == "FarWater"))
+                {
+                    if (mi.CastShadow != GeometryInstance3D.ShadowCastingSetting.Off)
+                        mi.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
+                    if (mi.MaterialOverride is ShaderMaterial sm && _cachedWaterMatIds.Add(sm.GetInstanceId()))
+                        _cachedWaterMats.Add(sm);
+                    continue;
+                }
+                if (ch.GetChildCount() > 0) CollectWaterMaterials(ch);
+            }
+        }
+
+        static void ApplyConstantOvercastHaze(Godot.Environment env, WeatherPreset weather, in AtmosphereLightingState atmo)
+        {
+            if (weather != WeatherPreset.Overcast) return;
+            if (env.FogDensity > atmo.FogDensity) env.FogDensity = atmo.FogDensity;
+            if (env.VolumetricFogDensity > atmo.VolumetricFogDensity) env.VolumetricFogDensity = atmo.VolumetricFogDensity;
+            if (env.FogSkyAffect > atmo.FogSkyAffect) env.FogSkyAffect = atmo.FogSkyAffect;
+            if (env.FogHeightDensity > atmo.FogHeightDensity) env.FogHeightDensity = atmo.FogHeightDensity;
+        }
+
+        void ApplyMidnightNavyNightTuning(
+            Godot.Environment env, DirectionalLight3D sun, DirectionalLight3D skyFill,
+            WeatherPreset weather, in AtmosphereLightingState atmo)
+        {
+            SyncStormSkyNightPalette(env.Sky?.SkyMaterial, atmo.NightFactor);
+            if (atmo.NightFactor <= 0.30f) return;
+
+            env.AmbientLightColor = atmo.AmbientColor;
+            env.AmbientLightEnergy = atmo.AmbientEnergy;
+            env.AmbientLightSkyContribution = atmo.AmbientSkyContribution;
+            env.FogLightColor = atmo.FogColor;
+            env.VolumetricFogAlbedo = atmo.FogColor.Lerp(new Color(0.14f, 0.22f, 0.38f), 0.35f);
+            if (env.SdfgiEnabled && env.SdfgiEnergy > 0.65f) env.SdfgiEnergy = 0.62f;
+
+            if (sun != null && Strike.FlashIntensity <= 0.01f)
+            {
+                sun.LightColor = atmo.SunColor;
+                sun.LightEnergy = atmo.SunEnergy;
+            }
+            if (skyFill != null)
+            {
+                skyFill.LightColor = atmo.SkyFillColor;
+                skyFill.LightEnergy = atmo.SkyFillEnergy;
+                skyFill.Visible = atmo.SkyFillEnergy > 0.005f;
+            }
+        }
+
+        void SyncStormSkyNightPalette(Material skyMat, float night)
+        {
+            if (skyMat is PhysicalSkyMaterial phys)
+            {
+                var target = Mathf.Lerp(1.0f, 0.18f, night);
+                if (MathF.Abs(phys.EnergyMultiplier - target) > 0.01f) phys.EnergyMultiplier = target;
+            }
+            if (skyMat is ShaderMaterial liveSm) _cachedStormSkyMat = liveSm;
+            if (_cachedStormSkyMat == null || !GodotObject.IsInstanceValid(_cachedStormSkyMat)) return;
+            if (night <= 0.02f && !_stormSkyTintedNight) return;
+            _stormSkyTintedNight = night > 0.02f;
+            _cachedStormSkyMat.SetShaderParameter(ParamStormTop, WeatherAtmosphereCurve.StormDayTop.Lerp(WeatherAtmosphereCurve.StormNightTop, night));
+            _cachedStormSkyMat.SetShaderParameter(ParamStormHorizon, WeatherAtmosphereCurve.StormDayHorizon.Lerp(WeatherAtmosphereCurve.StormNightHorizon, night));
+            _cachedStormSkyMat.SetShaderParameter(ParamStormBase, WeatherAtmosphereCurve.StormDayBase.Lerp(WeatherAtmosphereCurve.StormNightBase, night));
+            _cachedStormSkyMat.SetShaderParameter(ParamStormMid, WeatherAtmosphereCurve.StormDayMid.Lerp(WeatherAtmosphereCurve.StormNightMid, night));
+            _cachedStormSkyMat.SetShaderParameter(ParamStormEdge, WeatherAtmosphereCurve.StormDayEdge.Lerp(WeatherAtmosphereCurve.StormNightEdge, night));
         }
     }
 }
