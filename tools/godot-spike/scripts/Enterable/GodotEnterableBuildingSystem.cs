@@ -280,7 +280,7 @@ namespace Zombera.GodotSpike
             PlayCue("melee_hit", win.WorldPos);
             _host?.OutbreakHeatmap?.TriggerNoiseEvent(win.WorldPos.X, win.WorldPos.Z, 96f, "Window Shatter", stepImmediately: true);
             _host?.Subsystems?.WorldBuilder?.TriggerVfxEvent("glass_shatter", win.WorldPos + Vector3.Up * 1.1f, 1f);
-            var wRot = Basis.FromEuler(new Vector3(0f, -proxy.YawRad + win.LocalYawRad, 0f));
+            var wRot = Basis.FromEuler(new Vector3(0f, proxy.YawRad + win.LocalYawRad, 0f));
             var shardOrigin = win.WorldPos + Vector3.Up * (win.SillY + win.HeightM * 0.45f);
             _visuals.SpawnGlassShatterBurst(shardOrigin, wRot * Vector3.Back, win.WidthM, win.WorldPos.Y);
             _noiseEventsEmitted++;

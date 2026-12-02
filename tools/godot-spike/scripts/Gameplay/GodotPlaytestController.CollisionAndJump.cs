@@ -132,7 +132,7 @@ namespace Zombera.GodotSpike
         }
 
         private void AddLocalWall(float ox, float oz, float cosY, float sinY, float ax, float az, float bx, float bz, float wallH) =>
-            AddStaticSegment(new WorldCollisionSegment(ox + ax * cosY - az * sinY, oz + ax * sinY + az * cosY, ox + bx * cosY - bz * sinY, oz + bx * sinY + bz * cosY, wallH, false));
+            AddStaticSegment(new WorldCollisionSegment(ox + ax * cosY + az * sinY, oz - ax * sinY + az * cosY, ox + bx * cosY + bz * sinY, oz - bx * sinY + bz * cosY, wallH, false));
 
         private void AddStaticSegment(WorldCollisionSegment seg)
         {
@@ -240,7 +240,7 @@ namespace Zombera.GodotSpike
                 for (var d = 0; d < p.Doors.Count; d++)
                 {
                     var door = p.Doors[d]; if (door.State is not (EnterableDoorState.Locked or EnterableDoorState.Barricaded)) continue;
-                    var yaw = -p.YawRad + door.LocalYawRad; float rx = MathF.Cos(yaw) * (door.WidthM * 0.5f), rz = -MathF.Sin(yaw) * (door.WidthM * 0.5f);
+                    var yaw = p.YawRad + door.LocalYawRad; float rx = MathF.Cos(yaw) * (door.WidthM * 0.5f), rz = -MathF.Sin(yaw) * (door.WidthM * 0.5f);
                     _dynamicWallScratch.Add(new WorldCollisionSegment(door.WorldPos.X - rx, door.WorldPos.Z - rz, door.WorldPos.X + rx, door.WorldPos.Z + rz, door.HeightM, false));
                 }
                 if (!emitDefaultPartitions || p.WidthM < 6.5f || p.DepthM < 6.5f) continue;

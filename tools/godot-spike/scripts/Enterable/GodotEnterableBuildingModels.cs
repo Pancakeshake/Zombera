@@ -89,13 +89,13 @@ namespace Zombera.GodotSpike
 
         public Vector3 LocalToWorld(Vector3 localPos)
         {
-            var rot = Basis.FromEuler(new Vector3(0f, -YawRad, 0f));
+            var rot = Basis.FromEuler(new Vector3(0f, YawRad, 0f));
             return Origin + rot * localPos;
         }
 
         public Vector3 WorldToLocal(Vector3 worldPos)
         {
-            var invRot = Basis.FromEuler(new Vector3(0f, YawRad, 0f));
+            var invRot = Basis.FromEuler(new Vector3(0f, -YawRad, 0f));
             return invRot * (worldPos - Origin);
         }
 
@@ -133,8 +133,8 @@ namespace Zombera.GodotSpike
         {
             var dx = worldXZ.X - b.X; var dz = worldXZ.Y - b.Z;
             var c = MathF.Cos(b.YawRad); var s = MathF.Sin(b.YawRad);
-            var lx = c * dx + s * dz;
-            var lz = -s * dx + c * dz;
+            var lx = c * dx - s * dz;
+            var lz = s * dx + c * dz;
             var hw = Math.Clamp(b.Width, 4.5f, 24f) * 0.5f + marginM;
             var hd = Math.Clamp(b.Depth, 4.5f, 24f) * 0.5f + marginM;
             return MathF.Abs(lx) <= hw && MathF.Abs(lz) <= hd;
@@ -389,10 +389,10 @@ namespace Zombera.GodotSpike
             float ax, float az, float bxL, float bzL,
             float halfThick, bool isDoorOpen, List<WallCollisionSegment> dst)
         {
-            var wax = bx + c * ax - s * az;
-            var waz = bz + s * ax + c * az;
-            var wbx = bx + c * bxL - s * bzL;
-            var wbz = bz + s * bxL + c * bzL;
+            var wax = bx + c * ax + s * az;
+            var waz = bz - s * ax + c * az;
+            var wbx = bx + c * bxL + s * bzL;
+            var wbz = bz - s * bxL + c * bzL;
             dst.Add(new WallCollisionSegment(wax, waz, wbx, wbz, halfThick, isDoorOpen));
         }
     }

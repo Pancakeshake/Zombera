@@ -73,7 +73,7 @@ namespace Zombera.GodotSpike
         {
             if (blueprint == null) return;
             var placedById = new Dictionary<string, GodotResolvedInteriorProp>(StringComparer.OrdinalIgnoreCase);
-            var bRot = Basis.FromEuler(new Vector3(0f, -buildingYawRad, 0f));
+            var bRot = Basis.FromEuler(new Vector3(0f, buildingYawRad, 0f));
 
             for (var i = 0; i < blueprint.AllPlacements.Length; i++)
             {

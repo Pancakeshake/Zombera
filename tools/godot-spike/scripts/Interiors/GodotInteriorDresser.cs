@@ -218,7 +218,7 @@ namespace Zombera.GodotSpike
             Vector3 groundOrigin, float yawRad, float w, float d,
             IReadOnlyDictionary<string, InteriorRectXZ[]> rects, Vector2 centerXZ, string archetype)
         {
-            var bRot = Basis.FromEuler(new Vector3(0f, -yawRad, 0f));
+            var bRot = Basis.FromEuler(new Vector3(0f, yawRad, 0f));
             var cursor = 0;
 
             // 1. On kit buildings, emit ONLY crisp room-specific floor finish overlays directly on top of the kit deck!
@@ -291,8 +291,8 @@ namespace Zombera.GodotSpike
             Vector3 groundOrigin, float yawRad, float w, float d,
             IReadOnlyDictionary<string, InteriorRectXZ[]> rects, Vector2 centerXZ, string archetype)
         {
-            var invRot = Basis.FromEuler(new Vector3(0f, yawRad, 0f));
-            var bRot = Basis.FromEuler(new Vector3(0f, -yawRad, 0f));
+            var invRot = Basis.FromEuler(new Vector3(0f, -yawRad, 0f));
+            var bRot = Basis.FromEuler(new Vector3(0f, yawRad, 0f));
             var maxX = w * 0.5f - 0.36f; var maxZ = d * 0.5f - 0.36f;
             var fpCount = UploadActiveRealAndFallbackProps(groundOrigin, invRot, bRot, w, d, maxX, maxZ, rects, centerXZ, archetype);
 
@@ -314,7 +314,7 @@ namespace Zombera.GodotSpike
                 var yOff = _occupantIsRealGlb ? (supine ? 0.16f : 0.02f) : (supine ? 0.28f : 0.76f);
                 var occLocal = supine ? local : ResolveClearOccupantLocalXZ(local, fpCount, maxX, maxZ);
                 var occWorld = groundOrigin + bRot * new Vector3(occLocal.X, GetPropFloorBaseY() + yOff, occLocal.Z);
-                var basis = supine ? Basis.FromEuler(new Vector3(Mathf.Pi * 0.5f, 0f, 0f)) : Basis.FromEuler(new Vector3(0f, -yawRad + 0.55f, 0f));
+                var basis = supine ? Basis.FromEuler(new Vector3(Mathf.Pi * 0.5f, 0f, 0f)) : Basis.FromEuler(new Vector3(0f, yawRad + 0.55f, 0f));
                 _occupantMesh.SetInstanceTransform(oCount, new Transform3D(basis, occWorld));
                 _occupantMesh.SetInstanceColor(oCount, PickCutawayOccupantColor(s.Sex).SrgbToLinear());
                 oCount++;

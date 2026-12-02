@@ -79,7 +79,7 @@ namespace Zombera.GodotSpike
             for (var i = 0; i < proxies.Count; i++)
             {
                 var p = proxies[i];
-                var bRot = Basis.FromEuler(new Vector3(0f, -p.YawRad, 0f));
+                var bRot = Basis.FromEuler(new Vector3(0f, p.YawRad, 0f));
                 var cutBlend = p.CutawayBlend > 0.01f ? p.CutawayBlend : (p.RoofCutawayActive ? 1f : 0f);
                 // Never emit a duplicate white perimeter box over the real kit building or GodotInteriorDresser shell (R2 #09).
                 EmitDoors(p, bRot, cutBlend, hasKitWorld, ref fCur, ref dCur, ref rdCur, ref detCur, ref plankDet);
