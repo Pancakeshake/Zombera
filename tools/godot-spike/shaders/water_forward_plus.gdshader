@@ -84,6 +84,12 @@ void fragment() {
 	float ndotv = clamp(dot(NORMAL, VIEW), 0.0, 1.0);
 	float fres = pow(1.0 - ndotv, fresnel_power);
 	col = mix(col, sky_color, fres * 0.38);
+	// S1-PASS15: warm sky (r>b at dusk/dawn) adds a gentle golden-amber Fresnel horizon sheen; night (dark sky) deepens
+	// the grazing reflection into twilight navy so the coastal column stays cohesive across the 6.5h->22.5h sweep.
+	float nightSky = smoothstep(0.34, 0.12, dot(sky_color, vec3(0.333)));
+	float dusk = clamp((sky_color.r - sky_color.b) * 3.0, 0.0, 1.0) * (1.0 - nightSky);
+	col = mix(col, col + vec3(0.30, 0.16, 0.04), fres * dusk * 0.5);
+	col = mix(col, mix(col, deep_color * vec3(0.70, 0.80, 1.25), fres * 0.45), nightSky);
 	// Crisp sun sparkle off near-vertical crest facets.
 	float sparkle = pow(max(0.0, n_world.y), 40.0) * smoothstep(0.6, 1.0, h);
 	col += vec3(1.0, 0.97, 0.9) * sparkle * 0.22 * distFade;

@@ -82,6 +82,11 @@ void sky() {
 	// Golden-hour warms sunward cloud bases; Mie silvers the sunward edges; Rayleigh deepens the anti-sun zenith to blue.
 	col = mix(col, col * vec3(1.35, 1.05, 0.72), golden * deck * (0.4 + 0.6 * sun_cos));
 	col += vec3(1.0, 0.92, 0.78) * mie * (breaks + billow * 0.4) * vis * 0.6;
+	// S1-PASS15: smoothstep sun-dot silver-lining rim brightens sun-facing cloud edges (sculptural puffy midday cumulus)
+	// while belly fronts away from the sun stay shaded and moody — no flat grey washout.
+	float rim = smoothstep(0.30, 0.78, sun_cos) * deck * (breaks + billow * 0.5);
+	col = mix(col, col * vec3(1.16, 1.12, 1.04) + vec3(0.10, 0.10, 0.09), rim * 0.5);
+	col = mix(col, col * vec3(0.82, 0.85, 0.92), smoothstep(0.35, 0.0, sun_cos) * belly * vis * 0.28);
 	col = mix(col, col * vec3(0.86, 0.94, 1.12), (1.0 - sun_cos) * smoothstep(0.1, 0.6, up) * 0.25 * (1.0 - deck));
 
 	// Rain-curtain virga hanging below the densest thunderheads on the -x side.

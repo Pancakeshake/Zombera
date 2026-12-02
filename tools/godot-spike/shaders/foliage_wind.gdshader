@@ -64,7 +64,7 @@ void fragment() {
 	float furrow = sin(wp.x * 18.0 + wp.z * 14.0) * 0.5 + 0.5;
 	float bark_grain = mix(furrow, blade, 0.5);
 	vec3 bark = albedo.rgb * 0.55 * mix(0.7, 1.08, bark_grain); // exposed trunks stay warm and dark, never chalk-white
-	bark = mix(bark * 0.65, bark, smoothstep(0.0, 0.25, v_ao));
+	bark = mix(bark * 0.60, bark, smoothstep(0.0, 0.22, v_ao));
 	vec3 c = mix(bark, leaf_c, leaf);
 	c *= mix(0.72, 1.06, v_ao); // deepen crown undersides so canopies read as volume, not a flat silhouette
 	c = mix(c, c * vec3(1.14, 1.08, 0.86), v_ao * leaf * 0.35); // warm sunlit upper crown vs cooler shaded underside
