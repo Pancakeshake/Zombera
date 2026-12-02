@@ -68,12 +68,16 @@ void fragment() {
 	vec3 c = mix(bark, leaf_c, leaf);
 	c *= mix(0.72, 1.06, v_ao); // deepen crown undersides so canopies read as volume, not a flat silhouette
 	c = mix(c, c * vec3(1.14, 1.08, 0.86), v_ao * leaf * 0.35); // warm sunlit upper crown vs cooler shaded underside
+	// S1-PASS13: golden-olive sunlit leaf tips (high dapple) vs cool deep forest-shadow leaf core (low dapple).
+	c = mix(c * vec3(0.86, 0.94, 1.04), c * vec3(1.12, 1.07, 0.80), smoothstep(0.35, 0.85, dap) * leaf);
 	// S1-PASS3: subtle view-angle rim scatter so eye-level canopies read lush and sculpted, never flat.
 	float rim = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
 	c += tint * rim * leaf * 0.12;
 	ALBEDO = clamp(c, vec3(0.0), vec3(0.92));
 	// Leaf roughness breakup 0.68..0.92; coarser fibrous bark 0.86..0.96.
 	ROUGHNESS = mix(mix(0.86, 0.96, bark_grain), mix(0.68, 0.92, dap), leaf);
+	// S1-PASS13: gentle grazing-angle waxy/dew sheen on eucalyptus leaves — smooth roughness dip at glancing edges.
+	ROUGHNESS = clamp(mix(ROUGHNESS, ROUGHNESS - 0.18, rim * leaf * 0.6), 0.04, 0.98);
 	// Thin leaf volumes: warm olive/emerald edge transmission, lifted on sunlit dappled tips, never pale mint.
 	BACKLIGHT = mix(ALBEDO, vec3(0.45, 0.50, 0.14), 0.45) * (0.08 + 0.10 * dap) * sway;
 }
