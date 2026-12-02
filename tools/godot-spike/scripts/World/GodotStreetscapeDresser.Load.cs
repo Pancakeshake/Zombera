@@ -92,89 +92,55 @@ namespace Zombera.GodotSpike
             AddProp(proto, tx, _ground.Sample(tx, tz), tz, Hash2(tx * 1.1f, tz * 1.7f) * (2f * MathF.PI), wx, sy, wz);
         }
 
-        // Placement Y comes from the viewer's terrain; re-seat on the rendered terrain so trees and hedges never float.
-        // shortcut: props on bridge decks drop to the ground below, fine while no placement file puts props on bridges.
+        // Placement Y comes from the viewer's terrain; re-seat on rendered terrain so trees and hedges never float.
         private RawFile[] Seat(RawFile[] files)
         {
             foreach (var f in files)
             {
-                for (var i = 0; i < f.Items.Count; i++)
-                {
-                    var it = f.Items[i];
-                    it.Y = SeatY(it.X, it.Y, it.Z);
-                    f.Items[i] = it;
-                }
+                for (var i = 0; i < f.Items.Count; i++) { var it = f.Items[i]; it.Y = SeatY(it.X, it.Y, it.Z); f.Items[i] = it; }
                 foreach (var line in f.Lines)
-                    for (var k = 0; k < line.Points.Length; k++)
-                        line.Points[k].Y = SeatY(line.Points[k].X, line.Points[k].Y, line.Points[k].Z);
+                    for (var k = 0; k < line.Points.Length; k++) line.Points[k].Y = SeatY(line.Points[k].X, line.Points[k].Y, line.Points[k].Z);
             }
             return files;
         }
-
-        private float SeatY(float x, float y, float z)
-        {
-            var g = _ground.Sample(x, z);
-            if (MathF.Abs(g - y) > 1f) Skip(g < y ? "seat-was-floating" : "seat-was-sunk");
-            return g;
-        }
-
+        private float SeatY(float x, float y, float z) { var g = _ground.Sample(x, z); if (MathF.Abs(g - y) > 1f) Skip(g < y ? "seat-was-floating" : "seat-was-sunk"); return g; }
         private static RawFile[] ParseMany(string dir, string pattern)
         {
-            var files = Directory.GetFiles(dir, pattern);
-            Array.Sort(files, StringComparer.Ordinal);
-            var result = new RawFile[files.Length];
-            Parallel.For(0, files.Length, i => result[i] = ParseFile(files[i]));
+            var files = Directory.GetFiles(dir, pattern); Array.Sort(files, StringComparer.Ordinal);
+            var result = new RawFile[files.Length]; Parallel.For(0, files.Length, i => result[i] = ParseFile(files[i]));
             return result;
         }
-
         private static RawFile ParseFile(string path)
         {
-            var file = new RawFile();
-            using var doc = JsonDocument.Parse(File.ReadAllBytes(path));
-            var root = doc.RootElement;
-            if (root.TryGetProperty("items", out var items))
-                foreach (var e in items.EnumerateArray()) file.Items.Add(ParseItem(e));
-            if (root.TryGetProperty("polylines", out var lines))
-                foreach (var e in lines.EnumerateArray()) file.Lines.Add(ParseLine(e));
+            var file = new RawFile(); using var doc = JsonDocument.Parse(File.ReadAllBytes(path)); var root = doc.RootElement;
+            if (root.TryGetProperty("items", out var items)) foreach (var e in items.EnumerateArray()) file.Items.Add(ParseItem(e));
+            if (root.TryGetProperty("polylines", out var lines)) foreach (var e in lines.EnumerateArray()) file.Lines.Add(ParseLine(e));
             return file;
         }
-
         private static RawItem ParseItem(JsonElement e) => new()
         {
-            Prefab = Str(e, "prefab") ?? Str(e, "kind") ?? "",
-            X = F(e, "x", 0), Y = F(e, "y", 0), Z = F(e, "z", 0), Yaw = F(e, "yaw", 0),
-            Sx = F(e, "sx", 1), Sy = F(e, "sy", 1), Sz = F(e, "sz", 1),
+            Prefab = Str(e, "prefab") ?? Str(e, "kind") ?? "", X = F(e, "x", 0), Y = F(e, "y", 0), Z = F(e, "z", 0),
+            Yaw = F(e, "yaw", 0), Sx = F(e, "sx", 1), Sy = F(e, "sy", 1), Sz = F(e, "sz", 1),
         };
-
         private static RawLine ParseLine(JsonElement e)
         {
             var pts = new List<Vector3>();
             if (e.TryGetProperty("points", out var arr))
-                foreach (var p in arr.EnumerateArray())
-                    if (p.GetArrayLength() >= 3) pts.Add(new Vector3(p[0].GetSingle(), p[1].GetSingle(), p[2].GetSingle()));
+                foreach (var p in arr.EnumerateArray()) if (p.GetArrayLength() >= 3) pts.Add(new Vector3(p[0].GetSingle(), p[1].GetSingle(), p[2].GetSingle()));
             return new RawLine { Prefab = Str(e, "prefab") ?? Str(e, "kind") ?? "", Piece = F(e, "piece", 3f), Points = pts.ToArray() };
         }
-
-        private static string Str(JsonElement e, string key) =>
-            e.TryGetProperty(key, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
-
-        private static float F(JsonElement e, string key, float fallback) =>
-            e.TryGetProperty(key, out var v) && v.ValueKind == JsonValueKind.Number ? v.GetSingle() : fallback;
-
+        private static string Str(JsonElement e, string key) => e.TryGetProperty(key, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+        private static float F(JsonElement e, string key, float fallback) => e.TryGetProperty(key, out var v) && v.ValueKind == JsonValueKind.Number ? v.GetSingle() : fallback;
         private void AddPlain(List<RawItem> items)
         {
             foreach (var it in items)
             {
-                var proto = Resolve(it.Prefab);
-                if (proto < 0) { Skip(it.Prefab); continue; }
+                var proto = Resolve(it.Prefab); if (proto < 0) { Skip(it.Prefab); continue; }
                 AddProp(proto, it.X, it.Y, it.Z, it.Yaw * Deg, it.Sx, it.Sy, it.Sz);
-                // shortcut: light sits above the post, not at the curved arm's tip; fine for pooled night fill light.
                 if (_protos[proto].Name.Contains("StreetLamp", StringComparison.Ordinal))
                     LampHeads.Add(new Vector3(it.X, it.Y + _protos[proto].BaseH * it.Sy * 0.95f, it.Z));
             }
         }
-
-        // Lamp head positions for the Forward+ director's night light pool.
         public List<Vector3> LampHeads { get; } = new();
 
         private void AddVegetation(List<RawItem> items, bool residential)
@@ -185,7 +151,14 @@ namespace Zombera.GodotSpike
                 if (proto < 0) { Skip(it.Prefab); continue; }
                 var p = _protos[proto];
                 if (p.IsTree && (!residential || _fields.NearestLowBuildingH(it.X, it.Z, 28f, 12f) < 0)) { AddWildTree(it, proto); continue; }
-                if (p.IsTree && _fields.RoadEdgeDist(it.X, it.Z) < TreeRoadPadM) { Skip(residential ? "tree-road-pad-city" : "tree-road-pad-wild"); continue; }
+                if (!p.IsTree)
+                {
+                    var szAabb = p.Mesh.GetAabb().Size;
+                    float vegPad = 1.85f + MathF.Min(1.20f, MathF.Max(szAabb.X * it.Sx, szAabb.Z * it.Sz) * 0.5f);
+                    if (IsOnRoadOrSidewalk(it.X, it.Z, vegPad)) { Skip(residential ? "plant-road-city" : "plant-road-wild"); continue; }
+                    if (InDriveway(it.X, it.Z) || _carparkRect.HasPoint(new Vector2(it.X, it.Z)) || _fields.InsideBuilding(it.X, it.Z, 0.35f)) { Skip("plant-blocked"); continue; }
+                }
+                if (p.IsTree && IsOnRoadOrSidewalk(it.X, it.Z, TreeRoadPadM)) { Skip(residential ? "tree-road-pad-city" : "tree-road-pad-wild"); continue; }
                 if (p.IsTree && _carparkRect.HasPoint(new Vector2(it.X, it.Z))) { Skip("tree-carpark"); continue; }
                 float sx = it.Sx, sy = it.Sy, sz = it.Sz;
                 if (p.IsTree && residential) ResidentialTreeScale(it.X, it.Z, p.BaseH, ref sx, ref sy, ref sz);
@@ -309,7 +282,39 @@ namespace Zombera.GodotSpike
         }
 
         private bool Clear(float x, float z) =>
-            _fields.RoadEdgeDist(x, z) >= TreeRoadPadM && !_carparkRect.HasPoint(new Vector2(x, z)) && !_fields.InsideBuilding(x, z, 0.5f);
+            !IsOnRoadOrSidewalk(x, z, TreeRoadPadM) && !_carparkRect.HasPoint(new Vector2(x, z)) && !_fields.InsideBuilding(x, z, 0.5f);
+
+        private bool IsSegmentClearOfRoads(float x0, float z0, float x1, float z1, float padM = 1.90f) =>
+            !IsOnRoadOrSidewalk(x0, z0, padM) && !IsOnRoadOrSidewalk(x1, z1, padM) && !IsOnRoadOrSidewalk((x0 + x1) * 0.5f, (z0 + z1) * 0.5f, padM);
+
+        private bool IsOnRoadOrSidewalk(float x, float z, float padM = 1.90f)
+        {
+            if (_fields != null)
+            {
+                float d = _fields.RoadEdgeDist(x, z);
+                if (d < padM) return true;
+                if (d >= GodotStreetscapeFields.RoadFarM - 0.1f && padM <= 3.5f) return false;
+            }
+            var roads = _scene?.QueryPolylinesNear(x, z, 20f);
+            if (roads == null) return false;
+            for (var r = 0; r < roads.Count; r++) if (HitsRoadPolyline(roads[r], x, z, padM)) return true;
+            return false;
+        }
+
+        private static bool HitsRoadPolyline(Zombera.World.Roads.RoadPolyline road, float x, float z, float padM)
+        {
+            var pts = road?.pointsXZ;
+            if (pts == null || pts.Count < 2) return false;
+            float lim = MathF.Max(1.0f, road.widthMeters * 0.5f) + padM, lim2 = lim * lim;
+            for (var i = 1; i < pts.Count; i++)
+            {
+                float ax = pts[i - 1].x, az = pts[i - 1].y, ex = pts[i].x - ax, ez = pts[i].y - az;
+                float t = Math.Clamp(((x - ax) * ex + (z - az) * ez) / MathF.Max(1e-6f, ex * ex + ez * ez), 0f, 1f);
+                float dx = x - (ax + ex * t), dz = z - (az + ez * t);
+                if (dx * dx + dz * dz < lim2) return true;
+            }
+            return false;
+        }
 
         private static readonly (float End, float Lat)[] YardTreeSpots =
             { (-1f, -0.85f), (-1f, 0f), (-1f, 0.85f), (1f, -0.85f), (1f, 0f), (1f, 0.85f) };
@@ -370,7 +375,7 @@ namespace Zombera.GodotSpike
                     float x = bx + c * outD - s * latW + (Hash2(bx + si, bz + depth) - 0.5f) * 2.2f;
                     float z = bz + s * outD + c * latW + (Hash2(bz - si, bx - depth) - 0.5f) * 2.2f;
                     if ((x - lastX) * (x - lastX) + (z - lastZ) * (z - lastZ) < minSep2) continue;
-                    if (_fields.InsideBuilding(x, z, 1.5f) || _fields.RoadEdgeDist(x, z) < 2.2f || _carparkRect.HasPoint(new Vector2(x, z))) continue;
+                    if (_fields.InsideBuilding(x, z, 1.5f) || IsOnRoadOrSidewalk(x, z, 2.35f) || _carparkRect.HasPoint(new Vector2(x, z))) continue;
                     EmitYardTree(x, z, mature, oak: ((lotSeed + placed) & 1) == 0 || placed == 2);
                     lastX = x; lastZ = z; placed++;
                 }

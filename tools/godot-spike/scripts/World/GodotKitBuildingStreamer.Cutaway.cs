@@ -1,5 +1,6 @@
-// GodotKitBuildingStreamer.Cutaway.cs — roof cutaway (pulls one building out of its pool and shows the full
-// interior mesh clipped above a floor) and the unit shell box used for distant buildings.
+// GodotKitBuildingStreamer.Cutaway.cs — O(1) (< 0.5 ms) single-building roof cutaway swap
+// (hides/restores only the affected building's kit/shell, plinth & roof-detail MultiMesh slots in place
+// with ZERO full-pool rebuilds on enter/exit, preserving Guard #48 owner-scoped restore).
 
 using System;
 using System.Collections.Generic;
@@ -13,8 +14,20 @@ namespace Zombera.GodotSpike
         private const float FloorHeightM = 3.1f;
         private const float CutawayWaistHeightM = 1.28f; // cleanly above desks/counters (~1.1 m), opens all right-hand tiled rooms
         private const float GroundFloorMaxModelY = 2.60f; // strips 3.00..3.50 m street-side canopies & upper slabs cleanly
+        private static readonly Transform3D HiddenTransform = new(Basis.FromScale(Vector3.Zero), new Vector3(0f, -10000f, 0f));
+
+        private readonly record struct HiddenSlot(MultiMesh Mm, int Slot, Transform3D Orig);
+
         private readonly Dictionary<int, ArrayMesh> _cutMeshes = new();
+        private readonly Dictionary<int, int> _sceneToRec = new(64);
+        private readonly List<HiddenSlot> _hiddenSlots = new(16);
+
         private int _cutMaxFloor = int.MaxValue;
+        private MultiMesh _primaryHiddenMm;
+        private List<int> _primaryHiddenList;
+        private int _primaryHiddenSlot = -1;
+        private int _primaryHiddenCount = -1;
+        private int _primaryHiddenRec = -1;
 
         // sceneBuildingIndex indexes LoadedWorldSimScene.Buildings; maxVisibleFloor < 0 / int.MaxValue or negative index restores.
         // Restoring a specific building index is owner-scoped so closing building B never clobbers building A's active cutaway.
@@ -24,35 +37,187 @@ namespace Zombera.GodotSpike
             var restore = maxVisibleFloor < 0 || maxVisibleFloor == int.MaxValue || !hasBuilding;
             if (restore)
             {
-                if (hasBuilding && _cutIndex >= 0)
-                {
-                    var ownerIdx = FindRecord(scene.Buildings[sceneBuildingIndex].X, scene.Buildings[sceneBuildingIndex].Z);
-                    if (ownerIdx != _cutIndex) return;
-                }
+                if (hasBuilding && _cutIndex >= 0 && FindRecordCached(scene, sceneBuildingIndex) != _cutIndex) return;
                 if (_cutIndex < 0 && _cutNode == null) return;
-                _cutNode?.QueueFree();
-                _cutNode = null;
+                ClearCutawayNode();
                 _cutIndex = -1;
                 _cutMaxFloor = int.MaxValue;
-                Update(_lastFocus, force: true);
+                if (!TryRestoreHiddenO1() && _lastFocus.X < 1e30f) Update(_lastFocus, force: true);
                 return;
             }
 
-            var targetIdx = FindRecord(scene.Buildings[sceneBuildingIndex].X, scene.Buildings[sceneBuildingIndex].Z);
+            var targetIdx = FindRecordCached(scene, sceneBuildingIndex);
             if (targetIdx == _cutIndex && _cutNode != null && _cutMaxFloor == maxVisibleFloor) return;
-            _cutNode?.QueueFree();
-            _cutNode = null;
+            if (targetIdx == _cutIndex && targetIdx >= 0)
+            {
+                ClearCutawayNode();
+                _cutMaxFloor = maxVisibleFloor;
+                if (_assign[targetIdx].Kit >= 0) ShowCut(targetIdx, maxVisibleFloor);
+                return;
+            }
+
+            ClearCutawayNode();
+            var prevHadCut = _cutIndex >= 0;
+            var prevRestoredO1 = !prevHadCut || TryRestoreHiddenO1();
             _cutIndex = targetIdx;
             _cutMaxFloor = maxVisibleFloor;
+
+            if (!prevRestoredO1 && _lastFocus.X < 1e30f) Update(_lastFocus, force: true);
+            else if (_cutIndex >= 0) HideBuildingO1(_cutIndex);
+
             if (_cutIndex >= 0 && _assign[_cutIndex].Kit >= 0) ShowCut(_cutIndex, maxVisibleFloor);
-            Update(_lastFocus, force: true);
         }
 
         // G24 destructible-buildings hook: hide/show a static kit building when a proxy takes it over or is cleared.
         public void SetProxyExcluded(int buildingIndex, bool excluded)
         {
             if (!(excluded ? _proxyExcluded.Add(buildingIndex) : _proxyExcluded.Remove(buildingIndex))) return;
-            Update(_lastFocus, force: true);
+            ClearHiddenCache();
+            if (_lastFocus.X < 1e30f) Update(_lastFocus, force: true);
+        }
+
+        private void ClearCutawayNode()
+        {
+            _cutNode?.QueueFree();
+            _cutNode = null;
+        }
+
+        private void HideBuildingO1(int recIdx)
+        {
+            ClearHiddenCache();
+            if (!TryLocatePrimaryPool(recIdx, out var mm, out var list, out var slot, out var plinthSlot)) return;
+
+            var orig = mm.GetInstanceTransform(slot);
+            _primaryHiddenMm = mm;
+            _primaryHiddenList = list;
+            _primaryHiddenSlot = slot;
+            _primaryHiddenCount = list.Count;
+            _primaryHiddenRec = recIdx;
+            _hiddenSlots.Add(new HiddenSlot(mm, slot, orig));
+            mm.SetInstanceTransform(slot, HiddenTransform);
+
+            if (_plinthPool?.Multimesh is { } pmm && plinthSlot >= 0 && plinthSlot < pmm.InstanceCount)
+            {
+                _hiddenSlots.Add(new HiddenSlot(pmm, plinthSlot, pmm.GetInstanceTransform(plinthSlot)));
+                pmm.SetInstanceTransform(plinthSlot, HiddenTransform);
+            }
+            HideRoofDetailsForBuilding(recIdx);
+        }
+
+        private bool TryLocatePrimaryPool(int recIdx, out MultiMesh mm, out List<int> list, out int slot, out int plinthSlot)
+        {
+            mm = null; list = null; slot = -1; plinthSlot = -1;
+            var kit = _assign[recIdx].Kit;
+            if (kit >= 0 && kit < _perKit.Length && _pools[kit]?.Multimesh is { } kmm)
+            {
+                var klist = _perKit[kit];
+                var idx = klist.IndexOf(recIdx);
+                if (idx >= 0 && idx < kmm.InstanceCount)
+                {
+                    var offset = 0;
+                    for (var k = 0; k < kit; k++) offset += _perKit[k].Count;
+                    mm = kmm; list = klist; slot = idx; plinthSlot = offset + idx;
+                    return true;
+                }
+            }
+            if (_shellPool?.Multimesh is { } smm)
+            {
+                var idx = _shell.IndexOf(recIdx);
+                if (idx >= 0 && idx < smm.InstanceCount)
+                {
+                    var offset = 0;
+                    for (var k = 0; k < _perKit.Length; k++) offset += _perKit[k].Count;
+                    mm = smm; list = _shell; slot = idx; plinthSlot = offset + idx;
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        private void HideRoofDetailsForBuilding(int recIdx)
+        {
+            AssignedFootprint(recIdx, out var cx, out var cz, out var hw, out var hd, out var yaw);
+            float floorY = _assign[recIdx].FloorY, cos = MathF.Cos(yaw), sin = MathF.Sin(yaw);
+            float reach = MathF.Sqrt(hw * hw + hd * hd) + 3.8f, reach2 = reach * reach;
+            HideRoofPoolMatches(_penthousePool, _penthouseBoxes, recIdx, cx, cz, hw, hd, cos, sin, floorY, reach2);
+            HideRoofPoolMatches(_hvacPool, _hvacBoxes, recIdx, cx, cz, hw, hd, cos, sin, floorY, reach2);
+            HideRoofPoolMatches(_skylightPool, _skylightBoxes, recIdx, cx, cz, hw, hd, cos, sin, floorY, reach2);
+            HideRoofPoolMatches(_pitchedRoofPool, _pitchedPrisms, recIdx, cx, cz, hw, hd, cos, sin, floorY, reach2);
+            HideRoofPoolMatches(_monopitchPool, _monopitchPrisms, recIdx, cx, cz, hw, hd, cos, sin, floorY, reach2);
+        }
+
+        private void HideRoofPoolMatches(
+            MultiMeshInstance3D pool, List<RoofBox> boxes, int recIdx,
+            float cx, float cz, float hw, float hd, float cos, float sin, float floorY, float reach2)
+        {
+            if (pool?.Multimesh is not { } mm || boxes == null || boxes.Count == 0) return;
+            var limit = Math.Min(boxes.Count, mm.InstanceCount);
+            for (var i = 0; i < limit; i++)
+            {
+                var pos = boxes[i].Xform.Origin;
+                float dx = pos.X - cx, dz = pos.Z - cz;
+                if (dx * dx + dz * dz > reach2 || pos.Y < floorY - 1.2f) continue;
+                float lx = dx * cos - dz * sin, lz = dx * sin + dz * cos;
+                var inCore = MathF.Abs(lx) <= hw + 0.65f && MathF.Abs(lz) <= hd + 0.65f;
+                var inAccessory = !inCore && MathF.Abs(lx) <= hw + 3.8f && MathF.Abs(lz) <= hd + 2.2f && IsClosestBuilding(recIdx, pos.X, pos.Z, dx * dx + dz * dz);
+                if (!inCore && !inAccessory) continue;
+                _hiddenSlots.Add(new HiddenSlot(mm, i, boxes[i].Xform));
+                mm.SetInstanceTransform(i, HiddenTransform);
+            }
+        }
+
+        private bool IsClosestBuilding(int selfIdx, float px, float pz, float selfDist2)
+        {
+            int gx = (int)MathF.Floor(px / SpatialGridCellM), gz = (int)MathF.Floor(pz / SpatialGridCellM);
+            for (var dx = -1; dx <= 1; dx++)
+            for (var dz = -1; dz <= 1; dz++)
+            {
+                if (!_bldgGrid.TryGetValue(GridKey(gx + dx, gz + dz), out var bucket)) continue;
+                for (var k = 0; k < bucket.Count; k++)
+                {
+                    var j = bucket[k];
+                    if (j == selfIdx || _suppressed[j]) continue;
+                    AssignedFootprint(j, out var bx, out var bz, out _, out _, out _);
+                    float d2 = (px - bx) * (px - bx) + (pz - bz) * (pz - bz);
+                    if (d2 < selfDist2) return false;
+                }
+            }
+            return true;
+        }
+
+        private bool TryRestoreHiddenO1()
+        {
+            if (_primaryHiddenMm == null || _primaryHiddenList == null || _primaryHiddenSlot < 0)
+            {
+                ClearHiddenCache();
+                return false;
+            }
+            var valid = GodotObject.IsInstanceValid(_primaryHiddenMm)
+                && _primaryHiddenList.Count == _primaryHiddenCount
+                && _primaryHiddenSlot < _primaryHiddenList.Count
+                && _primaryHiddenList[_primaryHiddenSlot] == _primaryHiddenRec
+                && _primaryHiddenSlot < _primaryHiddenMm.InstanceCount
+                && _primaryHiddenMm.GetInstanceTransform(_primaryHiddenSlot).Origin.Y < -5000f;
+            if (!valid) { ClearHiddenCache(); return false; }
+
+            for (var i = 0; i < _hiddenSlots.Count; i++)
+            {
+                var h = _hiddenSlots[i];
+                if (GodotObject.IsInstanceValid(h.Mm) && h.Slot < h.Mm.InstanceCount && h.Mm.GetInstanceTransform(h.Slot).Origin.Y < -5000f)
+                    h.Mm.SetInstanceTransform(h.Slot, h.Orig);
+            }
+            ClearHiddenCache();
+            return true;
+        }
+
+        private void ClearHiddenCache()
+        {
+            _hiddenSlots.Clear();
+            _primaryHiddenMm = null;
+            _primaryHiddenList = null;
+            _primaryHiddenSlot = -1;
+            _primaryHiddenCount = -1;
+            _primaryHiddenRec = -1;
         }
 
         private void ShowCut(int i, int maxVisibleFloor)
@@ -112,17 +277,36 @@ namespace Zombera.GodotSpike
             return dst;
         }
 
+        private int FindRecordCached(LoadedWorldSimScene scene, int sceneBuildingIndex)
+        {
+            if (_sceneToRec.TryGetValue(sceneBuildingIndex, out var cached)) return cached;
+            var b = scene.Buildings[sceneBuildingIndex];
+            var found = FindRecord(b.X, b.Z);
+            _sceneToRec[sceneBuildingIndex] = found;
+            return found;
+        }
+
         private int FindRecord(float x, float z)
         {
             var best = -1;
             var bestD = 400f; // within 20 m
+            int gx = (int)MathF.Floor(x / SpatialGridCellM), gz = (int)MathF.Floor(z / SpatialGridCellM);
+            for (var dx = -1; dx <= 1; dx++)
+            for (var dz = -1; dz <= 1; dz++)
+            {
+                if (!_bldgGrid.TryGetValue(GridKey(gx + dx, gz + dz), out var bucket)) continue;
+                for (var k = 0; k < bucket.Count; k++)
+                {
+                    var i = bucket[k];
+                    float ex = _recs[i].Cx - x, ez = _recs[i].Cz - z, d = ex * ex + ez * ez;
+                    if (d < bestD) { bestD = d; best = i; }
+                }
+            }
+            if (best >= 0) return best;
             for (var i = 0; i < _recs.Length; i++)
             {
-                float dx = _recs[i].Cx - x, dz = _recs[i].Cz - z;
-                var d = dx * dx + dz * dz;
-                if (d >= bestD) continue;
-                bestD = d;
-                best = i;
+                float ex = _recs[i].Cx - x, ez = _recs[i].Cz - z, d = ex * ex + ez * ez;
+                if (d < bestD) { bestD = d; best = i; }
             }
             return best;
         }

@@ -125,20 +125,24 @@ namespace Zombera.GodotSpike
             {
                 var proto = Resolve(run.Prefab);
                 if (proto < 0) { Skip(run.Prefab); continue; }
-                var pieceLen = MathF.Max(0.1f, _protos[proto].Mesh.GetAabb().Size.Z);
-                for (var i = 1; i < run.Points.Length; i++) LayHedge(proto, run.Points[i - 1], run.Points[i], pieceLen);
+                var sz = _protos[proto].Mesh.GetAabb().Size;
+                float pieceLen = MathF.Max(0.1f, sz.Z), roadPad = 1.90f + MathF.Min(0.95f, sz.X * 0.5f);
+                for (var i = 1; i < run.Points.Length; i++) LayHedge(proto, run.Points[i - 1], run.Points[i], pieceLen, roadPad);
             }
         }
-
-        private void LayHedge(int proto, Vector3 a, Vector3 b, float pieceLen)
+        private void LayHedge(int proto, Vector3 a, Vector3 b, float pieceLen, float roadPad)
         {
             float dx = b.X - a.X, dz = b.Z - a.Z, len = MathF.Sqrt(dx * dx + dz * dz);
             if (len < 0.2f) return;
-            var n = Math.Max(1, (int)MathF.Round(len / pieceLen));
-            var yaw = MathF.Atan2(dx, dz);
-            for (var k = 0; k < n; k++) { var c = a.Lerp(b, (k + 0.5f) / n); AddProp(proto, c.X, c.Y, c.Z, yaw, 1f, 1f, len / n / pieceLen); }
+            int n = Math.Max(1, (int)MathF.Round(len / pieceLen)); float yaw = MathF.Atan2(dx, dz);
+            for (var k = 0; k < n; k++)
+            {
+                Vector3 p0 = a.Lerp(b, (float)k / n), p1 = a.Lerp(b, (k + 1f) / n), c = a.Lerp(b, (k + 0.5f) / n);
+                if (!IsSegmentClearOfRoads(p0.X, p0.Z, p1.X, p1.Z, roadPad)) { Skip("hedge-road"); continue; }
+                if (InDriveway(c.X, c.Z) || _carparkRect.HasPoint(new Vector2(c.X, c.Z)) || (_fields != null && _fields.InsideBuilding(c.X, c.Z, 0.25f))) { Skip("hedge-blocked"); continue; }
+                AddProp(proto, c.X, _ground.Sample(c.X, c.Z), c.Z, yaw, 1f, 1f, len / n / pieceLen);
+            }
         }
-
         private void AddPowerLines(RawFile f)
         {
             var poles = new List<RawItem>(f.Items.Count);
@@ -148,7 +152,7 @@ namespace Zombera.GodotSpike
                 else Skip(it.Prefab);
             var snapGrid = new Dictionary<long, List<int>>();
             for (var i = 0; i < poles.Count; i++) GridAdd(snapGrid, poles[i].X, poles[i].Z, PoleSnapM, i);
-            var ends = new int[f.Lines.Count * 2]; var degree = new int[poles.Count];
+            int[] ends = new int[f.Lines.Count * 2], degree = new int[poles.Count];
             for (var w = 0; w < f.Lines.Count; w++) SnapWire(f.Lines[w], poles, snapGrid, ends, degree, w);
             var alias = DedupePoles(poles, degree);
             for (var i = 0; i < poles.Count; i++) if (alias[i] == i) poles[i] = PushPoleOffRoad(poles[i]);
@@ -157,40 +161,32 @@ namespace Zombera.GodotSpike
             var spans = new HashSet<long>();
             for (var w = 0; w < f.Lines.Count; w++) AddSpan(f.Lines[w], poles, alias, ends[w * 2], ends[w * 2 + 1], spans);
         }
-
         private RawItem PushPoleOffRoad(RawItem p)
         {
-            var near = ResidentialPodiumGrader.FindNearestRoad(_scene, p.X, p.Z);
-            if (near == null) return p;
-            var road = near.Value; float setback = road.HalfWidth + 1.5f;
+            if (ResidentialPodiumGrader.FindNearestRoad(_scene, p.X, p.Z) is not { } road) return p;
+            float setback = road.HalfWidth + 1.5f;
             if (road.Dist >= setback) return p;
-            var n = _fields.AwayFromRoad(p.X, p.Z);
-            p.X += n.nx * (setback - road.Dist); p.Z += n.nz * (setback - road.Dist);
+            var (nx, nz) = _fields.AwayFromRoad(p.X, p.Z);
+            p.X += nx * (setback - road.Dist); p.Z += nz * (setback - road.Dist);
             return p;
         }
-
         private static void GridAdd(Dictionary<long, List<int>> grid, float x, float z, float cell, int i)
         { var key = GridKey(x, z, cell); if (!grid.TryGetValue(key, out var list)) grid[key] = list = new List<int>(2); list.Add(i); }
-
         private static int Nearest(Dictionary<long, List<int>> grid, List<RawItem> poles, float x, float z, float cell, float maxD)
         {
             int best = -1; float bestD = maxD * maxD;
-            for (var ox = -1; ox <= 1; ox++)
-            for (var oz = -1; oz <= 1; oz++)
+            for (var ox = -1; ox <= 1; ox++) for (var oz = -1; oz <= 1; oz++)
                 if (grid.TryGetValue(GridKey(x + ox * cell, z + oz * cell, cell), out var list))
                     foreach (var i in list) { float dx = poles[i].X - x, dz = poles[i].Z - z, d = dx * dx + dz * dz; if (d < bestD) { bestD = d; best = i; } }
             return best;
         }
-
         private static void SnapWire(RawLine line, List<RawItem> poles, Dictionary<long, List<int>> grid, int[] ends, int[] degree, int w)
         {
             ends[w * 2] = ends[w * 2 + 1] = -1;
             if (line.Points.Length < 2) return;
-            var a = line.Points[0]; var b = line.Points[^1];
-            ends[w * 2] = Nearest(grid, poles, a.X, a.Z, PoleSnapM, PoleSnapM);
-            ends[w * 2 + 1] = Nearest(grid, poles, b.X, b.Z, PoleSnapM, PoleSnapM);
-            if (ends[w * 2] >= 0) degree[ends[w * 2]]++;
-            if (ends[w * 2 + 1] >= 0) degree[ends[w * 2 + 1]]++;
+            Vector3 a = line.Points[0], b = line.Points[^1];
+            ends[w * 2] = Nearest(grid, poles, a.X, a.Z, PoleSnapM, PoleSnapM); ends[w * 2 + 1] = Nearest(grid, poles, b.X, b.Z, PoleSnapM, PoleSnapM);
+            if (ends[w * 2] >= 0) degree[ends[w * 2]]++; if (ends[w * 2 + 1] >= 0) degree[ends[w * 2 + 1]]++;
         }
 
         private static int[] DedupePoles(List<RawItem> poles, int[] degree)
