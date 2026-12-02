@@ -388,6 +388,8 @@ function Get-GodotAutonomyGuardsReport([string]$ScriptsDir, [object]$FastLoop) {
         kitMeshResDiskCacheGuard = ($roadCacheTxt -match 'WarmKitExteriorDiskCache') -and ($roadCacheTxt -match 'SaveKitExteriorDiskCache') -and ($roadCacheTxt -match 'kit-mesh-res') -and ($roadCacheTxt -match 'GodotKitLibrary\.cs') -and ($roadCacheTxt -match 'BUILD_WORLD_PROFILE') -and ($invScriptTxt -match 'kit_mesh_res_disk_cache_guard')
         # Guard #46 + EXP-072: RoadMeshCache geometry-only SHA256 fingerprint (immune to non-road ZomberaSceneBuilder.cs edits -> saves ~12s/round)
         roadCacheGeomFingerprintGuard = ($roadCacheTxt -match 'ComputeRoadGeomOnlyFingerprint') -and ($roadCacheTxt -match 'ZRD1-GEOM-v3') -and ($roadCacheTxt -match 'RoadHairpinFilletPass\*\.cs') -and ($roadCacheTxt -match 'GodotWorldSceneData\.cs') -and ($roadCacheTxt -match 'RoadMeshStreamBuilder\*\.cs') -and ($roadCacheTxt -match 'roadGeomFingerprintPatched') -and ($invScriptTxt -match 'road_cache_geom_fingerprint_guard')
+        # Guard #47 + EXP-073: Scoped StreetCache SHA256 hash (tracks true streetscape + BuildingKit deps, excludes terrain/roof/kit-streamer/road)
+        streetCacheScopedHashGuard = ($streetCacheTxt -match 'ZSTR1-SCOPED-v3') -and ($streetCacheTxt -match 'IsExcludedFromStreetCache') -and ($streetCacheTxt -match 'ResidentialPodiumGrader\.cs') -and ($streetCacheTxt -match 'BuildingKitAssigner\.cs') -and ($streetCacheTxt -match 'BuildingKitMatcher\.cs') -and ($streetCacheTxt -match 'scopedStreetHashPatched') -and ($invScriptTxt -match 'street_cache_scoped_hash_guard')
     }
     return [pscustomobject]@{ LaneADispatchGuard = $laneADispatchGuard; AutonomyGuards = $autonomyGuards }
 }

@@ -266,8 +266,12 @@ if ((Test-Path -LiteralPath $qaTuneInv -PathType Leaf) -and (Test-Path -LiteralP
         $swOk = ($scT -match 'GodotStreetscapeDresser\*\.cs') -and ($scT -match 'Directory\.GetFiles') -and ($scT -match 'ProjectSettings\.GlobalizePath') -and ($scT -match 'CombineWildcardStreetFingerprint') -and ($qtT -match 'SetCutawaySuppressed')
         if (-not $swOk) { [void]$failures.Add('[STREET_CACHE_WILDCARD_HASH] Missing EXP-062 wildcard streetscape SHA256 hash or EXP-063 SetCutawaySuppressed wiring') }
         [void]$checks.Add([ordered]@{ name = 'street_cache_wildcard_hash'; ok = $swOk; present = $true })
+        $ssOk = ($scT -match 'ZSTR1-SCOPED-v3') -and ($scT -match 'IsExcludedFromStreetCache') -and ($scT -match 'ResidentialPodiumGrader\.cs') -and ($scT -match 'BuildingKitAssigner\.cs') -and ($scT -match 'BuildingKitMatcher\.cs') -and ($scT -match 'scopedStreetHashPatched')
+        if (-not $ssOk) { [void]$failures.Add('[STREET_CACHE_SCOPED_HASH] Missing EXP-073 scoped streetscape SHA256 hash or exclusion guard in Ensure-Gate3StreetCache.ps1') }
+        [void]$checks.Add([ordered]@{ name = 'street_cache_scoped_hash_guard'; ok = $ssOk; present = $true })
     } else {
         [void]$checks.Add([ordered]@{ name = 'street_cache_wildcard_hash'; ok = $true; present = $false; note = 'Ensure-Gate3StreetCache.ps1 not on this branch' })
+        [void]$checks.Add([ordered]@{ name = 'street_cache_scoped_hash_guard'; ok = $true; present = $false; note = 'Ensure-Gate3StreetCache.ps1 not on this branch' })
     }
     $rwOk = ($qtT -match 'TryStartThrottleRewarmup') -and ($qtT -match 'QA_GPU_REWARMUP') -and ($qtT -match 'ThrottleRewarmupFrames\s*=\s*45') -and ($qtT -match '_throttleRetryUsedForShot') -and ($qtT -match 'perShotThrottleRewarmupPatched')
     if (-not $rwOk) { [void]$failures.Add('[PER_SHOT_THROTTLE_REWARMUP] Missing EXP-064 per-shot transient GPU throttle re-warmup guard in Ensure-Gate3QaTuning.ps1') }
@@ -322,6 +326,7 @@ if ((Test-Path -LiteralPath $qaTuneInv -PathType Leaf) -and (Test-Path -LiteralP
     [void]$checks.Add([ordered]@{ name = 'vfx_cluster_matched_bimodal_guard'; ok = $true; present = $false; note = 'Lane D critic scripts not on this branch' })
     [void]$checks.Add([ordered]@{ name = 'kit_mesh_res_disk_cache_guard'; ok = $true; present = $false; note = 'Lane D critic scripts not on this branch' })
     [void]$checks.Add([ordered]@{ name = 'road_cache_geom_fingerprint_guard'; ok = $true; present = $false; note = 'Lane D critic scripts not on this branch' })
+    [void]$checks.Add([ordered]@{ name = 'street_cache_scoped_hash_guard'; ok = $true; present = $false; note = 'Lane D critic scripts not on this branch' })
 }
 
 # 3d. Guard #43: BuildingKitAssigner.cs zkit1 cache injection line headroom (<=455L unpatched, <=500L patched)
