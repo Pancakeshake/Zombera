@@ -37,7 +37,7 @@ namespace Zombera.GodotSpike
         private int _selectedMember;
         private bool _suppressSignals, _loadedIsFemale, _draggingOrbit, _previewLoaded;
         private float _orbitYaw = 0.14f, _breathPhase;
-        private Button _maleBtn, _femaleBtn, _jacketCycleBtn, _pantsCycleBtn, _addMemberBtn;
+        private Button _maleBtn, _femaleBtn, _jacketCycleBtn, _pantsCycleBtn;
         private LineEdit _nameEdit;
         private Label _roleBadge;
         private HBoxContainer _rosterRow;
@@ -245,11 +245,9 @@ namespace Zombera.GodotSpike
             _rosterRow = MakeRow(8); _rosterRow.SizeFlagsHorizontal = SizeFlags.ExpandFill; row.AddChild(_rosterRow);
 
             var actCol = new VBoxContainer(); actCol.AddThemeConstantOverride("separation", 6);
-            _addMemberBtn = GodotCrimsonTheme.MakeCompactButton("+ GENERATE SURVIVOR", false, 11, 29);
-            _addMemberBtn.Pressed += AddHouseholdMember;
             var randBtn = GodotCrimsonTheme.MakeCompactButton("RANDOMIZE", false, 11, 29);
             randBtn.Pressed += RandomizeCurrentSurvivor;
-            actCol.AddChild(_addMemberBtn); actCol.AddChild(randBtn);
+            actCol.AddChild(randBtn);
             row.AddChild(actCol); dock.AddChild(row); return dock;
         }
 
@@ -305,7 +303,6 @@ namespace Zombera.GodotSpike
                 overlay.AddChild(hit);
                 _rosterRow.AddChild(card);
             }
-            if (_addMemberBtn != null) _addMemberBtn.Disabled = _config.Household.Count >= 4;
         }
 
         private void LoadSelectedMemberIntoUi(bool forceReloadModel)
@@ -368,14 +365,16 @@ namespace Zombera.GodotSpike
             ApplySkinToneToBodyMeshes(_previewActor, SkinColors[CurrentDraft.SkinTintIdx % SkinColors.Length]);
         }
 
-        private static void ApplySkinToneToBodyMeshes(Node node, Color skin)
+        private static void ApplySkinToneToBodyMeshes(Node actor, Color skin)
+        {
+            ApplyBodySkinRecursive(actor, skin, GodotCharacterHairBuilder.ComputeBodyHideMask(actor));
+        }
+
+        private static void ApplyBodySkinRecursive(Node node, Color skin, int hideMask)
         {
             if (node is MeshInstance3D mi && mi.Mesh != null && !mi.Name.ToString().StartsWith("G_", StringComparison.OrdinalIgnoreCase))
-            {
-                Material mat = (Material)GodotCharacterHairBuilder.TryMakeSkinMaterial(skin) ?? new StandardMaterial3D { AlbedoColor = skin, Roughness = 0.72f };
-                for (var s = 0; s < mi.Mesh.GetSurfaceCount(); s++) mi.SetSurfaceOverrideMaterial(s, mat);
-            }
-            for (var i = 0; i < node.GetChildCount(); i++) ApplySkinToneToBodyMeshes(node.GetChild(i), skin);
+                GodotCharacterHairBuilder.ApplyBodySkin(mi, skin, hideMask);
+            for (var i = 0; i < node.GetChildCount(); i++) ApplyBodySkinRecursive(node.GetChild(i), skin, hideMask);
         }
 
         private void CollectPreviewMaterials(Node node)
@@ -408,19 +407,6 @@ namespace Zombera.GodotSpike
                 _hairMats[i].SetShaderParameter("hair_color", hairTint);
                 _hairMats[i].SetShaderParameter("tip_color", hairTint.Lerp(Colors.White, 0.18f));
             }
-        }
-
-        private void AddHouseholdMember()
-        {
-            if (_config.Household.Count >= 4) return;
-            var idx = _config.Household.Count;
-            _config.Household.Add(new GodotSurvivorDraft
-            {
-                Name = ExtraNames[idx % ExtraNames.Length], Role = "Survivor", IsFemale = idx % 2 == 1,
-                PortraitFile = $"portrait_0{(idx % 4) + 1}.jpg", JacketIdx = idx % JacketColors.Length, HairTintIdx = idx % HairColors.Length
-            });
-            _selectedMember = _config.Household.Count - 1;
-            RebuildRosterDock(); RerollAttributesAndSkills(); LoadSelectedMemberIntoUi(true);
         }
 
         private void RandomizeCurrentSurvivor()
@@ -460,8 +446,12 @@ namespace Zombera.GodotSpike
                 {
                     var n = list[i];
                     if (!n.Contains("idle", StringComparison.OrdinalIgnoreCase)) continue;
+                    // Skip weapon/aim idles that bend the wrists inward; prefer a relaxed unarmed idle.
                     if (n.Contains("crouch", StringComparison.OrdinalIgnoreCase) || n.Contains("prone", StringComparison.OrdinalIgnoreCase)
-                        || n.Contains("sit", StringComparison.OrdinalIgnoreCase) || n.Contains("kneel", StringComparison.OrdinalIgnoreCase)) continue;
+                        || n.Contains("sit", StringComparison.OrdinalIgnoreCase) || n.Contains("kneel", StringComparison.OrdinalIgnoreCase)
+                        || n.Contains("aim", StringComparison.OrdinalIgnoreCase) || n.Contains("weapon", StringComparison.OrdinalIgnoreCase)
+                        || n.Contains("pistol", StringComparison.OrdinalIgnoreCase) || n.Contains("rifle", StringComparison.OrdinalIgnoreCase)
+                        || n.Contains("gun", StringComparison.OrdinalIgnoreCase) || n.Contains("combat", StringComparison.OrdinalIgnoreCase)) continue;
                     chosen = n; break;
                 }
                 if (!string.IsNullOrEmpty(chosen)) ap.Play(chosen);
