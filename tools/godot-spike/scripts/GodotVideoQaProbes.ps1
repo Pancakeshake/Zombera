@@ -312,12 +312,13 @@ function Invoke-VideoQaProbeStepCore {
 
     switch ($ProbeId) {
         'char_creator_turntable' {
-            if ($StepIndex -eq 0) { [void](Invoke-GodotQaUiScreen -Port $Port -Screen 'creator'); Invoke-GodotCreatorYaw -Port $Port -YawDeg -25.0 }
-            elseif ($StepIndex -eq 1) { Invoke-GodotCreatorYaw -Port $Port -YawDeg 0.0 }
-            elseif ($StepIndex -eq 2) { Invoke-GodotCreatorYaw -Port $Port -YawDeg 35.0 }
+            if ($StepIndex -eq 0) { [void](Invoke-GodotQaUiScreen -Port $Port -Screen 'creator'); Invoke-GodotCreatorYaw -Port $Port -YawDeg -35.0 }
+            elseif ($StepIndex -eq 1) { Invoke-GodotCreatorYaw -Port $Port -YawDeg 35.0 }
+            elseif ($StepIndex -eq 2) { Invoke-GodotCreatorYaw -Port $Port -YawDeg 165.0 }
             else {
                 if ($StepIndex -eq 3) { [void](Invoke-GodotQaUiScreen -Port $Port -Screen 'hud') }
-                Sync-CloseFollowCamera -Port $Port -X $LiveX -Z $LiveZ -Yaw (if ($StepIndex -eq 3) { 25.0 } else { 195.0 }) -Pitch 10.0 -Dist 3.2
+                $orbitYaw = if ($StepIndex -eq 3) { 25.0 } else { 195.0 }
+                Sync-CloseFollowCamera -Port $Port -X $LiveX -Z $LiveZ -Yaw $orbitYaw -Pitch 10.0 -Dist 3.2
             }
         }
         'walk_sprint_turn_loop' {
