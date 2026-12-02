@@ -74,14 +74,14 @@ namespace Zombera.GodotSpike
 
         private static int PickHeightTier(float cx, float cz, int[] nearbyCounts, int nearestTier)
         {
-            int stride = (int)MathF.Floor(cz / 13.5f) + (int)MathF.Floor(cx / 35f);
+            int stride = (int)MathF.Floor((cz + cx) / 13.5f);
             int start = ((stride % 3) + 3) % 3;
             int best = start;
-            int bestPenalty = nearbyCounts[start] + (start == nearestTier ? 12 : 0) + (nearestTier >= 1 && start >= 1 ? 5 : 0);
+            int bestPenalty = nearbyCounts[start] * 2 + (start == nearestTier ? 14 : 0);
             for (int step = 1; step < 3; step++)
             {
                 int cand = (start + step) % 3;
-                int penalty = nearbyCounts[cand] + (cand == nearestTier ? 12 : 0) + (nearestTier >= 1 && cand >= 1 ? 5 : 0);
+                int penalty = nearbyCounts[cand] * 2 + (cand == nearestTier ? 14 : 0);
                 if (penalty >= bestPenalty) continue;
                 bestPenalty = penalty;
                 best = cand;
@@ -152,7 +152,79 @@ namespace Zombera.GodotSpike
                 if (dtx * dtx + dtz * dtz > 320f * 320f) return;
                 if (_fields != null && _fields.InsideBuilding(cx + wOut.X * 1.05f, cz + wOut.Z * 1.05f, 0.35f)) return;
             }
-            EmitUpperWindowRows(cx, baseY, cz, wide, actualH, wRight, wOut, isSide: !isFront, buf, up);
+            EmitUpperWindowRows(cx, baseY, cz, wide, actualH, b.Height, wRight, wOut, isSide: !isFront, buf, up);
+        }
+
+        // R40-A2 (02 #5): Dedicated finished architectural upper facade for CAFE (word==3) on front-locked 2-storey+ walls.
+        // Strictly <= min(wide*0.64, signW+0.24) so ZERO overhang past shrunk diner/cafe corners is ever possible, and capped
+        // at y<=6.74m so it sits cleanly inside 7.10m parapets: projecting pale-limestone floor stringcourse + shadow drip,
+        // 3 deeply recessed dark-reveal upper window bays with sills, corbel brackets & lintel hoods, and an upper frieze band.
+        private void TryEmitCafeUpperFacade(
+            WorldSimBuildingMeta b, int heightTier, float cx, float baseY, float cz, float wide, float signW,
+            Vector3 wRight, Vector3 wOut, float townX, float townZ, ShopfrontBuffers buf, UpperAndShowcaseBuffers up)
+        {
+            if (wide < 5.6f || ReferenceEquals(b, _carparkBuilding) || !WithinKitActiveRange(b.X, b.Z, townX, townZ)) return;
+            if (heightTier < 1 && b.Height < BuildingKitMatcher.TowerMinH) return;
+            int useId = BuildingKitMatcher.UseIdOf(b.Use);
+            if (useId == 0 || IsExcludedUpperUse(useId)) return;
+            if (BuildingKitAssigner.ComputeCommercialForecourtSetback(
+                    b.X, b.Z, b.Width, b.Depth, b.YawRad, 1, useId, _scene, out _, out _, out _)) return;
+
+            float beltW = MathF.Min(wide * 0.64f, MathF.Max(4.2f, signW + 0.24f));
+            var stoneLight = new Color(0.75f, 0.73f, 0.67f);
+            var stoneMid = new Color(0.68f, 0.66f, 0.60f);
+            var corbelCol = new Color(0.54f, 0.52f, 0.48f);
+            var shadowCol = new Color(0.22f, 0.23f, 0.25f);
+            var revealDark = new Color(0.07f, 0.09f, 0.12f);
+            var pierCol = new Color(0.46f, 0.48f, 0.44f);
+
+            // Crisp pale-limestone floor stringcourse band (y=4.55..4.77m) + dark underside shadow drip cleanly above CAFE sign.
+            AddUpperTrim(up, WallBox(cx, baseY, cz, wRight, wOut, beltW, 0.22f, 0.26f, 4.66f, 0.15f), stoneLight);
+            AddUpperTrim(up, WallBox(cx, baseY, cz, wRight, wOut, beltW - 0.06f, 0.06f, 0.18f, 4.53f, 0.11f), shadowCol);
+
+            // Upper architectural frieze band (y=6.62..6.74m, cleanly below 7.10m parapet) + flanking pilasters.
+            AddUpperTrim(up, WallBox(cx, baseY, cz, wRight, wOut, beltW, 0.12f, 0.22f, 6.68f, 0.14f), stoneMid);
+            AddUpperTrim(up, WallBox(cx, baseY, cz, wRight, wOut, beltW - 0.06f, 0.045f, 0.16f, 6.60f, 0.10f), shadowCol);
+            for (int side = -1; side <= 1; side += 2)
+                AddUpperTrim(up, WallBox(cx, baseY, cz, wRight, wOut, 0.22f, 1.84f, 0.12f, 5.68f, 0.10f, side * (beltW * 0.48f)), stoneMid);
+
+            EmitCafeUpperWindowBays(cx, baseY, cz, beltW * 0.86f, wRight, wOut, stoneLight, corbelCol, shadowCol, revealDark, pierCol, buf, up);
+        }
+
+        private static void EmitCafeUpperWindowBays(
+            float cx, float baseY, float cz, float baySpan, Vector3 wRight, Vector3 wOut,
+            Color stoneLight, Color corbelCol, Color shadowCol, Color revealDark, Color pierCol,
+            ShopfrontBuffers buf, UpperAndShowcaseBuffers up)
+        {
+            int bays = baySpan >= 4.8f ? 3 : 2;
+            float bayStep = baySpan / bays;
+            float winW = MathF.Min(1.22f, bayStep - 0.56f);
+            if (winW < 0.68f) return;
+            const float ySill = 5.02f, winH = 1.18f, yMid = ySill + winH * 0.5f + 0.05f;
+
+            for (int k = 0; k < bays; k++)
+            {
+                float lat = -baySpan * 0.5f + (k + 0.5f) * bayStep;
+                // Deep dark window reveal shadow-box + reflective upper glass pane (warm amber at night, dark steel-blue by day).
+                AddInterior(buf, WallBox(cx, baseY, cz, wRight, wOut, winW, winH, 0.14f, yMid, 0.09f, lat), revealDark);
+                up.UpperWin.Add(WallBox(cx, baseY, cz, wRight, wOut, winW - 0.16f, winH - 0.14f, 0.05f, yMid, 0.145f, lat));
+                float tint = 0.90f + 0.08f * Hash2(cx + lat * 1.7f, cz - k * 2.3f);
+                up.UpperWinCol.Add(new Color(tint, tint * 0.92f, tint * 0.76f));
+
+                // Protruding pale-limestone sill + twin corbel brackets + lintel hood + underside lintel shadow + deep jambs & mullions.
+                AddUpperTrim(up, WallBox(cx, baseY, cz, wRight, wOut, winW + 0.34f, 0.13f, 0.32f, ySill, 0.22f, lat), stoneLight);
+                AddUpperTrim(up, WallBox(cx, baseY, cz, wRight, wOut, 0.11f, 0.12f, 0.22f, ySill - 0.11f, 0.17f, lat - winW * 0.42f), corbelCol);
+                AddUpperTrim(up, WallBox(cx, baseY, cz, wRight, wOut, 0.11f, 0.12f, 0.22f, ySill - 0.11f, 0.17f, lat + winW * 0.42f), corbelCol);
+                AddUpperTrim(up, WallBox(cx, baseY, cz, wRight, wOut, winW + 0.38f, 0.16f, 0.30f, ySill + winH + 0.12f, 0.21f, lat), stoneLight);
+                AddUpperTrim(up, WallBox(cx, baseY, cz, wRight, wOut, winW + 0.22f, 0.05f, 0.22f, ySill + winH + 0.02f, 0.17f, lat), shadowCol);
+                AddUpperTrim(up, WallBox(cx, baseY, cz, wRight, wOut, 0.12f, winH + 0.06f, 0.24f, yMid, 0.17f, lat - winW * 0.5f - 0.04f), stoneLight);
+                AddUpperTrim(up, WallBox(cx, baseY, cz, wRight, wOut, 0.12f, winH + 0.06f, 0.24f, yMid, 0.17f, lat + winW * 0.5f + 0.04f), stoneLight);
+                AddUpperTrim(up, WallBox(cx, baseY, cz, wRight, wOut, winW - 0.06f, 0.055f, 0.06f, yMid + 0.08f, 0.20f, lat), stoneLight);
+                AddUpperTrim(up, WallBox(cx, baseY, cz, wRight, wOut, 0.055f, winH - 0.06f, 0.06f, yMid, 0.20f, lat), stoneLight);
+
+                if (k + 1 < bays)
+                    AddUpperTrim(up, WallBox(cx, baseY, cz, wRight, wOut, 0.24f, winH + 0.18f, 0.14f, yMid, 0.11f, lat + bayStep * 0.5f), pierCol);
+            }
         }
 
         // Dresses tall Tier-1/2 commercial neighbours flanking the cutaway building (6..24m away) without ground slabs.
@@ -181,9 +253,9 @@ namespace Zombera.GodotSpike
             }
         }
 
-        // Row 1 cleanly ABOVE storefront signboards (y = 5.50..6.65m); Row 2 (y = 8.35..9.45m) ONLY when actualWallH >= 10.6m!
+        // Row 1 cleanly ABOVE storefront signboards (y = 5.50..6.65m); Row 2 (y = 8.35..9.45m) ONLY when rawH>=8.5m && actualWallH>=11.2m!
         private static void EmitUpperWindowRows(
-            float cx, float baseY, float cz, float wide, float actualWallH, Vector3 wRight, Vector3 wOut,
+            float cx, float baseY, float cz, float wide, float actualWallH, float rawH, Vector3 wRight, Vector3 wOut,
             bool isSide, ShopfrontBuffers buf, UpperAndShowcaseBuffers up)
         {
             float safeSpan = wide * (isSide ? 0.56f : 0.60f);
@@ -197,7 +269,7 @@ namespace Zombera.GodotSpike
             AddUpperTrim(up, WallBox(cx, baseY, cz, wRight, wOut, beltSpan, 0.14f, 0.20f, 5.28f, 0.15f), stoneCol);
             EmitSingleUpperWindowRow(cx, baseY, cz, safeSpan, bays, bayStep, winW, ySill: 5.50f, winH: 1.04f, floorIdx: 0, wRight, wOut, buf, up);
 
-            if (actualWallH < 11.2f) return; // Row 2 strictly on Tier-2 3-storey towers (>= 12.6m), never Tier-1 10.6m roofs
+            if (rawH < 8.5f || actualWallH < 11.2f) return; // Row 2 strictly on tall Tier-2 3-storey towers, never hMod-capped 7m kits!
             AddUpperTrim(up, WallBox(cx, baseY, cz, wRight, wOut, beltSpan, 0.12f, 0.18f, 8.14f, 0.14f), stoneCol);
             EmitSingleUpperWindowRow(cx, baseY, cz, safeSpan, bays, bayStep, winW, ySill: 8.35f, winH: 1.00f, floorIdx: 1, wRight, wOut, buf, up);
         }
