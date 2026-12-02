@@ -25,11 +25,21 @@ namespace Zombera.GodotSpike
         private bool _hasLastSyncTime;
         private Node3D _root;
         private ZomberaMain _host;
+        private ZomberaAssetPaths _paths;
+
+        private BoneAttachment3D _weaponHandMount;
+        private Node3D _attachedWeaponNode;
+        private string _activeWeaponKey = "";
+        private AnimationPlayer _oneShotAnim;
+        private string _oneShotClipName = "";
+        private float _oneShotRemainingSec;
 
         public bool PlayerGlbLoaded => _characters.PlayerGlbLoaded;
         public int ExtraStressZombies { get; set; }
         public int LoadedVehicleGlbCount => _vehicles.LoadedVehicleGlbCount;
         public Node3D PlayerRoot => _characters.PlayerRoot;
+        public string ActiveEquippedWeaponKey => _activeWeaponKey;
+        public bool IsOneShotActionActive => _oneShotRemainingSec > 0f;
 
         public GodotVehiclePool Vehicles => _vehicles;
         public GodotCharacterRigPool Characters => _characters;
@@ -41,6 +51,7 @@ namespace Zombera.GodotSpike
         {
             var sw = Stopwatch.StartNew();
             _host = parent as ZomberaMain;
+            _paths = paths;
             _root = new Node3D { Name = "RealActorSystem" };
             parent.AddChild(_root);
 
@@ -72,6 +83,7 @@ namespace Zombera.GodotSpike
             PushFrameActorsOutsideObstacles(frame);
             StageMarketCloseupSurvivor(frame);
             _characters.SyncAll(frame, terrain, _walkableSurface, _host?.WorldScene?.Buildings, timeSec, ExtraStressZombies, dt);
+            TickOneShotActionProtection(dt);
             _vehicles.SyncCars(frame.Cars, terrain, _walkableSurface);
         }
 
@@ -211,12 +223,137 @@ namespace Zombera.GodotSpike
             if (_characters.PlayerRoot != null) _characters.PlayerRoot.Visible = true;
         }
 
-        public void ApplySurvivorDraft(GodotSurvivorDraft draft) => _characters.ApplySurvivorDraft(draft);
-        public void ApplyAppearanceProfile(CharacterAppearanceProfile profile, GodotSurvivorDraft draft = null) =>
+        public void ApplySurvivorDraft(GodotSurvivorDraft draft)
+        {
+            _characters.ApplySurvivorDraft(draft);
+            if (!string.IsNullOrEmpty(_activeWeaponKey)) { var k = _activeWeaponKey; _activeWeaponKey = ""; SyncEquippedWeaponVisual(k); }
+        }
+
+        public void ApplyAppearanceProfile(CharacterAppearanceProfile profile, GodotSurvivorDraft draft = null)
+        {
             _characters.ApplyAppearanceProfile(profile, draft);
+            if (!string.IsNullOrEmpty(_activeWeaponKey)) { var k = _activeWeaponKey; _activeWeaponKey = ""; SyncEquippedWeaponVisual(k); }
+        }
+
         public CharacterAppearanceProfile ActiveAppearanceProfile => _characters.ActiveAppearanceProfile;
         public bool PlayerIsFemale => _characters.PlayerIsFemale;
         public int AttachedPlayerGarmentCount => _characters.AttachedPlayerGarmentCount;
+
+        public void SyncEquippedWeaponVisual(string itemIdOrName)
+        {
+            var key = ResolveHeldWeaponKey(itemIdOrName);
+            if (string.Equals(key, _activeWeaponKey, StringComparison.OrdinalIgnoreCase)
+                && (string.IsNullOrEmpty(key) || (_attachedWeaponNode != null && GodotObject.IsInstanceValid(_attachedWeaponNode))))
+                return;
+
+            DetachEquippedWeaponNode();
+            _activeWeaponKey = key;
+            if (string.IsNullOrEmpty(key) || PlayerRoot == null) return;
+
+            var mount = EnsurePlayerRightHandMount();
+            if (mount == null) return;
+            if (!GodotBoughtWeaponVisuals.TryAttachWeaponNode(_paths, mount, key, out var node, castShadow: true) || node == null) return;
+            ApplyWeaponHandGripTransform(node, key);
+            _attachedWeaponNode = node;
+        }
+
+        public void TriggerOneShotActionClip(string[] preferredClipNames, float durationSec = 0.55f)
+        {
+            if (preferredClipNames == null || preferredClipNames.Length == 0 || PlayerRoot == null) return;
+            if (_oneShotAnim == null || !GodotObject.IsInstanceValid(_oneShotAnim))
+                _oneShotAnim = GodotGlbMeshExtractor.FindFirst<AnimationPlayer>(PlayerRoot);
+            if (_oneShotAnim == null) return;
+
+            var matched = ResolveBestClipName(_oneShotAnim, preferredClipNames);
+            if (string.IsNullOrEmpty(matched)) return;
+            _oneShotClipName = matched;
+            _oneShotRemainingSec = Math.Clamp(durationSec, 0.14f, 2.0f);
+            _oneShotAnim.SpeedScale = 1.15f;
+            _oneShotAnim.Play(matched, 0.08f);
+        }
+
+        private void TickOneShotActionProtection(float dt)
+        {
+            if (_oneShotRemainingSec <= 0f) return;
+            _oneShotRemainingSec -= dt;
+            if (_oneShotAnim == null || !GodotObject.IsInstanceValid(_oneShotAnim)) { _oneShotRemainingSec = 0f; return; }
+            if (_oneShotRemainingSec <= 0f) { _oneShotClipName = ""; _oneShotAnim.SpeedScale = 1f; return; }
+            if (!string.IsNullOrEmpty(_oneShotClipName) && _oneShotAnim.CurrentAnimation != _oneShotClipName && _oneShotAnim.HasAnimation(_oneShotClipName))
+            {
+                _oneShotAnim.SpeedScale = 1.15f;
+                _oneShotAnim.Play(_oneShotClipName, 0.05f);
+            }
+        }
+
+        private BoneAttachment3D EnsurePlayerRightHandMount()
+        {
+            var skel = GodotGlbMeshExtractor.FindFirst<Skeleton3D>(PlayerRoot);
+            if (skel == null) return null;
+            if (_weaponHandMount != null && GodotObject.IsInstanceValid(_weaponHandMount) && _weaponHandMount.GetParent() == skel)
+                return _weaponHandMount;
+            var handIdx = GodotWeaponGripModifier.FindRightHandBone(skel);
+            if (handIdx < 0) return null;
+            _weaponHandMount = new BoneAttachment3D { Name = "PlayerRightHandWeaponMount", BoneName = skel.GetBoneName(handIdx), BoneIdx = handIdx };
+            skel.AddChild(_weaponHandMount);
+            return _weaponHandMount;
+        }
+
+        private void DetachEquippedWeaponNode()
+        {
+            if (_attachedWeaponNode != null && GodotObject.IsInstanceValid(_attachedWeaponNode))
+            {
+                _attachedWeaponNode.GetParent()?.RemoveChild(_attachedWeaponNode);
+                _attachedWeaponNode.QueueFree();
+            }
+            _attachedWeaponNode = null;
+        }
+
+        private static string ResolveHeldWeaponKey(string raw)
+        {
+            if (string.IsNullOrWhiteSpace(raw)) return "";
+            var s = raw.Trim().ToLowerInvariant();
+            if (s is "unarmed" or "fists" or "none" or "empty" or "hands") return "";
+            if (s.StartsWith("weapon_", StringComparison.Ordinal)) s = s.Substring(7);
+            if (s.Contains("glock") || s.Contains("pistol") || s.Contains("9mm") || s.Contains("handgun")) return "glock";
+            if (s.Contains("revolver") || s.Contains("magnum")) return "revolver";
+            if (s.Contains("axe")) return "fire_axe";
+            if (s.Contains("katana") || s.Contains("machete") || s.Contains("sword") || s.Contains("knife")) return "katana";
+            if (s.Contains("sledge") || s.Contains("hammer")) return "sledgehammer";
+            if (s.Contains("bat") || s.Contains("crowbar") || s.Contains("spear") || s.Contains("cue") || s.Contains("club")) return "pool_cue";
+            if (s.Contains("pan")) return "fryingpan";
+            if (s.Contains("shotgun")) return "shotgun";
+            if (s.Contains("uzi") || s.Contains("smg")) return "uzi";
+            if (s.Contains("lmg") || s.Contains("machine")) return "lmg";
+            if (s.Contains("50") || s.Contains("sniper")) return "50_cal";
+            if (s.Contains("rpg") || s.Contains("rocket")) return "rocket_propelled_rifl";
+            if (s.Contains("bow")) return "crossbow";
+            if (s.Contains("rifle") || s.Contains("m14") || s.Contains("ak") || s.Contains("ar15") || s.Contains("carbine")) return "m14";
+            return GodotBoughtWeaponVisuals.ResolveWeaponId(s);
+        }
+
+        private static void ApplyWeaponHandGripTransform(Node3D weapon, string key)
+        {
+            var isPistol = key is "glock" or "revolver" or "uzi";
+            var isMelee = key is "fire_axe" or "katana" or "sledgehammer" or "pool_cue" or "fryingpan";
+            if (isPistol) { weapon.Position = new Vector3(0.01f, 0.06f, 0.03f); weapon.RotationDegrees = new Vector3(82f, 0f, -90f); return; }
+            if (isMelee) { weapon.Position = new Vector3(0.01f, 0.08f, 0.02f); weapon.RotationDegrees = new Vector3(12f, 90f, -8f); return; }
+            weapon.Position = new Vector3(0.02f, 0.08f, 0.05f); weapon.RotationDegrees = new Vector3(84f, 0f, -90f);
+        }
+
+        private static string ResolveBestClipName(AnimationPlayer anim, string[] preferred)
+        {
+            var list = anim.GetAnimationList();
+            if (list == null || list.Length == 0) return "";
+            for (var p = 0; p < preferred.Length; p++)
+            {
+                var want = preferred[p];
+                if (anim.HasAnimation(want)) return want;
+                if (anim.HasAnimation("combat/" + want)) return "combat/" + want;
+                for (var i = 0; i < list.Length; i++)
+                    if (list[i].Contains(want, StringComparison.OrdinalIgnoreCase)) return list[i];
+            }
+            return "";
+        }
 
         /// <summary>
         /// Exposes any loaded/lazy vehicle ArrayMesh (and exact grounding bottomY/bounds) for

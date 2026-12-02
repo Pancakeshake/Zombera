@@ -120,6 +120,7 @@ namespace Zombera.GodotSpike
             _bootFlow.DeployedIntoWorld += OnDeployedIntoWorld;
             WireUiEvents();
             _cachedPlaytest = TryFetchPlaytestState();
+            SyncActiveWeaponStateFromSnapshot(_cachedPlaytest);
             SyncCameraProfileFromMeta(_cachedPlaytest?.WorldMeta, false);
             _worldRenderer.SyncFromSnapshot(_cachedPlaytest, _scene);
         }
@@ -201,6 +202,7 @@ namespace Zombera.GodotSpike
             if (_camera != null && _driveCtrl.IsActive) _camera.SuppressWasdPan = true;
             var allowDriveInput = !_buildModeActive && _crimsonUi.ActivePanelIndex < 0;
             _driveCtrl.UpdateInteractive(dt, allowDriveInput, _simHost, _scene?.Terrain, (_actors as GodotRealActorSystem)?.WalkableSurface, _camera, _audio);
+            ApplyPlayerRootVisibilityForMode(IsDirectInputBlockedByUi());
             _worldRenderer.ApplyDrivenPose(_driveCtrl);
             _worldRenderer.Update(dt);
             _rtsOverlay.Update(dt);
@@ -218,6 +220,7 @@ namespace Zombera.GodotSpike
             {
                 _playtestAccum = 0f;
                 _cachedPlaytest = TryFetchPlaytestState();
+                SyncActiveWeaponStateFromSnapshot(_cachedPlaytest);
                 SyncCameraProfileFromMeta(_cachedPlaytest?.WorldMeta, true);
                 _worldRenderer.SyncFromSnapshot(_cachedPlaytest, _scene);
             }
@@ -238,6 +241,7 @@ namespace Zombera.GodotSpike
             if (_bootFlow.IsMenuActive)
                 _bootFlow.EnterPlayingImmediate();
             _cachedPlaytest = TryFetchPlaytestState();
+            SyncActiveWeaponStateFromSnapshot(_cachedPlaytest);
             SyncCameraProfileFromMeta(_cachedPlaytest?.WorldMeta, false);
             _worldRenderer.SyncFromSnapshot(_cachedPlaytest, _scene);
         }
@@ -281,9 +285,20 @@ namespace Zombera.GodotSpike
                 case Key.E:
                     if (!_buildModeActive)
                     {
+                        if (_driveCtrl.IsActive)
+                        {
+                            ExecuteSimplePlaytestAction("vehicle.enter");
+                            ApplyPlayerRootVisibilityForMode(IsDirectInputBlockedByUi());
+                            break;
+                        }
                         var axz = ResolveActionAnchorXZ();
                         var p3 = new Vector3(axz.X, SampleWalkableGroundY(axz.X, axz.Y), axz.Y);
-                        if (!_driveCtrl.IsActive && _lootPanel.TryOpenNearest(p3)) break;
+                        if (_lootPanel.TryOpenNearest(p3)) break;
+                        if (!HasRealVehicleWithinRange(axz, 4.5f))
+                        {
+                            _lastActionToast = "No vehicle nearby";
+                            break;
+                        }
                         ExecuteSimplePlaytestAction("vehicle.enter");
                     }
                     break;
@@ -311,7 +326,7 @@ namespace Zombera.GodotSpike
         {
             _crimsonUi.BuildModeToggled += ToggleBuildMode;
             _crimsonUi.CameraModeToggled += ToggleCameraMode;
-            _crimsonUi.HotbarSlotSelected += SelectHotbarSlot;
+            _crimsonUi.HotbarSlotSelected += idx => SelectHotbarSlot(idx);
             _crimsonUi.ActionRequested += ExecuteSimplePlaytestAction;
             _crimsonUi.PauseRequested += () => _bootFlow.OpenPauseMenu();
             _crimsonUi.TimeSpeedChanged += speed => _bootFlow.SetTimeSpeed(speed);
@@ -349,17 +364,25 @@ namespace Zombera.GodotSpike
 
         private void ToggleCameraMode() => CycleCameraControlMode();
 
-        private void SelectHotbarSlot(int slotIdx)
+        private bool SelectHotbarSlot(int slotIdx)
         {
             _crimsonUi.SelectHotbarSlot(slotIdx);
             var items = _cachedPlaytest?.Inventory?.Items;
-            if (items == null || _simHost == null || slotIdx >= items.Count) return;
+            if (items == null || _simHost == null || slotIdx >= items.Count) return false;
 
             var item = items[slotIdx];
             if (item.CanEquip)
-                DispatchPlaytest("inventory.equip", new Dictionary<string, JsonElement> { ["instanceId"] = JsonSerializer.SerializeToElement(item.InstanceId) });
-            else if (item.CanConsume)
+            {
+                DispatchPlaytest("equip_weapon", Args(("instanceId", item.InstanceId), ("itemId", item.ItemId)));
+                SyncActiveWeaponStateFromSnapshot(_cachedPlaytest);
+                return true;
+            }
+            if (item.CanConsume)
+            {
                 DispatchPlaytest("needs.consume", new Dictionary<string, JsonElement> { ["itemId"] = JsonSerializer.SerializeToElement(item.ItemId) });
+                return true;
+            }
+            return false;
         }
 
         private void ExecuteSimplePlaytestAction(string actionSpec)

@@ -1,13 +1,12 @@
-// GodotPlaytestController.CollisionAndJump.cs — Spatial-hashed fence & building wall collision
-// (Issues #04/#05 with 1.35m doorway cutouts, smooth wall sliding, interior walls & R2-4 hook),
-// Space Jump / Smart Fence Vault (Issue #10), and live aimed shot ray + enemy hitscan (Issue #11).
+// GodotPlaytestController.CollisionAndJump.cs — Spatial-hashed fence & tight building wall collision
+// (Issues #04/#05 consuming EnterableBuildings.CollectNearbyWallSegments + unified +YawRad fallback),
+// Space Jump / Smart Fence Vault with real animation (Issue #10/#11), and exact aimed shot ray/hitscan (Issue #11 R2).
 
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Reflection;
-using System.Text.Json;
 using Godot;
+using System.Text.Json;
 using ZomberaOrchHub.WorldSim;
 using ZomberaOrchHub.WorldSim.Playtest;
 
@@ -15,10 +14,10 @@ namespace Zombera.GodotSpike
 {
     public readonly struct WorldCollisionSegment
     {
-        public readonly float Ax, Az, Bx, Bz, HeightM;
+        public readonly float Ax, Az, Bx, Bz, HeightM, HalfThicknessM;
         public readonly bool IsFence;
-        public WorldCollisionSegment(float ax, float az, float bx, float bz, float heightM, bool isFence)
-        { Ax = ax; Az = az; Bx = bx; Bz = bz; HeightM = heightM; IsFence = isFence; }
+        public WorldCollisionSegment(float ax, float az, float bx, float bz, float heightM, bool isFence, float halfThick = 0.06f)
+        { Ax = ax; Az = az; Bx = bx; Bz = bz; HeightM = heightM; IsFence = isFence; HalfThicknessM = halfThick; }
     }
 
     public sealed partial class GodotPlaytestController
@@ -28,8 +27,8 @@ namespace Zombera.GodotSpike
 
         private const float ColGridCellM = 24f;
         private const float PlayerColRadiusM = 0.42f;
+        private const float WallMinHalfThickM = 0.25f;
         private const float DoorwayCutoutWidthM = 1.35f;
-        private const float InteriorDoorWidthM = 1.25f;
         private const float JumpInitialVelMps = 5.4f;
         private const float JumpGravityMps2 = -16.0f;
         private const float VaultDetectRangeM = 1.55f;
@@ -37,21 +36,21 @@ namespace Zombera.GodotSpike
         private const float VaultPeakHeightM = 1.35f;
         private const float VaultClearDistM = 1.75f;
 
+        private static readonly string[] VaultAnimClips = { "Vault", "Climb", "Jump_Start", "Jump", "Roll", "Sprint" };
+        private static readonly string[] JumpAnimClips = { "Jump_Start", "Jump", "Vault", "Roll", "Sprint" };
+
         private readonly List<WorldCollisionSegment> _colSegs = new(4096);
         private readonly Dictionary<long, List<int>> _colGrid = new(512);
         private readonly List<int> _colQueryScratch = new(64);
         private readonly HashSet<int> _colSeenScratch = new(64);
-        private readonly List<WorldCollisionSegment> _dynamicWallScratch = new(32);
+        private readonly List<WorldCollisionSegment> _dynamicWallScratch = new(48);
+        private readonly List<WallCollisionSegment> _enterableWallBuf = new(96);
 
         private int _staticFenceSegmentCount;
-        private bool _colInitialized, _isVaulting;
+        private bool _colInitialized, _isVaulting, _hasEnterableWallsNear;
         private int _vaultIgnoredSegIdx = -1;
         private float _playerJumpOffsetY, _playerVertVel, _vaultElapsed;
         private Vector2 _vaultStartXZ, _vaultEndXZ;
-
-        private object _r24WallHost;
-        private MethodInfo _r24WallMethod;
-        private bool _r24WallProbed;
 
         private bool _hasLiveShotResult, _liveShotHitEnemy;
         private int _liveShotHitEnemyId = -1;
@@ -70,11 +69,13 @@ namespace Zombera.GodotSpike
             _colSegs.Clear(); _colGrid.Clear(); _staticFenceSegmentCount = 0;
             LoadFenceSegmentsFromPlacements();
             BuildBuildingWallSegments();
-            ProbeExternalWallCollector();
         }
 
         private float SampleCameraGroundY(float x, float z) =>
             SampleWalkableGroundY(x, z) + (_camera?.ControlMode == GodotCameraControlMode.FirstPerson ? _playerJumpOffsetY : 0f);
+
+        private float ComputeVaultBodyPitchRad() =>
+            _isVaulting ? Mathf.DegToRad(26f * MathF.Sin(Math.Clamp(_vaultElapsed / VaultDurationSec, 0f, 1f) * MathF.PI)) : 0f;
 
         private void LoadFenceSegmentsFromPlacements()
         {
@@ -95,7 +96,7 @@ namespace Zombera.GodotSpike
                     {
                         if (pt.GetArrayLength() < 3) continue;
                         float x = pt[0].GetSingle(), z = pt[2].GetSingle();
-                        if (hasPrev && (x - px) * (x - px) + (z - pz) * (z - pz) > 0.01f) { AddStaticSegment(new WorldCollisionSegment(px, pz, x, z, h, true)); _staticFenceSegmentCount++; }
+                        if (hasPrev && (x - px) * (x - px) + (z - pz) * (z - pz) > 0.01f) { AddStaticSegment(new WorldCollisionSegment(px, pz, x, z, h, true, 0.08f)); _staticFenceSegmentCount++; }
                         px = x; pz = z; hasPrev = true;
                     }
                 }
@@ -108,6 +109,7 @@ namespace Zombera.GodotSpike
             : (prefab.Contains("chain", StringComparison.OrdinalIgnoreCase) || prefab.Contains("metal", StringComparison.OrdinalIgnoreCase) || prefab.Contains("privacy", StringComparison.OrdinalIgnoreCase) ? 1.55f
                 : (prefab.Contains("low", StringComparison.OrdinalIgnoreCase) || prefab.Contains("rail", StringComparison.OrdinalIgnoreCase) ? 0.95f : 1.22f));
 
+        // Unified +YawRad transform matching GodotEnterableBuildingModels & 3D kit buildings (commit 25afa12d7).
         private void BuildBuildingWallSegments()
         {
             var buildings = _scene?.Buildings; if (buildings == null) return;
@@ -115,7 +117,8 @@ namespace Zombera.GodotSpike
             for (var i = 0; i < buildings.Count; i++)
             {
                 var b = buildings[i]; if (b.Width < 1.2f || b.Depth < 1.2f) continue;
-                float hw = b.Width * 0.5f, hd = b.Depth * 0.5f, wallH = MathF.Max(3.2f, b.Height), cosY = MathF.Cos(b.YawRad), sinY = MathF.Sin(b.YawRad);
+                float hw = Math.Clamp(b.Width, 4.5f, 24f) * 0.5f, hd = Math.Clamp(b.Depth, 4.5f, 24f) * 0.5f;
+                float wallH = MathF.Max(3.2f, b.Height), cosY = MathF.Cos(b.YawRad), sinY = MathF.Sin(b.YawRad);
                 AddLocalWall(b.X, b.Z, cosY, sinY, -hw, -hd, -hw, hd, wallH);
                 AddLocalWall(b.X, b.Z, cosY, sinY, hw, -hd, hw, hd, wallH);
                 AddWallWithDoorCutout(b.X, b.Z, cosY, sinY, -hw, hw, -hd, doorHalf, wallH);
@@ -132,7 +135,7 @@ namespace Zombera.GodotSpike
         }
 
         private void AddLocalWall(float ox, float oz, float cosY, float sinY, float ax, float az, float bx, float bz, float wallH) =>
-            AddStaticSegment(new WorldCollisionSegment(ox + ax * cosY + az * sinY, oz - ax * sinY + az * cosY, ox + bx * cosY + bz * sinY, oz - bx * sinY + bz * cosY, wallH, false));
+            AddStaticSegment(new WorldCollisionSegment(ox + cosY * ax + sinY * az, oz - sinY * ax + cosY * az, ox + cosY * bx + sinY * bz, oz - sinY * bx + cosY * bz, wallH, false, WallMinHalfThickM));
 
         private void AddStaticSegment(WorldCollisionSegment seg)
         {
@@ -148,34 +151,31 @@ namespace Zombera.GodotSpike
                 }
         }
 
-        private void ProbeExternalWallCollector()
-        {
-            if (_r24WallProbed) return;
-            _r24WallProbed = true;
-            object[] hosts = { _main?.EnterableBuildings, _main?.Subsystems?.InteriorSystem };
-            for (var i = 0; i < hosts.Length; i++)
-            {
-                var m = hosts[i]?.GetType().GetMethod("CollectNearbyWallSegments", BindingFlags.Public | BindingFlags.Instance);
-                if (m != null) { _r24WallHost = hosts[i]; _r24WallMethod = m; return; }
-            }
-        }
-
         private Vector2 ResolvePlayerMovementWithCollision(Vector2 prevXZ, Vector2 desiredXZ)
         {
             if (!_colInitialized) InitializeWorldCollision();
             var delta = desiredXZ - prevXZ; var dist = delta.Length();
             if (dist < 1e-5f) return prevXZ;
-            var steps = Math.Clamp((int)MathF.Ceiling(dist / 0.25f), 1, 8);
+            var steps = Math.Clamp((int)MathF.Ceiling(dist / 0.18f), 1, 12);
             var stepVec = delta / steps; var pos = prevXZ;
-            QueryNearbyStaticSegments(desiredXZ, PlayerColRadiusM + dist + 1.5f);
+            QueryNearbyStaticSegments(desiredXZ, PlayerColRadiusM + WallMinHalfThickM + dist + 1.8f);
             CollectDynamicWallSegments(desiredXZ);
             for (var s = 0; s < steps; s++)
             {
                 var stepPrev = pos; pos += stepVec;
-                for (var iter = 0; iter < 3; iter++)
+                for (var iter = 0; iter < 4; iter++)
                 {
-                    for (var i = 0; i < _colQueryScratch.Count; i++) { var idx = _colQueryScratch[i]; var seg = _colSegs[idx]; if (!ShouldBypassFence(seg, idx)) PushCircleOutOfSegment(ref pos, stepPrev, in seg, PlayerColRadiusM); }
-                    for (var i = 0; i < _dynamicWallScratch.Count; i++) { var seg = _dynamicWallScratch[i]; if (!ShouldBypassFence(seg, -2)) PushCircleOutOfSegment(ref pos, stepPrev, in seg, PlayerColRadiusM); }
+                    for (var i = 0; i < _colQueryScratch.Count; i++)
+                    {
+                        var idx = _colQueryScratch[i]; var seg = _colSegs[idx];
+                        if (_hasEnterableWallsNear && !seg.IsFence) continue;
+                        if (!ShouldBypassFence(seg, idx)) PushCircleOutOfSegment(ref pos, stepPrev, in seg, PlayerColRadiusM + seg.HalfThicknessM);
+                    }
+                    for (var i = 0; i < _dynamicWallScratch.Count; i++)
+                    {
+                        var seg = _dynamicWallScratch[i];
+                        if (!ShouldBypassFence(seg, -2)) PushCircleOutOfSegment(ref pos, stepPrev, in seg, PlayerColRadiusM + seg.HalfThicknessM);
+                    }
                 }
             }
             return pos;
@@ -211,50 +211,18 @@ namespace Zombera.GodotSpike
         private void CollectDynamicWallSegments(Vector2 centerXZ)
         {
             _dynamicWallScratch.Clear();
+            _enterableWallBuf.Clear();
+            _main?.EnterableBuildings?.CollectNearbyWallSegments(centerXZ.X, centerXZ.Y, 24f, _enterableWallBuf);
+            _hasEnterableWallsNear = _enterableWallBuf.Count > 0;
+            for (var i = 0; i < _enterableWallBuf.Count; i++)
+            {
+                var w = _enterableWallBuf[i];
+                if (w.IsDoorwayOpen) continue;
+                var halfT = MathF.Max(WallMinHalfThickM, w.HalfThickness);
+                _dynamicWallScratch.Add(new WorldCollisionSegment(w.Ax, w.Az, w.Bx, w.Bz, 3.4f, false, halfT));
+            }
             ExternalWallSegmentsProvider?.Invoke(centerXZ, 16f, _dynamicWallScratch);
-            InvokeReflectedWallCollector(centerXZ);
-            CollectActiveEnterableBuildingWalls(centerXZ, _dynamicWallScratch.Count == 0);
             CollectPlacedBaseWallSegments(centerXZ);
-        }
-
-        private void InvokeReflectedWallCollector(Vector2 centerXZ)
-        {
-            if (_r24WallHost == null || _r24WallMethod == null) return;
-            try
-            {
-                var pars = _r24WallMethod.GetParameters();
-                if (pars.Length == 3 && pars[2].ParameterType == typeof(List<WorldCollisionSegment>))
-                    _r24WallMethod.Invoke(_r24WallHost, new object[] { centerXZ, 16f, _dynamicWallScratch });
-            }
-            catch { _r24WallMethod = null; }
-        }
-
-        private void CollectActiveEnterableBuildingWalls(Vector2 centerXZ, bool emitDefaultPartitions)
-        {
-            var proxies = _main?.EnterableBuildings?.ActiveProxies; if (proxies == null) return;
-            var doorHalf = InteriorDoorWidthM * 0.5f;
-            for (var i = 0; i < proxies.Count; i++)
-            {
-                var p = proxies[i];
-                if ((p.Origin.X - centerXZ.X) * (p.Origin.X - centerXZ.X) + (p.Origin.Z - centerXZ.Y) * (p.Origin.Z - centerXZ.Y) > 400f) continue;
-                for (var d = 0; d < p.Doors.Count; d++)
-                {
-                    var door = p.Doors[d]; if (door.State is not (EnterableDoorState.Locked or EnterableDoorState.Barricaded)) continue;
-                    var yaw = p.YawRad + door.LocalYawRad; float rx = MathF.Cos(yaw) * (door.WidthM * 0.5f), rz = -MathF.Sin(yaw) * (door.WidthM * 0.5f);
-                    _dynamicWallScratch.Add(new WorldCollisionSegment(door.WorldPos.X - rx, door.WorldPos.Z - rz, door.WorldPos.X + rx, door.WorldPos.Z + rz, door.HeightM, false));
-                }
-                if (!emitDefaultPartitions || p.WidthM < 6.5f || p.DepthM < 6.5f) continue;
-                float hw = p.WidthM * 0.5f - 0.15f, hd = p.DepthM * 0.5f - 0.15f;
-                AddDynamicLocalWall(p, -hw, 0f, -doorHalf, 0f, p.HeightM);
-                AddDynamicLocalWall(p, doorHalf, 0f, hw, 0f, p.HeightM);
-                if (p.WidthM >= 9.0f && hd > doorHalf * 2.4f) AddDynamicLocalWall(p, 0f, doorHalf * 2f, 0f, hd, p.HeightM);
-            }
-        }
-
-        private void AddDynamicLocalWall(EnterableBuildingProxy p, float ax, float az, float bx, float bz, float h)
-        {
-            var a = p.LocalToWorld(new Vector3(ax, 0f, az)); var b = p.LocalToWorld(new Vector3(bx, 0f, bz));
-            _dynamicWallScratch.Add(new WorldCollisionSegment(a.X, a.Z, b.X, b.Z, h, false));
         }
 
         private void CollectPlacedBaseWallSegments(Vector2 centerXZ)
@@ -267,7 +235,7 @@ namespace Zombera.GodotSpike
                 var isFence = string.Equals(pc.PieceId, "barricade", StringComparison.OrdinalIgnoreCase);
                 var halfLen = isFence ? 1.3f : 1.6f; var rad = Mathf.DegToRad(pc.YawDeg);
                 float rx = MathF.Cos(rad) * halfLen, rz = -MathF.Sin(rad) * halfLen;
-                _dynamicWallScratch.Add(new WorldCollisionSegment(pc.X - rx, pc.Z - rz, pc.X + rx, pc.Z + rz, isFence ? 1.35f : 2.4f, isFence));
+                _dynamicWallScratch.Add(new WorldCollisionSegment(pc.X - rx, pc.Z - rz, pc.X + rx, pc.Z + rz, isFence ? 1.35f : 2.4f, isFence, isFence ? 0.14f : WallMinHalfThickM));
             }
         }
 
@@ -278,6 +246,7 @@ namespace Zombera.GodotSpike
             var fwd = new Vector3(MathF.Sin(_directVisualYaw), 0f, MathF.Cos(_directVisualYaw));
             if (_main?.TraversalVehicles?.TryHandleSpaceVaultOrClimb(new Vector3(_directPosXZ.X, groundY, _directPosXZ.Y), fwd) == true)
             {
+                (_actors as GodotRealActorSystem)?.TriggerOneShotActionClip(VaultAnimClips, VaultDurationSec);
                 _audio.PlayCue("ui_click");
                 _lastActionToast = "Traversal Vault / Climb [Space]";
                 return;
@@ -289,6 +258,7 @@ namespace Zombera.GodotSpike
             }
             if (_playerJumpOffsetY > 0.04f || _playerVertVel > 0.05f) return;
             _playerVertVel = JumpInitialVelMps;
+            (_actors as GodotRealActorSystem)?.TriggerOneShotActionClip(JumpAnimClips, 0.42f);
             _audio.PlayCue("ui_click");
         }
 
@@ -300,11 +270,9 @@ namespace Zombera.GodotSpike
             var bestT = rangeM;
             for (var i = 0; i < _colQueryScratch.Count; i++)
             {
-                var idx = _colQueryScratch[i];
-                var seg = _colSegs[idx];
+                var idx = _colQueryScratch[i]; var seg = _colSegs[idx];
                 if (!seg.IsFence) continue;
-                if (TryIntersectRay2DSegment(_directPosXZ, fwdXZ, bestT, in seg, out var t))
-                { bestT = t; hitIdx = idx; hitPt = _directPosXZ + fwdXZ * t; hitSeg = seg; }
+                if (TryIntersectRay2DSegment(_directPosXZ, fwdXZ, bestT, in seg, out var t)) { bestT = t; hitIdx = idx; hitPt = _directPosXZ + fwdXZ * t; hitSeg = seg; }
             }
             return hitIdx >= 0;
         }
@@ -321,6 +289,7 @@ namespace Zombera.GodotSpike
             _isVaulting = true; _vaultElapsed = 0f; _playerVertVel = 0f; _directMoveTargetXZ = null;
             _vaultEndXZ = ResolvePlayerMovementWithCollision(hitPt, desiredEnd);
             _directVisualYaw = MathF.Atan2(crossN.X, crossN.Y);
+            (_actors as GodotRealActorSystem)?.TriggerOneShotActionClip(VaultAnimClips, VaultDurationSec);
             _audio.PlayCue("ui_click");
             _lastActionToast = "Vaulted Fence [Space]";
         }
@@ -356,8 +325,7 @@ namespace Zombera.GodotSpike
             }
             else if (aimPoint.HasValue)
             {
-                var targetPt = aimPoint.Value + Vector3.Up * 1.15f;
-                var delta = targetPt - originBase;
+                var delta = (aimPoint.Value + Vector3.Up * 1.15f) - originBase;
                 aimDir = delta.LengthSquared() > 1e-4f ? delta.Normalized() : new Vector3(MathF.Sin(_directVisualYaw), 0f, MathF.Cos(_directVisualYaw));
                 _directVisualYaw = MathF.Atan2(aimDir.X, aimDir.Z);
                 muzzlePos = originBase + aimDir * 0.45f;
@@ -368,7 +336,7 @@ namespace Zombera.GodotSpike
                 muzzlePos = originBase + aimDir * 0.45f;
             }
 
-            var maxRange = isMelee ? 2.8f : 48.0f;
+            var maxRange = isMelee ? 2.65f : 48.0f;
             var bestDist = maxRange;
             var impactPos = muzzlePos + aimDir * MathF.Min(maxRange, 28f);
             if (_physicsNav.TryRaycastWorld(muzzlePos, muzzlePos + aimDir * maxRange, out var wHit, out _, out _))
@@ -377,41 +345,42 @@ namespace Zombera.GodotSpike
             { bestDist = segDist; impactPos = segHit; }
 
             var hitEnemy = TryHitscanLiveZombies(muzzlePos, aimDir, bestDist, isMelee ? 1.15f : 0.62f, out var enemyId, out var enemyImpact, out var enemyHead);
-            _hasLiveShotResult = true;
-            _liveShotMuzzlePos = muzzlePos;
-            _liveShotHitEnemy = hitEnemy;
-            _liveShotHitEnemyId = hitEnemy ? enemyId : -1;
-            _liveShotImpactPos = hitEnemy ? enemyImpact : impactPos;
-            _liveShotHitEnemyHeadPos = enemyHead;
-            if (!hitEnemy)
-            {
-                var gy = SampleWalkableGroundY(_liveShotImpactPos.X, _liveShotImpactPos.Z);
-                if (_liveShotImpactPos.Y < gy + 0.05f) _liveShotImpactPos.Y = gy + 0.05f;
-            }
+            _hasLiveShotResult = true; _liveShotMuzzlePos = muzzlePos;
+            _liveShotHitEnemy = hitEnemy; _liveShotHitEnemyId = hitEnemy ? enemyId : -1;
+            _liveShotImpactPos = hitEnemy ? enemyImpact : impactPos; _liveShotHitEnemyHeadPos = enemyHead;
+            if (!hitEnemy) { var gy = SampleWalkableGroundY(_liveShotImpactPos.X, _liveShotImpactPos.Z); if (_liveShotImpactPos.Y < gy + 0.05f) _liveShotImpactPos.Y = gy + 0.05f; }
         }
 
         private bool TryRaycastStaticWalls3D(Vector3 origin, Vector3 dir, float maxDist, out float hitDist, out Vector3 hitPos)
         {
             hitDist = maxDist; hitPos = Vector3.Zero;
-            var horiz = new Vector2(dir.X, dir.Z);
-            var hLen = horiz.Length();
+            var horiz = new Vector2(dir.X, dir.Z); var hLen = horiz.Length();
             if (hLen < 1e-4f) return false;
-            var dir2 = horiz / hLen;
-            var max2D = maxDist * hLen;
-            QueryNearbyStaticSegments(new Vector2(origin.X, origin.Z) + dir2 * MathF.Min(max2D * 0.5f, 18f), MathF.Min(max2D * 0.5f + 4f, 28f));
+            var dir2 = horiz / hLen; var max2D = maxDist * hLen;
+            var qCenter = new Vector2(origin.X, origin.Z) + dir2 * MathF.Min(max2D * 0.5f, 18f);
+            QueryNearbyStaticSegments(qCenter, MathF.Min(max2D * 0.5f + 4f, 28f));
+            CollectDynamicWallSegments(qCenter);
             var hitAny = false;
             for (var i = 0; i < _colQueryScratch.Count; i++)
             {
                 var seg = _colSegs[_colQueryScratch[i]];
-                if (!TryIntersectRay2DSegment(new Vector2(origin.X, origin.Z), dir2, max2D, in seg, out var t2D)) continue;
-                var t3D = t2D / hLen;
-                if (t3D >= hitDist) continue;
-                var pt = origin + dir * t3D;
-                var gy = SampleWalkableGroundY(pt.X, pt.Z);
-                if (pt.Y < gy - 0.2f || pt.Y > gy + seg.HeightM) continue;
-                hitDist = t3D; hitPos = pt; hitAny = true;
+                if (_hasEnterableWallsNear && !seg.IsFence) continue;
+                hitAny |= TestRayAgainstWallSeg(origin, dir, dir2, hLen, max2D, in seg, ref hitDist, ref hitPos);
             }
+            for (var i = 0; i < _dynamicWallScratch.Count; i++)
+                hitAny |= TestRayAgainstWallSeg(origin, dir, dir2, hLen, max2D, _dynamicWallScratch[i], ref hitDist, ref hitPos);
             return hitAny;
+        }
+
+        private bool TestRayAgainstWallSeg(Vector3 origin, Vector3 dir, Vector2 dir2, float hLen, float max2D, in WorldCollisionSegment seg, ref float hitDist, ref Vector3 hitPos)
+        {
+            if (!TryIntersectRay2DSegment(new Vector2(origin.X, origin.Z), dir2, max2D, in seg, out var t2D)) return false;
+            var t3D = t2D / hLen;
+            if (t3D >= hitDist) return false;
+            var pt = origin + dir * t3D; var gy = SampleWalkableGroundY(pt.X, pt.Z);
+            if (pt.Y < gy - 0.2f || pt.Y > gy + seg.HeightM) return false;
+            hitDist = t3D; hitPos = pt;
+            return true;
         }
 
         private bool TryHitscanLiveZombies(Vector3 origin, Vector3 dir, float maxDist, float radiusM, out int hitId, out Vector3 hitPos, out Vector3 headPos)
@@ -422,11 +391,9 @@ namespace Zombera.GodotSpike
             var bestT = maxDist;
             for (var i = 0; i < zombies.Count; i++)
             {
-                var z = zombies[i];
-                var zy = SampleWalkableGroundY(z.X, z.Z);
+                var z = zombies[i]; var zy = SampleWalkableGroundY(z.X, z.Z);
                 var center = new Vector3(z.X, zy + 1.05f, z.Z);
-                var toZ = center - origin;
-                var proj = toZ.Dot(dir);
+                var proj = (center - origin).Dot(dir);
                 if (proj < 0.25f || proj >= bestT) continue;
                 var closest = origin + dir * proj;
                 float dx = closest.X - center.X, dz = closest.Z - center.Z;
@@ -462,6 +429,35 @@ namespace Zombera.GodotSpike
                 ev.X1 = _liveShotMuzzlePos.X; ev.Y1 = _liveShotMuzzlePos.Y; ev.Z1 = _liveShotMuzzlePos.Z;
                 ev.X2 = _liveShotImpactPos.X; ev.Y2 = _liveShotImpactPos.Y; ev.Z2 = _liveShotImpactPos.Z;
             }
+        }
+
+        private bool HasRealVehicleWithinRange(Vector2 posXZ, float maxDistM)
+        {
+            var r2 = maxDistM * maxDistM;
+            var owned = _main?.GameStartApplier?.ActiveGameStart?.OwnedVehicles;
+            if (owned != null)
+                for (var i = 0; i < owned.Count; i++)
+                {
+                    float dx = owned[i].X - posXZ.X, dz = owned[i].Z - posXZ.Y;
+                    if (dx * dx + dz * dz <= r2) return true;
+                }
+            if ((_actors as GodotRealActorSystem)?.WalkableSurface?.TryFindNearestParkedVehicle(posXZ.X, posXZ.Y, maxDistM, false, out _) == true)
+                return true;
+            var cars = _main?.LastFrame?.Cars;
+            if (cars != null)
+                for (var i = 0; i < cars.Count; i++)
+                {
+                    float dx = cars[i].X - posXZ.X, dz = cars[i].Z - posXZ.Y;
+                    if (dx * dx + dz * dz <= r2) return true;
+                }
+            var agents = _main?.AutonomousTraffic?.Agents;
+            if (agents != null)
+                for (var i = 0; i < agents.Count; i++)
+                {
+                    float dx = agents[i].X - posXZ.X, dz = agents[i].Z - posXZ.Y;
+                    if (dx * dx + dz * dz <= r2) return true;
+                }
+            return false;
         }
     }
 }
