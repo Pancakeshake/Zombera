@@ -78,6 +78,63 @@ namespace Zombera.GodotSpike
 
         public static ShaderMaterial TryMakeSkinMaterial(Color skin) { if (!ResourceLoader.Exists("res://shaders/character_skin_aaa.gdshader")) return null; var sh = GD.Load<Shader>("res://shaders/character_skin_aaa.gdshader"); if (sh == null) return null; var m = new ShaderMaterial { Shader = sh }; m.SetShaderParameter("skin_color", skin); return m; }
 
+        // Bitmask of body regions hidden by equipped clothing: 1=Torso 2=Arms 4=Hands 8=Legs 16=Feet.
+        public static int ComputeBodyHideMask(Node actor)
+        {
+            var mask = 0;
+            CollectHideBits(actor, ref mask);
+            return mask;
+        }
+
+        private static void CollectHideBits(Node node, ref int mask)
+        {
+            if (node == null) return;
+            if (node is MeshInstance3D mi && mi.Mesh != null)
+            {
+                var n = mi.Name.ToString();
+                if (n.StartsWith("G_", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (n.Contains("Jacket", StringComparison.OrdinalIgnoreCase)) mask |= 1 | 2;
+                    else if (Has(n, "Chest") || Has(n, "Torso") || Has(n, "Shirt") || Has(n, "Singlet")) mask |= 1;
+                    if (Has(n, "Legs") || Has(n, "Pants")) mask |= 8;
+                    if (Has(n, "Hands") || Has(n, "Glove")) mask |= 4;
+                    if (Has(n, "Feet") || Has(n, "Shoe") || Has(n, "Boot")) mask |= 16;
+                }
+            }
+            for (var i = 0; i < node.GetChildCount(); i++)
+                CollectHideBits(node.GetChild(i), ref mask);
+        }
+
+        private static bool Has(string s, string sub) => s.Contains(sub, StringComparison.OrdinalIgnoreCase);
+
+        // Apply the AAA skin shader per surface, preserving the GLB's painted eyes/brows/lips
+        // (original AlbedoTexture) and feeding the body AABB + hide mask so covered skin discards.
+        public static void ApplyBodySkin(MeshInstance3D mi, Color skin, int hideMask)
+        {
+            if (mi?.Mesh == null) return;
+            var aabb = mi.Mesh.GetAabb();
+            var halfW = MathF.Max(MathF.Abs(aabb.Position.X), MathF.Abs(aabb.End.X));
+            for (var s = 0; s < mi.Mesh.GetSurfaceCount(); s++)
+            {
+                var sm = TryMakeSkinMaterial(skin);
+                if (sm == null)
+                {
+                    mi.SetSurfaceOverrideMaterial(s, new StandardMaterial3D { AlbedoColor = skin, Roughness = 0.72f });
+                    continue;
+                }
+                if ((mi.GetActiveMaterial(s) as BaseMaterial3D)?.AlbedoTexture is Texture2D tex)
+                {
+                    sm.SetShaderParameter("albedo_tex", tex);
+                    sm.SetShaderParameter("has_albedo_tex", true);
+                }
+                sm.SetShaderParameter("body_hide_mask", hideMask);
+                sm.SetShaderParameter("body_min_y", aabb.Position.Y);
+                sm.SetShaderParameter("body_height", aabb.Size.Y);
+                sm.SetShaderParameter("body_half_w", halfW);
+                mi.SetSurfaceOverrideMaterial(s, sm);
+            }
+        }
+
         public static ShaderMaterial TryMakeHairMaterial(Color hair) { if (!ResourceLoader.Exists("res://shaders/character_hair_aaa.gdshader")) return null; var sh = GD.Load<Shader>("res://shaders/character_hair_aaa.gdshader"); if (sh == null) return null; var m = new ShaderMaterial { Shader = sh }; m.SetShaderParameter("hair_color", hair); m.SetShaderParameter("tip_color", hair.Lerp(Colors.White, 0.18f)); return m; }
 
         public static MeshInstance3D AttachHairToSkeleton(
@@ -218,7 +275,7 @@ namespace Zombera.GodotSpike
             if (v <= crownSplitV)
             {
                 var theta = (v / crownSplitV) * (MathF.PI * 0.5f);
-                var crownHeight = (24.35f - partCurve * 0.85f) - equatorY;
+                var crownHeight = (25.2f - partCurve * 0.85f) - equatorY;
                 y = equatorY + MathF.Cos(theta) * crownHeight;
                 ringScale = MathF.Sin(theta);
             }
@@ -230,9 +287,10 @@ namespace Zombera.GodotSpike
             }
 
             var strands = (MathF.Sin(phi * 13f + v * 2.1f) * 0.40f + MathF.Sin(phi * 23f - v * 2.8f) * 0.18f) * SmoothStep(v);
-            var rx = 10.65f * ringScale + strands * (0.45f + sideAmt * 0.65f);
-            var rzFront = (11.85f + 0.30f * (1f - v)) * ringScale + strands * 0.28f;
-            var rzBack = (12.25f * ringScale * (v > 0.58f ? 1f - (v - 0.58f) * 0.22f : 1f)) + strands * 0.52f;
+            // +~13 mm outward skull clearance so the UMA scalp never pokes through the bob.
+            var rx = 11.9f * ringScale + strands * (0.45f + sideAmt * 0.65f);
+            var rzFront = (13.0f + 0.30f * (1f - v)) * ringScale + strands * 0.28f;
+            var rzBack = (13.4f * ringScale * (v > 0.58f ? 1f - (v - 0.58f) * 0.22f : 1f)) + strands * 0.52f;
             var rz = cosP >= 0f ? rzBack : rzFront;
 
             var x = sinP * rx;
@@ -273,9 +331,10 @@ namespace Zombera.GodotSpike
             var frontAmt = Math.Clamp((-cosP - 0.12f) / 0.88f, 0f, 1f);
             var sideAmt = MathF.Abs(sinP);
 
-            var bottomY = 6.4f + sideAmt * 4.4f + SmoothStep(frontAmt) * 8.4f;
+            // Bring the front hairline lower so bangs cover the forehead (no bald stripe).
+            var bottomY = 6.4f + sideAmt * 4.4f + SmoothStep(frontAmt) * 6.8f;
             var theta = v * (MathF.PI * 0.56f);
-            var domeY = 13.4f + MathF.Cos(theta) * (11.8f + MathF.Max(0f, -cosP) * 0.55f);
+            var domeY = 13.4f + MathF.Cos(theta) * (12.6f + MathF.Max(0f, -cosP) * 0.55f);
             var y = MathF.Max(bottomY, domeY);
             if (v > 0.65f) y = bottomY + (y - bottomY) * (1f - (v - 0.65f) / 0.35f);
 
@@ -283,8 +342,9 @@ namespace Zombera.GodotSpike
             var taper = v > 0.68f ? 1f - ((v - 0.68f) / 0.32f) * 0.08f : 1f;
             var grit = MathF.Sin(phi * 18f + v * 4f) * 0.18f * v;
 
-            var x = sinP * (10.55f * ringScale * taper + grit);
-            var rz = cosP >= 0f ? 11.9f * ringScale * taper : 11.6f * ringScale * taper;
+            // +~13 mm outward skull clearance (1 unit ~= 8.33 mm) so the white UMA scalp never pokes through.
+            var x = sinP * (12.1f * ringScale * taper + grit);
+            var rz = cosP >= 0f ? 13.1f * ringScale * taper : 12.9f * ringScale * taper;
             var z = -1.25f + cosP * (rz + grit * 0.5f);
             return new Vector3(x, y, z);
         }
