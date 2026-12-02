@@ -211,16 +211,16 @@ namespace Zombera.GodotSpike
             buf.StepCol.Add(new Color(0.76f, 0.75f, 0.71f));
         }
 
-        // R43-C4 #9: a modest grounded steel Juliet safety rail + thin concrete threshold sill beneath a side/service
-        // door overlooking a side gap (no front sidewalk on this wall) so it never opens onto a bare wall cap.
+        // R45-C4 #8: alley-facing side door gets a grounded steel fire-escape (0.75 m balcony + stair to the ground) when >= 0.9 m clear, else a flush dark-framed window trim that never protrudes — so the wall is never left bare.
         private void EmitSideServiceStoop(float cx, float gy, float cz, Vector3 wRight, Vector3 wOut, ShopfrontBuffers buf)
         {
-            if (_fields != null && _fields.InsideBuilding(cx + wOut.X * 0.30f, cz + wOut.Z * 0.30f, 0.12f)) return;
-            buf.Step.Add(WallBox(cx, gy, cz, wRight, wOut, 1.5f, 0.12f, 0.34f, 0.02f, 0.18f));
-            buf.StepCol.Add(new Color(0.64f, 0.63f, 0.60f));
-            AddTrim(buf, WallBox(cx, gy, cz, wRight, wOut, 1.42f, 0.05f, 0.05f, 1.02f, 0.28f), new Color(0.30f, 0.33f, 0.36f));
-            for (int s = -1; s <= 1; s += 2)
-                AddTrim(buf, WallBox(cx, gy, cz, wRight, wOut, 0.05f, 1.02f, 0.05f, 0.51f, 0.28f, s * 0.68f), new Color(0.26f, 0.28f, 0.31f));
+            var steel = new Color(0.28f, 0.30f, 0.33f);
+            if (_fields != null && _fields.InsideBuilding(cx + wOut.X * 0.9f, cz + wOut.Z * 0.9f, 0.12f)) { AddTrim(buf, WallBox(cx, gy, cz, wRight, wOut, 1.1f, 1.3f, 0.04f, 1.2f, 0.03f), steel); for (int s = -1; s <= 1; s += 2) AddTrim(buf, WallBox(cx, gy, cz, wRight, wOut, 0.08f, 1.3f, 0.06f, 1.2f, 0.05f, s * 0.55f), steel); return; }
+            AddTrim(buf, WallBox(cx, gy, cz, wRight, wOut, 1.5f, 0.08f, 0.75f, 0.0f, 0.375f), steel);
+            AddTrim(buf, WallBox(cx, gy, cz, wRight, wOut, 1.5f, 0.05f, 0.05f, 1.02f, 0.73f), steel);
+            for (int s = -1; s <= 1; s += 2) AddTrim(buf, WallBox(cx, gy, cz, wRight, wOut, 0.05f, 1.02f, 0.05f, 0.51f, 0.73f, s * 0.72f), steel);
+            float drop = gy - _ground.Sample(cx + wOut.X * 0.95f, cz + wOut.Z * 0.95f);
+            for (int t = 1; t <= 3; t++) AddTrim(buf, WallBox(cx, gy - drop * t / 3f, cz, wRight, wOut, 0.9f, 0.06f, 0.26f, 0.0f, 0.75f + t * 0.24f), steel);
         }
 
         private void FlushShopfrontPools(

@@ -339,9 +339,9 @@ namespace Zombera.GodotSpike
             AddCylinder(stock, WallBox(cx, gy, cz, wRight, wOut, 0.16f, 0.60f, 0.16f, 1.56f, 0.30f, lat - spanW * 0.32f), new Color(0.84f, 0.18f, 0.14f));
         }
 
-        // 02 #4: shrink every produce item ~0.66x around its own centre so fruit reads as a dense market
-        // heap, not oversized smooth billiard balls (0 extra draw calls — same pool).
-        private static void AddSphere(MarketStockBuffers s, Transform3D xf, Color col) { s.Spheres.Add(new Transform3D(xf.Basis.Scaled(new Vector3(0.66f, 0.66f, 0.66f)), xf.Origin)); s.SphereCols.Add(col); }
+        // R45-C4 #4: shrink every produce item to 0.48x around its own centre so fruit reads as tight dense heaps
+        // inside the crates, never isolated oversized colored balls (0 extra draw calls — same pool).
+        private static void AddSphere(MarketStockBuffers s, Transform3D xf, Color col) { s.Spheres.Add(new Transform3D(xf.Basis.Scaled(new Vector3(0.48f, 0.48f, 0.48f)), xf.Origin)); s.SphereCols.Add(col); }
         private static void AddCylinder(MarketStockBuffers s, Transform3D xf, Color col) { s.Cylinders.Add(xf); s.CylinderCols.Add(col); }
     }
 }

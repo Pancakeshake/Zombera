@@ -266,6 +266,8 @@ namespace Zombera.GodotSpike
                 float lift = Mathf.Lerp(lift0, lift1, tv * tv) + 0.022f;
                 AppendTransverseJointLine(joints, u0 + 0.1f, lFlank, v, lift, rotU, 0.09f);
                 AppendTransverseJointLine(joints, rFlank, u1 - 0.1f, v, lift, rotU, 0.09f);
+                // R45-C4 #6: carry the same bold cross-joint across the lighter center walkway strip so it reads as crisp as the flanks.
+                AppendTransverseJointLine(joints, lFlank, rFlank, v, lift, rotU, 0.09f);
             }
             var mat = new StandardMaterial3D { AlbedoColor = new Color(0.34f, 0.33f, 0.31f).SrgbToLinear(), Roughness = 0.96f };
             AddBoxMultiMesh("NeighborPlazaFlankJoints", joints, mat, false);
