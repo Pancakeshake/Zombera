@@ -199,6 +199,11 @@ namespace Zombera.GodotSpike
             float[] dm = { 0.34f, 0.28f, 0.34f, 0.29f, 0.31f, 0.27f, 0.32f, 0.29f };
             for (int i = 0; i < dx.Length; i++)
                 AddSphere(stock, WallBox(cx, gy, cz, r, o, 0.14f, 0.13f, 0.14f, topY + dy[i], dm[i], bx + dx[i] * binW), reds[i % 3]);
+            // 02 #4: break the round-apple mound with elongated cucumbers & a boxy packaged carton so the crate
+            // reads as mixed market produce at varied angles/depths, not a heap of billiard balls (0 extra draw calls).
+            AddSphere(stock, WallBox(cx, gy, cz, r, o, 0.30f, 0.09f, 0.10f, topY + 0.10f, 0.30f, bx - binW * 0.08f), new Color(0.22f, 0.52f, 0.16f));
+            AddSphere(stock, WallBox(cx, gy, cz, r, o, 0.26f, 0.09f, 0.10f, topY + 0.11f, 0.27f, bx + binW * 0.18f), new Color(0.30f, 0.58f, 0.22f));
+            AddLit(buf, WallBox(cx, gy, cz, r, o, binW * 0.34f, 0.18f, 0.12f, topY + 0.30f, 0.23f, bx + binW * 0.22f), new Color(0.80f, 0.74f, 0.54f));
         }
 
         // Bay 2: Glass bottles with narrow necks & foil caps in front of individually outlined colorful grocery cartons.
@@ -334,7 +339,9 @@ namespace Zombera.GodotSpike
             AddCylinder(stock, WallBox(cx, gy, cz, wRight, wOut, 0.16f, 0.60f, 0.16f, 1.56f, 0.30f, lat - spanW * 0.32f), new Color(0.84f, 0.18f, 0.14f));
         }
 
-        private static void AddSphere(MarketStockBuffers s, Transform3D xf, Color col) { s.Spheres.Add(xf); s.SphereCols.Add(col); }
+        // 02 #4: shrink every produce item ~0.66x around its own centre so fruit reads as a dense market
+        // heap, not oversized smooth billiard balls (0 extra draw calls — same pool).
+        private static void AddSphere(MarketStockBuffers s, Transform3D xf, Color col) { s.Spheres.Add(new Transform3D(xf.Basis.Scaled(new Vector3(0.66f, 0.66f, 0.66f)), xf.Origin)); s.SphereCols.Add(col); }
         private static void AddCylinder(MarketStockBuffers s, Transform3D xf, Color col) { s.Cylinders.Add(xf); s.CylinderCols.Add(col); }
     }
 }

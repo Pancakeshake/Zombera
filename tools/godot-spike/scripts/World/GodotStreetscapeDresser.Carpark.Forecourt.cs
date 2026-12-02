@@ -242,6 +242,33 @@ namespace Zombera.GodotSpike
                 }
             }
             AddBoxMultiMesh("NeighborPlazaJoints", joints, jointMat, false);
+            AddPlazaFlankSlabJoints(u0, u1, v0, v1, lift0, lift1, uCenter);
+        }
+
+        // R44-C4 #6: the central forecourt's flanking side panels read as broad continuous patches while the
+        // centre strip divided crisply — carry a bold dark-slate joint grid (0.09 m, +22 mm) evenly across
+        // BOTH flanks so the whole concrete apron reads cleanly like the centre, not faded on either side.
+        private void AddPlazaFlankSlabJoints(
+            float u0, float u1, float v0, float v1, float lift0, float lift1, float uCenter)
+        {
+            var joints = new List<Transform3D>(64);
+            float rotU = Mathf.Atan2(_carparkAxisU.X, _carparkAxisU.Y);
+            float rotV = rotU + Mathf.Pi * 0.5f;
+            float spanV = MathF.Max(0.5f, v1 - v0);
+            float lFlank = uCenter - 1.35f, rFlank = uCenter + 1.35f;
+            for (float u = u0 + 0.6f; u < lFlank - 0.2f; u += 1.2f)
+                AppendSlopedJointLine(joints, u, v0 + 0.12f, v1 - 0.16f, lift0, lift1, v0, spanV, rotV, 0.022f, 0.09f);
+            for (float u = rFlank + 0.6f; u < u1 - 0.3f; u += 1.2f)
+                AppendSlopedJointLine(joints, u, v0 + 0.12f, v1 - 0.16f, lift0, lift1, v0, spanV, rotV, 0.022f, 0.09f);
+            for (float v = v0 + 1.2f; v < v1 - 0.6f; v += 2.4f)
+            {
+                float tv = Math.Clamp((v - v0) / spanV, 0f, 1f);
+                float lift = Mathf.Lerp(lift0, lift1, tv * tv) + 0.022f;
+                AppendTransverseJointLine(joints, u0 + 0.1f, lFlank, v, lift, rotU, 0.09f);
+                AppendTransverseJointLine(joints, rFlank, u1 - 0.1f, v, lift, rotU, 0.09f);
+            }
+            var mat = new StandardMaterial3D { AlbedoColor = new Color(0.34f, 0.33f, 0.31f).SrgbToLinear(), Roughness = 0.96f };
+            AddBoxMultiMesh("NeighborPlazaFlankJoints", joints, mat, false);
         }
 
         private void AppendSlopedJointLine(
