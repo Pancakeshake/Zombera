@@ -69,6 +69,13 @@ namespace Zombera.GodotSpike
         }
 
         private readonly PopupSlot[] _slots = new PopupSlot[MaxPoolSize];
+        private const int TracerPoolSize = 8;
+        private struct TracerSlot { public MeshInstance3D Beam, Puff; public StandardMaterial3D BeamMat, PuffMat; public Color BeamCol, PuffCol; public Vector3 ImpactPos; public float Elapsed, Duration; public bool Active; }
+        private readonly TracerSlot[] _tracers = new TracerSlot[TracerPoolSize];
+        private MeshInstance3D _muzzleFlash;
+        private StandardMaterial3D _muzzleMat;
+        private float _muzzleElapsed;
+        private int _tracerCursor, _activeVfxCount;
         private Node3D _root;
         private int _cursor;
         private int _totalSpawned;
@@ -86,6 +93,7 @@ namespace Zombera.GodotSpike
             _root = new Node3D { Name = "GodotCombatFeedback3D", Visible = !_hidden };
             _root.TreeExiting += Shutdown;
             parent.AddChild(_root);
+            InitShotVfxPool();
 
             for (var i = 0; i < MaxPoolSize; i++)
             {
@@ -136,6 +144,14 @@ namespace Zombera.GodotSpike
                     lbl.Visible = false;
             }
             _activeCount = 0;
+            for (var i = 0; i < TracerPoolSize; i++)
+            {
+                _tracers[i].Active = false;
+                if (_tracers[i].Beam != null && GodotObject.IsInstanceValid(_tracers[i].Beam)) _tracers[i].Beam.Visible = false;
+                if (_tracers[i].Puff != null && GodotObject.IsInstanceValid(_tracers[i].Puff)) _tracers[i].Puff.Visible = false;
+            }
+            if (_muzzleFlash != null && GodotObject.IsInstanceValid(_muzzleFlash)) _muzzleFlash.Visible = false;
+            _muzzleElapsed = 0f; _activeVfxCount = 0;
         }
 
         public bool Spawn(
@@ -186,9 +202,54 @@ namespace Zombera.GodotSpike
         public void SpawnLootOrCraft(Vector3 worldPos, string text) => Spawn(text, worldPos, CombatFeedbackKind.LootOrCraft, 2.4f);
         public void SpawnOrder(Vector3 worldPos, string text) => Spawn(text, worldPos, CombatFeedbackKind.Order, 2.8f);
 
+        public void SpawnBulletTracer(Vector3 muzzlePos, Vector3 impactPos, bool hitTarget = false)
+        {
+            if (_root == null) return;
+            var diff = impactPos - muzzlePos;
+            var len = MathF.Max(0.18f, diff.Length());
+            var dir = diff.LengthSquared() > 1e-5f ? diff.Normalized() : Vector3.Forward;
+            var up = MathF.Abs(dir.Y) > 0.95f ? Vector3.Right : Vector3.Up;
+            var right = up.Cross(dir).Normalized();
+            var orthoUp = dir.Cross(right).Normalized();
+
+            if (_muzzleFlash != null && GodotObject.IsInstanceValid(_muzzleFlash))
+            {
+                _muzzleFlash.GlobalPosition = muzzlePos;
+                _muzzleFlash.Scale = Vector3.One * 0.22f;
+                _muzzleFlash.Visible = !_hidden;
+                _muzzleElapsed = 0.06f;
+            }
+            var idx = _tracerCursor; _tracerCursor = (_tracerCursor + 1) % TracerPoolSize;
+            ref var slot = ref _tracers[idx];
+            if (slot.Beam == null || !GodotObject.IsInstanceValid(slot.Beam)) return;
+            if (!slot.Active) _activeVfxCount++;
+            slot.Active = true; slot.Elapsed = 0f; slot.Duration = 0.16f;
+            slot.ImpactPos = impactPos;
+            slot.BeamCol = new Color(1.00f, 0.90f, 0.36f, 0.96f);
+            slot.PuffCol = hitTarget ? new Color(0.95f, 0.26f, 0.20f, 0.90f) : new Color(0.76f, 0.68f, 0.54f, 0.85f);
+            slot.BeamMat.AlbedoColor = slot.BeamCol;
+            slot.Beam.Transform = new Transform3D(new Basis(right * 0.042f, orthoUp * 0.042f, dir * len), (muzzlePos + impactPos) * 0.5f);
+            slot.Beam.Visible = !_hidden;
+            ApplyImpactPuffSlot(ref slot, impactPos, slot.PuffCol);
+        }
+
+        public void SpawnImpactPuff(Vector3 impactPos, bool isHitTarget = false)
+        {
+            if (_root == null) return;
+            var idx = _tracerCursor; _tracerCursor = (_tracerCursor + 1) % TracerPoolSize;
+            ref var slot = ref _tracers[idx];
+            if (slot.Puff == null || !GodotObject.IsInstanceValid(slot.Puff)) return;
+            if (!slot.Active) _activeVfxCount++;
+            slot.Active = true; slot.Elapsed = 0f; slot.Duration = 0.22f;
+            slot.ImpactPos = impactPos;
+            slot.PuffCol = isHitTarget ? new Color(0.95f, 0.28f, 0.22f, 0.90f) : new Color(0.76f, 0.68f, 0.54f, 0.85f);
+            if (slot.Beam != null && GodotObject.IsInstanceValid(slot.Beam)) slot.Beam.Visible = false;
+            ApplyImpactPuffSlot(ref slot, impactPos, slot.PuffCol);
+        }
+
         public void Update(float dt)
         {
-            if (_root == null || _activeCount <= 0 || dt <= 0f) return;
+            if (_root == null || dt <= 0f || (_activeCount <= 0 && _activeVfxCount <= 0 && _muzzleElapsed <= 0f)) return;
             var step = Math.Clamp(dt, 0f, 0.25f);
             var stillActive = 0;
 
@@ -199,6 +260,65 @@ namespace Zombera.GodotSpike
                 if (_slots[i].Active) stillActive++;
             }
             _activeCount = stillActive;
+            TickShotVfx(step);
+        }
+
+        private void InitShotVfxPool()
+        {
+            _muzzleMat = new StandardMaterial3D { AlbedoColor = new Color(1.0f, 0.86f, 0.35f, 0.95f), Transparency = BaseMaterial3D.TransparencyEnum.Alpha, ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded };
+            _muzzleFlash = new MeshInstance3D { Name = "CombatMuzzleFlash", Mesh = new SphereMesh { Radius = 0.5f, Height = 1.0f, RadialSegments = 8, Rings = 4 }, MaterialOverride = _muzzleMat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, Visible = false };
+            _root.AddChild(_muzzleFlash);
+            var beamMesh = new BoxMesh { Size = Vector3.One };
+            var puffMesh = new SphereMesh { Radius = 0.22f, Height = 0.44f, RadialSegments = 8, Rings = 4 };
+            for (var i = 0; i < TracerPoolSize; i++)
+            {
+                var bm = new StandardMaterial3D { AlbedoColor = Colors.Yellow, Transparency = BaseMaterial3D.TransparencyEnum.Alpha, ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded };
+                var pm = new StandardMaterial3D { AlbedoColor = Colors.White, Transparency = BaseMaterial3D.TransparencyEnum.Alpha, ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded };
+                var beam = new MeshInstance3D { Name = $"BulletTracer_{i}", Mesh = beamMesh, MaterialOverride = bm, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, Visible = false };
+                var puff = new MeshInstance3D { Name = $"ImpactPuff_{i}", Mesh = puffMesh, MaterialOverride = pm, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, Visible = false };
+                _root.AddChild(beam); _root.AddChild(puff);
+                _tracers[i] = new TracerSlot { Beam = beam, Puff = puff, BeamMat = bm, PuffMat = pm };
+            }
+        }
+
+        private void ApplyImpactPuffSlot(ref TracerSlot slot, Vector3 pos, Color col)
+        {
+            if (slot.Puff == null || !GodotObject.IsInstanceValid(slot.Puff)) return;
+            slot.PuffMat.AlbedoColor = col;
+            slot.Puff.GlobalPosition = pos;
+            slot.Puff.Scale = Vector3.One * 0.45f;
+            slot.Puff.Visible = !_hidden;
+        }
+
+        private void TickShotVfx(float dt)
+        {
+            if (_muzzleElapsed > 0f)
+            {
+                _muzzleElapsed -= dt;
+                if (_muzzleFlash != null && GodotObject.IsInstanceValid(_muzzleFlash))
+                    _muzzleFlash.Visible = _muzzleElapsed > 0f && !_hidden;
+            }
+            var live = 0;
+            for (var i = 0; i < TracerPoolSize; i++)
+            {
+                ref var s = ref _tracers[i];
+                if (!s.Active) continue;
+                s.Elapsed += dt;
+                if (s.Elapsed >= s.Duration)
+                {
+                    s.Active = false;
+                    if (s.Beam != null && GodotObject.IsInstanceValid(s.Beam)) s.Beam.Visible = false;
+                    if (s.Puff != null && GodotObject.IsInstanceValid(s.Puff)) s.Puff.Visible = false;
+                    continue;
+                }
+                live++;
+                var t = Math.Clamp(s.Elapsed / s.Duration, 0f, 1f);
+                var alpha = 1f - t;
+                s.BeamMat.AlbedoColor = new Color(s.BeamCol.R, s.BeamCol.G, s.BeamCol.B, s.BeamCol.A * alpha);
+                s.PuffMat.AlbedoColor = new Color(s.PuffCol.R, s.PuffCol.G, s.PuffCol.B, s.PuffCol.A * alpha);
+                if (s.Puff != null && GodotObject.IsInstanceValid(s.Puff)) s.Puff.Scale = Vector3.One * (0.45f + t * 1.15f);
+            }
+            _activeVfxCount = live;
         }
 
         private void UpdateSlot(ref PopupSlot slot, float dt)

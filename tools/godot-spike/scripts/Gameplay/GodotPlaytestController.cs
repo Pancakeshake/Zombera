@@ -57,7 +57,7 @@ namespace Zombera.GodotSpike
         private float _cameraProfileTargetDist = 14.42f, _cameraProfileSmoothSpeed = 8f;
         private Vector3 _ghostWorldPos;
         private Vector2 _lastFollowXZ;
-        private string _lastActionToast = "F1-F8 Panels | B Build | Space Melee | E Veh | M Mount | K Repair | V Cam";
+        private string _lastActionToast = "WASD Move | Space Jump/Vault | RMB Aim | Shift+RMB Move | P Pause | V Cam";
 
         public int JoltColliderCount => _physicsNav.JoltColliderCount;
         public double LastNavBakeMs => _physicsNav.LastNavBakeMs;
@@ -107,7 +107,8 @@ namespace Zombera.GodotSpike
             _squadVisuals.Initialize(parent, hideHud);
             InitializeUnitBars(parent, hideHud);
             InitializeDirectControl(parent);
-            if (_camera != null) _camera.GroundYSampler = SampleWalkableGroundY;
+            InitializeWorldCollision();
+            if (_camera != null) _camera.GroundYSampler = SampleCameraGroundY;
             _crimsonUi.BindOutbreakHeatmap(_main?.OutbreakHeatmap);
             _crimsonUi.BindLiveWorld(_main);
             _coopLobby.Initialize(parent, _main?.CoopSession, () => _main?.LastFrame);
@@ -257,10 +258,14 @@ namespace Zombera.GodotSpike
                     break;
                 case Key.Tab: if (_buildModeActive) CycleBuildPiece(); break;
                 case Key.Space:
+                    TryTriggerSpaceJumpOrVault();
+                    break;
+                case Key.P:
+                case Key.Pause:
                 {
                     var paused = _crimsonUi.ToggleTacticalPause();
                     _audio.PlayCue("ui_click");
-                    _lastActionToast = paused ? "Tactical Pause (||)" : "Tactical Resume (1x)";
+                    _lastActionToast = paused ? "Tactical Pause (||) [P]" : "Tactical Resume (1x) [P]";
                     break;
                 }
                 case Key.F:
