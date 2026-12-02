@@ -12,11 +12,12 @@ namespace Zombera.GodotSpike
 {
     public sealed partial class GodotCharacterRigPool
     {
-        private const int MaxTier0Slots = 32;
-        private const int MaxHordeStressTier0Slots = 14;
+        private const int MaxTier0Slots = 16;
+        private const int MaxHordeStressTier0Slots = 8;
         private const int MaxShowcaseTier0Zombies = 6;
-        private const int PrewarmTier0Slots = 12;
-        private const float Tier0RadiusSq = 68f * 68f;
+        private const int PrewarmTier0Slots = 8;
+        private const float Tier0RadiusSq = 44f * 44f;
+        private const float SecondaryShadowCutoffSq = 26f * 26f;
         private const int RoleSquad = 1, RolePed = 2, RoleZombie = 3;
 
         private static readonly string[] PlayerGarments =
@@ -39,10 +40,11 @@ namespace Zombera.GodotSpike
             public Skeleton3D Skeleton;
             public AnimationPlayer Anim;
             public MeshInstance3D BodyMesh, BackpackMesh;
-            public bool IsFemale, UsedThisFrame, HasPrevPos;
+            public readonly List<MeshInstance3D> SecondaryGarments = new(6);
+            public bool IsFemale, UsedThisFrame, HasPrevPos, SecondaryShadowsOn;
             public int AssignedKey, CurrentRole, OutfitVariant = -2;
             public float PrevX, PrevZ, SmoothSpeed, MoveHoldSec, VisualYaw;
-            public string ActiveClip = "";
+            public string ActiveClip = "", LastDesiredClip = "";
         }
 
         private readonly GodotGarmentLibrary _garments = new();
@@ -53,11 +55,12 @@ namespace Zombera.GodotSpike
         private readonly List<WorldSimBuildingMeta> _nearbyBuildings = new(24);
         private readonly List<MeshInstance3D> _playerGarments = new(8);
         private readonly string[] _playerOutfitScratch = new string[5];
+        private readonly Dictionary<ulong, AnimationPlayer> _animCache = new(32);
 
         private Node3D _root, _templatesHost, _tier0Host, _playerRoot, _maleTemplate, _femaleTemplate;
         private Skeleton3D _playerSkeleton;
         private AnimationPlayer _playerAnim;
-        private string _playerActiveClip = "";
+        private string _playerActiveClip = "", _playerLastDesiredClip = "";
         private MeshInstance3D _targetRing;
         private AnimationLibrary _combatLibrary, _zombieCombatLibrary;
         private Shader _modularShader;
@@ -123,7 +126,7 @@ namespace Zombera.GodotSpike
             IReadOnlyList<WorldSimBuildingMeta> buildings, float timeSec, int extraStressZombies, float dt = 0.016f)
         {
             if (frame == null) return;
-            GodotTier1CrowdPool.CollectNearbyBuildings(buildings, frame.FocusX, frame.FocusZ, 72f, _nearbyBuildings);
+            GodotTier1CrowdPool.CollectNearbyBuildings(buildings, frame.FocusX, frame.FocusZ, 52f, _nearbyBuildings);
             _tier1.BeginContactShadows();
             SyncPlayer(frame.Player, terrain, surface, dt);
             var candCount = CollectNearestTier0Candidates(frame, extraStressZombies, timeSec);
@@ -154,7 +157,7 @@ namespace Zombera.GodotSpike
                 if (!meshes[i].Name.ToString().StartsWith("G_", StringComparison.OrdinalIgnoreCase))
                     meshes[i].MaterialOverride = isZombie ? _zombieBodyMat : null;
             ApplyRigShadowPolicy(clone, castPrimaryShadow: true);
-            anim = GodotGlbMeshExtractor.FindFirst<AnimationPlayer>(clone);
+            anim = GetCachedAnim(clone);
             if (anim != null)
             {
                 anim.Active = true;
@@ -285,9 +288,19 @@ namespace Zombera.GodotSpike
             return root;
         }
 
+        private AnimationPlayer GetCachedAnim(Node root)
+        {
+            if (root == null) return null;
+            var id = root.GetInstanceId();
+            if (_animCache.TryGetValue(id, out var cached) && GodotObject.IsInstanceValid(cached)) return cached;
+            var found = GodotGlbMeshExtractor.FindFirst<AnimationPlayer>(root);
+            if (found != null) _animCache[id] = found;
+            return found;
+        }
+
         private void BindPlayerAnimation(Node3D model)
         {
-            _playerActiveClip = ""; _playerAnim = GodotGlbMeshExtractor.FindFirst<AnimationPlayer>(model);
+            _playerActiveClip = ""; _playerLastDesiredClip = ""; _playerAnim = GetCachedAnim(model);
             if (_playerAnim == null) return;
             _playerAnim.Active = true; ConfigureLocomotionLoops(_playerAnim);
             var combatLib = ResolveCombatLibraryForPlayer(_playerAnim, _playerIsFemale);
@@ -308,7 +321,7 @@ namespace Zombera.GodotSpike
             var skel = GodotGlbMeshExtractor.FindFirst<Skeleton3D>(model);
             if (skel != null) _garments.AttachOutfit(skel, isFemale, Tier0Garments);
             ApplyRigShadowPolicy(model, castPrimaryShadow: true);
-            var anim = GodotGlbMeshExtractor.FindFirst<AnimationPlayer>(model);
+            var anim = GetCachedAnim(model);
             if (anim != null) { ConfigureLocomotionLoops(anim); anim.Active = false; }
             _templatesHost.AddChild(model);
             return model;
@@ -325,29 +338,28 @@ namespace Zombera.GodotSpike
             var src = (isFemale && _femaleTemplate != null) ? _femaleTemplate : _maleTemplate;
             if (src?.Duplicate() is not Node3D clone) return null;
             clone.Name = $"Tier0Actor_{_tier0Pool.Count}"; clone.Visible = false; _tier0Host.AddChild(clone);
-            var anim = GodotGlbMeshExtractor.FindFirst<AnimationPlayer>(clone);
+            var anim = GetCachedAnim(clone);
             if (anim != null)
             {
                 ConfigureLocomotionLoops(anim);
-                anim.Active = true;
+                anim.Active = false;
                 if (!isFemale && _zombieCombatLibrary != null && !anim.HasAnimationLibrary("zcombat")) anim.AddAnimationLibrary("zcombat", _zombieCombatLibrary);
             }
             var meshes = new List<MeshInstance3D>(8);
             GodotGlbMeshExtractor.CollectAll(clone, meshes);
-            MeshInstance3D bodyMesh = null, backpack = null;
+            var skel = GodotGlbMeshExtractor.FindFirst<Skeleton3D>(clone);
+            var slot = new SkinnedSlot { Root = clone, Skeleton = skel, Anim = anim, IsFemale = isFemale, AssignedKey = -1 };
             for (var i = 0; i < meshes.Count; i++)
             {
                 var n = meshes[i].Name.ToString();
-                if (n.Contains("Backpack", StringComparison.OrdinalIgnoreCase)) backpack = meshes[i];
-                else if (!n.StartsWith("G_", StringComparison.OrdinalIgnoreCase))
+                if (n.Contains("Backpack", StringComparison.OrdinalIgnoreCase)) slot.BackpackMesh = meshes[i];
+                if (n.StartsWith("G_", StringComparison.OrdinalIgnoreCase) || IsMinorShadowSkipPart(n))
                 {
-                    if (bodyMesh == null) bodyMesh = meshes[i];
-                    if (n.Contains("Foot", StringComparison.OrdinalIgnoreCase) || n.Contains("Feet", StringComparison.OrdinalIgnoreCase))
-                        meshes[i].CastShadow = GeometryInstance3D.ShadowCastingSetting.On;
+                    meshes[i].CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
+                    if (n.StartsWith("G_", StringComparison.OrdinalIgnoreCase)) slot.SecondaryGarments.Add(meshes[i]);
                 }
+                else if (slot.BodyMesh == null) { slot.BodyMesh = meshes[i]; meshes[i].CastShadow = GeometryInstance3D.ShadowCastingSetting.On; }
             }
-            var skel = GodotGlbMeshExtractor.FindFirst<Skeleton3D>(clone);
-            var slot = new SkinnedSlot { Root = clone, Skeleton = skel, Anim = anim, BodyMesh = bodyMesh, BackpackMesh = backpack, IsFemale = isFemale, AssignedKey = -1 };
             _tier0Pool.Add(slot);
             return slot;
         }
@@ -402,7 +414,12 @@ namespace Zombera.GodotSpike
                 _tier0ActiveKeys.Add(cand.Key); active++;
             }
             for (var i = 0; i < _tier0Pool.Count; i++)
-                if (!_tier0Pool[i].UsedThisFrame) { _tier0Pool[i].Root.Visible = false; _tier0Pool[i].AssignedKey = -1; _tier0Pool[i].HasPrevPos = false; }
+                if (!_tier0Pool[i].UsedThisFrame)
+                {
+                    var idle = _tier0Pool[i];
+                    idle.Root.Visible = false; idle.AssignedKey = -1; idle.HasPrevPos = false;
+                    if (idle.Anim != null && idle.Anim.Active) idle.Anim.Active = false;
+                }
             ActiveTier0Count = active;
         }
 
@@ -427,6 +444,7 @@ namespace Zombera.GodotSpike
             slot.Root.GlobalPosition = new Vector3(cx, y, cz);
             slot.Root.Rotation = new Vector3(0f, visualYaw, 0f);
             slot.Root.Visible = true;
+            if (slot.Anim != null && !slot.Anim.Active) slot.Anim.Active = true;
             _tier1.AppendContactShadow(cx, y, cz, visualYaw, 1.12f);
             if (slot.CurrentRole != cand.Role || cand.Role == RoleZombie)
             {
@@ -438,7 +456,23 @@ namespace Zombera.GodotSpike
                     if (slot.BackpackMesh != null) slot.BackpackMesh.Visible = cand.Role == RoleSquad;
                 }
             }
+            UpdateSlotSecondaryShadows(slot, cand.DistSq <= SecondaryShadowCutoffSq);
             UpdateTier0SlotAnimation(slot, in cand, cx, cz, switched, dt);
+        }
+
+        private static void UpdateSlotSecondaryShadows(SkinnedSlot slot, bool enableNearShadows)
+        {
+            if (slot.SecondaryShadowsOn == enableNearShadows) return;
+            slot.SecondaryShadowsOn = enableNearShadows;
+            var mode = enableNearShadows ? GeometryInstance3D.ShadowCastingSetting.On : GeometryInstance3D.ShadowCastingSetting.Off;
+            for (var i = 0; i < slot.SecondaryGarments.Count; i++)
+            {
+                var mi = slot.SecondaryGarments[i];
+                if (mi == null || !GodotObject.IsInstanceValid(mi)) continue;
+                var n = mi.Name.ToString();
+                var isSmallAcc = n.Contains("Feet", StringComparison.OrdinalIgnoreCase) || n.Contains("Hands", StringComparison.OrdinalIgnoreCase) || n.Contains("Backpack", StringComparison.OrdinalIgnoreCase) || n.Contains("Hair", StringComparison.OrdinalIgnoreCase);
+                mi.CastShadow = isSmallAcc ? GeometryInstance3D.ShadowCastingSetting.Off : mode;
+            }
         }
 
         private static MeshInstance3D CreateMoveTargetRing() => new()

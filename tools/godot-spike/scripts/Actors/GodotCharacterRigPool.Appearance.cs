@@ -288,22 +288,24 @@ namespace Zombera.GodotSpike
             StripGarmentChildren(slot.Skeleton);
             GodotCharacterHairBuilder.StripHairAttachment(slot.Skeleton);
             slot.BackpackMesh = null;
-            var attached = new List<MeshInstance3D>(4);
+            slot.SecondaryGarments.Clear();
 
             if (role == RoleZombie)
             {
                 var table = slot.IsFemale ? Tier0FemaleZombieOutfits : Tier0MaleZombieOutfits;
-                _garments.AttachOutfit(slot.Skeleton, slot.IsFemale, table[variant], attached);
-                TintChestGarments(attached, Tier0ZombieShirtTints[variant]);
+                _garments.AttachOutfit(slot.Skeleton, slot.IsFemale, table[variant], slot.SecondaryGarments);
+                TintChestGarments(slot.SecondaryGarments, Tier0ZombieShirtTints[variant]);
                 GodotCharacterHairBuilder.AttachHairToSkeleton(slot.Skeleton, slot.IsFemale, HairTints[variant % HairTints.Length].Darkened(0.22f), out _);
             }
             else
             {
-                _garments.AttachOutfit(slot.Skeleton, slot.IsFemale, Tier0Garments, attached);
-                for (var i = 0; i < attached.Count; i++)
-                    if (attached[i].Name.ToString().Contains("Backpack", StringComparison.OrdinalIgnoreCase))
-                    { slot.BackpackMesh = attached[i]; slot.BackpackMesh.Visible = role == RoleSquad; }
+                _garments.AttachOutfit(slot.Skeleton, slot.IsFemale, Tier0Garments, slot.SecondaryGarments);
+                for (var i = 0; i < slot.SecondaryGarments.Count; i++)
+                    if (slot.SecondaryGarments[i].Name.ToString().Contains("Backpack", StringComparison.OrdinalIgnoreCase))
+                    { slot.BackpackMesh = slot.SecondaryGarments[i]; slot.BackpackMesh.Visible = role == RoleSquad; }
             }
+            ApplyRigShadowPolicy(slot.Root, castPrimaryShadow: true);
+            slot.SecondaryShadowsOn = false;
             slot.OutfitVariant = variant;
         }
 
@@ -344,7 +346,7 @@ namespace Zombera.GodotSpike
             var spd = _playerSmoothSpeed;
             var desired = spd < 0.35f ? "Idle" : (spd < 3.2f ? "Walk" : (spd < 5.8f ? "Jog" : "Sprint"));
             var speedScale = ComputeLocomotionSpeedScale(desired, spd);
-            PlayLocomotionClip(_playerAnim, desired, ref _playerActiveClip, 0.16f, speedScale);
+            PlayLocomotionClip(_playerAnim, desired, ref _playerActiveClip, ref _playerLastDesiredClip, 0.16f, speedScale);
         }
 
         // R3-3 (#09): Aligns every moving Tier-0 civilian/squad/zombie dead-forward along world movement (dx, dz) using +Atan2(dx, dz).
@@ -379,7 +381,7 @@ namespace Zombera.GodotSpike
 
             var desired = SelectAnimationClip(cand.Role, slot.SmoothSpeed, cand.FastFlag);
             var speedScale = ComputeLocomotionSpeedScale(desired, slot.SmoothSpeed);
-            PlayLocomotionClip(slot.Anim, desired, ref slot.ActiveClip, 0.16f, speedScale);
+            PlayLocomotionClip(slot.Anim, desired, ref slot.ActiveClip, ref slot.LastDesiredClip, 0.16f, speedScale);
             if (!switched || string.IsNullOrEmpty(slot.ActiveClip) || !slot.Anim.HasAnimation(slot.ActiveClip)) return;
             var clipLen = slot.Anim.GetAnimation(slot.ActiveClip)?.Length ?? 0f;
             if (clipLen > 0.15f) slot.Anim.Seek(Math.Clamp(((Math.Abs(cand.Key * 37) % 100) * 0.01f) * clipLen, 0.02f, clipLen - 0.05f), true);
@@ -425,19 +427,25 @@ namespace Zombera.GodotSpike
             }
         }
 
-        private static void PlayClipIfExists(AnimationPlayer anim, string clip, ref string activeClip, float blendSec) =>
-            PlayLocomotionClip(anim, clip, ref activeClip, blendSec, 1.0f);
+        private static void PlayClipIfExists(AnimationPlayer anim, string clip, ref string activeClip, float blendSec)
+        {
+            var last = "";
+            PlayLocomotionClip(anim, clip, ref activeClip, ref last, blendSec, 1.0f);
+        }
 
-        private static void PlayLocomotionClip(AnimationPlayer anim, string desired, ref string activeClip, float blendSec, float speedScale)
+        private static void PlayLocomotionClip(
+            AnimationPlayer anim, string desired, ref string activeClip, ref string lastDesired, float blendSec, float speedScale)
         {
             if (anim == null || string.IsNullOrEmpty(desired)) return;
+            anim.SpeedScale = speedScale;
+            if (desired == lastDesired && !string.IsNullOrEmpty(activeClip) && anim.CurrentAnimation == activeClip && anim.IsPlaying()) return;
             var resolved = ResolveAvailableClip(anim, desired);
             if (string.IsNullOrEmpty(resolved)) return;
+            lastDesired = desired;
+            if (anim.CurrentAnimation == resolved && anim.IsPlaying()) { activeClip = resolved; return; }
             var clipRes = anim.GetAnimation(resolved);
             if (clipRes != null && IsLoopingLocomotionClip(resolved) && clipRes.LoopMode != Animation.LoopModeEnum.Linear)
                 clipRes.LoopMode = Animation.LoopModeEnum.Linear;
-            anim.SpeedScale = speedScale;
-            if (anim.CurrentAnimation == resolved && anim.IsPlaying()) { activeClip = resolved; return; }
             anim.Play(resolved, blendSec);
             activeClip = resolved;
         }
@@ -452,10 +460,16 @@ namespace Zombera.GodotSpike
             return FirstExistingClip(anim, "Walk", "Idle");
         }
 
-        private static string FirstExistingClip(AnimationPlayer anim, params string[] names)
-        {
-            for (var i = 0; i < names.Length; i++) if (anim.HasAnimation(names[i])) return names[i];
-            return "";
-        }
+        private static string FirstExistingClip(AnimationPlayer anim, string a, string b) =>
+            anim.HasAnimation(a) ? a : (anim.HasAnimation(b) ? b : "");
+
+        private static string FirstExistingClip(AnimationPlayer anim, string a, string b, string c) =>
+            anim.HasAnimation(a) ? a : FirstExistingClip(anim, b, c);
+
+        private static string FirstExistingClip(AnimationPlayer anim, string a, string b, string c, string d) =>
+            anim.HasAnimation(a) ? a : FirstExistingClip(anim, b, c, d);
+
+        private static string FirstExistingClip(AnimationPlayer anim, string a, string b, string c, string d, string e) =>
+            anim.HasAnimation(a) ? a : FirstExistingClip(anim, b, c, d, e);
     }
 }
