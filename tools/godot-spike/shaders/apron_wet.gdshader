@@ -79,6 +79,10 @@ void fragment() {
 					  smoothstep(0.02, 0.0, abs(fract(w.y * 0.5) - 0.5)));
 	col *= 1.0 + grain * 0.08;
 	col *= 1.0 - joint * 0.10;
+	// S1-PASS10: warm weathered aggregate drift (+/-0.035) + damp moss/soil settled into the expansion-joint grooves.
+	float warmAgg = pnoise(w * 6.0 + vec2(13.0, 7.0), 1536.0) - 0.5;
+	col *= vec3(1.0 + warmAgg * 0.035, 1.0 + warmAgg * 0.018, 1.0 - warmAgg * 0.02);
+	col = mix(col, col * vec3(0.72, 0.80, 0.62), joint * 0.35);
 	rough = clamp(base_roughness + grain * 0.045, 0.86, 0.95);
 	// Brushed-concrete broom finish: fine anisotropic striations across up-facing paving (period stays integer -> seamless).
 	float up = smoothstep(0.7, 0.85, v_wnorm.y);

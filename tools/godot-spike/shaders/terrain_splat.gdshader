@@ -135,6 +135,12 @@ void fragment() {
 		grass = mix(grass, grass_lush, smoothstep(0.12, 0.6, shore) * 0.25); // moist lush verge near the waterline
 		grass = mix(grass, grass_dry, smoothstep(0.52, 0.16, biome) * 0.70);
 		grass *= 0.86 + 0.26 * mid + 0.06 * micro;
+		// S1-PASS10: warm clover/dry-grass meadow mottling (12 m & 3 m) so flat lawns read organic & sunlit, not flat green.
+		float flatYard = 1.0 - smoothstep(0.04, 0.16, slope);
+		float meadow12 = fbm_tile(u * 21.0 + 2.0, vec2(21.0));
+		float meadow3 = fbm_tile(u * 85.0 + 6.0, vec2(85.0));
+		grass = mix(grass, grass * vec3(1.10, 1.06, 0.80), smoothstep(0.52, 0.80, meadow12) * flatYard * 0.30); // warm dry clover flush
+		grass = mix(grass, grass_lush * 1.06, smoothstep(0.60, 0.85, meadow3) * flatYard * 0.18); // fine green clover speckle
 		grass = mix(grass, dirt_color * (0.9 + 0.2 * macro), smoothstep(0.04, 0.14, slope) * 0.40);
 		vec3 col = mix(grass, dirt_color * (0.85 + 0.3 * mid), height_blend(dirt_mask * 0.72, mid, macro, 0.25));
 		// Crisper cliff strata: a sharper second octave bands the triplanar rock.
@@ -142,6 +148,10 @@ void fragment() {
 		float bands = triplanar_rock(mod(v_world_pos, 256.0), v_world_norm, 3.0);
 		vec3 rock = rock_color * (0.60 + 0.55 * strata + 0.20 * bands * bands);
 		col = mix(col, rock, height_blend(rock_mask, mid, strata, 0.22));
+		// S1-PASS10: warm sandstone/basalt horizontal geological strata on exposed cliff faces + recessed crevice darkening (zero speckle).
+		float cliffFace = smoothstep(0.45, 0.62, slope);
+		float strataBand = 0.5 + 0.5 * sin(v_world_pos.y * 2.3 + strata * 4.0);
+		col = mix(col, col * mix(vec3(0.84, 0.80, 0.74), vec3(1.05, 1.02, 0.98), smoothstep(0.35, 0.65, strataBand)), cliffFace * 0.5);
 		// S1-PASS5: cool moss/olive lichen pockets tucked into shaded upward-angled rock shelves (not sheer faces).
 		float moss = rock_mask * smoothstep(0.2, 0.65, v_world_norm.y) * smoothstep(0.45, 0.75, fbm_tile(u * 9.0 + 4.0, vec2(9.0)));
 		col = mix(col, vec3(0.16, 0.22, 0.12), moss * 0.45);
@@ -169,7 +179,9 @@ void fragment() {
 		col *= 1.0 - smoothstep(0.40, 0.70, slope) * (1.0 - smoothstep(0.30, 0.55, bands)) * 0.22;
 		// Wet sand: darker and glossier at the waterline, always; rain wets everything.
 		float wet_sand = sand_mask * smoothstep(0.2, 1.0, shore);
-		float wet = max(wetness * 0.65, wet_sand * 0.45);
+		// S1-PASS10: damp wet shoreline right at sea level — sand darkens & smooths as it meets the water (y < 1.65).
+		float shoreWet = sand_mask * (1.0 - smoothstep(0.2, 1.65, v_world_pos.y));
+		float wet = max(max(wetness * 0.65, wet_sand * 0.45), shoreWet * 0.55);
 		// Rain puddles collect in flat low-frequency hollows.
 		float hollow = smoothstep(0.52, 0.62, fbm_tile(u * 12.0 + 7.0, vec2(12.0))) * (1.0 - smoothstep(0.015, 0.05, slope));
 		float puddle = smoothstep(0.35, 0.55, wetness) * hollow * (1.0 - rock_mask);
@@ -192,6 +204,8 @@ void fragment() {
 		ALBEDO = clamp(col, vec3(0.0), vec3(0.92));
 		ROUGHNESS = mix(mix(0.96, 0.80, max(rock_mask, alpine * 0.65)), 0.18, max(wet * 0.8, puddle));
 		ROUGHNESS = mix(ROUGHNESS, 0.04, puddle);
+		// S1-PASS10: damp sand at the waterline keeps a matte-satin 0.38..0.55, not a glassy puddle.
+		ROUGHNESS = mix(ROUGHNESS, clamp(0.55 - shoreWet * 0.17, 0.38, 0.55), shoreWet);
 		SPECULAR = mix(0.25, 0.65, max(wet, puddle));
 		// Tactile tangent-free micro-relief: perturb the shading normal from the aggregate heightfield via screen-space
 		// derivatives (no tangent/UV needed) so grass tufts, gravel grain and cliff ledges catch raking sunlight.

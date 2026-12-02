@@ -97,6 +97,10 @@ void fragment() {
 		float seamMask = smoothstep(0.42, 0.74, pnoise(w * 0.012 + vec2(3.7, 8.1), 256.0));
 		float seam = 1.0 - smoothstep(0.0, 0.012, abs(pfbm(w * 0.5, 128.0) - 0.5));
 		float tarCrack = clamp(seam * seamMask, 0.0, 1.0) * 0.20;
+		// S1-PASS10: finer warped hairline sealed-tar ribbon network, smooth smoothstep ridge (zero salt-and-pepper static).
+		float warp = pnoise(w * 0.08 + vec2(2.3, 6.1), 256.0);
+		float hair = (1.0 - smoothstep(0.0, 0.006, abs(pfbm(w * 0.35 + warp * 2.0 + vec2(4.0, 1.0), 64.0) - 0.5))) * seamMask;
+		tarCrack = clamp(tarCrack + hair * 0.14, 0.0, 1.0);
 
 		// Dry (rain_wetness <= 0.1) smooths medAgg/oilWear/lightFleck contrast by 55% so the corner reads
 		// clean & coherent (05 #10); cK == 1.0 in Storm leaves rain_wetness > 0.1 albedo bit-identical.
@@ -135,6 +139,9 @@ void fragment() {
 		// surrounding grit (dry read — the wet branch below reassigns r/s so Storm stays bit-identical).
 		float tire = smoothstep(0.52, 0.74, pfbm(w * vec2(0.6, 0.06) + vec2(21.0, 4.0), 128.0));
 		asph *= 1.0 - tire * 0.14;
+		// S1-PASS10: smooth longitudinal crown/shoulder lightening (dusty centre crown & verge) vs darker polished tire lanes, +0.05 max.
+		float crown = smoothstep(0.40, 0.70, pfbm(w * vec2(0.05, 0.5) + vec2(13.0, 8.0), 128.0));
+		asph *= 1.0 + crown * 0.05;
 		r = mix(r, clamp(r - 0.10, 0.70, 0.94), tire);
 		// S1-PASS4: view-angle sunlit mineral aggregate micro-glint (<24 m) + aged patch tonal drift across long
 		// avenues. Both scaled by dryK so Storm (rain_wetness >= 0.65) stays bit-identical and dry stays matte.
