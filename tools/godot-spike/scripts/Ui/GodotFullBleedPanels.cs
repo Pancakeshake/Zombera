@@ -3,6 +3,7 @@
 // Mirrors docs/agents/ui-toolkit-crimson.md §1.4 with live Tier-1 PlaytestHost & GodotSeedMapControl.
 
 using System;
+using System.Collections.Generic;
 using System.Text;
 using Godot;
 using Zombera.GodotSpike.Crowd;
@@ -27,7 +28,6 @@ namespace Zombera.GodotSpike
         private static readonly string[] FormIcons = { "form-def.svg", "form-spr.svg", "form-wdg.svg", "form-cir.svg", "form-spw.svg" };
         private static readonly string[] JobCols = { "Guard", "Medic", "Build", "Craft", "Loot", "Farm", "Cook", "Repair", "Haul", "Scout" };
         private static readonly string[] Factions = { "Government", "Ironhaven", "Raiders", "Scavengers", "Free Traders" };
-        private static readonly string[] Skills = { "Firearms", "Melee", "Defense", "Medical", "Crafting", "Engineering", "Stealth", "Scavenging" };
         private static readonly string[] Missions =
             { "STAGE I — Secure Perimeter", "STAGE II — Power & Water Grid", "STAGE III — Clinic Supply Run", "CONTRACT — Clear Commercial Block", "CONTRACT — Free Trade Corridor" };
         private static readonly string[] MissionBriefs =
@@ -47,7 +47,6 @@ namespace Zombera.GodotSpike
         private readonly Button[] _spacingBtns = new Button[3], _facingBtns = new Button[3], _doctrineBtns = new Button[3];
         private readonly Button[,] _jobBtns = new Button[4, 10];
         private readonly Button[] _shiftBtns = new Button[24];
-        private readonly Label[] _paperVals = new Label[8];
         private readonly int[,] _jobPri = new int[4, 10];
         private readonly int[] _shifts = new int[24];
 
@@ -57,7 +56,7 @@ namespace Zombera.GodotSpike
         private bool _stateInitialized;
         private int _activeIndex = -1, _selSquad, _selItem, _selRecipe, _selCraftCat, _selMission, _selFaction;
         private int _selForm = 2, _spacing = 1, _facing = 1, _doctrine = 1;
-        private Label _hdrTitle, _squadStats, _squadSkills, _invInsp, _craftDet, _mapIntel, _missionLbl, _factionLbl, _tradeCash;
+        private Label _hdrTitle, _invInsp, _craftDet, _mapIntel, _missionLbl, _factionLbl, _tradeCash;
         private Label _formStatusLbl, _jobsStatusLbl;
         private TextureRect _squadPort;
         private GodotSeedMapControl _seedMap;
@@ -78,6 +77,8 @@ namespace Zombera.GodotSpike
             _repoRoot = string.IsNullOrWhiteSpace(repoRoot) ? @"A:\Zombera" : repoRoot;
             _seedId = string.IsNullOrWhiteSpace(seedId) ? "seed-1" : seedId;
             _config = config ?? new GodotNewWorldConfig();
+            Array.Fill(_rosterPortHashes, -1);
+            SeedAllHouseholdDraftSkills();
             if (!_stateInitialized)
             {
                 _stateInitialized = true;
@@ -147,64 +148,6 @@ namespace Zombera.GodotSpike
             for (var i = 0; i < _views.Length; i++) _views[i].Visible = false;
         }
 
-        private Control BuildSquadView(Control p)
-        {
-            var row = MakeFullRow(p, 12);
-            var rail = MakeCol(row, 224, "SQUAD ROSTER");
-            for (var i = 0; i < 4; i++)
-            {
-                var idx = i; var d = GetDraft(i);
-                var b = CT.MakeNavButton($"{d.Name} ({d.Role})", i == 0, LoadPort(d.PortraitFile), 12); b.ClipText = true;
-                b.Pressed += () => { _selSquad = idx; RefreshStaticSelections(); }; rail.AddChild(b); _squadBtns[i] = b;
-            }
-            var mid = MakeCol(row, 0, "OPERATOR PROFILE & 22 STATS", true);
-            var top = new HBoxContainer(); top.AddThemeConstantOverride("separation", 12); mid.AddChild(top);
-            _squadPort = new TextureRect { CustomMinimumSize = new Vector2(88, 88), ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, StretchMode = TextureRect.StretchModeEnum.KeepAspectCovered };
-            top.AddChild(_squadPort); _squadStats = MakeBody(top, true);
-
-            var right = MakeCol(row, 316, "LIVE SKILLS & FIELD MED / GEAR");
-            _squadSkills = MakeBody(right, true);
-            BuildSquadFieldActions(right);
-            return row;
-        }
-
-        private Control BuildInventoryView(Control p)
-        {
-            var row = MakeFullRow(p, 12);
-            var paper = MakeCol(row, 224, "EQUIPMENT PAPERDOLL");
-            for (var i = 0; i < 8; i++)
-            {
-                var r = new HBoxContainer(); r.AddChild(CT.MakeLabel(PaperdollSlots[i] + ":", 12, CT.Muted));
-                _paperVals[i] = CT.MakeLabel("Empty", 12, CT.Bone, HorizontalAlignment.Right); _paperVals[i].SizeFlagsHorizontal = SizeFlags.ExpandFill;
-                r.AddChild(_paperVals[i]); paper.AddChild(r);
-            }
-            MakeGrid(MakeCol(row, 0, "6x5 FIELD INVENTORY", true), 6, _invBtns, 46, idx => { _selItem = idx; SetActive(_invBtns, idx); RefreshInventory(_lastPlaytest); });
-            var insp = MakeCol(row, 286, "ITEM INSPECTOR");
-            _invInsp = MakeBody(insp, true);
-            BuildInventoryInspectorActions(insp);
-            return row;
-        }
-
-        private Control BuildCraftingView(Control p)
-        {
-            var col = MakeFullCol(p, 8);
-            var cats = new HBoxContainer(); cats.AddThemeConstantOverride("separation", 6); col.AddChild(cats);
-            MakeCompactRow(cats, new[] { "ALL", "WEAPONS", "MEDICAL", "FORTIFY", "SURVIVAL" }, _craftCatBtns, idx => { _selCraftCat = idx; RefreshStaticSelections(); }, 0);
-            BuildCraftingStationBar(col);
-
-            var split = new HBoxContainer { SizeFlagsVertical = SizeFlags.ExpandFill }; split.AddThemeConstantOverride("separation", 12); col.AddChild(split);
-            var ledger = MakeCol(split, 0, "PRODUCTION LEDGER", true);
-            for (var i = 0; i < 8; i++)
-            {
-                var idx = i; var b = CT.MakeNavButton($"Blueprint Slot {i + 1}", i == 0, null, 12); b.ClipText = true;
-                b.Pressed += () => { _selRecipe = idx; SetActive(_craftRows, idx); RefreshCrafting(_lastPlaytest); }; ledger.AddChild(b); _craftRows[i] = b;
-            }
-            var det = MakeCol(split, 320, "CRAFT QUEUE & BLUEPRINT DETAIL");
-            _craftDet = MakeBody(det, true);
-            AddCallbackBtn(det, "CRAFT SELECTED", ExecuteCraftSelected, true);
-            return col;
-        }
-
         private Control BuildFormationsView(Control p)
         {
             var row = MakeFullRow(p, 12);
@@ -250,7 +193,7 @@ namespace Zombera.GodotSpike
         {
             var d = GetDraft(r);
             var tag = new HBoxContainer { CustomMinimumSize = new Vector2(142, 26) }; tag.AddThemeConstantOverride("separation", 6);
-            tag.AddChild(new TextureRect { Texture = LoadPort(d.PortraitFile), CustomMinimumSize = new Vector2(22, 22), ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize });
+            tag.AddChild(new TextureRect { Texture = ResolveDraftPortrait(r, d), CustomMinimumSize = new Vector2(22, 22), ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize });
             var nm = CT.MakeLabel(d.Name, 11, CT.Bone); nm.ClipText = true; nm.SizeFlagsHorizontal = SizeFlags.ExpandFill;
             tag.AddChild(nm); grid.AddChild(tag);
             for (var c = 0; c < 10; c++)
@@ -289,45 +232,6 @@ namespace Zombera.GodotSpike
             RefreshCrafting(_lastPlaytest); RefreshMissions(null, _lastPlaytest); RefreshJobsSkillsAndPerks(); RefreshFactions(_lastPlaytest); RefreshTrade(_lastPlaytest);
         }
 
-        private void RefreshInventory(PlaytestStateSnapshot pt)
-        {
-            var inv = pt?.Inventory;
-            for (var i = 0; i < 8; i++) if (_paperVals[i] != null) _paperVals[i].Text = inv != null && inv.EquippedSlots.TryGetValue(PaperdollSlots[i], out var v) && !string.IsNullOrEmpty(v) ? v : "Empty";
-            for (var i = 0; i < 30; i++)
-            {
-                if (_invBtns[i] == null) continue;
-                var it = inv != null && i < inv.Items.Count ? inv.Items[i] : null;
-                var txt = it != null ? $"{ShortLabel(it.DisplayName, 13)}\nx{it.Quantity}" : "---";
-                if (_invBtns[i].Text != txt) _invBtns[i].Text = txt;
-                _invBtns[i].TooltipText = it != null ? $"{it.DisplayName} (x{it.Quantity}) · {it.TotalWeightKg:F1} kg · {it.Condition * 100f:F0}%" : "Empty Pack Slot";
-                _invBtns[i].AddThemeColorOverride("font_color", it != null ? CT.Bone : CT.Muted);
-            }
-            if (_invInsp == null) return;
-            var sel = inv != null && _selItem < inv.Items.Count ? inv.Items[_selItem] : null;
-            _invInsp.Text = sel == null
-                ? $"Carry: {inv?.UsedWeightKg ?? 0f:F1}/{inv?.LimitWeightKg ?? 25f:F0} kg ({inv?.CarryBand ?? "Light"})\nSelect a field pack slot to inspect."
-                : $"{sel.DisplayName}\nQty: {sel.Quantity} | Wt: {sel.TotalWeightKg:F1} kg | {sel.Quality}\nCond: {sel.Condition * 100f:F0}% | Slot: {(string.IsNullOrEmpty(sel.EquippedSlot) ? "Pack" : sel.EquippedSlot)}";
-        }
-
-        private void RefreshCrafting(PlaytestStateSnapshot pt)
-        {
-            var c = pt?.Crafting;
-            SyncActiveCraftStation(c);
-            for (var i = 0; i < 8; i++)
-            {
-                if (_craftRows[i] == null) continue;
-                var r = c != null && i < c.FeaturedRecipes.Count ? c.FeaturedRecipes[i] : null;
-                var txt = r != null ? $"{r.DisplayName} ({r.Station}) {(r.CanCraft ? "[READY]" : "[LOCKED]")}" : $"Blueprint Slot {i + 1}";
-                if (_craftRows[i].Text != txt) _craftRows[i].Text = txt;
-            }
-            if (_craftDet == null) return;
-            var sel = c != null && _selRecipe < c.FeaturedRecipes.Count ? c.FeaturedRecipes[_selRecipe] : null;
-            var last = !string.IsNullOrWhiteSpace(c?.LastCraftSummary) ? $"\nLast: {c.LastCraftSummary}" : "";
-            _craftDet.Text = sel == null
-                ? $"Station: {c?.ActiveStation ?? "workbench"}\nRecipes: {c?.TotalRecipes ?? 0} | Crafted: {c?.CraftedCount ?? 0}{last}"
-                : $"{sel.DisplayName}\nStation: {sel.Station}\nNeeds: {sel.IngredientsText}\nYields: {sel.OutputsText}\nStatus: {(sel.CanCraft ? "READY TO CRAFT" : sel.MissingReason)}{last}";
-        }
-
         private void RefreshWorldMap(GameSimFrame frame, int joltColliders, double navBakeMs)
         {
             SyncLiveWorldMapMarkers(frame);
@@ -352,10 +256,8 @@ namespace Zombera.GodotSpike
 
         private GodotSurvivorDraft GetDraft(int i)
         {
-            if (_config?.Household != null && i < _config.Household.Count) return _config.Household[i];
-            string[] names = { "Alex Mercer", "Elena Vance", "Marcus Cole", "Maya Lin" }, roles = { "Leader", "Medic", "Engineer", "Scout" };
-            var idx = Math.Clamp(i, 0, 3);
-            return new GodotSurvivorDraft { Name = names[idx], Role = roles[idx], PortraitFile = $"portrait_0{idx + 1}.jpg" };
+            if (_config?.Household != null && i >= 0 && i < _config.Household.Count) return _config.Household[i];
+            return BuildFallbackSquadDraft(i);
         }
 
         private Texture2D LoadPort(string f) => CT.LoadArt(_repoRoot, $"Portraits/{f}");
@@ -369,6 +271,94 @@ namespace Zombera.GodotSpike
         private static VBoxContainer MakeFullCol(Control p, int sep) { var c = new VBoxContainer(); c.SetAnchorsPreset(LayoutPreset.FullRect); c.AddThemeConstantOverride("separation", sep); p.AddChild(c); return c; }
         private static Label MakeBody(Control p, bool expand) { var l = CT.MakeLabel("", 12, CT.Bone); l.AutowrapMode = TextServer.AutowrapMode.WordSmart; if (expand) { l.SizeFlagsHorizontal = SizeFlags.ExpandFill; l.SizeFlagsVertical = SizeFlags.ExpandFill; } p.AddChild(l); return l; }
         private static void SetActive(Button[] btns, int idx) { for (var i = 0; i < btns.Length; i++) if (btns[i] != null) CT.ApplyButtonTheme(btns[i], i == idx, 11, 8, 4); }
+
+        private static readonly Dictionary<string, Texture2D> ItemIconCache = new(StringComparer.OrdinalIgnoreCase);
+        private Func<string, string, Texture2D> _externalItemIconProvider;
+
+        public void SetItemIconProvider(Func<string, string, Texture2D> provider)
+        {
+            _externalItemIconProvider = provider;
+            if (_hdrTitle != null && _activeIndex is 1 or 2) RefreshStaticSelections();
+        }
+
+        private Texture2D ResolveItemIcon(string itemId, string displayName, string category, int size)
+        {
+            var ext = _externalItemIconProvider?.Invoke(itemId ?? "", displayName ?? "");
+            if (ext != null) return ext;
+            var kind = ClassifyIconKind(itemId, displayName, category);
+            var key = $"{kind}@{size}";
+            if (ItemIconCache.TryGetValue(key, out var cached)) return cached;
+            var tex = BuildProceduralItemIcon(kind, Math.Clamp(size, 18, 128));
+            ItemIconCache[key] = tex;
+            return tex;
+        }
+
+        private static string ClassifyIconKind(string id, string name, string cat)
+        {
+            var s = $"{id} {name} {cat}".ToLowerInvariant();
+            if (s.Contains("rifle") || s.Contains("shotgun") || s.Contains("ak") || s.Contains("carbine")) return "rifle";
+            if (s.Contains("glock") || s.Contains("pistol") || s.Contains("revolver") || s.Contains("sidearm") || s.Contains("holster")) return "pistol";
+            if (s.Contains("spear") || s.Contains("pole")) return "spear";
+            if (s.Contains("machete") || s.Contains("knife") || s.Contains("blade") || s.Contains("axe") || s.Contains("sword")) return "blade";
+            if (s.Contains("bat") || s.Contains("club") || s.Contains("pipe") || s.Contains("crowbar") || s.Contains("melee")) return "bat";
+            if (s.Contains("ammo") || s.Contains("round") || s.Contains("shell") || s.Contains("mag") || s.Contains("bullet")) return "ammo";
+            if (s.Contains("bandage") || s.Contains("med") || s.Contains("splint") || s.Contains("pill") || s.Contains("heal")) return "med";
+            if (s.Contains("water") || s.Contains("canteen") || s.Contains("drink") || s.Contains("bottle")) return "water";
+            if (s.Contains("bean") || s.Contains("food") || s.Contains("ration") || s.Contains("meat") || s.Contains("potato") || s.Contains("cook")) return "food";
+            if (s.Contains("helmet") || s.Contains("hat") || s.Contains("head")) return "helmet";
+            if (s.Contains("backpack") || s.Contains("pack") || s.Contains("cape") || s.Contains("bag")) return "pack";
+            if (s.Contains("vest") || s.Contains("armor") || s.Contains("jacket") || s.Contains("shirt") || s.Contains("pant") || s.Contains("boot") || s.Contains("shoe") || s.Contains("glove")) return "armor";
+            return "tool";
+        }
+
+        private static Texture2D BuildProceduralItemIcon(string kind, int size)
+        {
+            var img = Image.CreateEmpty(size, size, false, Image.Format.Rgba8);
+            img.Fill(new Color(0.075f, 0.072f, 0.088f, 1f));
+            var b = new Color(0.24f, 0.22f, 0.26f, 1f);
+            DrawBox(img, 0, 0, size, 1, b); DrawBox(img, 0, size - 1, size, 1, b);
+            DrawBox(img, 0, 0, 1, size, b); DrawBox(img, size - 1, 0, 1, size, b);
+            float u = size / 32f;
+            void R(float x, float y, float w, float h, Color c) => DrawBox(img, (int)(x * u), (int)(y * u), Math.Max(1, (int)(w * u)), Math.Max(1, (int)(h * u)), c);
+            void D(float x0, float y0, float x1, float y1, float th, Color c) => DrawThickLine(img, x0 * u, y0 * u, x1 * u, y1 * u, MathF.Max(1.2f, th * u), c);
+            var st = new Color(0.76f, 0.80f, 0.85f); var dm = new Color(0.36f, 0.39f, 0.44f);
+            var wd = new Color(0.68f, 0.45f, 0.25f); var br = new Color(0.90f, 0.72f, 0.28f);
+            switch (kind)
+            {
+                case "rifle": R(4, 14, 24, 3, dm); R(11, 13, 12, 5, st); R(4, 15, 7, 5, wd); R(15, 18, 3, 6, dm); break;
+                case "pistol": R(7, 10, 18, 5, st); R(7, 14, 6, 11, dm); R(13, 15, 4, 3, br); break;
+                case "bat": D(7, 25, 25, 7, 3.2f, wd); D(20, 12, 25, 7, 4.2f, wd.Lightened(0.15f)); R(21, 8, 2, 2, st); R(24, 11, 2, 2, st); R(18, 12, 2, 2, st); break;
+                case "blade": D(6, 26, 13, 19, 2.8f, wd); D(13, 19, 26, 6, 3.6f, st); R(11, 17, 5, 2, br); break;
+                case "spear": D(5, 27, 23, 9, 2.2f, wd); D(21, 11, 27, 5, 3.6f, st); break;
+                case "ammo": R(8, 10, 4, 14, br); R(14, 10, 4, 14, br); R(20, 10, 4, 14, br); R(8, 7, 4, 3, CT.AmberWarn); R(14, 7, 4, 3, CT.AmberWarn); R(20, 7, 4, 3, CT.AmberWarn); break;
+                case "med": R(6, 7, 20, 18, CT.Bone); R(14, 10, 4, 12, CT.Crimson); R(10, 14, 12, 4, CT.Crimson); break;
+                case "water": R(12, 5, 8, 4, dm); R(9, 9, 14, 18, CT.ThirstCol); R(11, 13, 10, 4, CT.Bone); break;
+                case "food": R(7, 8, 18, 16, CT.HungerCol); R(7, 8, 18, 3, st); R(7, 21, 18, 3, st); R(10, 13, 12, 5, CT.CrimsonFill); break;
+                case "helmet": R(7, 10, 18, 10, new Color(0.32f, 0.44f, 0.34f)); R(9, 8, 14, 4, new Color(0.42f, 0.54f, 0.44f)); R(6, 18, 20, 4, dm); break;
+                case "pack": R(8, 8, 16, 18, new Color(0.46f, 0.36f, 0.24f)); R(11, 5, 10, 4, dm); R(10, 16, 12, 7, new Color(0.36f, 0.28f, 0.18f)); R(15, 15, 2, 4, br); break;
+                case "armor": R(8, 7, 16, 18, new Color(0.34f, 0.42f, 0.52f)); R(5, 9, 4, 10, new Color(0.28f, 0.35f, 0.44f)); R(23, 9, 4, 10, new Color(0.28f, 0.35f, 0.44f)); R(12, 12, 8, 8, dm); break;
+                default: D(7, 25, 25, 7, 3.0f, st); R(20, 6, 7, 7, dm); R(6, 20, 6, 6, wd); break;
+            }
+            return ImageTexture.CreateFromImage(img);
+        }
+
+        private static void DrawBox(Image img, int x, int y, int w, int h, Color c)
+        {
+            var maxW = img.GetWidth(); var maxH = img.GetHeight();
+            for (var py = Math.Max(0, y); py < Math.Min(maxH, y + h); py++)
+                for (var px = Math.Max(0, x); px < Math.Min(maxW, x + w); px++) img.SetPixel(px, py, c);
+        }
+
+        private static void DrawThickLine(Image img, float x0, float y0, float x1, float y1, float thick, Color c)
+        {
+            var steps = Math.Max(8, (int)(MathF.Max(MathF.Abs(x1 - x0), MathF.Abs(y1 - y0)) * 2f));
+            var r = Math.Max(1, (int)(thick * 0.5f));
+            for (var s = 0; s <= steps; s++)
+            {
+                var t = (float)s / steps;
+                DrawBox(img, (int)(x0 + (x1 - x0) * t) - r, (int)(y0 + (y1 - y0) * t) - r, r * 2 + 1, r * 2 + 1, c);
+            }
+        }
 
         private static VBoxContainer MakeCol(Control p, float w, string title, bool expand = false)
         {
