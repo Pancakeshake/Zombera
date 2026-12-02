@@ -115,7 +115,8 @@ namespace Zombera.GodotSpike
             CollectNearbyBuildings(buildings, frame.FocusX, frame.FocusZ, 75f, _nearbyBuildings);
             var pedCount = WritePeds(frame.Pedestrians, tier0ActiveKeys, rolePed, frame.FocusX, frame.FocusZ, terrain, surface, timeSec);
             var squadCount = WriteSquad(frame.Squad, tier0ActiveKeys, roleSquad, terrain, surface, timeSec);
-            var zombieCount = WriteZombies(frame.Zombies, tier0ActiveKeys, roleZombie, frame.FocusX, frame.FocusZ, terrain, surface, timeSec, extraStressZombies);
+            var stage3Horde = extraStressZombies > 0 || frame.Outbreak >= 0.55f || string.Equals(frame.OutbreakPhase, "saturated", StringComparison.OrdinalIgnoreCase);
+            var zombieCount = WriteZombies(frame.Zombies, tier0ActiveKeys, roleZombie, frame.FocusX, frame.FocusZ, terrain, surface, timeSec, extraStressZombies, stage3Horde);
             SyncDirectionalShadowMode(zombieCount <= 65);
             FlushBatch(_contactShadowBatch, _contactShadowCount);
             ActiveCount = pedCount + squadCount + zombieCount;
@@ -194,7 +195,7 @@ namespace Zombera.GodotSpike
 
         private int WriteZombies(
             List<GameSimZombieDto> zombies, HashSet<int> excluded, int roleZombie,
-            float focusX, float focusZ, WorldTerrainSampler terrain, GodotWalkableSurfaceSampler surface, float timeSec, int extraStressZombies)
+            float focusX, float focusZ, WorldTerrainSampler terrain, GodotWalkableSurfaceSampler surface, float timeSec, int extraStressZombies, bool stage3Horde = false)
         {
             for (var v = 0; v < ZombieVariantCount; v++) _variantCounts[v] = 0;
 
@@ -241,8 +242,8 @@ namespace Zombera.GodotSpike
                 var chasing = nearClash || string.Equals(z.State, "chasing", StringComparison.OrdinalIgnoreCase);
                 var scaleY = 0.90f + Hash01(z.Id * 13 + 7) * 0.18f;
                 var scaleXZ = 0.90f + Hash01(z.Id * 29 + 3) * 0.18f;
-                if (WriteZombieToVariant(variant, wx, z.Y, wz, yaw, spd, z.Id, scaleXZ, scaleY, terrain, surface, timeSec, PickHordeZombieTint(z.Id, chasing)))
-                    written++;
+                var habitId = stage3Horde && z.Speed < 1.15f ? (15000 + (z.Id & 0x1FFF)) : z.Id;
+                if (WriteZombieToVariant(variant, wx, z.Y, wz, yaw, spd, habitId, scaleXZ, scaleY, terrain, surface, timeSec, PickHordeZombieTint(z.Id, chasing))) written++;
             }
 
             var remExtra = Math.Min(Math.Max(0, extraStressZombies), MaxTier1Zombies - written);
@@ -354,11 +355,7 @@ namespace Zombera.GodotSpike
         private int FlushZombieBatches()
         {
             var total = 0;
-            for (var v = 0; v < ZombieVariantCount; v++)
-            {
-                FlushBatch(_zombieBatches[v], _variantCounts[v]);
-                total += _variantCounts[v];
-            }
+            for (var v = 0; v < ZombieVariantCount; v++) { FlushBatch(_zombieBatches[v], _variantCounts[v]); total += _variantCounts[v]; }
             return total;
         }
 
@@ -366,11 +363,7 @@ namespace Zombera.GodotSpike
         {
             if (zombies == null || zombies.Count == 0) return 0;
             var near = 0;
-            for (var i = 0; i < zombies.Count; i++)
-            {
-                var dx = zombies[i].X - focusX; var dz = zombies[i].Z - focusZ;
-                if (dx * dx + dz * dz <= HordeGatherRadiusSq) near++;
-            }
+            for (var i = 0; i < zombies.Count; i++) { float dx = zombies[i].X - focusX, dz = zombies[i].Z - focusZ; if (dx * dx + dz * dz <= HordeGatherRadiusSq) near++; }
             return near;
         }
 

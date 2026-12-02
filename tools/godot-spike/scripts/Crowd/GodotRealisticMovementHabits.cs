@@ -254,6 +254,42 @@ namespace Zombera.GodotSpike.Crowd
             return (errX * errX + errZ * errZ) > 0.09f || MathF.Abs(WrapAnglePi(simYaw - outYaw)) > 0.45f;
         }
 
+        public static void StepStage3HordeShamble(
+            ref EngagedZombieTrack tr, int zombieId, float seedX, float seedZ, float seedYaw,
+            float goalX, float goalZ, float timeSec, float dt,
+            out float outX, out float outZ, out float outYaw, out float outSpeed)
+        {
+            var g = BuildZombieGait(zombieId);
+            float bdX = seedX - tr.X, bdZ = seedZ - tr.Z;
+            var fresh = !tr.Active || tr.ZombieId != zombieId || timeSec < tr.LastTime - 0.1f
+                || (timeSec - tr.LastTime) > 1.25f || (bdX * bdX + bdZ * bdZ) > 22f * 22f;
+            var stepDt = fresh ? Math.Clamp(dt > 0f ? dt : 0.033f, 0.016f, 0.06f)
+                : (timeSec > tr.LastTime + 1e-4f ? Math.Clamp(dt > 0f ? dt : timeSec - tr.LastTime, 0.008f, 0.10f) : 0f);
+            if (fresh)
+            {
+                tr.Active = true; tr.ZombieId = zombieId; tr.X = seedX; tr.Z = seedZ;
+                float gx = goalX - seedX, gz = goalZ - seedZ;
+                tr.Yaw = gx * gx + gz * gz > 1.0f ? WrapAnglePi(MathF.Atan2(gx, gz) + g.FlankBias * 0.18f) : seedYaw;
+            }
+            var baseSpd = 1.26f + Hash01(zombieId * 59 + 13) * 0.30f; // 1.26..1.56 m/s matching RefZombieWalkStrideMps=1.45
+            var spd = Math.Clamp(baseSpd * (0.96f + 0.06f * MathF.Sin(timeSec * g.GaitFreq + g.PhaseOffset)), 1.22f, 1.58f);
+            float toX = goalX - tr.X, toZ = goalZ - tr.Z, dSq = toX * toX + toZ * toZ;
+            if (dSq <= 1.75f * 1.75f)
+            {
+                if (stepDt > 0f && dSq > 1e-4f) tr.Yaw = StepSmoothYaw(tr.Yaw, MathF.Atan2(toX, toZ), 6.0f, stepDt);
+                spd = 0f;
+            }
+            else if (stepDt > 0f)
+            {
+                var yawWeave = MathF.Sin(timeSec * g.GaitFreq + g.PhaseOffset) * 0.055f;
+                var desiredYaw = WrapAnglePi(MathF.Atan2(toX, toZ) + g.FlankBias * 0.16f + yawWeave);
+                tr.Yaw = StepSmoothYaw(tr.Yaw, desiredYaw, g.YawSlewRadPerSec, stepDt);
+                tr.X += MathF.Sin(tr.Yaw) * spd * stepDt; tr.Z += MathF.Cos(tr.Yaw) * spd * stepDt;
+            }
+            if (fresh || stepDt > 0f) tr.LastTime = timeSec;
+            outX = tr.X; outZ = tr.Z; outYaw = tr.Yaw; outSpeed = spd;
+        }
+
         public static void EvaluateTimeOfDayRoutine(
             float simHours, out TimeOfDayActivityBand band,
             out float speedMultiplier, out float pauseLikelihood, out float socialLikelihood)
@@ -342,52 +378,28 @@ namespace Zombera.GodotSpike.Crowd
 
         public static MovementHabitsSelfTestResult RunHeadlessSelfTest()
         {
-            var sep = VerifyHordeSeparationAndWallSlide();
-            var aggro = VerifyCascadingAggro();
-            var ped = VerifyPedestrianHabits();
-            var walk = VerifySidewalkAffinity();
-            var yaw = VerifySmoothYawAndSquadPolish();
+            bool sep = VerifyHordeSeparationAndWallSlide(), aggro = VerifyCascadingAggro(), ped = VerifyPedestrianHabits(), walk = VerifySidewalkAffinity(), yaw = VerifySmoothYawAndSquadPolish();
             return new MovementHabitsSelfTestResult(sep && aggro && ped && walk && yaw, sep, aggro, ped, walk, yaw);
         }
 
-        public static MovementHabitsSelfTestResult RunAndLogHeadlessSelfTest()
-        {
-            var report = RunHeadlessSelfTest();
-            GD.Print(report.FormatSmokeLine());
-            return report;
-        }
+        public static MovementHabitsSelfTestResult RunAndLogHeadlessSelfTest() { var r = RunHeadlessSelfTest(); GD.Print(r.FormatSmokeLine()); return r; }
 
         private static bool VerifyHordeSeparationAndWallSlide()
         {
-            var flow = new GodotSimdHordeFlowField(128);
-            flow.ConfigureArena(0f, 0f, null);
-            flow.SeedCluster(24, 0f, 0f, 4.2f, seed: 707, UndeadHabitState.CascadingAggro);
-            flow.RebuildFlowField(28f, 0f);
+            var flow = new GodotSimdHordeFlowField(128); flow.ConfigureArena(0f, 0f, null);
+            flow.SeedCluster(24, 0f, 0f, 4.2f, seed: 707, UndeadHabitState.CascadingAggro); flow.RebuildFlowField(28f, 0f);
             Span<float> startX = stackalloc float[24], startZ = stackalloc float[24];
             for (var i = 0; i < 24; i++) { startX[i] = flow.PosX[i]; startZ[i] = flow.PosZ[i]; }
-
-            // Verify immediate 0s-startup displacement across first 0.30s window (all 24 moving, zero frozen!)
             for (var t = 0; t < 6; t++) flow.Step(0.05f, allowParallel: false);
             var immediateMovers = 0;
-            for (var i = 0; i < 24; i++)
-            {
-                float dx = flow.PosX[i] - startX[i], dz = flow.PosZ[i] - startZ[i];
-                if (dx * dx + dz * dz >= 0.32f * 0.32f) immediateMovers++;
-            }
+            for (var i = 0; i < 24; i++) { float dx = flow.PosX[i] - startX[i], dz = flow.PosZ[i] - startZ[i]; if (dx * dx + dz * dz >= 0.32f * 0.32f) immediateMovers++; }
             for (var t = 0; t < 38; t++) flow.Step(0.05f, allowParallel: false);
-
             float sumNearest = 0f, sumX = 0f; var blockedHits = 0;
             for (var i = 0; i < flow.AgentCount; i++)
             {
-                float xi = flow.PosX[i], zi = flow.PosZ[i], bestSq = float.MaxValue;
-                sumX += xi;
+                float xi = flow.PosX[i], zi = flow.PosZ[i], bestSq = float.MaxValue; sumX += xi;
                 if (flow.IsPointBlocked(xi, zi)) blockedHits++;
-                for (var j = 0; j < flow.AgentCount; j++)
-                {
-                    if (i == j) continue;
-                    float dx = xi - flow.PosX[j], dz = zi - flow.PosZ[j], d2 = dx * dx + dz * dz;
-                    if (d2 < bestSq) bestSq = d2;
-                }
+                for (var j = 0; j < flow.AgentCount; j++) { if (i == j) continue; float dx = xi - flow.PosX[j], dz = zi - flow.PosZ[j], d2 = dx * dx + dz * dz; if (d2 < bestSq) bestSq = d2; }
                 sumNearest += MathF.Sqrt(bestSq);
             }
             return immediateMovers == 24 && (sumNearest / flow.AgentCount) >= 0.95f && blockedHits == 0
@@ -396,21 +408,15 @@ namespace Zombera.GodotSpike.Crowd
 
         private static bool VerifyCascadingAggro()
         {
-            var flow = new GodotSimdHordeFlowField(64);
-            flow.ConfigureArena(0f, 0f, null);
-            flow.SeedAgents(16, seed: 909);
+            var flow = new GodotSimdHordeFlowField(64); flow.ConfigureArena(0f, 0f, null); flow.SeedAgents(16, seed: 909);
             for (var i = 0; i < 4; i++) flow.SetAgentForTest(i, 2.4f + i * 0.45f, (i - 1.5f) * 0.7f, UndeadHabitState.Loiter);
             for (var i = 4; i < 10; i++) flow.SetAgentForTest(i, 10.5f + (i - 4) * 0.5f, ((i % 3) - 1) * 1.1f, UndeadHabitState.Loiter);
             for (var i = 10; i < 16; i++) flow.SetAgentForTest(i, 36f + (i - 10) * 1.2f, ((i % 3) - 1) * 1.5f, UndeadHabitState.Loiter);
-
-            flow.SetPreyAlertPosition(0f, 0f, sightRangeM: 7.0f, immediateFrontRow: true);
-            flow.Step(0.05f, allowParallel: false);
-
+            flow.SetPreyAlertPosition(0f, 0f, sightRangeM: 7.0f, immediateFrontRow: true); flow.Step(0.05f, allowParallel: false);
             int frontNow = 0, midNow = 0, farLoiter = 0, midLater = 0;
             for (var i = 0; i < 4; i++) if (flow.HabitState[i] >= (byte)UndeadHabitState.CascadingAggro) frontNow++;
             for (var i = 4; i < 10; i++) if (flow.HabitState[i] >= (byte)UndeadHabitState.CascadingAggro) midNow++;
             for (var i = 10; i < 16; i++) if (flow.HabitState[i] == (byte)UndeadHabitState.Loiter) farLoiter++;
-
             for (var t = 0; t < 44; t++) flow.Step(0.05f, allowParallel: false);
             var hasLunge = false;
             for (var i = 4; i < 10; i++) if (flow.HabitState[i] >= (byte)UndeadHabitState.CascadingAggro) midLater++;
@@ -423,21 +429,11 @@ namespace Zombera.GodotSpike.Crowd
             EvaluateTimeOfDayRoutine(7.5f, out var bMorn, out var sMorn, out var pMorn, out var socMorn);
             EvaluateTimeOfDayRoutine(12.5f, out var bMid, out _, out var pMid, out var socMid);
             EvaluateTimeOfDayRoutine(23.0f, out var bNight, out var sNight, out _, out _);
-            var todOk = bMorn == TimeOfDayActivityBand.MorningCommute && bMid == TimeOfDayActivityBand.MiddayBrowse
-                && bNight == TimeOfDayActivityBand.Night && sMorn > sNight && pMid > pMorn && socMid > socMorn;
-
-            var sys = new GodotPedestrianCrowdPanicSystem();
-            var panicOk = sys.RunSelfTest(Vector2.Zero);
+            var todOk = bMorn == TimeOfDayActivityBand.MorningCommute && bMid == TimeOfDayActivityBand.MiddayBrowse && bNight == TimeOfDayActivityBand.Night && sMorn > sNight && pMid > pMorn && socMid > socMorn;
+            var sys = new GodotPedestrianCrowdPanicSystem(); var panicOk = sys.RunSelfTest(Vector2.Zero);
             sys.Reset(); sys.SetTimeOfDayHours(12.5f);
-            Span<MovementObstacleCircle> obs = stackalloc MovementObstacleCircle[] { new(10.0f, 0.7f, 1.35f) };
-            sys.SetDynamicObstacles(obs);
-            var peds = new List<WorldSimPedDto>(4)
-            {
-                new() { Id = 101, X = 0f, Z = 0f, Yaw = 0f, Speed = 0.35f },
-                new() { Id = 102, X = 1.55f, Z = 0f, Yaw = 3.1f, Speed = 0.35f },
-                new() { Id = 103, X = 10.0f, Z = 0f, Yaw = 0f, Speed = 1.25f },
-                new() { Id = 104, X = 25.0f, Z = 0f, Yaw = 0f, Speed = 1.25f }
-            };
+            Span<MovementObstacleCircle> obs = stackalloc MovementObstacleCircle[] { new(10.0f, 0.7f, 1.35f) }; sys.SetDynamicObstacles(obs);
+            var peds = new List<WorldSimPedDto>(4) { new() { Id = 101, X = 0f, Z = 0f, Yaw = 0f, Speed = 0.35f }, new() { Id = 102, X = 1.55f, Z = 0f, Yaw = 3.1f, Speed = 0.35f }, new() { Id = 103, X = 10.0f, Z = 0f, Yaw = 0f, Speed = 1.25f }, new() { Id = 104, X = 25.0f, Z = 0f, Yaw = 0f, Speed = 1.25f } };
             bool sawChat = false, sawYield = false, sawPause = false;
             for (var t = 0; t < 75; t++)
             {
@@ -454,9 +450,7 @@ namespace Zombera.GodotSpike.Crowd
             Span<SidewalkSegment> segs = stackalloc SidewalkSegment[] { new(-40f, 5.35f, 40f, 5.35f), new(-40f, -5.35f, 40f, -5.35f) };
             if (!ComputeSidewalkAffinity(0f, 9.2f, 0.707f, -0.707f, segs, 2, out _, out var pullZ, out var alongX, out _, out var dist)) return false;
             if (pullZ >= -0.25f || MathF.Abs(alongX) <= 0.85f || dist < 3.0f) return false;
-
-            var sys = new GodotPedestrianCrowdPanicSystem();
-            sys.ConfigureSidewalkSegments(segs); sys.SetTimeOfDayHours(8.0f);
+            var sys = new GodotPedestrianCrowdPanicSystem(); sys.ConfigureSidewalkSegments(segs); sys.SetTimeOfDayHours(8.0f);
             var peds = new List<WorldSimPedDto>(1) { new() { Id = 301, X = 0f, Z = 9.0f, Yaw = 0.75f, Speed = 1.3f } };
             for (var t = 0; t < 10; t++) sys.Update(0.10f, peds, null, null);
             return sys.TryGetHabitSnapshot(301, out var snap) && snap.SidewalkOffsetZ < -0.05f;
@@ -491,7 +485,10 @@ namespace Zombera.GodotSpike.Crowd
             float dogX = 0f, dogZ = 0.2f;
             GodotCompanionVisuals.PushCompanionClearOfFenceSegment(ref dogX, ref dogZ, 0f, -1.5f, -5f, 0f, 5f, 0f, 0.85f);
             var dogOk = dogZ <= -0.84f;
-            return sawAvoid && clearedCrate && maxLat > 0.85f && idleOk && engageOk && dogOk;
+            var s3Track = default(EngagedZombieTrack); float s3x = 0f, s3z = 0f, s3Spd = 0f;
+            for (var i = 0; i < 50; i++) StepStage3HordeShamble(ref s3Track, 10003, 0f, 0f, 0f, 0f, 14f, i * 0.05f, 0.05f, out s3x, out s3z, out _, out s3Spd);
+            var s3Ok = s3z >= 3.0f && s3z <= 4.1f && s3Spd >= 1.22f && s3Spd <= 1.60f && MathF.Abs(s3x) < 1.2f;
+            return sawAvoid && clearedCrate && maxLat > 0.85f && idleOk && engageOk && dogOk && s3Ok;
         }
     }
 }
