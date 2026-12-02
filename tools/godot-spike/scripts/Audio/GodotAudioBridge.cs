@@ -85,6 +85,16 @@ namespace Zombera.GodotSpike
             _root = null;
         }
 
+        public void StopAllGameplayAudio()
+        {
+            StopAndReleasePlayer(_ambiencePlayer);
+            for (var i = 0; i < SfxPoolSize; i++) StopAndReleasePlayer(_sfxPool[i]);
+            for (var i = 0; i < UiPoolSize; i++) StopAndReleasePlayer(_uiPool[i]);
+            _spatial.StopAllGameplayAudio();
+        }
+
+        public void ResumeGameplayAudio() => _spatial.ResumeGameplayAudio();
+
         private void HandleWeatherOrIndoorChanged(WeatherPreset weather, bool isIndoors)
         {
             _library.SetAmbientWeatherLoop(weather, isIndoors);

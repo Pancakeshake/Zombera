@@ -61,11 +61,13 @@ namespace Zombera.GodotSpike
 
                 var acousticsOk = weaponAcousticsOk && weatherAcousticsOk && moodStates == GodotSoundscapeDirector.MoodCount;
                 var poolCap = spatial.SpatialPlayerCount;
+                var stopAllOk = VerifyStopAllGameplayAudio(spatial);
                 var ok = dummySafe
                     && footstepSurfaces == GodotFootstepAcoustics.SurfaceCount
                     && poolCap == GodotSpatialAudio3D.SpatialPoolCap
                     && hordeStealOk
-                    && acousticsOk;
+                    && acousticsOk
+                    && stopAllOk;
 
                 return new SpatialAudioSelfTestResult(
                     ok, dummySafe, footstepSurfaces, poolCap, acousticsOk, moodStates, hordeStealOk);
@@ -75,6 +77,18 @@ namespace Zombera.GodotSpike
                 spatial.Shutdown();
                 host.Free();
             }
+        }
+
+        private static bool VerifyStopAllGameplayAudio(GodotSpatialAudio3D spatial)
+        {
+            // Escalate to active gameplay audio, then prove the hard stop silences the beds.
+            spatial.Director.StepToMood(SoundscapeMood.CombatTension, 0.25f, immediateHoldBypass: true);
+            spatial.StopAllGameplayAudio();
+            var silenced = spatial.Director.ActiveLayerCount == 0
+                && spatial.Director.GainsDb.CombatTensionDb <= GodotSoundscapeDirector.SilentDb + 0.01f;
+            // The hard-mute guard must hold: a further gameplay tick restarts nothing.
+            spatial.UpdateWorldSoundscape(default, Vector3.Zero, WeatherPreset.Clear, null, 0.25f);
+            return silenced && spatial.Director.ActiveLayerCount == 0;
         }
 
         private static bool VerifyDummyDriverSafety(GodotSpatialAudio3D spatial)

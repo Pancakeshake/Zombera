@@ -25,7 +25,7 @@ namespace Zombera.GodotSpike
         private const float ActiveThresholdDb = -57.5f;
 
         private static readonly string[] MoodNames = { "CalmDay", "EerieNight", "OutbreakAlert", "CombatTension" };
-        private static readonly float[] LayerMaxDb = { -20.0f, -18.5f, -14.5f, -12.0f };
+        private static readonly float[] LayerMaxDb = { -34.0f, -32.0f, -28.5f, -26.0f };
         private static readonly string[] RealClipBanks = { "Ambience.Day", "Ambience.Night", null, null };
 
         private readonly AudioStreamPlayer[] _players = new AudioStreamPlayer[MoodCount];
@@ -38,6 +38,7 @@ namespace Zombera.GodotSpike
         private float _holdTimerSec;
         private float _recentCombatSec;
         private bool _realClipsBound;
+        private bool _hardMuted;
 
         public SoundscapeMood CurrentMood { get; private set; } = SoundscapeMood.CalmDay;
         public SoundscapeMood TargetMood { get; private set; } = SoundscapeMood.CalmDay;
@@ -121,6 +122,25 @@ namespace Zombera.GodotSpike
             _root = null;
         }
 
+        public void StopAllGameplayAudio()
+        {
+            _hardMuted = true;
+            for (var i = 0; i < MoodCount; i++)
+            {
+                var p = _players[i];
+                if (p != null && GodotObject.IsInstanceValid(p))
+                {
+                    p.VolumeDb = SilentDb;
+                    if (p.Playing) p.Stop();
+                }
+                _weights[i] = i == 0 ? 1f : 0f;
+                _gainsDb[i] = SilentDb;
+            }
+            ActiveLayerCount = 0;
+        }
+
+        public void ResumeGameplayAudio() => _hardMuted = false;
+
         public void NotifyCombatActivity(float durationSec = 5.5f) =>
             _recentCombatSec = MathF.Max(_recentCombatSec, durationSec);
 
@@ -162,6 +182,7 @@ namespace Zombera.GodotSpike
             int nearbyZombies, int closeThreatZombies, float dt,
             bool isIndoors = false, bool allowPlayback = true)
         {
+            if (_hardMuted) return;
             if (dt > 0f && _recentCombatSec > 0f)
                 _recentCombatSec = MathF.Max(0f, _recentCombatSec - dt);
 
@@ -174,6 +195,7 @@ namespace Zombera.GodotSpike
             SoundscapeMood desired, float dt, bool isIndoors = false,
             bool allowPlayback = true, bool immediateHoldBypass = false)
         {
+            if (_hardMuted) return;
             TargetMood = desired;
             var clampedDt = Math.Clamp(dt, 0f, 0.5f);
 
@@ -283,7 +305,7 @@ namespace Zombera.GodotSpike
                 var pad = MathF.Sin(Mathf.Tau * baseHz * t) * 0.58f
                         + MathF.Sin(Mathf.Tau * baseHz * fifthRatio * t) * 0.26f;
                 var white = (float)rng.NextDouble() * 2f - 1f;
-                lp = lp * 0.94f + white * 0.06f;
+                lp = lp * 0.985f + white * 0.015f; // gentle LP: kill harsh hiss on the ambient bed
                 var val = (pad * lfo + lp * noiseAmt) * 0.22f;
                 if (i < fade) val *= i / (float)fade;
                 else if (i >= count - fade) val *= (count - 1 - i) / (float)fade;
