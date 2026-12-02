@@ -8,6 +8,7 @@ param(
     [int]$Port = 8794,
     [switch]$StartInMenu,
     [switch]$Windowed,
+    [switch]$Mute,
     [switch]$Detached,
     [switch]$DryRun
 )
@@ -39,6 +40,7 @@ $inboxDir = 'A:\Zombera\artifacts\godot-factory\user-redpen-inbox'
 if (-not (Test-Path -LiteralPath $inboxDir)) { New-Item -ItemType Directory -Force -Path $inboxDir | Out-Null }
 
 $args = @('--rendering-driver', 'd3d12')
+if ($Mute) { $args += @('--audio-driver', 'Dummy') }
 if ($Windowed) {
     $args += @('--windowed', '--resolution', $Resolution)
 } else {
