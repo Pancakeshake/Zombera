@@ -24,6 +24,8 @@ namespace Zombera.GodotSpike
         private Node3D _rigRoot;
         private SpotLight3D _leftHeadlight, _rightHeadlight;
         private MeshInstance3D _sirenRedMesh, _sirenBlueMesh;
+        private MeshInstance3D[] _wheels;
+        private const float WheelVizRadius = 0.34f;
         private float _stepAccum, _sirenClock, _buildingCrashCooldown;
         private bool _playerDriving;
         private int _drivingSkillLevel = 20;
@@ -229,6 +231,18 @@ namespace Zombera.GodotSpike
             if (actorSys != null) { bodyMesh = actorSys.GetVehicleMesh("svp_car1", out var bodyBottomY, out _); bodyY = -bodyBottomY; }
             if (bodyMesh == null) { bodyMesh = new BoxMesh { Size = new Vector3(1.82f, 1.12f, 4.1f) }; bodyY = 0.56f; }
             _rigRoot.AddChild(new MeshInstance3D { Name = "Body", Mesh = bodyMesh, Position = new Vector3(0f, bodyY, 0f), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
+            _wheels = new MeshInstance3D[4];
+            var wheelMesh = new CylinderMesh
+            {
+                TopRadius = WheelVizRadius, BottomRadius = WheelVizRadius, Height = 0.2f,
+                RadialSegments = 10, Rings = 1,
+                Material = new StandardMaterial3D { AlbedoColor = new Color(0.04f, 0.04f, 0.05f) }
+            };
+            for (var i = 0; i < 4; i++)
+            {
+                _wheels[i] = new MeshInstance3D { Name = $"Wheel{i}", Mesh = wheelMesh, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+                _rigRoot.AddChild(_wheels[i]);
+            }
         }
 
         private static SpotLight3D CreateHeadlight(string name, Vector3 pos) => new()
@@ -383,6 +397,15 @@ namespace Zombera.GodotSpike
             if (!active) return;
             _rigRoot.Position = new Vector3(_state.Kinematics.X, _state.WorldY, _state.Kinematics.Z);
             _rigRoot.Rotation = new Vector3(_state.PitchRad, _state.Kinematics.Yaw, _state.RollRad);
+            if (_wheels != null)
+                for (var i = 0; i < 4; i++)
+                {
+                    var o = _state.Wheels[i].LocalOffset;
+                    var th = _state.Wheels[i].SpinAngleRad;
+                    var cth = MathF.Cos(th); var sth = MathF.Sin(th);
+                    var wb = new Basis(new Vector3(0f, cth, sth), new Vector3(1f, 0f, 0f), new Vector3(0f, -sth, cth));
+                    _wheels[i].Transform = new Transform3D(wb, new Vector3(o.X, WheelVizRadius, o.Z));
+                }
             var lightsOn = _state.HeadlightsOn && _state.Maintenance.HasElectricalPower && isNight;
             _leftHeadlight.Visible = lightsOn; _rightHeadlight.Visible = lightsOn;
             _sirenClock += dt * 7.5f;

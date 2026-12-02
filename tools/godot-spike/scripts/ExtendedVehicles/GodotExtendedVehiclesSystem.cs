@@ -58,7 +58,9 @@ namespace Zombera.GodotSpike
         public float RotorAngle { get; private set; }
 
         private float _heliVertVel;
-        private float _sirenT, _motoLeanT;
+        private float _sirenT, _motoLeanT, _motoWheelAngle;
+        private MeshInstance3D[] _motoWheels;
+        private const float MotoWheelRadius = 0.3f, MotoCruiseMps = 8f;
         private MultiMeshInstance3D _heliRotor, _tankTurret, _policeLight, _moto;
         private readonly Vector3 _tramA = new(-120f, 0f, 40f);   // G29 rail corridor endpoints
         private readonly Vector3 _tramB = new(120f, 0f, 40f);
@@ -103,6 +105,18 @@ namespace Zombera.GodotSpike
             BuildPart("G58_PoliceBody", 4, 0.5f, new Color(0.08f, 0.08f, 0.10f), false, new Vector3(20f, 0f, 10f), 0.6f, false);
             _policeLight = BuildPart("G58_PoliceLightbar", 2, 0.35f, new Color(0.90f, 0.10f, 0.10f), true, new Vector3(20f, 0f, 10f), 1.3f, false);
             _moto = BuildPart("G58_Motorcycle", 3, 0.4f, new Color(0.10f, 0.10f, 0.12f), false, new Vector3(0f, 0f, -30f), 0.6f, false);
+            _motoWheels = new MeshInstance3D[2];
+            var motoWheelMesh = new CylinderMesh
+            {
+                TopRadius = MotoWheelRadius, BottomRadius = MotoWheelRadius, Height = 0.12f,
+                RadialSegments = 10, Rings = 1,
+                Material = new StandardMaterial3D { AlbedoColor = new Color(0.03f, 0.03f, 0.04f) }
+            };
+            for (var i = 0; i < 2; i++)
+            {
+                _motoWheels[i] = new MeshInstance3D { Name = $"MotoWheel{i}", Mesh = motoWheelMesh, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+                _moto.AddChild(_motoWheels[i]);
+            }
         }
 
         // Builds one pooled pip cluster at (x, terrain+height, z); blades radiate when cross, else parts sit in a row.
@@ -148,6 +162,12 @@ namespace Zombera.GodotSpike
             {
                 float leanRad = ExtendedVehicleCatalog.VehicleMath.LeanDegrees(18f, 0.5f) * MathF.Sin(_motoLeanT) * (MathF.PI / 180f);
                 _moto.Rotation = new Vector3(0f, 0f, leanRad);
+                // Demo prop has no travel; roll wheels at a representative cruise speed so they visibly spin.
+                _motoWheelAngle = (_motoWheelAngle + MotoCruiseMps * dt / MotoWheelRadius) % (MathF.PI * 2f);
+                var cth = MathF.Cos(_motoWheelAngle); var sth = MathF.Sin(_motoWheelAngle);
+                var wb = new Basis(new Vector3(cth, sth, 0f), new Vector3(0f, 0f, 1f), new Vector3(-sth, cth, 0f));
+                _motoWheels[0].Transform = new Transform3D(wb, new Vector3(0.7f, -0.3f, 0f));
+                _motoWheels[1].Transform = new Transform3D(wb, new Vector3(-0.7f, -0.3f, 0f));
             }
             if (_policeLight != null)
             {

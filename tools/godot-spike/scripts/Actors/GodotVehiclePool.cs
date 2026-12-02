@@ -46,6 +46,13 @@ namespace Zombera.GodotSpike
         private Node3D _root;
         private int _fallbackPoolIndex = -1;
 
+        private const float WheelRadius = 0.34f;
+        private const int WheelsPerCar = 4;
+        private MultiMesh _wheelMm;
+        private MultiMeshInstance3D _wheelInst;
+        private readonly Dictionary<int, float> _wheelAngleById = new(64);
+        private ulong _lastSyncMs;
+
         public int LoadedVehicleGlbCount => _pools.Count;
         public int AvailableVehicleGlbCount => _glbPathByKind.Count;
 
@@ -76,6 +83,7 @@ namespace Zombera.GodotSpike
                 totalSurfaces += _pools[i].Mesh.GetSurfaceCount();
             var avg = _pools.Count > 0 ? (float)totalSurfaces / _pools.Count : 0f;
             GD.Print($"[Vehicles] Loaded={_pools.Count} AvgSurfaces={avg:F1}");
+            BuildWheelPool();
         }
 
         public ArrayMesh GetVehicleMesh(string kind, out float bottomY, out Vector3 boundsSize)
@@ -103,6 +111,13 @@ namespace Zombera.GodotSpike
                 _pools[p].ActiveCount = 0;
 
             var carCount = cars?.Count ?? 0;
+            var nowMs = Time.GetTicksMsec();
+            var dt = Mathf.Clamp((nowMs - _lastSyncMs) / 1000f, 0f, 0.1f);
+            _lastSyncMs = nowMs;
+            if (_wheelMm.InstanceCount < carCount * WheelsPerCar)
+                _wheelMm.InstanceCount = carCount * WheelsPerCar * 2;
+            var wheelIdx = 0;
+
             for (var i = 0; i < carCount; i++)
             {
                 var c = cars[i];
@@ -117,7 +132,18 @@ namespace Zombera.GodotSpike
                 pool.BodyMultiMesh.SetInstanceTransform(pool.ActiveCount, xform);
                 pool.TrimMultiMesh?.SetInstanceTransform(pool.ActiveCount, xform);
                 pool.ActiveCount++;
+
+                _wheelAngleById.TryGetValue(c.Id, out var ang);
+                if (c.Speed > 0.25f)
+                {
+                    ang = (ang + c.Speed * dt / WheelRadius) % (MathF.PI * 2f);
+                    _wheelAngleById[c.Id] = ang;
+                    PlaceWheels(xform, pool, ang, ref wheelIdx);
+                }
             }
+
+            _wheelMm.VisibleInstanceCount = wheelIdx;
+            _wheelInst.Visible = wheelIdx > 0;
 
             for (var p = 0; p < _pools.Count; p++)
             {
@@ -217,6 +243,51 @@ namespace Zombera.GodotSpike
             return (mm, mmi);
         }
 
+        private void BuildWheelPool()
+        {
+            var wheelMesh = new CylinderMesh
+            {
+                TopRadius = WheelRadius, BottomRadius = WheelRadius, Height = 0.18f,
+                RadialSegments = 10, Rings = 1,
+                Material = new StandardMaterial3D { AlbedoColor = new Color(0.04f, 0.04f, 0.05f) }
+            };
+            _wheelMm = new MultiMesh
+            {
+                TransformFormat = MultiMesh.TransformFormatEnum.Transform3D,
+                UseColors = false, InstanceCount = DefaultPoolCapacity * WheelsPerCar,
+                VisibleInstanceCount = 0, Mesh = wheelMesh
+            };
+            _wheelInst = new MultiMeshInstance3D
+            {
+                Name = "VehWheels", Multimesh = _wheelMm,
+                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+                VisibilityRangeEnd = TrimCullRangeM, Visible = false
+            };
+            _root.AddChild(_wheelInst);
+            _lastSyncMs = Time.GetTicksMsec();
+        }
+
+        // Rolls 4 wheels at the vehicle's lower corners, spinning about the car's right (axle) axis.
+        private void PlaceWheels(Transform3D xform, VehicleArchetypePool pool, float angle, ref int wheelIdx)
+        {
+            var b = xform.Basis;
+            Vector3 right = b.X, up = b.Y, fwd = b.Z;
+            var c = MathF.Cos(angle); var s = MathF.Sin(angle);
+            var rolledUp = up * c + fwd * s;
+            var rolledFwd = fwd * c - up * s;
+            var wb = new Basis(rolledUp, right, rolledFwd); // cylinder Y-axis -> axle
+            var hw = pool.HalfWid * 0.82f; var hl = pool.HalfLen * 0.82f;
+            var baseY = xform.Origin.Y + WheelRadius;
+            for (var sx = -1; sx <= 1; sx += 2)
+            for (var sz = -1; sz <= 1; sz += 2)
+            {
+                if (wheelIdx >= _wheelMm.InstanceCount) return;
+                var pos = xform.Origin + right * (sx * hw) + fwd * (sz * hl);
+                pos.Y = baseY;
+                _wheelMm.SetInstanceTransform(wheelIdx++, new Transform3D(wb, pos));
+            }
+        }
+
         private int FindFamilyFallback(string kind)
         {
             var isMil = kind.StartsWith("mil_", StringComparison.OrdinalIgnoreCase);
@@ -243,7 +314,8 @@ namespace Zombera.GodotSpike
         private static Transform3D ComputeVehicleTransform(
             WorldSimCarDto car, VehicleArchetypePool pool, WorldTerrainSampler terrain, GodotWalkableSurfaceSampler surface)
         {
-            var yaw = -car.Yaw;
+            // Sim moves cars along (sin Yaw, cos Yaw) at raw (X,Z); forward-facing needs +Yaw, not -Yaw.
+            var yaw = car.Yaw;
             var fx = MathF.Sin(yaw); var fz = MathF.Cos(yaw);
             var rx = MathF.Cos(yaw); var rz = -MathF.Sin(yaw);
 
