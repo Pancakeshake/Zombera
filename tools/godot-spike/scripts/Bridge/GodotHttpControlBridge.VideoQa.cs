@@ -1,6 +1,6 @@
-// GodotHttpControlBridge.VideoQa.cs — Video QA & Autonomous Flow HTTP routes (AF-1..W8-A1):
+// GodotHttpControlBridge.VideoQa.cs — Video QA & Autonomous Flow HTTP routes (AF-1..W10-A1):
 // POST /qa/record_clip, GET /qa/record_status, GET /qa/landmarks, POST /qa/camera-mode, POST /qa/cam,
-// POST /qa/drive-chase, POST /qa/reset-outbreak (clears zombies + blood pools + corpses/ragdolls),
+// POST /qa/drive-chase, POST /qa/reset-outbreak (clears zombies + blood pools + corpses/ragdolls + restores peds/HUD),
 // POST /qa/traffic-rehome, POST /qa/traffic-clear, POST /qa/ui-screen, POST /qa/creator-yaw,
 // POST /qa/creator-focus, POST /qa/stage-player, POST /qa/spawn-target, POST /qa/spawn-horde-lane, POST /qa/vault.
 using System;
@@ -24,6 +24,7 @@ namespace Zombera.GodotSpike
         private static MethodInfo _clearTrafficNearMethod, _ballisticsClearGoreMethod, _goreClearMethod, _spawnTargetZombieMethod;
         private static bool _clearTrafficNearProbed, _goreMethodsProbed, _directFieldsProbed, _spawnTargetZombieProbed;
         private static FieldInfo _fDirectPos, _fDirectInit, _fDirectTarget, _fDirectYaw, _fDirectMoving, _fDirectSpeed;
+        private static int _savedMaxPedestrians = -1;
 
         private bool TryHandleVideoQaRoute(PendingRequest req)
         {
@@ -87,9 +88,9 @@ namespace Zombera.GodotSpike
         private void HandleQaResetOutbreak(PendingRequest req)
         {
             using var doc = JsonDocument.Parse(string.IsNullOrWhiteSpace(req.Body) ? "{}" : req.Body); var r = doc.RootElement;
-            _host?.SetAtmosphereControl(ReadFloat(r, "hour", 11.5f), ParseWeather(ReadString(r, "weather")) ?? WeatherPreset.Clear, 0.0f); _host?.SetHordeCount(0);
+            _host?.SetAtmosphereControl(ReadFloat(r, "hour", 11.5f), ParseWeather(ReadString(r, "weather")) ?? WeatherPreset.Clear, 0.0f); _host?.SetHordeCount(0); _host?.SetHudVisible(true);
             var anchor = ResolvePlayerAnchorXZ();
-            if (_host?.SimHost != null) ClearCollectionField(_host.SimHost, "_zombies", BindingFlags.Instance | BindingFlags.NonPublic);
+            if (_host?.SimHost != null) { ClearCollectionField(_host.SimHost, "_zombies", BindingFlags.Instance | BindingFlags.NonPublic); if (_savedMaxPedestrians >= 0) { SetSimPedestriansCap(_host.SimHost, _savedMaxPedestrians); _savedMaxPedestrians = -1; } }
             _host?.SimHost?.Step(new GameSimStepRequest { Ticks = 2, Outbreak = 0.0f, FocusMode = "player", FocusX = anchor.X, FocusZ = anchor.Y });
             if (_host?.LastFrame != null) { _host.LastFrame.Zombies?.Clear(); _host.LastFrame.Outbreak = 0.0f; _host.LastFrame.OutbreakPhase = "incipient"; }
             ClearAllCorpsesAndBloodPools();
@@ -271,30 +272,35 @@ namespace Zombera.GodotSpike
             using var doc = JsonDocument.Parse(string.IsNullOrWhiteSpace(req.Body) ? "{}" : req.Body); var r = doc.RootElement;
             var sim = _host?.SimHost; if (sim == null) { req.CompleteJson(503, "{\"ok\":false,\"error\":\"sim host unavailable\"}"); return; }
             var anchor = ResolvePlayerAnchorXZ();
-            float cx = ReadFloat(r, "x", anchor.X), cz = ReadFloat(r, "z", anchor.Y);
-            float lx = ReadFloat(r, "lureX", cx + 14f), lz = ReadFloat(r, "lureZ", cz);
+            float cx = ReadFloat(r, "x", anchor.X), cz = ReadFloat(r, "z", anchor.Y), lx = ReadFloat(r, "lureX", cx + 40f), lz = ReadFloat(r, "lureZ", cz);
             var fwd = new Vector2(ReadFloat(r, "fwdX", lx - cx), ReadFloat(r, "fwdZ", lz - cz));
             fwd = fwd.LengthSquared() > 1e-4f ? fwd.Normalized() : Vector2.Down;
-            var right = new Vector2(-fwd.Y, fwd.X); var count = Math.Clamp((int)MathF.Round(ReadFloat(r, "count", 10f)), 4, 14);
+            var right = new Vector2(-fwd.Y, fwd.X); var count = Math.Clamp((int)MathF.Round(ReadFloat(r, "count", 8f)), 4, 14);
+            var outbreak = Math.Clamp(ReadFloat(r, "outbreak", 0.56f), 0.55f, 1.0f);
             const BindingFlags bf = BindingFlags.Instance | BindingFlags.NonPublic;
-            ClearCollectionField(sim, "_zombies", bf);
-            _host.SetAtmosphereControl(ReadFloat(r, "hour", 14.5f), ParseWeather(ReadString(r, "weather")) ?? WeatherPreset.Overcast, 0.85f);
+            ClearCollectionField(sim, "_zombies", bf); SetSimPedestriansCap(sim, 0);
+            _host.SetAtmosphereControl(ReadFloat(r, "hour", 11.5f), ParseWeather(ReadString(r, "weather")) ?? WeatherPreset.Clear, outbreak);
             _host.SetHordeCount(0);
+            if (!r.TryGetProperty("hud", out var hp) || hp.ValueKind != JsonValueKind.True) _host.SetHudVisible(false);
             if (!_spawnTargetZombieProbed) { _spawnTargetZombieProbed = true; _spawnTargetZombieMethod = sim.GetType().GetMethod("SpawnTargetZombieAt", bf); }
             var buildings = _host?.WorldScene?.Buildings; var spawned = 0;
-            for (var i = 0; i < count && _spawnTargetZombieMethod != null; i++)
-            {
-                var pt = ComputeStaggeredLanePoint(new Vector2(cx, cz), fwd, right, i, count, buildings);
-                _spawnTargetZombieMethod.Invoke(sim, new object[] { pt.X, pt.Y }); spawned++;
-            }
-            var frame = sim.Step(new GameSimStepRequest { Ticks = 1, Outbreak = 0.85f, FocusMode = "player", FocusX = lx, FocusZ = lz });
+            for (var i = 0; i < count && _spawnTargetZombieMethod != null; i++) { var pt = ComputeStaggeredLanePoint(new Vector2(cx, cz), fwd, right, i, count, buildings); _spawnTargetZombieMethod.Invoke(sim, new object[] { pt.X, pt.Y }); spawned++; }
+            var frame = sim.Step(new GameSimStepRequest { Ticks = 1, Outbreak = outbreak, FocusMode = "camera", FocusX = cx, FocusZ = cz });
             req.CompleteJson(200, JsonSerializer.Serialize(new { ok = spawned > 0, spawned, zombies = frame?.Zombies?.Count ?? spawned }));
+        }
+        private static void SetSimPedestriansCap(object sim, int maxPeds)
+        {
+            const BindingFlags bf = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
+            var t = sim.GetType(); var tuning = t.GetField("_tuning", bf)?.GetValue(sim) as GameSimTuning;
+            if (tuning != null) { if (maxPeds <= 0 && _savedMaxPedestrians < 0) _savedMaxPedestrians = tuning.MaxPedestrians; tuning.MaxPedestrians = Math.Max(0, maxPeds); }
+            var crowd = t.GetField("_crowd", bf)?.GetValue(sim);
+            if (crowd != null && maxPeds <= 0) { crowd.GetType().GetProperty("DesiredCount", bf)?.SetValue(crowd, 0); ClearCollectionField(crowd, "_civilians", bf); }
         }
         private static Vector2 ComputeStaggeredLanePoint(Vector2 center, Vector2 fwd, Vector2 right, int idx, int count, List<WorldSimBuildingMeta> buildings)
         {
-            int cols = Math.Max(3, (count + 2) / 3), row = idx % 3, col = idx / 3;
-            float along = -5.4f + (cols > 1 ? col * (9.0f / (cols - 1)) : 0f) + (row - 1) * 0.85f + ((idx * 37) % 5 - 2) * 0.22f;
-            float across = (row - 1) * 1.95f + ((col & 1) == 0 ? -0.35f : 0.35f);
+            int cols = Math.Max(2, (count + 1) / 2), row = idx & 1, col = idx >> 1;
+            float t = cols > 1 ? col / (float)(cols - 1) : 0f, along = -5.5f + t * 7.5f + row * 0.85f;
+            float across = (row == 0 ? -1.65f : 1.65f) + ((col & 1) == 0 ? -0.15f : 0.15f);
             var cand = center + fwd * along + right * across;
             return MinBuildingFootprintClearance(buildings, cand) >= 2.0f ? cand : center + fwd * along;
         }
