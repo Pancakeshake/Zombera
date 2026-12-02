@@ -21,6 +21,7 @@ namespace Zombera.GodotSpike
         private static readonly Color DaySkyGround = new(0.20f, 0.21f, 0.18f);
         private static readonly Color GoldenSkyGround = new(0.38f, 0.31f, 0.24f);
 
+        private readonly Node3D _sceneRoot;
         private readonly Godot.Environment _env;
         private readonly PhysicalSkyMaterial _sky;
         private readonly ShaderMaterial _stormSky;
@@ -40,6 +41,7 @@ namespace Zombera.GodotSpike
 
         public GodotForwardPlusDirector(Node3D parent)
         {
+            _sceneRoot = parent;
             _sky = new PhysicalSkyMaterial
             {
                 RayleighCoefficient = 2f, MieCoefficient = 0.004f, Turbidity = 5f, SunDiskScale = 1.2f,
@@ -162,6 +164,24 @@ namespace Zombera.GodotSpike
                 _env.AmbientLightEnergy *= 0.88f;
             }
             _rain.Emitting = _splash.Emitting = weather == WeatherPreset.Storm;
+            ApplyRoadWetness(weather == WeatherPreset.Storm ? 1f : 0f);
+        }
+
+        // CarparkDriveway builds its own road_asphalt ShaderMaterial and never gets rain_wetness from the scene
+        // builder (only ZomberaRoads' shared _roadMat does), so it stayed dry in Storm. Walk the live tree and
+        // soak both. FindChild runs only when weather/time actually change (ApplyAtmosphere is gated upstream).
+        private void ApplyRoadWetness(float wetness)
+        {
+            SetRoadWetness("ZomberaRoads", wetness);
+            SetRoadWetness("CarparkDriveway", wetness);
+        }
+
+        private void SetRoadWetness(string nodeName, float wetness)
+        {
+            if (_sceneRoot.FindChild(nodeName, true, false) is MeshInstance3D mi
+                && mi.GetActiveMaterial(0) is ShaderMaterial mat
+                && (mat.Shader?.ResourcePath.EndsWith("road_asphalt.gdshader") ?? false))
+                mat.SetShaderParameter("rain_wetness", wetness);
         }
 
         private void AimSun(float h, float elev, float sunset, float dim)

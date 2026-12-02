@@ -89,15 +89,11 @@ void fragment() {
 		float repairPatch = smoothstep(0.60, 0.72, patchField); // dark cold-patch repair zones
 		float oilWear = smoothstep(0.42, 0.68, pfbm(w * 0.5 + vec2(17.0, 11.0), 128.0));
 
-		// Ridged tar-sealed alligator/transverse crack ribbons masked to realistic localized zones.
-		// Large-scale periodic domain warp + density gate so no hooked crack pattern repeats along a straight road.
-		float crackWarp = pnoise(w * 0.015 + vec2(3.7, 8.1), 256.0);
-		vec2 wc = w + vec2(crackWarp - 0.5) * 9.0;
-		float crackDensity = smoothstep(0.30, 0.62, crackWarp);
-		float crackZone = smoothstep(0.46, 0.64, pfbm(w * 0.125 + vec2(3.0, 19.0), 32.0));
-		float crackRidge = 1.0 - smoothstep(0.0, 0.032, abs(pfbm(wc * 0.5, 128.0) - 0.5));
-		float microCrack = (1.0 - smoothstep(0.0, 0.022, abs(pnoise(wc * 2.0, 512.0) - 0.5))) * 0.45;
-		float tarCrack = clamp((crackRidge + microCrack * crackRidge) * crackZone * crackDensity, 0.0, 1.0);
+		// Faint hairline tar seams only — no bold hooked crack. A slow 256 m wrap mask fades seams in and
+		// out so nothing recognizable ever repeats along a straight road (removed the old warped hook ridge).
+		float seamMask = smoothstep(0.42, 0.74, pnoise(w * 0.012 + vec2(3.7, 8.1), 256.0));
+		float seam = 1.0 - smoothstep(0.0, 0.012, abs(pfbm(w * 0.5, 128.0) - 0.5));
+		float tarCrack = clamp(seam * seamMask, 0.0, 1.0) * 0.20;
 
 		// Base asphalt tone + high-definition quartz/basalt mineral flecks at player close-up distance.
 		vec3 aspTone = srgb2lin(vec3(0.255, 0.260, 0.274));
@@ -129,16 +125,17 @@ void fragment() {
 			float field = pfbm(w * 0.09 + vec2(11.0, 7.0), 64.0) * (0.72 + 0.40 * gutter);
 			float puddle = rain_wetness * smoothstep(0.36, 0.56, field); // broader shallow sheets stay readable at low pitch
 			// Gutters & wheel-track bands soak darkest; broken shallow sheets mirror the overcast sky even at low pitch.
-			vec3 wetBase = asph * mix(0.42, 0.25, wetBand);
+			vec3 wetBase = asph * mix(0.46, 0.36, wetBand);
 			vec3 skyRefl = vec3(0.50, 0.55, 0.60); // muted cool-grey overcast-sky reflection
-			float dampSheen = rain_wetness * (0.035 + 0.085 * fres);
-			float blend = clamp(dampSheen + puddle * (0.42 + 0.34 * fres), 0.0, 0.40);
+			float dampSheen = rain_wetness * (0.04 + 0.10 * fres);
+			float blend = clamp(dampSheen + puddle * (0.46 + 0.36 * fres), 0.0, 0.46);
 			asph = mix(wetBase, skyRefl, blend);
 			// Lift sky glints into EMISSION inside puddles so overcast reflections break naturally across the soaked lane.
-			emit = skyRefl * puddle * (0.09 + 0.16 * fres) * (0.75 + 0.25 * medAgg);
-			// Organic roughness keeps soaked asphalt grain crisp; pooled sheets go near-mirror smooth.
-			r = mix(clamp(0.12 + (0.5 - medAgg) * 0.22, 0.12, 0.34), 0.05, puddle);
-			s = mix(0.60, 0.95, puddle);
+			emit = skyRefl * puddle * (0.10 + 0.18 * fres) * (0.75 + 0.25 * medAgg);
+			// Fine medAgg grain breaks the gloss (0.06..0.28) so soaked asphalt reads rain-wet, never flat milky; pooled sheets go near-mirror.
+			r = clamp(0.17 + (medAgg - 0.5) * 0.30, 0.06, 0.28);
+			r = mix(r, 0.06, puddle);
+			s = mix(0.62, 0.96, puddle);
 			metal = 0.26 * puddle;
 			nWorld = normalize(mix(nWorld, vec3(0.0, 1.0, 0.0), puddle * 0.9));
 		}
