@@ -1,7 +1,8 @@
-// GodotAdvancedCombatModels.cs — Milestone G49 data models for archery/crossbows
-// (including mounted horse bow bonus), grenades/RPG explosives, deployed base traps,
-// timed shield block/parry state, and persistent spent shell casing piles.
+// GodotAdvancedCombatModels.cs — Milestone G49 / L17 data models for archery/crossbows
+// (with draw-tension arc preview & mounted horse bonus), grenades/RPG explosives, deployed base traps
+// (with arm/trigger feedback), timed shield block/parry stagger & hit-stop, and spent shell casings.
 
+using System;
 using Godot;
 
 namespace Zombera.GodotSpike
@@ -24,6 +25,34 @@ namespace Zombera.GodotSpike
             ArcheryWeaponKind.Crossbow => new(kind, 72f, 82f, 6.5f, 0.65f, 1.20f),
             _ => new(ArcheryWeaponKind.RecurveBow, 42f, 48f, 6.0f, 1.00f, 1.25f)
         };
+    }
+
+    public struct BowDrawState
+    {
+        public const float MinTension = 0.35f;
+        public const float FullDrawSec = 0.72f;
+        public const float SweetSpotThreshold = 0.88f;
+        public const float OverdrawStartSec = 2.20f;
+
+        public bool IsDrawing;
+        public ArcheryWeaponKind Kind;
+        public float DrawElapsedSec;
+        public float Tension01;
+        public Vector3 AimOrigin;
+        public Vector3 AimDir;
+        public float PredictedRangeM;
+        public int ArcSampleCount;
+
+        public readonly bool IsSweetSpot => IsDrawing && Tension01 >= SweetSpotThreshold;
+
+        public void Reset()
+        {
+            IsDrawing = false;
+            DrawElapsedSec = 0f;
+            Tension01 = 0f;
+            PredictedRangeM = 0f;
+            ArcSampleCount = 0;
+        }
     }
 
     public struct ArrowProjectileRecord
@@ -70,12 +99,16 @@ namespace Zombera.GodotSpike
         public bool Triggered;
         public DeployedTrapKind Kind;
         public Vector3 Pos;
+        public float ArmDurationSec;
         public float ArmTimerSec;
         public float TriggerRadiusM;
         public float Damage;
         public float ImmobilizeSec;
         public float AlertRadiusM;
         public int ImmobilizedActorId;
+
+        public readonly float ArmProgress01 =>
+            Armed ? 1f : (ArmDurationSec > 0.001f ? Math.Clamp(1f - ArmTimerSec / ArmDurationSec, 0f, 1f) : 1f);
     }
 
     public struct ShieldParryState
@@ -84,6 +117,11 @@ namespace Zombera.GodotSpike
         public const float ParryWindowSec = 0.22f;
         public const float BlockMitigation = 0.75f;
         public const float CounterStaggerSec = 1.40f;
+        public const float ParryStaminaCost = 5f;
+        public const float BlockBaseStaminaCost = 12f;
+        public const float ParryRegenDelaySec = 0.12f;
+        public const float BlockRegenDelaySec = 0.50f;
+        public const float GuardBreakRegenDelaySec = 0.95f;
 
         public bool ShieldActive;
         public float BlockStamina;
@@ -91,6 +129,15 @@ namespace Zombera.GodotSpike
         public int TotalParries;
         public int TotalBlocks;
         public bool LastStaggerTriggered;
+        public float CounterStaggerRemainingSec;
+        public float ParryFeedbackSec;
+        public float StaminaRegenDelaySec;
+        public bool GuardBroken;
+
+        public readonly bool IsInParryWindow =>
+            ShieldActive && BlockElapsedSec <= ParryWindowSec && BlockStamina >= ParryStaminaCost;
+
+        public readonly bool IsCounterStaggerActive => CounterStaggerRemainingSec > 0f;
 
         public void Reset()
         {
@@ -98,6 +145,10 @@ namespace Zombera.GodotSpike
             BlockStamina = MaxStamina;
             BlockElapsedSec = 0f;
             LastStaggerTriggered = false;
+            CounterStaggerRemainingSec = 0f;
+            ParryFeedbackSec = 0f;
+            StaminaRegenDelaySec = 0f;
+            GuardBroken = false;
         }
     }
 
@@ -117,10 +168,12 @@ namespace Zombera.GodotSpike
         bool BleedApplied, float AlertRadiusM, bool DetonatedExplosive);
 
     public sealed record AdvancedCombatSelfTestResult(
-        bool Ok, bool BowMountedOk, bool RpgBlastOk, bool TrapsOk, bool ShieldParryOk, bool CasingPilesOk)
+        bool Ok, bool BowMountedOk, bool RpgBlastOk, bool TrapsOk,
+        bool ShieldParryOk, bool CasingPilesOk, bool ParryTrapOk = true)
     {
         public string FormatSmokeLine() =>
             $"[AdvancedCombat] SelfTest={(Ok ? "PASS" : "FAIL")} BowMountedOk={BowMountedOk} " +
-            $"RpgBlastOk={RpgBlastOk} TrapsOk={TrapsOk} ShieldParryOk={ShieldParryOk} CasingPilesOk={CasingPilesOk}";
+            $"RpgBlastOk={RpgBlastOk} TrapsOk={TrapsOk} ShieldParryOk={ShieldParryOk} " +
+            $"CasingPilesOk={CasingPilesOk} ParryTrapOk={ParryTrapOk}";
     }
 }

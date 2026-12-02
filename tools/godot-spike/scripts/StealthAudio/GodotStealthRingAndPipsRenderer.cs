@@ -60,7 +60,9 @@ public sealed class GodotStealthRingAndPipsRenderer
         bool showRing,
         bool gunshotPulse,
         float echoPhase01,
-        float clockSec)
+        float clockSec,
+        StealthTransitionKind transition = StealthTransitionKind.None,
+        float transitionPulse01 = 0f)
     {
         if (_ringMm == null || _ringNode == null || !GodotObject.IsInstanceValid(_ringNode)) return;
         if (!showRing || radiusM <= 0.1f)
@@ -71,18 +73,25 @@ public sealed class GodotStealthRingAndPipsRenderer
         }
 
         _ringNode.Visible = true;
-        var baseCol = StealthModel.RingColorForNoise(radiusM, gunshotPulse, clockSec);
+        var baseCol = StealthModel.RingColorForTransition(transition, transitionPulse01, radiusM, gunshotPulse, clockSec);
         var idx = 0;
         var arcLen = MathF.Max(0.16f, (Mathf.Tau * radiusM / RingSegments) * 0.86f);
-        var thickness = gunshotPulse ? 0.14f : 0.085f;
+        var thickness = gunshotPulse || (transition == StealthTransitionKind.Spotted && transitionPulse01 > 0.1f)
+            ? 0.14f : 0.085f;
 
         EmitGroundCircle(ref idx, playerPos, radiusM, arcLen, thickness, baseCol, 0.09f);
 
-        // Secondary outward acoustic ripple when brisk/loud or gunshot pulsing
-        if (gunshotPulse || radiusM > 4.2f)
+        // Secondary acoustic ripple (outward on loud/spotted, contracting settle pulse on hidden)
+        if (gunshotPulse || radiusM > 4.2f || transitionPulse01 > 0.08f)
         {
-            var rippleR = MathF.Max(0.8f, radiusM * (0.45f + 0.65f * echoPhase01));
-            var rippleAlpha = baseCol.A * (1f - echoPhase01) * 0.72f;
+            var isHiddenSettle = transition == StealthTransitionKind.Hidden && transitionPulse01 > 0.08f && !gunshotPulse;
+            var rippleScale = isHiddenSettle
+                ? (0.55f + 0.65f * transitionPulse01)
+                : (0.45f + 0.65f * echoPhase01);
+            var rippleR = MathF.Max(0.8f, radiusM * rippleScale);
+            var rippleAlpha = isHiddenSettle
+                ? baseCol.A * transitionPulse01 * 0.85f
+                : baseCol.A * (1f - echoPhase01) * 0.72f;
             if (rippleAlpha > 0.04f)
             {
                 var rippleArc = MathF.Max(0.14f, (Mathf.Tau * rippleR / RingSegments) * 0.70f);

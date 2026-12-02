@@ -85,7 +85,10 @@ namespace Zombera.GodotSpike
             var fx = p?.X ?? _host?.CameraController?.TargetXZ.X ?? _host?.CityCenter.X ?? 0f;
             var fz = p?.Z ?? _host?.CameraController?.TargetXZ.Y ?? _host?.CityCenter.Y ?? 0f;
             var fy = p?.Y ?? _host?.WorldScene?.Terrain?.Sample(fx, fz) ?? 0f;
-            _visuals.Update(dt, new Vector3(fx, fy, fz), _containers, _openContainerId);
+            var focus = new Vector3(fx, fy, fz);
+            var playerBldgIdx = ResolvePlayerBuildingIndex(focus);
+            AutoCloseDistantOpenContainer(focus);
+            _visuals.Update(dt, focus, _containers, _openContainerId, playerBldgIdx);
 
             if (_host?.Subsystems?.InteriorSystem is not GodotInteriorDresser dresser) return;
             var bldgIdx = dresser.ActiveCutawayBuildingIndex;
@@ -100,23 +103,13 @@ namespace Zombera.GodotSpike
 
         public WorldLootContainer FindNearestContainer(Vector3 playerPos, float maxDist = DefaultInteractRadiusM)
         {
-            WorldLootContainer best = null;
-            var bestSq = maxDist * maxDist;
-            for (var i = 0; i < _containers.Count; i++)
-            {
-                var c = _containers[i];
-                if (MathF.Abs(c.WorldPos.Y - playerPos.Y) > 2.4f) continue;
-                var dx = c.WorldPos.X - playerPos.X;
-                var dz = c.WorldPos.Z - playerPos.Z;
-                var dSq = dx * dx + dz * dz;
-                if (dSq <= bestSq) { bestSq = dSq; best = c; }
-            }
-            return best;
+            var playerBldgIdx = _host?.WorldScene?.Buildings != null ? ResolvePlayerBuildingIndex(playerPos) : -1;
+            return FindNearestContextContainer(playerPos, maxDist, playerBldgIdx, includeEmpty: true);
         }
 
         public WorldLootContainer FindNearestPromptableContainer(Vector3 fallbackPos, float maxDist = DefaultInteractRadiusM)
         {
-            if (_host?.HideHud == true) return null;
+            if (_host?.HideHud == true || _host?.IsQaHudHidden == true || OpenContainer != null) return null;
             if (_host?.Subsystems?.GameplaySystem is GodotPlaytestController pt
                 && (pt.IsMenuActive || pt.IsBuildModeActive || pt.DriveController?.IsActive == true
                     || pt.CrimsonUi?.ActivePanelIndex >= 0 || pt.DiagHelp?.IsControlsOpen == true || pt.RedPen?.IsOpen == true))
@@ -127,7 +120,8 @@ namespace Zombera.GodotSpike
                 float cdx = cam.TargetXZ.X - livePos.X, cdz = cam.TargetXZ.Y - livePos.Z;
                 if (cdx * cdx + cdz * cdz > 22f * 22f) return null;
             }
-            return FindNearestContainer(livePos, MathF.Min(maxDist, DefaultInteractRadiusM));
+            var playerBldgIdx = ResolvePlayerBuildingIndex(livePos);
+            return FindNearestContextContainer(livePos, MathF.Min(maxDist, DefaultInteractRadiusM), playerBldgIdx, includeEmpty: false);
         }
 
         public WorldLootContainer OpenNearestContainer(Vector3 playerPos, float maxDist = DefaultInteractRadiusM)
@@ -180,30 +174,7 @@ namespace Zombera.GodotSpike
             { toast = "Container not found"; return 0; }
 
             EnsureGenerated(entry);
-            var takenCount = 0;
-            var totalQty = 0;
-            for (var i = entry.Container.Contents.Count - 1; i >= 0; i--)
-            {
-                var inst = entry.Container.Contents[i];
-                if (!TryTransferItemToPlayer(entry, inst, out _)) continue;
-                _scratchRemoved.Clear();
-                if (entry.Container.TryRemoveInstance(inst.InstanceId, inst.Quantity, _scratchRemoved))
-                {
-                    takenCount++;
-                    totalQty += inst.Quantity;
-                }
-            }
-
-            if (takenCount <= 0)
-            {
-                toast = entry.Container.Contents.Count == 0 ? $"{entry.DisplayName} is empty" : "Inventory full";
-                return 0;
-            }
-            var tag = entry.TheftDecision.IsTheft ? "[STOLEN] " : "";
-            toast = $"{tag}Looted {takenCount} stack(s) ({totalQty} items) from {entry.DisplayName}";
-            EmitLootFeedback(entry.WorldPos, $"+{totalQty} LOOTED");
-            PlayAudioCue("loot_open", entry.WorldPos);
-            return takenCount;
+            return TransferContainerItemsPrioritized(entry, out toast);
         }
 
         public WorldLootContainer SpawnCorpseLoot(int entityId, Vector3 pos, bool isMilitary = false, bool ownerDeadOrTurned = true)
@@ -369,15 +340,13 @@ namespace Zombera.GodotSpike
             error = "";
             var sim = _host?.SimHost;
             if (sim == null) return true;
+            _scratchGiveArgs["itemId"] = JsonSerializer.SerializeToElement(inst.DefId);
+            _scratchGiveArgs["qty"] = JsonSerializer.SerializeToElement(inst.Quantity);
+            _scratchGiveArgs["stolen"] = JsonSerializer.SerializeToElement(entry.TheftDecision.IsTheft);
             var res = sim.ExecutePlaytestAction(new PlaytestActionRequest
             {
                 Action = "inventory.give",
-                Args = new Dictionary<string, JsonElement>
-                {
-                    ["itemId"] = JsonSerializer.SerializeToElement(inst.DefId),
-                    ["qty"] = JsonSerializer.SerializeToElement(inst.Quantity),
-                    ["stolen"] = JsonSerializer.SerializeToElement(entry.TheftDecision.IsTheft)
-                }
+                Args = _scratchGiveArgs
             });
             if (res == null || !res.Ok) { error = res?.Summary ?? "Carry weight limit reached"; return false; }
             return true;

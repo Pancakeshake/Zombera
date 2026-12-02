@@ -13,6 +13,15 @@ namespace Zombera.GodotSpike
         private static readonly Color BurnOrange = new(0.96f, 0.48f, 0.16f, 1.0f);
         private static readonly Color GridLine = new(1.0f, 1.0f, 1.0f, 0.06f);
         private static readonly string[] ZoneTags = { "HEAD", "TORSO", "L.ARM", "R.ARM", "L.LEG", "R.LEG" };
+        private static readonly string[] PctLabels = BuildPrefixedLabels("", "%");
+        private static readonly string[] InfLabels = BuildPrefixedLabels("I", "%");
+
+        private static string[] BuildPrefixedLabels(string prefix, string suffix)
+        {
+            var arr = new string[101];
+            for (var i = 0; i <= 100; i++) arr[i] = string.Concat(prefix, i.ToString(), suffix);
+            return arr;
+        }
 
         private static readonly Rect2[] ZoneRects =
         {
@@ -27,6 +36,7 @@ namespace Zombera.GodotSpike
         private GodotMedicalAndSurvivalSystem _system;
         private MedicalZone _selected = MedicalZone.Torso;
         private float _pulseSec;
+        private float _redrawAccumSec;
 
         public event Action<MedicalZone> ZoneSelected;
 
@@ -56,8 +66,13 @@ namespace Zombera.GodotSpike
 
         public void StepPulse(float dt)
         {
-            _pulseSec += MathF.Max(0f, dt);
-            if (Visible) QueueRedraw();
+            if (!Visible || !IsVisibleInTree()) return;
+            var clamped = MathF.Max(0f, dt);
+            _pulseSec += clamped;
+            _redrawAccumSec += clamped;
+            if (_redrawAccumSec < 0.05f) return;
+            _redrawAccumSec = 0f;
+            QueueRedraw();
         }
 
         public override void _GuiInput(InputEvent @event)
@@ -127,7 +142,8 @@ namespace Zombera.GodotSpike
             var font = ThemeDB.FallbackFont;
             if (font == null) return;
             var label = ZoneTags[(int)zone];
-            var hpText = state != null ? $"{state.Hp:F0}%" : "100%";
+            var hpIdx = state != null ? Math.Clamp((int)MathF.Round(state.Hp), 0, 100) : 100;
+            var hpText = PctLabels[hpIdx];
             DrawString(font, new Vector2(rect.Position.X + 3f, rect.Position.Y + 13f), label, HorizontalAlignment.Left, rect.Size.X - 4f, 9, GodotCrimsonTheme.Bone);
             DrawString(font, new Vector2(rect.Position.X + 3f, rect.Position.Y + 25f), hpText, HorizontalAlignment.Left, rect.Size.X - 4f, 10, accent);
 
@@ -163,7 +179,12 @@ namespace Zombera.GodotSpike
         {
             if (z == null) return "";
             if (z.Has(MedicalCondition.ZombieBite)) return z.AntibioticsActive ? "ABX" : "BITE";
-            if (z.Has(MedicalCondition.Infected)) return z.AntibioticsActive ? "ABX" : $"I{z.InfectionProgress:F0}%";
+            if (z.Has(MedicalCondition.Infected))
+            {
+                if (z.AntibioticsActive) return "ABX";
+                var infIdx = Math.Clamp((int)MathF.Round(z.InfectionProgress), 0, 100);
+                return InfLabels[infIdx];
+            }
             if (z.IsActivelyBleeding) return "BLD";
             if (z.Has(MedicalCondition.Fracture)) return z.Splinted ? "SPL" : "FRC";
             if (z.Has(MedicalCondition.Burn)) return "BRN";

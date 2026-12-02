@@ -1,7 +1,7 @@
-// GodotStealthAndAdaptiveAudioSystem.cs — Milestone G39 (Lane A15):
-// Stance-driven translucent ground noise-ring, zombie FOV/hearing '?'/'!' awareness pips,
-// 6-surface footstep routing into GodotAudioBridge (G47), smooth volume-dB adaptive music
-// crossfader (Calm -> Tension -> Combat -> Horde), and compact Crimson Stealth HUD pill.
+// GodotStealthAndAdaptiveAudioSystem.cs — Milestone G39 / L17:
+// Surface-calibrated acoustic noise radius, instant Spotted-vs-Hidden visual pulse,
+// zombie FOV/hearing '?'/'!' awareness pips, 6-surface footstep routing, smooth volume-dB
+// adaptive music crossfader, and non-overlapping Crimson Stealth HUD pill.
 
 using System;
 using System.Collections.Generic;
@@ -10,14 +10,14 @@ using Godot;
 namespace Zombera.GodotSpike;
 
 public sealed record StealthAudioSelfTestResult(
-    bool Ok, bool CrouchNoiseOk, bool VisionConeOk, int Surfaces, bool MusicStatesOk)
+    bool Ok, bool CrouchNoiseOk, bool VisionConeOk, int Surfaces, bool MusicStatesOk, bool StealthRadiusOk = true)
 {
     public string FormatSmokeLine() =>
         $"[StealthAudio] SelfTest={(Ok ? "PASS" : "FAIL")} CrouchNoiseOk={CrouchNoiseOk} " +
-        $"VisionConeOk={VisionConeOk} Surfaces={Surfaces} MusicStatesOk={MusicStatesOk}";
+        $"StealthRadiusOk={StealthRadiusOk} VisionConeOk={VisionConeOk} Surfaces={Surfaces} MusicStatesOk={MusicStatesOk}";
 }
 
-public sealed class GodotStealthAndAdaptiveAudioSystem
+public sealed partial class GodotStealthAndAdaptiveAudioSystem
 {
     private const float ZombieScanRangeM = 36f;
     private const int MaxTrackedZombies = 48;
@@ -38,6 +38,10 @@ public sealed class GodotStealthAndAdaptiveAudioSystem
     private float _echoPhase01;
     private float _footstepAccumSec;
     private int _prevProjectileCount;
+    private AlertState _prevAggregateAlert = AlertState.Unaware;
+    private StealthTransitionKind _transitionKind = StealthTransitionKind.None;
+    private float _transitionPulseSec;
+    private float _transitionDurationSec = 0.55f;
 
     public PlayerStance CurrentStance { get; private set; } = PlayerStance.Standing;
     public bool IsCrouched => CurrentStance == PlayerStance.Crouched;
@@ -53,6 +57,9 @@ public sealed class GodotStealthAndAdaptiveAudioSystem
     public float NearestThreatDistanceM { get; private set; } = 999f;
     public int RoutedFootstepCount { get; private set; }
     public SurfaceType LastRoutedSurface { get; private set; } = SurfaceType.Grass;
+    public StealthTransitionKind LastTransitionKind => _transitionKind;
+    public float TransitionPulse01 =>
+        _transitionDurationSec > 0.001f ? Math.Clamp(_transitionPulseSec / _transitionDurationSec, 0f, 1f) : 0f;
     public GodotStealthRingAndPipsRenderer Renderer => _renderer;
     public GodotAdaptiveMusicCrossfader MusicCrossfader => _music;
     public GodotStealthHudPill HudPill => _hudPill;
@@ -78,8 +85,13 @@ public sealed class GodotStealthAndAdaptiveAudioSystem
     // [C] toggles crouch/sneak <-> standing: Lv 1..100 speed scaling (0.42x..1.00x), 3x quieter ring, 0.6x zombie sight.
     public void ToggleCrouch()
     {
-        CurrentStance = CurrentStance == PlayerStance.Crouched ? PlayerStance.Standing : PlayerStance.Crouched;
-        CurrentNoise = NoiseRing.ForStance(CurrentStance);
+        var enteringCrouch = CurrentStance != PlayerStance.Crouched;
+        CurrentStance = enteringCrouch ? PlayerStance.Crouched : PlayerStance.Standing;
+        CurrentNoise = new NoiseRing(
+            StealthModel.ComputeEffectiveNoiseRadius(CurrentStance, CurrentSurface, isMoving: false),
+            StealthModel.DecayRate(CurrentStance));
+        if (enteringCrouch && AlertedZombieCount == 0 && SuspiciousZombieCount == 0)
+            TriggerStealthTransition(StealthTransitionKind.Hidden);
     }
 
     public void SetStance(PlayerStance stance)
@@ -118,8 +130,9 @@ public sealed class GodotStealthAndAdaptiveAudioSystem
 
     public void EmitNoisePulse(float radiusM, bool isGunshot = false)
     {
-        _pulseRadiusM = MathF.Max(_pulseRadiusM, radiusM);
-        _pulseDecayRate = isGunshot ? 18f : 11f;
+        var effectiveRadius = isGunshot ? MathF.Max(radiusM, StealthModel.GunshotNoiseRadiusM) : radiusM;
+        _pulseRadiusM = MathF.Max(_pulseRadiusM, effectiveRadius);
+        _pulseDecayRate = isGunshot ? 20f : 11f;
         if (isGunshot) _gunshotPulseSec = MathF.Max(_gunshotPulseSec, 0.95f);
         _echoPhase01 = 0f;
     }
@@ -136,23 +149,25 @@ public sealed class GodotStealthAndAdaptiveAudioSystem
         // Acoustic footstep cadence + 6-surface G47 GodotAudioBridge routing
         TickFootsteps(dt, playerPos, playerSpeed, playerMoving);
 
-        // Live noise radius with smooth lerp + pulse decay
-        var surfMul = CurrentFootstep.NoiseMultiplier;
-        var moveScale = playerMoving ? (CurrentStance == PlayerStance.Crouched ? 1.28f : 1.0f) : 0.72f;
-        var baseRadius = StealthModel.NoiseRadius(CurrentStance) * surfMul * moveScale;
+        // Surface-calibrated noise radius with smooth lerp + pulse decay
         _pulseRadiusM = MathF.Max(0f, _pulseRadiusM - _pulseDecayRate * dt);
         _gunshotPulseSec = MathF.Max(0f, _gunshotPulseSec - dt);
-        var targetRadius = MathF.Max(baseRadius, _pulseRadiusM);
+        var targetRadius = StealthModel.ComputeEffectiveNoiseRadius(
+            CurrentStance, CurrentSurface, playerMoving, isGunshot: _gunshotPulseSec > 0f, activePulseM: _pulseRadiusM);
         _visualRadiusM = Mathf.Lerp(_visualRadiusM, targetRadius, Math.Clamp(dt * 9.5f, 0f, 1f));
         CurrentNoise = new NoiseRing(_visualRadiusM, StealthModel.DecayRate(CurrentStance));
         _echoPhase01 = (_echoPhase01 + dt * (_gunshotPulseSec > 0f ? 1.85f : 1.05f)) % 1.0f;
 
-        // Live zombie FOV + hearing awareness & '?'/'!' overhead pips
+        // Live zombie FOV + hearing awareness & instant Spotted vs Hidden visual pulse
         UpdateZombieAwareness(playerPos, dt);
+        StepTransitionPulse(dt);
+
+        var suppressHud = hideHud || ShouldSuppressStealthHud();
         var camYaw = _host?.CameraController?.YawRad ?? 0f;
-        var allowVisuals = isPlaying && !hideHud;
-        var showRing = allowVisuals && CurrentStance == PlayerStance.Crouched;
-        _renderer.SyncNoiseRing(playerPos, _visualRadiusM, showRing, _gunshotPulseSec > 0f, _echoPhase01, _clockSec);
+        var allowVisuals = isPlaying && !suppressHud;
+        var pulse01 = TransitionPulse01;
+        var showRing = allowVisuals && (CurrentStance == PlayerStance.Crouched || pulse01 > 0.10f);
+        _renderer.SyncNoiseRing(playerPos, _visualRadiusM, showRing, _gunshotPulseSec > 0f, _echoPhase01, _clockSec, _transitionKind, pulse01);
         _renderer.SyncAwarenessPips(_activePips, allowVisuals, camYaw, _clockSec);
 
         // Adaptive 4-layer dB music crossfader
@@ -160,11 +175,11 @@ public sealed class GodotStealthAndAdaptiveAudioSystem
         var targetMusic = StealthModel.SelectMusic(AlertedZombieCount, NearestThreatDistanceM, heat, SuspiciousZombieCount);
         _music.Step(targetMusic, dt, allowPlayback: isPlaying);
 
-        // Compact Crimson Stealth HUD pill (visible only when crouched/alerted/pulsing; hidden in QA/menu)
+        // Compact Crimson Stealth HUD pill (below top compass, zero HUD overlap)
         _hudPill.Update(
             CurrentStance, _visualRadiusM, CurrentSurface,
             SuspiciousZombieCount, AlertedZombieCount, _music.CurrentState,
-            isPlaying, hideHud, _gunshotPulseSec > 0f);
+            isPlaying, suppressHud, _gunshotPulseSec > 0f, dt, _transitionKind, pulse01);
     }
 
     public SurfaceType SampleSurfaceAt(Vector3 pos)
@@ -214,104 +229,43 @@ public sealed class GodotStealthAndAdaptiveAudioSystem
         LastRoutedSurface = surf;
         RoutedFootstepCount++;
         if (prof.NoiseMultiplier >= 1.2f || CurrentStance == PlayerStance.Sprinting)
-            EmitNoisePulse(StealthModel.NoiseRadius(CurrentStance) * prof.NoiseMultiplier, isGunshot: false);
+            EmitNoisePulse(StealthModel.ComputeEffectiveNoiseRadius(CurrentStance, surf, isMoving: true), isGunshot: false);
         return routed;
     }
 
     public StealthAudioSelfTestResult RunSelfTest() => RunHeadlessSelfTest();
 
-    public StealthAudioSelfTestResult RunHeadlessSelfTest()
+    private void TriggerStealthTransition(StealthTransitionKind kind)
     {
-        // 1) Crouch noise reduction + 3D ring visibility gating (crouched=shown, standing/QA=hidden, shadowless)
-        float cr = StealthModel.NoiseRadius(PlayerStance.Crouched);
-        float wk = StealthModel.NoiseRadius(PlayerStance.Standing);
-        float sp = StealthModel.NoiseRadius(PlayerStance.Sprinting);
-        bool crouchNoiseOk = cr < wk && wk < sp
-            && Mathf.IsEqualApprox(cr, 2.5f) && Mathf.IsEqualApprox(wk, 7.5f) && Mathf.IsEqualApprox(sp, 18f);
+        _transitionKind = kind;
+        _transitionDurationSec = kind == StealthTransitionKind.Spotted ? 0.65f : 0.55f;
+        _transitionPulseSec = _transitionDurationSec;
+        _hudPill.TriggerTransitionPulse(kind);
+    }
 
-        SetStance(PlayerStance.Crouched);
-        var crouchLv1Speed = GetStealthMoveSpeedMultiplier(1);
-        var crouchLv50Speed = GetStealthMoveSpeedMultiplier(50);
-        var crouchLv100Speed = GetStealthMoveSpeedMultiplier(100);
-        var crouchApiOk = IsCrouched
-            && crouchLv1Speed < 0.50f && crouchLv1Speed >= 0.40f
-            && crouchLv50Speed > crouchLv1Speed && crouchLv50Speed < crouchLv100Speed
-            && crouchLv100Speed >= 0.99f
-            && GetStealthCrouchPelvisDropM() >= 0.33f
-            && GetPreferredStealthClipHint(isMoving: true) == "Crouch_Fwd"
-            && GetPreferredStealthClipHint(isMoving: false) == "Crouch_Idle";
-        EmitNoisePulse(14f, isGunshot: true);
-        _renderer.SyncNoiseRing(Vector3.Zero, 14f, showRing: true, gunshotPulse: true, echoPhase01: 0.4f, clockSec: 1f);
-        bool ringShown = _host == null || (_renderer.IsRingVisible && _renderer.RingVisibleInstances >= 48 && _renderer.AllShadowless);
-        _renderer.SyncNoiseRing(Vector3.Zero, 7.5f, showRing: false, gunshotPulse: false, echoPhase01: 0f, clockSec: 1f);
-        bool ringHidden = _host == null || (!_renderer.IsRingVisible && _renderer.RingVisibleInstances == 0);
-        crouchNoiseOk &= crouchApiOk && ringShown && ringHidden;
+    private void StepTransitionPulse(float dt)
+    {
+        var cur = AlertedZombieCount > 0 ? AlertState.Alerted
+            : SuspiciousZombieCount > 0 ? AlertState.Suspicious
+            : AlertState.Unaware;
 
-        // 2) Vision cone + hearing + '?'/'!' suspicion pip transitions & 1-draw MultiMesh emission
-        var z = new ZombiePerception();
-        bool seesFront = z.CanSee(Vector3.Zero, Vector3.Forward, new Vector3(0, 0, -5), 1f);
-        bool missesBack = !z.CanSee(Vector3.Zero, Vector3.Forward, new Vector3(0, 0, 5), 1f);
-        bool missesSide = !z.CanSee(Vector3.Zero, Vector3.Forward, new Vector3(10, 0, 0), 1f);
-        bool crouchHides = !z.CanSee(Vector3.Zero, Vector3.Forward, new Vector3(0, 0, -12), StealthModel.DetectionRangeMul(PlayerStance.Crouched));
-        bool hearsWalk = z.CanHear(Vector3.Zero, new Vector3(0, 0, 5), wk);
-        bool missesCrouch = !z.CanHear(Vector3.Zero, new Vector3(0, 0, 5), cr);
-        var stSusp = z.StepAwareness(seen: false, heard: true, chasingHint: false, dt: 0.5f);
-        var stAlert = z.StepAwareness(seen: true, heard: true, chasingHint: false, dt: 0.8f);
-        var testPips = new[]
-        {
-            new AlertedZombiePip(1, new Vector3(4, 0, 0), AlertState.Suspicious, 0.45f),
-            new AlertedZombiePip(2, new Vector3(-4, 0, 0), AlertState.Alerted, 0.95f)
-        };
-        _renderer.SyncAwarenessPips(testPips, showPips: true, camYawRad: 0f, clockSec: 1f);
-        bool pipsOk = stSusp == AlertState.Suspicious && stAlert == AlertState.Alerted
-            && (_host == null || (_renderer.PipVisibleInstances >= 6 && _renderer.AllShadowless));
-        _renderer.SyncAwarenessPips(Array.Empty<AlertedZombiePip>(), showPips: false, camYawRad: 0f, clockSec: 1f);
-        bool visionConeOk = seesFront && missesBack && missesSide && crouchHides && hearsWalk && missesCrouch && pipsOk;
+        if (cur == AlertState.Alerted && _prevAggregateAlert != AlertState.Alerted)
+            TriggerStealthTransition(StealthTransitionKind.Spotted);
+        else if (cur == AlertState.Unaware && _prevAggregateAlert != AlertState.Unaware)
+            TriggerStealthTransition(StealthTransitionKind.Hidden);
+        else if (cur == AlertState.Suspicious && _prevAggregateAlert == AlertState.Unaware)
+            TriggerStealthTransition(StealthTransitionKind.Caution);
+        else if (_transitionPulseSec > 0f)
+            _transitionPulseSec = MathF.Max(0f, _transitionPulseSec - dt);
 
-        // 3) All 6 distinct surfaces (Asphalt, Grass, Dirt, Wood, Metal, Water) classified & routed via GodotAudioBridge
-        var surfaces = new HashSet<SurfaceType>
-        {
-            StealthModel.ClassifySurface(false, false, true, false, false),  // Asphalt
-            StealthModel.ClassifySurface(false, false, false, false, false), // Grass
-            StealthModel.ClassifySurface(false, false, true, true, false),   // Dirt
-            StealthModel.ClassifySurface(true, false, false, false, false),  // Wood
-            StealthModel.ClassifySurface(false, false, false, false, true),  // Metal
-            StealthModel.ClassifySurface(false, true, false, false, false),  // Water
-        };
-        int stepsBefore = RoutedFootstepCount;
-        foreach (var s in surfaces) RouteFootstep(Vector3.Zero, s);
-        bool footstepRouteOk = surfaces.Count == StealthModel.SurfaceCount && RoutedFootstepCount == stepsBefore + StealthModel.SurfaceCount;
+        _prevAggregateAlert = cur;
+    }
 
-        // 4) Adaptive music dB crossfade Calm -> Tension -> Combat -> Horde + compact HUD pill gating
-        bool musicLadder =
-            StealthModel.SelectMusic(0, 999f, 0f) == MusicState.Calm &&
-            StealthModel.SelectMusic(0, 999f, 0.4f) == MusicState.Tension &&
-            StealthModel.SelectMusic(2, 8f, 0.4f) == MusicState.Combat &&
-            StealthModel.SelectMusic(7, 5f, 0.9f) == MusicState.Horde;
-        var xf = new GodotAdaptiveMusicCrossfader();
-        xf.Step(MusicState.Tension, 1.0f, allowPlayback: false, immediateHoldBypass: true);
-        xf.Step(MusicState.Combat, 1.0f, allowPlayback: false, immediateHoldBypass: true);
-        xf.Step(MusicState.Horde, 1.5f, allowPlayback: false, immediateHoldBypass: true);
-        bool dbCrossfadeOk = xf.CurrentState == MusicState.Horde && xf.GainsDb.HordeDb > -14f && xf.GainsDb.CalmDb < -28f;
-
-        _hudPill.Update(PlayerStance.Crouched, 2.5f, SurfaceType.Grass, 1, 0, MusicState.Tension, isPlaying: true, hideHud: false, activePulse: false);
-        bool pillShown = _host == null || _hudPill.IsVisible;
-        _hudPill.Update(PlayerStance.Standing, 7.5f, SurfaceType.Asphalt, 0, 0, MusicState.Calm, isPlaying: true, hideHud: true, activePulse: false);
-        bool pillHiddenQa = _host == null || !_hudPill.IsVisible;
-        bool musicStatesOk = musicLadder && dbCrossfadeOk && pillShown && pillHiddenQa;
-
-        // Clean state reset after self-test + verify standing crouch reset
-        SetStance(PlayerStance.Standing);
-        crouchNoiseOk &= !IsCrouched
-            && Mathf.IsEqualApprox(GetStealthMoveSpeedMultiplier(1), 1.0f)
-            && Mathf.IsEqualApprox(GetStealthCrouchPelvisDropM(), 0f)
-            && GetPreferredStealthClipHint(isMoving: true).Length == 0;
-        _pulseRadiusM = 0f;
-        _gunshotPulseSec = 0f;
-        _music.ResetToCalm();
-
-        bool ok = crouchNoiseOk && visionConeOk && footstepRouteOk && musicStatesOk;
-        return new StealthAudioSelfTestResult(ok, crouchNoiseOk, visionConeOk, surfaces.Count, musicStatesOk);
+    private bool ShouldSuppressStealthHud()
+    {
+        if (_host?.Subsystems?.GameplaySystem is not GodotPlaytestController pt) return false;
+        return pt.IsMenuActive || pt.IsBuildModeActive || pt.DriveController?.IsActive == true
+            || pt.CrimsonUi?.ActivePanelIndex >= 0 || pt.DiagHelp?.IsControlsOpen == true || pt.RedPen?.IsOpen == true;
     }
 
     private void SyncDynamicStanceAndGunshots(float playerSpeed)
@@ -320,7 +274,7 @@ public sealed class GodotStealthAndAdaptiveAudioSystem
             CurrentStance = playerSpeed >= 5.2f ? PlayerStance.Sprinting : PlayerStance.Standing;
 
         var projCount = _host?.Ballistics?.ActiveProjectileCount ?? 0;
-        if (projCount > _prevProjectileCount) EmitNoisePulse(20f, isGunshot: true);
+        if (projCount > _prevProjectileCount) EmitNoisePulse(StealthModel.GunshotNoiseRadiusM, isGunshot: true);
         _prevProjectileCount = projCount;
     }
 
@@ -404,15 +358,13 @@ public sealed class GodotStealthAndAdaptiveAudioSystem
     private bool IsNearMetalStructure(Vector3 pos)
     {
         var outposts = _host?.FactionsWanted?.Outposts;
-        if (outposts != null)
+        if (outposts == null) return false;
+        for (var i = 0; i < outposts.Count; i++)
         {
-            for (var i = 0; i < outposts.Count; i++)
-            {
-                var c = outposts[i].CenterXZ;
-                var dx = pos.X - (c.X - 6.5f);
-                var dz = pos.Z - (c.Y - 5.2f);
-                if (dx * dx + dz * dz <= 18f) return true; // military hangar/fuel tank metal pad
-            }
+            var c = outposts[i].CenterXZ;
+            var dx = pos.X - (c.X - 6.5f);
+            var dz = pos.Z - (c.Y - 5.2f);
+            if (dx * dx + dz * dz <= 18f) return true;
         }
         return false;
     }

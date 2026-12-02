@@ -14,7 +14,7 @@ namespace Zombera.GodotSpike
     public sealed class GodotLootContainerVisuals
     {
         public const int MaxVisibleContainers = 64;
-        public const float HighlightRangeM = 3.2f;
+        public const float HighlightRangeM = GodotWorldLootSystem.DefaultInteractRadiusM;
         private const float OpenLidAngleRad = 1.18f; // ~68 degrees hinged back
 
         private static readonly Aabb WorldBoundsAabb = new(new Vector3(-20000f, -500f, -20000f), new Vector3(40000f, 3000f, 40000f));
@@ -59,7 +59,9 @@ namespace Zombera.GodotSpike
         public float GetLidAngleRad(string containerId) =>
             !string.IsNullOrEmpty(containerId) && _lidAngles.TryGetValue(containerId, out var a) ? a : 0f;
 
-        public void Update(float dt, Vector3 focusPos, IReadOnlyList<WorldLootContainer> containers, string openContainerId)
+        public void Update(
+            float dt, Vector3 focusPos, IReadOnlyList<WorldLootContainer> containers, string openContainerId,
+            int playerBuildingIndex = -2)
         {
             if (containers == null || _rimMm == null || _lidMm == null) return;
             _shimmerClock += Math.Clamp(dt, 0f, 0.10f);
@@ -73,10 +75,12 @@ namespace Zombera.GodotSpike
             {
                 var c = containers[i];
                 var isCurrentlyOpen = !string.IsNullOrEmpty(openContainerId) && c.Id == openContainerId;
+                if (!isCurrentlyOpen && playerBuildingIndex != -2 && c.BuildingIndex >= 0 && c.BuildingIndex != playerBuildingIndex)
+                    continue;
                 var dx = c.WorldPos.X - focusPos.X;
                 var dz = c.WorldPos.Z - focusPos.Z;
                 var dSq = dx * dx + dz * dz;
-                if (!isCurrentlyOpen && (dSq > maxRangeSq || MathF.Abs(c.WorldPos.Y - focusPos.Y) > 3.6f)) continue;
+                if (!isCurrentlyOpen && (dSq > maxRangeSq || MathF.Abs(c.WorldPos.Y - focusPos.Y) > 2.4f)) continue;
 
                 var isEmpty = c.LootGenerated && (c.Container == null || c.Container.Contents.Count == 0);
                 var wasOpened = _openedOnce.Contains(c.Id) || isCurrentlyOpen;
