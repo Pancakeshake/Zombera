@@ -39,12 +39,13 @@ void fragment() {
 	float frame = smoothstep(0.35, 0.65, UV.x) * (1.0 - glass);
 	albedo *= mix(1.0, 0.45, frame);
 	// Per-bay interior shadow depth (float32-safe wrapped world hash), vertical sky gradient, diagonal glint.
-	float g_interior = mix(0.55, 0.72, hash31(floor(mod(v_wpos.xz, 256.0) / 3.1)));
+	float g_interior = mix(0.55, 0.72, hash31(vec3(floor(mod(v_wpos.xz, 256.0) / 3.1), 3.7)));
 	float g_vgrad = fract(v_wpos.y * 1.1);
 	float g_fres = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 4.0);
 	float g_glint = smoothstep(0.6, 1.0, g_vgrad) * fract((mod(v_wpos.x, 256.0) + v_wpos.y) * 0.21);
+	float g_day = 1.0 - night_windows;
 	vec3 g_sky = mix(vec3(0.30, 0.38, 0.52), vec3(0.78, 0.84, 0.95), g_vgrad);
-	vec3 g_albedo = albedo * g_interior + g_sky * (g_fres * 0.6 + 0.12) + vec3(1.0, 0.92, 0.72) * g_glint * 0.25;
+	vec3 g_albedo = albedo * g_interior + (g_sky * (g_fres * 0.6 + 0.12) + vec3(1.0, 0.92, 0.72) * g_glint * 0.25) * g_day;
 	albedo = mix(albedo, g_albedo, glass);
 	rough = mix(rough, 0.08, glass);
 	metal = mix(metal, 0.15, glass);
