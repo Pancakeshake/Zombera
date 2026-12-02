@@ -39,6 +39,8 @@ namespace Zombera.GodotSpike
         private float _currentSpeed;
         private float _lungeTimer;
         private float _scentPulseClock;
+        private float _visualYaw;
+        private bool _visualYawInitialized;
 
         public K9DogEntity Dog { get; } = new();
         public bool LoadedGlb => _loadedGlb;
@@ -65,7 +67,16 @@ namespace Zombera.GodotSpike
             _recentAttacks.Clear();
             if (Dog.BarkCooldownSec > 0f) Dog.BarkCooldownSec = MathF.Max(0f, Dog.BarkCooldownSec - clampedDt);
             if (Dog.BiteCooldownSec > 0f) Dog.BiteCooldownSec = MathF.Max(0f, Dog.BiteCooldownSec - clampedDt);
-            StepOrderBehavior(clampedDt, ResolvePlayerPosition(), _host.LastFrame?.Zombies);
+            var playerPos = ResolvePlayerPosition();
+            if (Dog.Order == K9Order.Follow && HorizontalDist(Dog.Position, playerPos) > 36f)
+            {
+                var snapX = playerPos.X - 1.8f;
+                var snapZ = playerPos.Z - 1.4f;
+                Dog.Position = new Vector3(snapX, SampleGroundY(snapX, snapZ), snapZ);
+                _currentSpeed = 0f;
+            }
+            StepOrderBehavior(clampedDt, playerPos, _host.LastFrame?.Zombies);
+            Dog.Position = new Vector3(Dog.Position.X, SampleGroundY(Dog.Position.X, Dog.Position.Z), Dog.Position.Z);
             SyncVisuals(clampedDt);
         }
 
@@ -292,31 +303,44 @@ namespace Zombera.GodotSpike
         private void SyncVisuals(float dt)
         {
             if (_root == null) return;
-            _root.Position = Dog.Position;
             _scentPulseClock += dt;
             if (_lungeTimer > 0f) _lungeTimer = MathF.Max(0f, _lungeTimer - dt);
             if (_currentSpeed > 0.15f) Dog.StridePhase += dt * (6.0f + _currentSpeed * 1.4f);
             else Dog.StridePhase += dt * 2.2f;
 
+            if (!_visualYawInitialized || dt <= 0f) { _visualYaw = Dog.Yaw; _visualYawInitialized = true; }
+            else _visualYaw = LerpAngle(_visualYaw, Dog.Yaw, 1f - MathF.Exp(-10f * dt));
+
+            // Sample front/rear paw ground heights on WalkableSurface so paws stay flush above raised asphalt/curbs/slopes (zero sinking, zero roll).
+            var sinY = MathF.Sin(_visualYaw);
+            var cosY = MathF.Cos(_visualYaw);
+            var yCenter = Dog.Position.Y;
+            var yFront = SampleGroundY(Dog.Position.X + sinY * 0.38f, Dog.Position.Z + cosY * 0.38f);
+            var yRear = SampleGroundY(Dog.Position.X - sinY * 0.38f, Dog.Position.Z - cosY * 0.38f);
+            var slopePitch = Math.Clamp(MathF.Atan2(yRear - yFront, 0.76f), -0.24f, 0.24f);
+            var pawLift = Math.Clamp(MathF.Max(0f, MathF.Max(yFront, yRear) - yCenter - 0.04f) + 0.02f, 0.02f, 0.22f);
+            _root.Position = new Vector3(Dog.Position.X, yCenter + pawLift, Dog.Position.Z);
+
             var lungeAlpha = _lungeTimer > 0f ? MathF.Sin((_lungeTimer / 0.42f) * MathF.PI) : 0f;
             var guardAlert = Dog.Order == K9Order.Guard && Dog.TargetZombiePos.HasValue;
             var lungeFwd = lungeAlpha * (Dog.Order == K9Order.Attack ? 0.34f : 0.14f);
-            var fwdVec = new Vector3(MathF.Sin(Dog.Yaw) * lungeFwd, 0f, MathF.Cos(Dog.Yaw) * lungeFwd);
+            var fwdVec = new Vector3(sinY * lungeFwd, 0f, cosY * lungeFwd);
 
             if (_loadedGlb)
             {
                 var speedRatio = MathF.Min(1f, _currentSpeed / RunSpeedMps);
-                var bobY = speedRatio > 0.03f ? MathF.Abs(MathF.Sin(Dog.StridePhase)) * (0.03f + 0.06f * speedRatio) : 0f;
-                var postureY = guardAlert ? -0.05f : (lungeAlpha * 0.08f);
-                var pitchX = (speedRatio > 0.03f ? MathF.Sin(Dog.StridePhase * 2f) * 0.055f * speedRatio : 0f)
-                    + (guardAlert ? 0.10f : 0f) - (lungeAlpha * 0.22f);
+                var bobY = speedRatio > 0.03f ? MathF.Abs(MathF.Sin(Dog.StridePhase)) * (0.025f + 0.050f * speedRatio) : 0f;
+                var postureY = guardAlert ? 0f : (lungeAlpha * 0.08f);
+                var animPitch = (speedRatio > 0.03f ? MathF.Sin(Dog.StridePhase * 2f) * 0.045f * speedRatio : 0f)
+                    + (guardAlert ? 0.08f : 0f) - (lungeAlpha * 0.18f);
+                var totalPitch = Math.Clamp(slopePitch + animPitch, -0.28f, 0.28f);
                 _bodyRig.Position = new Vector3(fwdVec.X, MathF.Max(0f, bobY + postureY), fwdVec.Z);
-                _bodyRig.Rotation = new Vector3(pitchX, Dog.Yaw, 0f);
+                _bodyRig.Rotation = new Vector3(totalPitch, _visualYaw, 0f);
             }
             else
             {
                 _bodyRig.Position = fwdVec;
-                _bodyRig.Rotation = new Vector3(guardAlert ? 0.08f : -lungeAlpha * 0.18f, Dog.Yaw, 0f);
+                _bodyRig.Rotation = new Vector3(Math.Clamp(slopePitch + (guardAlert ? 0.08f : -lungeAlpha * 0.18f), -0.28f, 0.28f), _visualYaw, 0f);
                 var legAmp = MathF.Min(0.65f, _currentSpeed * 0.085f);
                 for (var i = 0; i < 4; i++)
                 {
@@ -368,7 +392,20 @@ namespace Zombera.GodotSpike
             return new Vector3(c.X, SampleGroundY(c.X, c.Y), c.Y);
         }
 
-        private float SampleGroundY(float x, float z) => _host?.WorldScene?.Terrain.Sample(x, z) ?? 0f;
+        private float SampleGroundY(float x, float z)
+        {
+            var terrain = _host?.WorldScene?.Terrain;
+            var terrainY = terrain != null ? terrain.Sample(x, z) : 0f;
+            var surface = (_host?.Subsystems?.ActorSystem as GodotRealActorSystem)?.WalkableSurface;
+            return surface != null ? MathF.Max(terrainY, surface.SampleActorGroundY(terrain, x, z)) : terrainY;
+        }
+
+        private static float LerpAngle(float a, float b, float t)
+        {
+            var diff = (b - a + MathF.PI) % (MathF.PI * 2f);
+            if (diff < 0f) diff += MathF.PI * 2f;
+            return a + (diff - MathF.PI) * Math.Clamp(t, 0f, 1f);
+        }
 
         private static GameSimZombieDto FindNearestZombie(Vector3 origin, List<GameSimZombieDto> zombies, float maxRadius)
         {

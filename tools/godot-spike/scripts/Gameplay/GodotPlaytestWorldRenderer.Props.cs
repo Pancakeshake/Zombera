@@ -86,6 +86,7 @@ namespace Zombera.GodotSpike
                 _parkedVehicleLabel.Text = $"{v.VehicleClass.ToUpperInvariant()} ({v.FuelPct}% FUEL)";
                 _parkedVehicleLabel.Visible = _host?.HideHud != true;
             }
+            driveCtrl?.EnsureCollisionContext(_host?.AssetPaths?.SceneJsonPath, _host?.WorldScene?.Buildings);
             driveCtrl?.RegisterParkedVehicle(pos, v.YawRad);
             SuppressDuplicateG34VehicleVisual();
         }
@@ -122,6 +123,7 @@ namespace Zombera.GodotSpike
 
         public void ApplyDrivenPose(GodotMountedDrivingController drive)
         {
+            drive?.EnsureCollisionContext(_host?.AssetPaths?.SceneJsonPath, _host?.WorldScene?.Buildings);
             SuppressDuplicateG34VehicleVisual();
             _externalDriveActive = drive != null && drive.IsActive;
             if (drive != null && drive.ShouldHideSeatedPlayer) { ApplyActiveCarPose(drive); return; }
@@ -155,8 +157,9 @@ namespace Zombera.GodotSpike
 
             var g34 = _host?.VehiclePhysics?.State;
             if (g34 == null) return;
-            g34.Kinematics.X = pos.X; g34.Kinematics.Z = pos.Z;
-            g34.Kinematics.Yaw = drive.YawRad; g34.Kinematics.ForwardSpeed = drive.SpeedMps; g34.WorldY = pos.Y;
+            g34.Kinematics.X = pos.X; g34.Kinematics.Z = pos.Z; g34.Kinematics.Yaw = drive.YawRad; g34.WorldY = pos.Y;
+            g34.Kinematics.ForwardSpeed = Math.Clamp(drive.SpeedMps, -6f, drive.IsNearBuildingOrColliding ? 8.0f : 10.8f);
+            g34.Kinematics.LateralSpeed = 0f;
         }
 
         private void HandleCarExitTransition(GodotMountedDrivingController drive)
