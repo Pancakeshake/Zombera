@@ -151,7 +151,7 @@ void fragment() {
 	float wet = rain_wetness * roof;
 	albedo *= mix(1.0, 0.55, wet);
 	rough = mix(rough, mix(0.28, 0.15, hash31(floor(mod(v_wpos, 256.0) / 2.3))), wet);
-	ALBEDO = albedo;
+	ALBEDO = clamp(albedo, vec3(0.0), vec3(0.92));
 	ROUGHNESS = rough;
 	METALLIC = metal;
 	SPECULAR = mix(0.5, 0.92, glass);

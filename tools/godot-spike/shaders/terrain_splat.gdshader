@@ -46,6 +46,18 @@ float triplanar_rock(vec3 pw, vec3 n, float m) {
 	return x * w.x + y * w.y + z * w.z;
 }
 
+// MicroSplat-style height blend: sharpens a linear weight `t` (0..1 toward B) by each layer's heightfield
+// (reusing the already-computed mid/micro/strata/macro noise — zero extra octaves) so the taller surface
+// punches crisply through the seam: grass tufts poke through dirt/sand, rock strata ledges through grass.
+float height_blend(float t, float hA, float hB, float contrast) {
+	float a = hA + (1.0 - t);
+	float b = hB + t;
+	float m = max(a, b) - contrast;
+	float wa = max(a - m, 0.0);
+	float wb = max(b - m, 0.0);
+	return wb / (wa + wb + 1e-5);
+}
+
 void vertex() { v_world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; v_world_norm = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz); }
 
 void fragment() {
@@ -96,7 +108,7 @@ void fragment() {
 		fcol *= mix(1.0, crest_tone, crest_hi);
 		EMISSION = far_sunlit * (sunlit * 0.10);
 		fcol *= mix(1.0, 0.68, wetness * 0.65);
-		ALBEDO = fcol;
+		ALBEDO = clamp(fcol, vec3(0.0), vec3(0.92));
 		ROUGHNESS = mix(0.90, 0.55, wetness * 0.65);
 		SPECULAR = 0.20;
 	} else {
@@ -124,12 +136,12 @@ void fragment() {
 		grass = mix(grass, grass_dry, smoothstep(0.52, 0.16, biome) * 0.70);
 		grass *= 0.86 + 0.26 * mid + 0.06 * micro;
 		grass = mix(grass, dirt_color * (0.9 + 0.2 * macro), smoothstep(0.04, 0.14, slope) * 0.40);
-		vec3 col = mix(grass, dirt_color * (0.85 + 0.3 * mid), dirt_mask * 0.72);
+		vec3 col = mix(grass, dirt_color * (0.85 + 0.3 * mid), height_blend(dirt_mask * 0.72, mid, macro, 0.25));
 		// Crisper cliff strata: a sharper second octave bands the triplanar rock.
 		float strata = triplanar_rock(mod(v_world_pos, 256.0), v_world_norm, 1.0);
 		float bands = triplanar_rock(mod(v_world_pos, 256.0), v_world_norm, 3.0);
 		vec3 rock = rock_color * (0.60 + 0.55 * strata + 0.20 * bands * bands);
-		col = mix(col, rock, rock_mask);
+		col = mix(col, rock, height_blend(rock_mask, mid, strata, 0.22));
 		// S1-PASS5: cool moss/olive lichen pockets tucked into shaded upward-angled rock shelves (not sheer faces).
 		float moss = rock_mask * smoothstep(0.2, 0.65, v_world_norm.y) * smoothstep(0.45, 0.75, fbm_tile(u * 9.0 + 4.0, vec2(9.0)));
 		col = mix(col, vec3(0.16, 0.22, 0.12), moss * 0.45);
@@ -143,7 +155,7 @@ void fragment() {
 		vec3 peak_rock = alpine_rock * (0.55 + 0.60 * strata + 0.28 * bands);
 		float crag_mask = smoothstep(0.28, 0.68, alpine * 0.75 + slope * 1.15 + (strata - 0.5) * 0.35);
 		col = mix(col, mix(treeline, peak_rock, crag_mask), alpine * 0.88);
-		col = mix(col, sand_color * (0.9 + 0.2 * micro), sand_mask * (1.0 - rock_mask));
+		col = mix(col, sand_color * (0.9 + 0.2 * micro), height_blend(sand_mask * (1.0 - rock_mask), mid, micro, 0.30));
 		col *= 0.92 + 0.16 * micro;
 		// Crevice AO: steep rock faces and valley gullies sink their strata creases into soft contact shadow.
 		float crevice = smoothstep(0.34, 0.62, slope) * (1.0 - smoothstep(0.34, 0.52, strata));
@@ -177,7 +189,7 @@ void fragment() {
 		float grazeV = 1.0 - clamp(dot(normalize(v_world_norm), normalize(CAMERA_POSITION_WORLD - v_world_pos)), 0.0, 1.0);
 		float grassDry = (1.0 - rock_mask) * (1.0 - sand_mask) * smoothstep(0.52, 0.16, biome);
 		col += vec3(0.05, 0.045, 0.02) * pow(grazeV, 3.0) * grassDry;
-		ALBEDO = col;
+		ALBEDO = clamp(col, vec3(0.0), vec3(0.92));
 		ROUGHNESS = mix(mix(0.96, 0.80, max(rock_mask, alpine * 0.65)), 0.18, max(wet * 0.8, puddle));
 		ROUGHNESS = mix(ROUGHNESS, 0.04, puddle);
 		SPECULAR = mix(0.25, 0.65, max(wet, puddle));
