@@ -152,6 +152,9 @@ void fragment() {
 		float cliffFace = smoothstep(0.45, 0.62, slope);
 		float strataBand = 0.5 + 0.5 * sin(v_world_pos.y * 2.3 + strata * 4.0);
 		col = mix(col, col * mix(vec3(0.84, 0.80, 0.74), vec3(1.05, 1.02, 0.98), smoothstep(0.35, 0.65, strataBand)), cliffFace * 0.5);
+		// S1-PASS14: warm ochre vs charcoal mineral seam banding along smooth fbm strata on steep cliff faces (slope > 0.45, zero speckle).
+		float seamTone = smoothstep(0.38, 0.62, fbm_tile(u * 16.0 + 9.0, vec2(16.0)) + (strata - 0.5) * 0.30);
+		col = mix(col, col * mix(vec3(1.10, 1.00, 0.80), vec3(0.72, 0.70, 0.68), seamTone), cliffFace * 0.32);
 		// S1-PASS5: cool moss/olive lichen pockets tucked into shaded upward-angled rock shelves (not sheer faces).
 		float moss = rock_mask * smoothstep(0.2, 0.65, v_world_norm.y) * smoothstep(0.45, 0.75, fbm_tile(u * 9.0 + 4.0, vec2(9.0)));
 		col = mix(col, vec3(0.16, 0.22, 0.12), moss * 0.45);
@@ -212,6 +215,8 @@ void fragment() {
 		ROUGHNESS = mix(ROUGHNESS, 0.04, puddle);
 		// S1-PASS10: damp sand at the waterline keeps a matte-satin 0.38..0.55, not a glassy puddle.
 		ROUGHNESS = mix(ROUGHNESS, clamp(0.55 - shoreWet * 0.17, 0.38, 0.55), shoreWet);
+		// S1-PASS14: rained cliff rock/soil softens to a damp satin 0.42..0.60 (wetness > 0.1) while dry ground stays earthy matte 0.78..0.96.
+		ROUGHNESS = mix(ROUGHNESS, clamp(0.60 - wetness * 0.18, 0.42, 0.60), cliffFace * smoothstep(0.1, 0.5, wetness));
 		SPECULAR = mix(0.25, 0.65, max(wet, puddle));
 		// Tactile tangent-free micro-relief: perturb the shading normal from the aggregate heightfield via screen-space
 		// derivatives (no tangent/UV needed) so grass tufts, gravel grain and cliff ledges catch raking sunlight.

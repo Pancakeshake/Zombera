@@ -108,6 +108,11 @@ void fragment() {
 		float streak = smoothstep(0.55, 1.0, hash31(vec3(floor(mod(v_wpos.xz, 256.0) * 6.0), 2.0)));
 		albedo *= 1.0 - smoothstep(2.6, 4.2, v_localY) * streak * 0.10; // eave weathering streaks
 		albedo *= 1.0 - smoothstep(3.2, 4.6, v_localY) * 0.12; // S1-PASS4: roof-eave overhang contact shadow on top wall edge
+		// S1-PASS14: soft rain-drip shadow hanging directly beneath each window band (per-cell g_cell.y just under the
+		// sill), patchy along a smooth wrapped horizontal wave so facades read handcrafted & grounded (subtle +/-4%).
+		float dripBand = smoothstep(0.30, 0.20, g_cell.y) * smoothstep(0.02, 0.14, g_cell.y);
+		float dripWave = 0.5 + 0.5 * sin(mod(v_wpos.x, 256.0) * 7.0 + mod(v_wpos.z, 256.0) * 3.0);
+		albedo *= 1.0 - dripBand * smoothstep(0.45, 0.85, dripWave) * 0.04;
 		// S1-PASS5: rain-wet darkening on exposed upper walls when wet (upper storey catches the rain, base stays sheltered).
 		float wetWall = rain_wetness * smoothstep(1.5, 3.2, v_localY);
 		albedo *= 1.0 - wetWall * 0.25;
