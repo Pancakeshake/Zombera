@@ -18,17 +18,20 @@ namespace Zombera.GodotSpike
                 InitialVelocityMin = 24f,
                 InitialVelocityMax = 32f,
                 Gravity = new Vector3(0f, -12f, 0f),
+                // Per-streak length/depth variation so mid-distance rainfall reads as a dense storm (07 #13).
+                ScaleMin = 0.7f,
+                ScaleMax = 1.5f,
             };
             var streak = new BoxMesh { Size = new Vector3(0.03f, 0.9f, 0.03f) };
             streak.Material = new StandardMaterial3D
             {
-                AlbedoColor = new Color(0.45f, 0.52f, 0.60f, 0.23f),
+                AlbedoColor = new Color(0.45f, 0.52f, 0.60f, 0.27f),
                 Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
                 ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
             };
             return Add(parent, new GpuParticles3D
             {
-                Name = "StormRain", Amount = 3000, Lifetime = 1.3f, ProcessMaterial = proc, DrawPass1 = streak,
+                Name = "StormRain", Amount = 4800, Lifetime = 1.3f, ProcessMaterial = proc, DrawPass1 = streak,
                 VisibilityAabb = new Aabb(new Vector3(-90f, -45f, -90f), new Vector3(180f, 60f, 180f)),
             });
         }

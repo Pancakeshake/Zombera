@@ -15,6 +15,7 @@ uniform float use_vertex_color = 1.0; // 1 for VertexColorUseAsAlbedo MultiMeshe
 
 varying vec3 v_wpos;
 varying vec3 v_wnorm;
+varying float v_locY;
 
 float hash21(vec2 p) {
 	vec3 p3 = fract(vec3(p.xyx) * 0.1031);
@@ -52,6 +53,8 @@ float pfbm(vec2 p, float period) {
 void vertex() {
 	v_wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	v_wnorm = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
+	// shortcut: object-local height assumes plinth mesh origin sits at its base; upgrade if a base-Y uniform arrives.
+	v_locY = VERTEX.y;
 }
 
 void fragment() {
@@ -77,12 +80,14 @@ void fragment() {
 	float faceV = 1.0 - smoothstep(0.42, 0.5, abs(v_wnorm.y));
 	if (faceV > 0.001) {
 		float hpos = w.x + w.y; // horizontal run along world X+Z (already wrapped mod 256.0)
-		float vJoint = smoothstep(0.045, 0.0, abs(fract(hpos / 1.8) - 0.5)); // panel control joints every 1.8 m
+		float vJoint = smoothstep(0.055, 0.0, abs(fract(hpos / 1.45) - 0.5)); // crisper formwork joints every 1.45 m (02 #3)
 		// shortcut: lift bands repeat every 2 m of height, not keyed to the plinth top (shader can't know top Y);
 		// upgrade if plinth height reaches the shader as a uniform.
 		float lift = smoothstep(0.03, 0.0, abs(fract(v_wpos.y * 0.5) - 0.5));
 		float fgrain = pfbm(vec2(hpos, v_wpos.y) * 6.0, 256.0) - 0.5; // fine aggregate grain, varies with height
-		col *= 1.0 + faceV * (fgrain * 0.12 - (vJoint + lift) * 0.12);
+		// Crisp darker damp/weathering line along the bottom 0.18 m where the plinth meets the sidewalk (02 #3).
+		float dampBase = 1.0 - smoothstep(0.0, 0.18, v_locY);
+		col *= 1.0 + faceV * (fgrain * 0.12 - vJoint * 0.18 - lift * 0.11 - dampBase * 0.16);
 		rough = mix(rough, clamp(0.87 + fgrain * 0.14, 0.80, 0.94), faceV);
 	}
 
