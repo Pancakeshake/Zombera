@@ -53,7 +53,7 @@ namespace Zombera.GodotSpike.Crowd
         private readonly GodotSimdHordeFlowField _flow = new(MaxMegaZombies);
         private readonly GodotWalkableSurfaceSampler _surface = new();
         private readonly float[] _buffer = new float[MaxMegaZombies * FloatsPerInstance];
-        private readonly float[] _yaw = new float[MaxMegaZombies], _scaleXZ = new float[MaxMegaZombies], _scaleY = new float[MaxMegaZombies];
+        private readonly float[] _scaleXZ = new float[MaxMegaZombies], _scaleY = new float[MaxMegaZombies];
         private readonly Color[] _tints = new Color[MaxMegaZombies];
 
         private Node3D _worldRoot;
@@ -110,7 +110,24 @@ namespace Zombera.GodotSpike.Crowd
         public MegaHordeStatusDto TriggerNoiseLure(float worldX, float worldZ)
         {
             _goalX = worldX; _goalZ = worldZ; LureCount++;
-            if (_arenaReady) RebuildGoalFlow(worldX, worldZ);
+            if (_arenaReady)
+            {
+                var t0 = Stopwatch.GetTimestamp();
+                _flow.NotifyNoiseStimulus(worldX, worldZ);
+                LastFlowRebuildMs = (Stopwatch.GetTimestamp() - t0) * 1000.0 / Stopwatch.Frequency;
+            }
+            return GetStatus();
+        }
+
+        public MegaHordeStatusDto SetPreyAlert(float worldX, float worldZ, float sightRangeM = 18f)
+        {
+            _goalX = worldX; _goalZ = worldZ;
+            if (_arenaReady)
+            {
+                var t0 = Stopwatch.GetTimestamp();
+                _flow.SetPreyAlertPosition(worldX, worldZ, sightRangeM, immediateFrontRow: true);
+                LastFlowRebuildMs = (Stopwatch.GetTimestamp() - t0) * 1000.0 / Stopwatch.Frequency;
+            }
             return GetStatus();
         }
 
@@ -142,9 +159,10 @@ namespace Zombera.GodotSpike.Crowd
                 var postCheck = _flow.ComputePositionChecksum();
                 var lureOk = MathF.Abs(_flow.GoalX - lureX) < 0.01f && MathF.Abs(_flow.GoalZ - lureZ) < 0.01f
                     && MathF.Abs(postCheck - preCheck) > 0.01f;
+                var habits = GodotRealisticMovementHabits.RunAndLogHeadlessSelfTest();
                 return new MegaHordeSmokeResult
                 {
-                    Ok = ActiveCount == count && lureOk, Active = count,
+                    Ok = ActiveCount == count && lureOk && habits.Ok, Active = count,
                     StepMs = Math.Round(LastSimdStepMs, 3), UploadMs = Math.Round(LastUploadMs, 3), LureOk = lureOk
                 };
             }
@@ -211,20 +229,40 @@ namespace Zombera.GodotSpike.Crowd
         {
             var count = ActiveCount; var terrain = _scene?.Terrain;
             float[] posX = _flow.PosX, posZ = _flow.PosZ, velX = _flow.VelX, velZ = _flow.VelZ;
+            float[] yaws = _flow.Yaw, freqs = _flow.GaitFreq, phases = _flow.GaitPhase;
+            float[] lurches = _flow.LurchAmp, limps = _flow.LimpBias;
+            byte[] states = _flow.HabitState;
             var buf = _buffer;
             for (var i = 0; i < count; i++)
             {
                 float x = posX[i], z = posZ[i], vx = velX[i], vz = velZ[i];
-                if (vx * vx + vz * vz > 0.04f) _yaw[i] = MathF.Atan2(vx, vz);
+                var spdRatio = Math.Clamp(MathF.Sqrt(vx * vx + vz * vz) * 0.36f, 0f, 1.35f);
+                var state = (UndeadHabitState)states[i];
+                GodotRealisticMovementHabits.ComputeShamblingLurch(
+                    freqs[i], phases[i], lurches[i], limps[i], timeSec, spdRatio, state,
+                    out _, out _, out var rollLean, out var pitchLean);
+
                 var y = _surface.SampleGroundY(terrain, x, z);
-                var bob = MathF.Abs(MathF.Sin(timeSec * 6.5f + (i & 63) * 0.618f)) * 0.015f;
-                float cy = MathF.Cos(_yaw[i]), sy = MathF.Sin(_yaw[i]), sxz = _scaleXZ[i], syS = _scaleY[i];
+                var bob = MathF.Abs(MathF.Sin(timeSec * freqs[i] * 1.6f + phases[i])) * (0.012f + 0.024f * spdRatio);
+                float yaw = yaws[i], cy = MathF.Cos(yaw), sy = MathF.Sin(yaw);
+                float cz = MathF.Cos(rollLean), sz = MathF.Sin(rollLean);
+                float cx = MathF.Cos(pitchLean), sx = MathF.Sin(pitchLean);
+                float sxz = _scaleXZ[i], syS = _scaleY[i];
                 var col = _tints[i]; var o = i * FloatsPerInstance;
 
-                buf[o + 0] = cy * sxz;  buf[o + 1] = 0f;   buf[o + 2] = sy * sxz;  buf[o + 3] = x;
-                buf[o + 4] = 0f;        buf[o + 5] = syS;  buf[o + 6] = 0f;        buf[o + 7] = y - _bottomY * syS + bob;
-                buf[o + 8] = -sy * sxz; buf[o + 9] = 0f;   buf[o + 10] = cy * sxz; buf[o + 11] = z;
-                buf[o + 12] = col.R;    buf[o + 13] = col.G; buf[o + 14] = col.B;  buf[o + 15] = col.A;
+                buf[o + 0] = cy * cz * sxz;
+                buf[o + 1] = (-cy * sz * cx + sy * sx) * syS;
+                buf[o + 2] = (cy * sz * sx + sy * cx) * sxz;
+                buf[o + 3] = x;
+                buf[o + 4] = sz * sxz;
+                buf[o + 5] = cz * cx * syS;
+                buf[o + 6] = -cz * sx * sxz;
+                buf[o + 7] = y - _bottomY * syS + bob;
+                buf[o + 8] = -sy * cz * sxz;
+                buf[o + 9] = (sy * sz * cx + cy * sx) * syS;
+                buf[o + 10] = (-sy * sz * sx + cy * cx) * sxz;
+                buf[o + 11] = z;
+                buf[o + 12] = col.R; buf[o + 13] = col.G; buf[o + 14] = col.B; buf[o + 15] = col.A;
             }
         }
 

@@ -1,10 +1,12 @@
 // GodotSquadFormationVisuals.cs — Pooled MultiMesh 3D squad selection ground rings (#1-#4:
 // crimson leader ring + warm-gold ally rings, CastShadow=Off, .SrgbToLinear() inline),
-// tactical formation preview pips + connector rails (Hold, Follow, Wedge, Line, Circle),
-// and pulsing 3D ground waypoint beacon synced to RTS move/rally orders & G30 [F4] GPS waypoints.
+// tactical formation preview pips + connector rails, pulsing waypoint beacons, and zero-GC
+// spring-damped squad locomotion polish (yaw-slew inertia, prop/fence/horse avoidance,
+// and idle breathing/weight-shift + watch-sector look-around).
 
 using System;
 using Godot;
+using Zombera.GodotSpike.Crowd;
 using ZomberaOrchHub.WorldSim;
 
 namespace Zombera.GodotSpike
@@ -12,31 +14,39 @@ namespace Zombera.GodotSpike
     public sealed class GodotSquadFormationVisuals
     {
         public const int MaxSquadMembers = 4;
-        private const int MaxBeaconRings = 4;
-        private const float OrderPulseDurationSec = 2.4f;
-        private const float FormationPreviewDurationSec = 2.4f;
+        private const int MaxBeaconRings = 4, MaxFrameObstacles = 48, MaxDynamicObstacles = 16;
+        private const float OrderPulseDurationSec = 2.4f, FormationPreviewDurationSec = 2.4f;
+
+        public struct SquadMotionState
+        {
+            public bool Initialized, AvoidanceActive;
+            public float X, Z, Vx, Vz, YawRad, YawRate, SpeedMps, IdleSeconds, WatchYawOffset, BreathOffsetY, WeightShiftX, TorsoSwayRoll;
+        }
+
+        public readonly record struct SquadSmoothedPose(
+            int SlotIndex, float X, float Z, float YawRad, float SpeedMps,
+            float WatchYawOffset, float BreathOffsetY, float WeightShiftX, float TorsoSwayRoll, bool AvoidanceActive);
 
         private static readonly Aabb WorldBoundsAabb = new(new Vector3(-20000f, -500f, -20000f), new Vector3(40000f, 3000f, 40000f));
-        private static readonly Color LeaderCrimsonRing = new(0.90f, 0.20f, 0.26f, 0.96f);
-        private static readonly Color LeaderCrimsonPulse = new(0.98f, 0.36f, 0.30f, 0.82f);
-        private static readonly Color AllyGoldRing = new(0.95f, 0.72f, 0.22f, 0.82f);
-        private static readonly Color FormationPipColor = new(0.98f, 0.74f, 0.24f, 0.90f);
-        private static readonly Color FormationRailColor = new(0.95f, 0.68f, 0.22f, 0.52f);
-        private static readonly Color WaypointMoveBeacon = new(0.96f, 0.74f, 0.24f, 0.92f);
-        private static readonly Color WaypointAttackBeacon = new(0.94f, 0.22f, 0.28f, 0.94f);
-        private static readonly Color GpsWaypointBeacon = new(0.92f, 0.24f, 0.30f, 0.92f);
+        private static readonly Color LeaderCrimsonRing = new(0.90f, 0.20f, 0.26f, 0.96f), LeaderCrimsonPulse = new(0.98f, 0.36f, 0.30f, 0.82f);
+        private static readonly Color AllyGoldRing = new(0.95f, 0.72f, 0.22f, 0.82f), FormationPipColor = new(0.98f, 0.74f, 0.24f, 0.90f);
+        private static readonly Color FormationRailColor = new(0.95f, 0.68f, 0.22f, 0.52f), WaypointMoveBeacon = new(0.96f, 0.74f, 0.24f, 0.92f);
+        private static readonly Color WaypointAttackBeacon = new(0.94f, 0.22f, 0.28f, 0.94f), GpsWaypointBeacon = new(0.92f, 0.24f, 0.30f, 0.92f);
+        private static readonly float[] SectorBiasRad = { 0f, -0.68f, 0.68f, 2.55f };
 
         private readonly Node3D[] _pipRoots = new Node3D[MaxSquadMembers];
         private readonly MeshInstance3D[] _railMeshes = new MeshInstance3D[MaxSquadMembers];
         private readonly Vector3[] _slotWorldPos = new Vector3[MaxSquadMembers];
+        private readonly SquadMotionState[] _memberMotion = new SquadMotionState[MaxSquadMembers];
+        private readonly MovementObstacleCircle[] _frameObstacles = new MovementObstacleCircle[MaxFrameObstacles];
+        private readonly MovementObstacleCircle[] _dynamicObstacles = new MovementObstacleCircle[MaxDynamicObstacles];
 
         private Node3D _root, _formationRoot;
         private MultiMesh _squadRingsMm, _squadPulseMm, _beaconRingsMm;
         private MeshInstance3D _formationAnchorDisc, _beaconSpire;
         private StandardMaterial3D _pipMat, _railMat, _spireMat;
-
         private bool _hidden, _formationPreviewActive, _orderBeaconAttack, _gpsBeaconActive;
-        private int _selectedSquadIdx, _visibleRingCount;
+        private int _selectedSquadIdx, _visibleRingCount, _frameObstacleCount, _dynamicObstacleCount;
         private string _activeFormation = "Wedge";
         private Vector3 _formationCenter, _orderBeaconPos, _gpsBeaconPos;
         private float _formationYawRad, _formationSpacingM = 3.2f, _animTime, _selectBurstTimer, _orderBeaconTimer, _formationPreviewTimer;
@@ -54,22 +64,14 @@ namespace Zombera.GodotSpike
             _root = new Node3D { Name = "GodotSquadFormationVisuals", Visible = !_hidden };
             parent.AddChild(_root);
 
-            var baseTorus = new TorusMesh { InnerRadius = 0.50f, OuterRadius = 0.66f, Rings = 22, RingSegments = 8 };
-            var pulseTorus = new TorusMesh { InnerRadius = 0.68f, OuterRadius = 0.80f, Rings = 22, RingSegments = 8 };
-            var beaconTorus = new TorusMesh { InnerRadius = 0.56f, OuterRadius = 0.74f, Rings = 24, RingSegments = 8 };
-
-            _squadRingsMm = CreateRingPool("SquadSelectionRingsMM", baseTorus, MaxSquadMembers);
-            _squadPulseMm = CreateRingPool("SquadSelectionPulseMM", pulseTorus, MaxSquadMembers);
-            _beaconRingsMm = CreateRingPool("WaypointBeaconRingsMM", beaconTorus, MaxBeaconRings);
+            _squadRingsMm = CreateRingPool("SquadSelectionRingsMM", new TorusMesh { InnerRadius = 0.50f, OuterRadius = 0.66f, Rings = 22, RingSegments = 8 }, MaxSquadMembers);
+            _squadPulseMm = CreateRingPool("SquadSelectionPulseMM", new TorusMesh { InnerRadius = 0.68f, OuterRadius = 0.80f, Rings = 22, RingSegments = 8 }, MaxSquadMembers);
+            _beaconRingsMm = CreateRingPool("WaypointBeaconRingsMM", new TorusMesh { InnerRadius = 0.56f, OuterRadius = 0.74f, Rings = 24, RingSegments = 8 }, MaxBeaconRings);
 
             _spireMat = MakeUnshadedMat(WaypointMoveBeacon);
-            _beaconSpire = MakeOverlayMesh(
-                "WaypointBeaconSpire",
-                new CylinderMesh { TopRadius = 0.02f, BottomRadius = 0.10f, Height = 1.85f, RadialSegments = 8 },
-                _spireMat);
+            _beaconSpire = MakeOverlayMesh("WaypointBeaconSpire", new CylinderMesh { TopRadius = 0.02f, BottomRadius = 0.10f, Height = 1.85f, RadialSegments = 8 }, _spireMat);
             _beaconSpire.Visible = false;
             _root.AddChild(_beaconSpire);
-
             BuildFormationPreviewNodes();
         }
 
@@ -79,83 +81,113 @@ namespace Zombera.GodotSpike
             if (_root != null && GodotObject.IsInstanceValid(_root)) _root.Visible = !_hidden;
         }
 
-        public void NotifySquadSelected(int squadIdx)
+        public void RegisterDynamicObstacle(float x, float z, float radiusM)
         {
-            _selectedSquadIdx = Math.Clamp(squadIdx, 0, MaxSquadMembers - 1);
-            _selectBurstTimer = 0.85f;
+            if (_dynamicObstacleCount >= MaxDynamicObstacles) return;
+            _dynamicObstacles[_dynamicObstacleCount++] = new MovementObstacleCircle(x, z, Math.Clamp(radiusM, 0.35f, 4.5f));
         }
 
-        public void NotifyWaypointPulse(Vector3 worldPos, bool isAttack = false)
+        public void ClearDynamicObstacles() => _dynamicObstacleCount = 0;
+
+        public bool TryGetSmoothedMemberPose(int squadIdx, out SquadSmoothedPose pose)
         {
-            _orderBeaconPos = worldPos;
-            _orderBeaconAttack = isAttack;
-            _orderBeaconTimer = OrderPulseDurationSec;
+            if ((uint)squadIdx >= MaxSquadMembers || !_memberMotion[squadIdx].Initialized) { pose = default; return false; }
+            var m = _memberMotion[squadIdx];
+            pose = new SquadSmoothedPose(squadIdx, m.X, m.Z, m.YawRad, m.SpeedMps, m.WatchYawOffset, m.BreathOffsetY, m.WeightShiftX, m.TorsoSwayRoll, m.AvoidanceActive);
+            return true;
         }
+
+        public void NotifySquadSelected(int squadIdx) { _selectedSquadIdx = Math.Clamp(squadIdx, 0, MaxSquadMembers - 1); _selectBurstTimer = 0.85f; }
+        public void NotifyWaypointPulse(Vector3 worldPos, bool isAttack = false) { _orderBeaconPos = worldPos; _orderBeaconAttack = isAttack; _orderBeaconTimer = OrderPulseDurationSec; }
 
         public void SyncGpsWaypointBeacon(GodotWaypointSystem waypoint, Func<float, float, float> sampleGroundY)
         {
-            if (waypoint == null || !waypoint.HasWaypoint)
-            {
-                _gpsBeaconActive = false;
-                return;
-            }
-            var wx = waypoint.WorldPos.X;
-            var wz = waypoint.WorldPos.Z;
-            var wy = sampleGroundY != null ? sampleGroundY(wx, wz) : waypoint.WorldPos.Y;
-            _gpsBeaconPos = new Vector3(wx, wy, wz);
+            if (waypoint == null || !waypoint.HasWaypoint) { _gpsBeaconActive = false; return; }
+            float wx = waypoint.WorldPos.X, wz = waypoint.WorldPos.Z;
+            _gpsBeaconPos = new Vector3(wx, sampleGroundY != null ? sampleGroundY(wx, wz) : waypoint.WorldPos.Y, wz);
             _gpsBeaconActive = true;
         }
 
-        public void ActivateFormationPreview(
-            string formationName, string orderName, Vector3 centerWorld,
-            float yawRad, float spacingM, Func<float, float, float> sampleGroundY)
+        public void ActivateFormationPreview(string formationName, string orderName, Vector3 centerWorld, float yawRad, float spacingM, Func<float, float, float> sampleGroundY)
         {
             _activeFormation = NormalizeFormationName(formationName, orderName);
-            _formationCenter = centerWorld;
-            _formationYawRad = yawRad;
-            _formationSpacingM = Math.Clamp(spacingM, 1.8f, 6.0f);
-            _formationPreviewActive = true;
-            _formationPreviewTimer = FormationPreviewDurationSec;
+            _formationCenter = centerWorld; _formationYawRad = yawRad; _formationSpacingM = Math.Clamp(spacingM, 1.8f, 6.0f);
+            _formationPreviewActive = true; _formationPreviewTimer = FormationPreviewDurationSec;
             LayoutFormationPips(sampleGroundY);
         }
 
         public void ClearFormationPreview()
         {
-            _formationPreviewActive = false;
-            _formationPreviewTimer = 0f;
+            _formationPreviewActive = false; _formationPreviewTimer = 0f;
             if (_formationRoot != null && GodotObject.IsInstanceValid(_formationRoot)) _formationRoot.Visible = false;
         }
 
-        public void Update(
-            GameSimFrame frame, int selectedSquadIdx,
-            Func<float, float, float> sampleGroundY, bool hideOverlay, float dt)
+        public void Update(GameSimFrame frame, int selectedSquadIdx, Func<float, float, float> sampleGroundY, bool hideOverlay, float dt)
         {
+            var clampedDt = Math.Clamp(dt, 0f, 0.1f);
+            _animTime += clampedDt;
+            UpdateSquadMotion(frame, clampedDt);
+
             if (_root == null) return;
             _root.Visible = !hideOverlay && !_hidden;
             if (!_root.Visible) return;
 
-            var clampedDt = Math.Clamp(dt, 0f, 0.1f);
             _selectedSquadIdx = Math.Clamp(selectedSquadIdx, 0, MaxSquadMembers - 1);
-            _animTime += clampedDt;
             if (_selectBurstTimer > 0f) _selectBurstTimer = MathF.Max(0f, _selectBurstTimer - clampedDt);
             if (_orderBeaconTimer > 0f) _orderBeaconTimer = MathF.Max(0f, _orderBeaconTimer - clampedDt);
-            if (_formationPreviewActive)
-            {
-                _formationPreviewTimer = MathF.Max(0f, _formationPreviewTimer - clampedDt);
-                if (_formationPreviewTimer <= 0f || (frame?.Squad != null && frame.Squad.Count <= 1))
-                    ClearFormationPreview();
-            }
+            if (_formationPreviewActive && ((_formationPreviewTimer = MathF.Max(0f, _formationPreviewTimer - clampedDt)) <= 0f || (frame?.Squad != null && frame.Squad.Count <= 1)))
+                ClearFormationPreview();
 
             UpdateSquadRings(frame, sampleGroundY);
             UpdateWaypointBeacons(sampleGroundY);
             UpdateFormationAnimation();
         }
 
+        public static void StepMemberKinematics(
+            ref SquadMotionState s, int slotIdx, float targetX, float targetZ, float targetYaw,
+            ReadOnlySpan<MovementObstacleCircle> obstacles, int obstacleCount, float animTime, float dt)
+        {
+            if (!s.Initialized) { s.Initialized = true; s.X = targetX; s.Z = targetZ; s.YawRad = targetYaw; s.Vx = s.Vz = s.SpeedMps = s.IdleSeconds = 0f; }
+            var stepDt = Math.Clamp(dt, 0.005f, 0.1f);
+            float dx = targetX - s.X, dz = targetZ - s.Z, distSq = dx * dx + dz * dz;
+            if (distSq > 28f * 28f) { s.X = targetX; s.Z = targetZ; s.Vx = s.Vz = 0f; }
+
+            float fwdX = distSq > 1e-4f ? dx / MathF.Sqrt(distSq) : MathF.Sin(s.YawRad), fwdZ = distSq > 1e-4f ? dz / MathF.Sqrt(distSq) : MathF.Cos(s.YawRad);
+            float avX = 0f, avZ = 0f;
+            s.AvoidanceActive = obstacleCount > 0 && GodotRealisticMovementHabits.ComputeObstacleAvoidance2D(s.X, s.Z, fwdX, fwdZ, obstacles, obstacleCount, 0.45f, out avX, out avZ);
+
+            var steerX = targetX + (s.AvoidanceActive ? avX * 2.15f : 0f);
+            var steerZ = targetZ + (s.AvoidanceActive ? avZ * 2.15f : 0f);
+            GodotRealisticMovementHabits.SpringDampPosition2D(ref s.X, ref s.Z, ref s.Vx, ref s.Vz, steerX, steerZ, 16.5f, 7.4f, 6.2f, stepDt);
+            s.SpeedMps = MathF.Sqrt(s.Vx * s.Vx + s.Vz * s.Vz);
+
+            var desiredYaw = s.SpeedMps > 0.30f ? MathF.Atan2(s.Vx, s.Vz) : targetYaw;
+            if (s.SpeedMps < 0.24f)
+            {
+                s.IdleSeconds += stepDt;
+                var sector = SectorBiasRad[Math.Clamp(slotIdx, 0, SectorBiasRad.Length - 1)];
+                GodotRealisticMovementHabits.ComputeIdleWatchMicroStance(1400 + slotIdx * 97, animTime, sector, out s.WatchYawOffset, out s.BreathOffsetY, out s.WeightShiftX, out s.TorsoSwayRoll);
+                desiredYaw = GodotRealisticMovementHabits.WrapAnglePi(targetYaw + s.WatchYawOffset * 0.45f);
+            }
+            else
+            {
+                s.IdleSeconds = 0f;
+                var damp = Math.Min(1f, stepDt * 6f);
+                s.WatchYawOffset = Mathf.Lerp(s.WatchYawOffset, 0f, damp);
+                s.BreathOffsetY = Mathf.Lerp(s.BreathOffsetY, 0f, damp);
+                s.WeightShiftX = Mathf.Lerp(s.WeightShiftX, 0f, damp);
+                s.TorsoSwayRoll = GodotRealisticMovementHabits.ComputeTurnBankAngle(s.YawRate, s.SpeedMps, 0.14f);
+            }
+
+            var prevYaw = s.YawRad;
+            s.YawRad = GodotRealisticMovementHabits.StepSmoothYaw(s.YawRad, desiredYaw, s.SpeedMps > 0.3f ? 5.6f : 2.8f, stepDt);
+            s.YawRate = GodotRealisticMovementHabits.WrapAnglePi(s.YawRad - prevYaw) / stepDt;
+        }
+
         public void RunHeadlessFormationCheck(Vector3 anchor, out int ringCount, out int pipCount, out bool ok)
         {
             ringCount = 0; pipCount = 0; ok = false;
             if (_root == null) return;
-
             var presets = new[] { "Hold", "Follow", "Wedge", "Line", "Circle" };
             var allDistinct = true;
             for (var p = 0; p < presets.Length; p++)
@@ -163,64 +195,76 @@ namespace Zombera.GodotSpike
                 ActivateFormationPreview(presets[p], presets[p], anchor, 0.35f, 3.0f, null);
                 if (!HasDistinctFormationSlots()) allDistinct = false;
             }
-            NotifyWaypointPulse(anchor + new Vector3(4f, 0f, 4f), false);
-            UpdateWaypointBeacons(null);
-            ringCount = MaxSquadMembers;
-            pipCount = MaxSquadMembers;
+            NotifyWaypointPulse(anchor + new Vector3(4f, 0f, 4f), false); UpdateWaypointBeacons(null);
+            ringCount = MaxSquadMembers; pipCount = MaxSquadMembers;
             ok = allDistinct && _formationPreviewActive && WaypointBeaconActive;
-            _orderBeaconTimer = 0f;
-            UpdateWaypointBeacons(null);
-            ClearFormationPreview();
+            _orderBeaconTimer = 0f; UpdateWaypointBeacons(null); ClearFormationPreview();
+        }
+
+        private void UpdateSquadMotion(GameSimFrame frame, float dt)
+        {
+            var squad = frame?.Squad;
+            if (squad == null || squad.Count == 0 || dt <= 0f) return;
+            GatherFrameObstacles(frame);
+            var count = Math.Min(squad.Count, MaxSquadMembers);
+            for (var i = 0; i < count; i++)
+                StepMemberKinematics(ref _memberMotion[i], i, squad[i].X, squad[i].Z, squad[i].Yaw, _frameObstacles, _frameObstacleCount, _animTime, dt);
+        }
+
+        private void GatherFrameObstacles(GameSimFrame frame)
+        {
+            var count = 0;
+            for (var i = 0; i < _dynamicObstacleCount && count < MaxFrameObstacles; i++) _frameObstacles[count++] = _dynamicObstacles[i];
+            if (frame.Cars != null)
+                for (var i = 0; i < frame.Cars.Count && count < MaxFrameObstacles; i++)
+                    _frameObstacles[count++] = new MovementObstacleCircle(frame.Cars[i].X, frame.Cars[i].Z, 1.60f);
+            if (frame.NearbyBuildings != null)
+                for (var i = 0; i < frame.NearbyBuildings.Count && count < MaxFrameObstacles; i++)
+                {
+                    var b = frame.NearbyBuildings[i];
+                    _frameObstacles[count++] = new MovementObstacleCircle(b.X, b.Z, Math.Clamp(MathF.Max(b.Width, b.Depth) * 0.45f, 1.4f, 5.5f));
+                }
+            _frameObstacleCount = count;
         }
 
         private void BuildFormationPreviewNodes()
         {
             _formationRoot = new Node3D { Name = "FormationPreview", Visible = false };
             _root.AddChild(_formationRoot);
-            _pipMat = MakeUnshadedMat(FormationPipColor);
-            _railMat = MakeUnshadedMat(FormationRailColor);
-
-            _formationAnchorDisc = MakeOverlayMesh(
-                "FormationAnchor", new TorusMesh { InnerRadius = 0.24f, OuterRadius = 0.36f, Rings = 16, RingSegments = 8 }, _pipMat);
+            _pipMat = MakeUnshadedMat(FormationPipColor); _railMat = MakeUnshadedMat(FormationRailColor);
+            _formationAnchorDisc = MakeOverlayMesh("FormationAnchor", new TorusMesh { InnerRadius = 0.24f, OuterRadius = 0.36f, Rings = 16, RingSegments = 8 }, _pipMat);
             _formationRoot.AddChild(_formationAnchorDisc);
 
             var pipRing = new TorusMesh { InnerRadius = 0.34f, OuterRadius = 0.46f, Rings = 16, RingSegments = 8 };
             var pipBeacon = new CylinderMesh { TopRadius = 0.05f, BottomRadius = 0.14f, Height = 0.36f, RadialSegments = 6 };
             var railMesh = new BoxMesh { Size = new Vector3(0.08f, 0.03f, 1.0f) };
-
             for (var i = 0; i < MaxSquadMembers; i++)
             {
                 var pip = new Node3D { Name = $"FormationPip_{i + 1}" };
                 pip.AddChild(MakeOverlayMesh("PipRing", pipRing, _pipMat));
-                var chevron = MakeOverlayMesh("PipChevron", pipBeacon, _pipMat);
-                chevron.Position = new Vector3(0f, 0.20f, 0f);
-                pip.AddChild(chevron);
-                _formationRoot.AddChild(pip);
-                _pipRoots[i] = pip;
-
+                var chevron = MakeOverlayMesh("PipChevron", pipBeacon, _pipMat); chevron.Position = new Vector3(0f, 0.20f, 0f);
+                pip.AddChild(chevron); _formationRoot.AddChild(pip); _pipRoots[i] = pip;
                 var rail = MakeOverlayMesh($"FormationRail_{i + 1}", railMesh, _railMat);
-                _formationRoot.AddChild(rail);
-                _railMeshes[i] = rail;
+                _formationRoot.AddChild(rail); _railMeshes[i] = rail;
             }
         }
 
         private void UpdateSquadRings(GameSimFrame frame, Func<float, float, float> sampleGroundY)
         {
             if (_squadRingsMm == null || _squadPulseMm == null) return;
-            var squad = frame?.Squad;
-            var count = squad != null ? Math.Min(squad.Count, MaxSquadMembers) : 0;
+            var squad = frame?.Squad; var count = squad != null ? Math.Min(squad.Count, MaxSquadMembers) : 0;
             _visibleRingCount = count;
 
             var pulse = 0.5f + 0.5f * MathF.Sin(_animTime * 4.8f);
             var burst = _selectBurstTimer > 0f ? 0.24f * (_selectBurstTimer / 0.85f) : 0f;
-            var ringVis = 0;
-            var pulseVis = 0;
+            int ringVis = 0, pulseVis = 0;
 
             for (var i = 0; i < count; i++)
             {
-                var m = squad[i];
-                var y = sampleGroundY != null ? sampleGroundY(m.X, m.Z) : m.Y;
-                var pos = new Vector3(m.X, y + 0.06f, m.Z);
+                var m = squad[i]; var hasM = _memberMotion[i].Initialized;
+                float rx = hasM ? _memberMotion[i].X + _memberMotion[i].WeightShiftX * 0.35f : m.X, rz = hasM ? _memberMotion[i].Z : m.Z;
+                var y = sampleGroundY != null ? sampleGroundY(rx, rz) : m.Y;
+                var pos = new Vector3(rx, y + 0.06f + (hasM ? _memberMotion[i].BreathOffsetY * 0.5f : 0f), rz);
                 var selected = i == _selectedSquadIdx;
                 var sc = selected ? 1.14f + pulse * 0.08f + burst : 0.96f;
                 var col = selected ? LeaderCrimsonRing : AllyGoldRing;
@@ -234,36 +278,28 @@ namespace Zombera.GodotSpike
                 _squadPulseMm.SetInstanceTransform(pulseVis, new Transform3D(Basis.FromScale(new Vector3(pSc, 1f, pSc)), pos + new Vector3(0f, 0.01f, 0f)));
                 _squadPulseMm.SetInstanceColor(pulseVis++, pCol.SrgbToLinear());
             }
-
-            _squadRingsMm.VisibleInstanceCount = ringVis;
-            _squadPulseMm.VisibleInstanceCount = pulseVis;
+            _squadRingsMm.VisibleInstanceCount = ringVis; _squadPulseMm.VisibleInstanceCount = pulseVis;
         }
 
         private void UpdateWaypointBeacons(Func<float, float, float> sampleGroundY)
         {
             if (_beaconRingsMm == null) return;
-            var vis = 0;
-            var hasSpire = false;
-            var spirePos = Vector3.Zero;
-            var spireCol = WaypointMoveBeacon;
+            int vis = 0; bool hasSpire = false; var spirePos = Vector3.Zero; var spireCol = WaypointMoveBeacon;
 
             if (_orderBeaconTimer > 0f)
             {
                 var y = sampleGroundY != null ? sampleGroundY(_orderBeaconPos.X, _orderBeaconPos.Z) : _orderBeaconPos.Y;
                 var basePos = new Vector3(_orderBeaconPos.X, y + 0.08f, _orderBeaconPos.Z);
-                var cycle = (_animTime * 0.85f) % 1f;
-                var baseCol = _orderBeaconAttack ? WaypointAttackBeacon : WaypointMoveBeacon;
+                var cycle = (_animTime * 0.85f) % 1f; var baseCol = _orderBeaconAttack ? WaypointAttackBeacon : WaypointMoveBeacon;
                 var fade = Math.Clamp(_orderBeaconTimer / 1.2f, 0f, 1f);
-
                 var innerCol = new Color(baseCol.R, baseCol.G, baseCol.B, baseCol.A * fade);
+
                 _beaconRingsMm.SetInstanceTransform(vis, new Transform3D(Basis.FromScale(new Vector3(0.85f, 1f, 0.85f)), basePos));
                 _beaconRingsMm.SetInstanceColor(vis++, innerCol.SrgbToLinear());
-
                 var pScale = 0.65f + cycle * 1.65f;
                 var pulseCol = new Color(baseCol.R, baseCol.G, baseCol.B, (1f - cycle) * 0.82f * fade);
                 _beaconRingsMm.SetInstanceTransform(vis, new Transform3D(Basis.FromScale(new Vector3(pScale, 1f, pScale)), basePos + new Vector3(0f, 0.01f, 0f)));
                 _beaconRingsMm.SetInstanceColor(vis++, pulseCol.SrgbToLinear());
-
                 hasSpire = true; spirePos = basePos; spireCol = innerCol;
             }
 
@@ -273,46 +309,36 @@ namespace Zombera.GodotSpike
                 var cycle = ((_animTime * 0.65f) + 0.5f) % 1f;
                 _beaconRingsMm.SetInstanceTransform(vis, new Transform3D(Basis.FromScale(new Vector3(1.25f, 1f, 1.25f)), basePos));
                 _beaconRingsMm.SetInstanceColor(vis++, GpsWaypointBeacon.SrgbToLinear());
-
                 var pScale = 1.0f + cycle * 2.1f;
                 var pCol = new Color(GpsWaypointBeacon.R, GpsWaypointBeacon.G, GpsWaypointBeacon.B, (1f - cycle) * 0.78f);
                 _beaconRingsMm.SetInstanceTransform(vis, new Transform3D(Basis.FromScale(new Vector3(pScale, 1f, pScale)), basePos + new Vector3(0f, 0.01f, 0f)));
                 _beaconRingsMm.SetInstanceColor(vis++, pCol.SrgbToLinear());
-
                 if (!hasSpire) { hasSpire = true; spirePos = basePos; spireCol = GpsWaypointBeacon; }
             }
 
             _beaconRingsMm.VisibleInstanceCount = vis;
             if (_beaconSpire == null) return;
-            _beaconSpire.Visible = hasSpire;
-            if (!hasSpire) return;
-            var bob = MathF.Sin(_animTime * 4.2f) * 0.14f;
-            _beaconSpire.GlobalPosition = spirePos + new Vector3(0f, 0.95f + bob, 0f);
+            _beaconSpire.Visible = hasSpire; if (!hasSpire) return;
+            _beaconSpire.GlobalPosition = spirePos + new Vector3(0f, 0.95f + MathF.Sin(_animTime * 4.2f) * 0.14f, 0f);
             _spireMat.AlbedoColor = new Color(spireCol.R, spireCol.G, spireCol.B, 0.72f);
         }
 
         private void LayoutFormationPips(Func<float, float, float> sampleGroundY)
         {
             if (_formationRoot == null) return;
-            _formationRoot.Visible = _formationPreviewActive;
-            if (!_formationPreviewActive) return;
-
+            _formationRoot.Visible = _formationPreviewActive; if (!_formationPreviewActive) return;
             var cy = sampleGroundY != null ? sampleGroundY(_formationCenter.X, _formationCenter.Z) : _formationCenter.Y;
             var anchor = new Vector3(_formationCenter.X, cy + 0.07f, _formationCenter.Z);
             _formationAnchorDisc.GlobalPosition = anchor;
 
             var fwd = new Vector2(MathF.Sin(_formationYawRad), MathF.Cos(_formationYawRad));
             var right = new Vector2(fwd.Y, -fwd.X);
-
             for (var i = 0; i < MaxSquadMembers; i++)
             {
                 var local = ComputeSlotLocalOffset(_activeFormation, i, _formationSpacingM);
-                var wx = _formationCenter.X + right.X * local.X + fwd.X * local.Y;
-                var wz = _formationCenter.Z + right.Y * local.X + fwd.Y * local.Y;
+                float wx = _formationCenter.X + right.X * local.X + fwd.X * local.Y, wz = _formationCenter.Z + right.Y * local.X + fwd.Y * local.Y;
                 var pos = new Vector3(wx, (sampleGroundY != null ? sampleGroundY(wx, wz) : cy) + 0.07f, wz);
-                _slotWorldPos[i] = pos;
-                _pipRoots[i].GlobalPosition = pos;
-                PositionRail(_railMeshes[i], anchor, pos);
+                _slotWorldPos[i] = pos; _pipRoots[i].GlobalPosition = pos; PositionRail(_railMeshes[i], anchor, pos);
             }
         }
 
@@ -320,8 +346,7 @@ namespace Zombera.GodotSpike
         {
             if (!_formationPreviewActive || _formationRoot == null) return;
             _formationRoot.Visible = true;
-            var fade = Math.Clamp(_formationPreviewTimer / 0.6f, 0f, 1f);
-            var glow = (0.72f + 0.26f * MathF.Sin(_animTime * 3.6f)) * fade;
+            var glow = (0.72f + 0.26f * MathF.Sin(_animTime * 3.6f)) * Math.Clamp(_formationPreviewTimer / 0.6f, 0f, 1f);
             _pipMat.AlbedoColor = new Color(FormationPipColor.R, FormationPipColor.G, FormationPipColor.B, glow);
             _railMat.AlbedoColor = new Color(FormationRailColor.R, FormationRailColor.G, FormationRailColor.B, glow * 0.55f);
             for (var i = 0; i < MaxSquadMembers; i++) _pipRoots[i].Rotation = new Vector3(0f, _animTime * 1.4f, 0f);
@@ -339,12 +364,7 @@ namespace Zombera.GodotSpike
         {
             var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseColors = true, InstanceCount = capacity, VisibleInstanceCount = 0, Mesh = mesh };
             RenderingServer.MultimeshSetCustomAabb(mm.GetRid(), WorldBoundsAabb);
-            var mat = new StandardMaterial3D
-            {
-                VertexColorUseAsAlbedo = true, ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
-                Transparency = BaseMaterial3D.TransparencyEnum.Alpha, CullMode = BaseMaterial3D.CullModeEnum.Disabled,
-                DepthDrawMode = BaseMaterial3D.DepthDrawModeEnum.Disabled
-            };
+            var mat = new StandardMaterial3D { VertexColorUseAsAlbedo = true, ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, Transparency = BaseMaterial3D.TransparencyEnum.Alpha, CullMode = BaseMaterial3D.CullModeEnum.Disabled, DepthDrawMode = BaseMaterial3D.DepthDrawModeEnum.Disabled };
             _root.AddChild(new MultiMeshInstance3D { Name = name, Multimesh = mm, CustomAabb = WorldBoundsAabb, MaterialOverride = mat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
             return mm;
         }
@@ -360,13 +380,10 @@ namespace Zombera.GodotSpike
 
         private static void PositionRail(MeshInstance3D rail, Vector3 from, Vector3 to)
         {
-            var delta = to - from;
-            var len = delta.Length();
+            var delta = to - from; var len = delta.Length();
             if (len < 0.25f) { rail.Visible = false; return; }
-            rail.Visible = true;
-            rail.GlobalPosition = (from + to) * 0.5f;
-            rail.Rotation = new Vector3(0f, MathF.Atan2(delta.X, delta.Z), 0f);
-            rail.Scale = new Vector3(1f, 1f, len);
+            rail.Visible = true; rail.GlobalPosition = (from + to) * 0.5f;
+            rail.Rotation = new Vector3(0f, MathF.Atan2(delta.X, delta.Z), 0f); rail.Scale = new Vector3(1f, 1f, len);
         }
 
         private static string NormalizeFormationName(string raw, string fallbackOrder)
@@ -379,16 +396,10 @@ namespace Zombera.GodotSpike
             return "Hold";
         }
 
-        private static MeshInstance3D MakeOverlayMesh(string name, Mesh mesh, Material mat) => new()
-        {
-            Name = name, Mesh = mesh, MaterialOverride = mat,
-            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off
-        };
+        private static MeshInstance3D MakeOverlayMesh(string name, Mesh mesh, Material mat) =>
+            new() { Name = name, Mesh = mesh, MaterialOverride = mat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
 
-        private static StandardMaterial3D MakeUnshadedMat(Color col) => new()
-        {
-            AlbedoColor = col, ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
-            Transparency = BaseMaterial3D.TransparencyEnum.Alpha, CullMode = BaseMaterial3D.CullModeEnum.Disabled
-        };
+        private static StandardMaterial3D MakeUnshadedMat(Color col) =>
+            new() { AlbedoColor = col, ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, Transparency = BaseMaterial3D.TransparencyEnum.Alpha, CullMode = BaseMaterial3D.CullModeEnum.Disabled };
     }
 }
