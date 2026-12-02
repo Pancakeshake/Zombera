@@ -39,18 +39,17 @@ namespace Zombera.GodotSpike
             };
             _interiorsRoot.AddChild(_roofShadowProxy);
 
-            // 6 shadowless warm indirect-daylight bounce lights: 0..2 hover at y=1.60m (above counters/partitions)
-            // directly over the neighbor-shadowed camera-near front row (04 #7) so floor-to-wall junctions read
-            // clearly without harsh hotspots, 3..4 fill shaded interior rooms, and 5 keeps the already-sunlit
-            // top-left room at whisper 0.15 fill so sunlit tiles never blow out white.
+            // 6 shadowless warm indirect-daylight bounce lights: 0..2 hover at y=1.60m over the neighbor-shadowed
+            // camera-near front row (preserved verbatim), 3 & 5 hover at y=1.65m over the rear-left desk/chair &
+            // rear-top lounge sofa/bookcase (04 #7) without spilling onto sunlit tiles, and 4 fills retail aisles.
             var lightSpecs = new (string Name, Color Col, float Energy, float Range, float Atten)[]
             {
                 ("CutawayShadowBounceMid",    new Color(1.00f, 0.96f, 0.90f), 2.45f, 7.4f, 0.85f),
                 ("CutawayShadowBounceFront",  new Color(1.00f, 0.96f, 0.90f), 3.05f, 7.6f, 0.85f),
                 ("CutawayShadowBounceCorner", new Color(1.00f, 0.96f, 0.90f), 3.20f, 7.8f, 0.85f),
-                ("CutawayRearOfficeBounce",   new Color(1.00f, 0.95f, 0.88f), 1.30f, 6.6f, 1.25f),
-                ("CutawayRetailAisleBounce",  new Color(1.00f, 0.95f, 0.88f), 1.35f, 6.8f, 1.20f),
-                ("CutawaySunlitSoftFill",     new Color(1.00f, 0.95f, 0.88f), 0.15f, 4.8f, 1.60f)
+                ("CutawayRearLoungeBounce",   new Color(1.00f, 0.96f, 0.91f), 2.65f, 7.0f, 0.90f),
+                ("CutawayRetailAisleBounce",  new Color(1.00f, 0.95f, 0.88f), 1.55f, 6.8f, 1.15f),
+                ("CutawayRearDeskBounce",     new Color(1.00f, 0.96f, 0.91f), 2.40f, 6.2f, 0.92f)
             };
 
             for (var i = 0; i < _indoorLights.Length; i++)
@@ -175,9 +174,10 @@ namespace Zombera.GodotSpike
 
             var ceilY = _activeFloorDeckRelY + CutawayCeilingLightHeightM;
             var bounceY = _activeFloorDeckRelY + 1.60f;
-            // Align bounce lights to the true up-sun (+sun.Basis.Z) AND camera-near front row (04 #7):
-            // +alongLocal points toward the active camera so lights 0..2 cover the neighbor-shadowed bottom-left
-            // rooms directly inside the real kit footprint, while light 5 keeps the sunlit top-left room at 0.15 fill.
+            var rearBounceY = _activeFloorDeckRelY + 1.65f;
+            // Align bounce lights to the true up-sun (+sun.Basis.Z) AND camera-near front row:
+            // +alongLocal points toward the active camera so lights 0..2 cover the neighbor-shadowed front row,
+            // while lights 3 & 5 lift the rear-top lounge sofa/bookcase and rear-left office desk/chair (04 #7).
             var upSunLocal = ResolveUpSunLocalXZ(bRot);
             var camLocal = ResolveToCameraLocalXZ(bRot, groundOrigin);
             var alongLocal = new Vector3(-upSunLocal.Z, 0f, upSunLocal.X);
@@ -206,9 +206,9 @@ namespace Zombera.GodotSpike
                 PlaceLight( 0.92f,  0.02f, bounceY),
                 PlaceLight( 0.96f,  0.46f, bounceY),
                 PlaceLight( 0.96f,  0.92f, bounceY),
-                PlaceLight(-0.36f, -0.32f, ceilY),
+                PlaceLight(-0.78f, -0.58f, rearBounceY),
                 PlaceLight(-0.24f,  0.46f, ceilY),
-                PlaceLight( 0.52f, -0.74f, ceilY)
+                PlaceLight(-0.18f, -0.74f, rearBounceY)
             };
             for (var i = 0; i < _indoorLights.Length; i++)
             {

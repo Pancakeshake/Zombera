@@ -54,17 +54,17 @@ namespace Zombera.GodotSpike
             new(4.8f, 11.2f)
         };
 
-        // 12 staggered alternating-lane wave pockets spanning the full 79 m boulevard (-17..+61.5 m):
-        // foreground/midground balance both lanes, while upper pockets (>+16 m, beside the yellow van)
-        // shift +3.6 m right (+1.6..+5.6 m) into the open right lane to dissolve the upper curb knot (08 #14).
+        // 12 staggered alternating-lane wave pockets spanning the full 79 m boulevard (-17..+62 m):
+        // foreground/midground balance both lanes, while upper pockets (>+16 m) stagger evenly across
+        // the wide-open left & center lanes (-3.8..+2.2 m), staying clear of the right-side yellow van (08 #14).
         private static readonly Vector2[] AvenueHordePockets =
         {
             new(-17.0f, -3.2f), new(-11.0f,  3.8f),
-            new( -4.0f, -4.0f), new(  2.5f,  4.2f),
-            new(  9.5f, -3.6f), new( 15.0f,  4.6f),
-            new( 21.5f,  1.6f), new( 27.5f,  5.4f),
-            new( 34.5f,  2.2f), new( 42.5f,  5.6f),
-            new( 51.5f,  2.8f), new( 61.5f,  5.2f)
+            new( -4.0f, -4.0f), new(  2.5f,  4.0f),
+            new(  9.5f, -3.6f), new( 15.0f,  3.6f),
+            new( 21.5f, -2.6f), new( 27.5f,  1.8f),
+            new( 34.5f, -3.4f), new( 42.5f,  2.2f),
+            new( 51.5f, -3.8f), new( 62.0f,  1.4f)
         };
 
         // Compact non-piercing poses (no wide forward/lateral arm reach) preferred when any neighbor is close.
@@ -172,8 +172,8 @@ namespace Zombera.GodotSpike
                 {
                     var pocket = AvenueHordePockets[k % AvenueHordePockets.Length];
                     var r = MathF.Sqrt(0.22f + u1 * 0.78f);
-                    var along = pocket.X * shrink + MathF.Cos(ang) * (r * 6.8f * shrink + drift);
-                    var across = pocket.Y * shrink + MathF.Sin(ang) * (r * 4.0f * shrink + drift * 0.4f);
+                    var along = pocket.X * shrink + MathF.Cos(ang) * (r * 7.2f * shrink + drift);
+                    var across = pocket.Y * shrink + MathF.Sin(ang) * (r * 3.6f * shrink + drift * 0.4f);
                     wx = focusX + alongX * along + acrossX * across;
                     wz = focusZ + alongZ * along + acrossZ * across;
                 }
@@ -351,16 +351,16 @@ namespace Zombera.GodotSpike
                 _hordeX[k] = wx; _hordeZ[k] = wz; _hordeYaw[k] = yaw;
             }
 
-            // 8 zero-GC pairwise relaxation passes with far-zone (along > +14 m) separation boost 2.15 -> 1.95 m
-            // (+ 1.92 m final pass; near/mid 1.58 -> 1.42 m) interleaved with vehicle/building clearance (08 #14).
+            // 8 zero-GC pairwise relaxation passes with far-zone (along > +14 m) separation boost 2.20 -> 2.02 m
+            // (+ 1.98 m final pass; near/mid 1.58 -> 1.42 m) interleaved with vehicle/building clearance (08 #14).
             ReadOnlySpan<float> nearSeps = stackalloc float[] { 1.58f, 1.54f, 1.52f, 1.50f, 1.48f, 1.46f, 1.44f, 1.42f };
-            ReadOnlySpan<float> upperSeps = stackalloc float[] { 2.15f, 2.12f, 2.08f, 2.05f, 2.02f, 2.00f, 1.98f, 1.95f };
+            ReadOnlySpan<float> upperSeps = stackalloc float[] { 2.20f, 2.18f, 2.15f, 2.12f, 2.10f, 2.07f, 2.05f, 2.02f };
             for (var pass = 0; pass < nearSeps.Length; pass++)
             {
                 RelaxPairwiseZombieSeparation(count, focusX, focusZ, alongX, alongZ, nearSeps[pass], upperSeps[pass]);
                 EnforceHordeObstacles(count, surface);
             }
-            RelaxPairwiseZombieSeparation(count, focusX, focusZ, alongX, alongZ, 1.38f, 1.92f);
+            RelaxPairwiseZombieSeparation(count, focusX, focusZ, alongX, alongZ, 1.38f, 1.98f);
             EnforceHordeObstacles(count, surface);
 
             var fgCount = 0;
@@ -369,7 +369,7 @@ namespace Zombera.GodotSpike
                 var wx = _hordeX[k]; var wz = _hordeZ[k];
                 var along = (wx - focusX) * alongX + (wz - focusZ) * alongZ;
                 var preferred = PickVariantIndex(20000 + k, wx, wz);
-                var compactOnly = HasCloseNeighbor(k, count, along > 14f ? 2.25f : 1.85f);
+                var compactOnly = HasCloseNeighbor(k, count, along > 14f ? 2.30f : 1.85f);
                 var variant = PickHordeCrowdVariant(preferred, wx, wz, fgCount, compactOnly);
                 _hordeVar[k] = variant;
                 if (fgCount < MaxForegroundTracked) { _fgPos[fgCount] = new Vector2(wx, wz); _fgVar[fgCount] = variant; fgCount++; }
