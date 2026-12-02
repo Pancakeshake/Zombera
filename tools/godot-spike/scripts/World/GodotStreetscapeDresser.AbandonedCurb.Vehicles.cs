@@ -32,27 +32,37 @@ namespace Zombera.GodotSpike
         {
             _avenueOverviewStaged = true;
             if (_scene?.Polylines == null) return;
-            int bestIdx = -1;
-            float bestHw = 6.8f;
-            for (int i = 0; i < _scene.Polylines.Count; i++)
+            // R39-C2 fix: picking ONE widest polyline grabbed an outer highway and skipped the Main Diagonal
+            // Shopping Avenue (many hw>=6 segments between junctions). Seed EVERY avenue within 130 m of town,
+            // nearest-first so the Main Diagonal (closest) always gets clusters first, until the 6-cluster budget runs out.
+            var avenues = new List<(float dist, List<UnityEngine.Vector2> pts, float hw)>();
+            foreach (var road in _scene.Polylines)
             {
-                var road = _scene.Polylines[i];
                 if (road?.pointsXZ == null || road.pointsXZ.Count < 2) continue;
                 float hw = road.widthMeters > 0f ? road.widthMeters * 0.5f : 0f;
-                if (hw > bestHw && RoadPassesNearTown(road.pointsXZ, townX, townZ)) { bestIdx = i; bestHw = hw; }
+                if (hw < 6.0f) continue;
+                float d = NearestDistToTown(road.pointsXZ, townX, townZ);
+                if (d <= 130f) avenues.Add((d, road.pointsXZ, hw));
             }
-            if (bestIdx >= 0)
-                StageAvenueClusters(_scene.Polylines[bestIdx].pointsXZ, bestHw, townX, townZ, 6, vehicleAnchors, buf);
+            avenues.Sort((a, b) => a.dist.CompareTo(b.dist));
+            int budget = 6; // 5 tight 3-4 vehicle car clusters + 1 delivery stop
+            foreach (var a in avenues)
+            {
+                if (budget <= 0) break;
+                budget -= StageAvenueClusters(a.pts, a.hw, townX, townZ, budget, vehicleAnchors, buf);
+            }
         }
 
-        private static bool RoadPassesNearTown(List<UnityEngine.Vector2> pts, float townX, float townZ)
+        private static float NearestDistToTown(List<UnityEngine.Vector2> pts, float townX, float townZ)
         {
+            float best = float.MaxValue;
             foreach (var p in pts)
             {
                 float dx = p.x - townX, dz = p.y - townZ;
-                if (dx * dx + dz * dz < 160f * 160f) return true;
+                float d2 = dx * dx + dz * dz;
+                if (d2 < best) best = d2;
             }
-            return false;
+            return MathF.Sqrt(best);
         }
 
         private int StageAvenueClusters(
