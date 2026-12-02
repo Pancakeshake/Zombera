@@ -1,6 +1,6 @@
 // GodotCrimsonUiController.cs — Production Crimson Containment Gameplay HUD:
-// Flush Top Command Bar (F1-F8 SVG nav tabs, [B] Build, Stage/Day/Clock, red speed ||/1x/2x/4x),
-// Flush/Minimal collapsible Squad Portrait Deck, in-place Build Mode Catalog swap, and
+// Flush Top Command Bar (F1-F8 SVG nav tabs, [B] Build, center hotbar+status+Trade/Loot/Minimal,
+// Stage/Day/Clock, red speed ||/1x/2x/4x), scrollable bottom Squad Roster Dock, Build Mode Catalog swap, and
 // edge-to-edge GodotFullBleedPanels host (F1-F8 + contextual Trade/Loot).
 
 using System;
@@ -26,21 +26,21 @@ namespace Zombera.GodotSpike
         private static readonly string[] SpeedLabels = { "||", "1x", "2x", "4x" };
         private static readonly float[] SpeedValues = { 0f, 1f, 2f, 4f };
 
+        private const int MaxRosterCards = 12;
         private readonly Button[] _topNavBtns = new Button[8];
         private readonly Button[] _speedBtns = new Button[4];
         private readonly Button[] _hotbarBtns = new Button[5];
-        private readonly Button[] _minHotbarBtns = new Button[5];
         private readonly Button[] _buildPieceBtns = new Button[4];
-        private readonly PortraitCard[] _cards = new PortraitCard[4];
+        private readonly PortraitCard[] _cards = new PortraitCard[MaxRosterCards];
         private readonly StringBuilder _statusSb = new(192);
 
         private CanvasLayer _layer;
-        private Control _root, _flushBox, _minimalBox, _buildBox;
+        private Control _root, _buildBox;
         private GodotFullBleedPanels _panels;
         private PanelContainer _bottomDeck;
-        private Label _clockLbl, _toastFlush, _toastMin;
+        private ScrollContainer _rosterScroll;
+        private Label _clockLbl, _statusLbl;
         private Button _topBuildBtn, _camBtn, _collapseBtn;
-        private ProgressBar _minHp, _minSta, _minFood, _minWater;
         private StyleBoxFlat _hpGoodFill, _hpLowFill;
 
         private string _repoRoot = @"A:\Zombera", _seedId = "seed-1", _lastClock = "", _lastToast = "";
@@ -136,7 +136,6 @@ namespace Zombera.GodotSpike
             {
                 var on = i == _selectedSlot;
                 if (_hotbarBtns[i] != null) CT.ApplyButtonTheme(_hotbarBtns[i], on, 11, 8, 4);
-                if (_minHotbarBtns[i] != null) CT.ApplyButtonTheme(_minHotbarBtns[i], on, 11, 8, 2);
             }
         }
 
@@ -185,7 +184,7 @@ namespace Zombera.GodotSpike
             }
             _topBuildBtn = CT.MakeCompactButton("[B] BUILD", false, 11, 30);
             _topBuildBtn.Pressed += () => BuildModeToggled?.Invoke(); row.AddChild(_topBuildBtn);
-            row.AddChild(new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, MouseFilter = Control.MouseFilterEnum.Ignore });
+            BuildTopCenterCluster(row);
 
             _clockLbl = CT.MakeLabel("STAGE I · DAY 1 · 10:30 · INCIPIENT", 11, CT.Bone);
             var pill = new PanelContainer();
@@ -218,9 +217,37 @@ namespace Zombera.GodotSpike
         {
             if (string.IsNullOrWhiteSpace(msg)) return;
             _lastToast = msg;
-            if (_toastFlush != null) _toastFlush.Text = msg;
-            if (_toastMin != null) _toastMin.Text = msg;
+            if (_statusLbl != null) _statusLbl.Text = msg;
         }
+
+        private void BuildTopCenterCluster(HBoxContainer row)
+        {
+            row.AddChild(MakeExpandSpacer());
+            var hot = new HBoxContainer(); hot.AddThemeConstantOverride("separation", 3);
+            FillHotbar(hot, _hotbarBtns, 26); row.AddChild(hot);
+
+            _statusLbl = CT.MakeLabel("HP 100% · Healthy", 11, CT.Bone);
+            _statusLbl.ClipText = true; _statusLbl.CustomMinimumSize = new Vector2(210f, 0f);
+            var pill = new PanelContainer();
+            pill.AddThemeStyleboxOverride("panel", CT.MakeBox(CT.Obsidian, CT.Hairline, 1, 2, 8, 3));
+            pill.AddChild(_statusLbl); row.AddChild(pill);
+
+            var trade = CT.MakeCompactButton("[T] TRADE", false, 11, 26); trade.Pressed += ToggleTradePanel; row.AddChild(trade);
+            var loot = CT.MakeCompactButton("[F] LOOT", false, 11, 26); loot.Pressed += () => ActionRequested?.Invoke("inventory.loot"); row.AddChild(loot);
+            _collapseBtn = CT.MakeCompactButton("▾ MINIMAL", false, 10, 26);
+            _collapseBtn.Pressed += ToggleRosterMinimal; row.AddChild(_collapseBtn);
+            row.AddChild(MakeExpandSpacer());
+        }
+
+        private void ToggleRosterMinimal()
+        {
+            _deckMinimal = !_deckMinimal;
+            ApplyDeckLayout(_lastBuildMode);
+            if (_collapseBtn != null) _collapseBtn.Text = _deckMinimal ? "▴ ROSTER" : "▾ MINIMAL";
+        }
+
+        private static Control MakeExpandSpacer() =>
+            new() { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, MouseFilter = Control.MouseFilterEnum.Ignore };
 
         private void BuildBottomDeck(Control root)
         {
@@ -233,52 +260,24 @@ namespace Zombera.GodotSpike
 
             var stack = new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, SizeFlagsVertical = Control.SizeFlags.ExpandFill };
             _bottomDeck.AddChild(stack);
-            _flushBox = BuildFlushDeck(stack); _minimalBox = BuildMinimalDeck(stack); _buildBox = BuildCatalogBar(stack);
-
-            _collapseBtn = CT.MakeCompactButton("▾ MINIMAL", false, 10, 22);
-            _collapseBtn.AnchorLeft = 1f; _collapseBtn.AnchorRight = 1f;
-            _collapseBtn.AnchorTop = 0f; _collapseBtn.AnchorBottom = 0f;
-            _collapseBtn.OffsetLeft = -96f; _collapseBtn.OffsetRight = -4f;
-            _collapseBtn.OffsetTop = 2f; _collapseBtn.OffsetBottom = 24f;
-            _collapseBtn.Pressed += () => { _deckMinimal = !_deckMinimal; ApplyDeckLayout(_lastBuildMode); };
-            stack.AddChild(_collapseBtn);
+            _rosterScroll = BuildSquadRoster(stack); _buildBox = BuildCatalogBar(stack);
             RefreshPortraitCardsStatic();
         }
 
-        private Control BuildFlushDeck(Control p)
+        // Entire bottom bar is a horizontally scrollable roster so 4/8/12+ survivor cards sit side-by-side (#07 A1/A2).
+        private ScrollContainer BuildSquadRoster(Control p)
         {
-            var row = MakeFullRow(p, 10);
-            var deck = new HBoxContainer(); deck.AddThemeConstantOverride("separation", 6); row.AddChild(deck);
-            for (var i = 0; i < 4; i++) _cards[i] = CreateCard(deck, i == 0);
-
-            var right = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
-            right.AddThemeConstantOverride("separation", 6); row.AddChild(right);
-            var util = new HBoxContainer(); util.AddThemeConstantOverride("separation", 6); right.AddChild(util);
-            _toastFlush = CT.MakeLabel("Ready — F1-F8 Panels | B Build | Space Melee | F Loot", 11, CT.Bone);
-            _toastFlush.ClipText = true;
-            _toastFlush.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill; util.AddChild(_toastFlush);
-
-            var trade = CT.MakeCompactButton("[T] TRADE", false, 11, 26); trade.Pressed += ToggleTradePanel; util.AddChild(trade);
-            var loot = CT.MakeCompactButton("[F] LOOT", false, 11, 26); loot.Pressed += () => ActionRequested?.Invoke("inventory.loot"); util.AddChild(loot);
-            util.AddChild(new Control { CustomMinimumSize = new Vector2(100f, 0f), MouseFilter = Control.MouseFilterEnum.Ignore });
-
-            var bar = new HBoxContainer { SizeFlagsVertical = Control.SizeFlags.ExpandFill };
-            bar.AddThemeConstantOverride("separation", 5); right.AddChild(bar);
-            FillHotbar(bar, _hotbarBtns, 46);
-            return row;
-        }
-
-        private Control BuildMinimalDeck(Control p)
-        {
-            var row = MakeFullRow(p, 8); row.Visible = false;
-            _minHp = AddMicroBar(row, "HP", CT.HpGood, 56f); _minSta = AddMicroBar(row, "STA", CT.StaminaCol, 52f);
-            _minFood = AddMicroBar(row, "FD", CT.HungerCol, 44f); _minWater = AddMicroBar(row, "H2O", CT.ThirstCol, 44f);
-            var bar = new HBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
-            bar.AddThemeConstantOverride("separation", 4); row.AddChild(bar); FillHotbar(bar, _minHotbarBtns, 30);
-            _toastMin = CT.MakeLabel("Ready", 11, CT.Bone); _toastMin.ClipText = true;
-            _toastMin.CustomMinimumSize = new Vector2(210f, 0f); row.AddChild(_toastMin);
-            row.AddChild(new Control { CustomMinimumSize = new Vector2(96f, 0f), MouseFilter = Control.MouseFilterEnum.Ignore });
-            return row;
+            var scroll = new ScrollContainer
+            {
+                HorizontalScrollMode = ScrollContainer.ScrollMode.Auto,
+                VerticalScrollMode = ScrollContainer.ScrollMode.Disabled
+            };
+            scroll.SetAnchorsPreset(Control.LayoutPreset.FullRect);
+            p.AddChild(scroll);
+            var deck = new HBoxContainer { SizeFlagsVertical = Control.SizeFlags.ExpandFill };
+            deck.AddThemeConstantOverride("separation", 6); scroll.AddChild(deck);
+            for (var i = 0; i < MaxRosterCards; i++) _cards[i] = CreateCard(deck, i == 0);
+            return scroll;
         }
 
         private Control BuildCatalogBar(Control p)
@@ -320,7 +319,7 @@ namespace Zombera.GodotSpike
 
         private void RefreshPortraitCardsStatic()
         {
-            var count = Math.Clamp(_config?.Household?.Count ?? 1, 1, 4);
+            var count = Math.Clamp(_config?.Household?.Count ?? 1, 1, MaxRosterCards);
             for (var i = 0; i < 4; i++)
             {
                 var c = _cards[i]; if (c == null) continue;
@@ -342,10 +341,8 @@ namespace Zombera.GodotSpike
             if (_bottomDeck == null) return;
             var h = buildMode ? BuildDeckH : (_deckMinimal ? MinimalDeckH : FlushDeckH);
             _bottomDeck.OffsetTop = -h;
-            if (_flushBox != null) _flushBox.Visible = !buildMode && !_deckMinimal;
-            if (_minimalBox != null) _minimalBox.Visible = !buildMode && _deckMinimal;
+            if (_rosterScroll != null) _rosterScroll.Visible = !buildMode && !_deckMinimal;
             if (_buildBox != null) _buildBox.Visible = buildMode;
-            if (_collapseBtn != null) { _collapseBtn.Visible = !buildMode; _collapseBtn.Text = _deckMinimal ? "▴ FLUSH" : "▾ MINIMAL"; }
             _panels?.SetDeckClearance(h);
         }
 
@@ -397,15 +394,7 @@ namespace Zombera.GodotSpike
                 _cards[0].Hp.Value = hp; _cards[0].Sta.Value = sta; _cards[0].Food.Value = food; _cards[0].Water.Value = water;
                 if (isLow != _lastHpLow) _cards[0].Hp.AddThemeStyleboxOverride("fill", isLow ? _hpLowFill : _hpGoodFill);
             }
-            if (_minHp != null)
-            {
-                _minHp.Value = hp;
-                if (isLow != _lastHpLow) _minHp.AddThemeStyleboxOverride("fill", isLow ? _hpLowFill : _hpGoodFill);
-            }
             _lastHpLow = isLow;
-            if (_minSta != null) _minSta.Value = sta;
-            if (_minFood != null) _minFood.Value = food;
-            if (_minWater != null) _minWater.Value = water;
 
             RefreshDeckStatusLine(pt, (int)MathF.Round(hp), ResolveEffectiveHudToast(toast));
         }
@@ -450,8 +439,7 @@ namespace Zombera.GodotSpike
             if (!string.IsNullOrEmpty(toastClean)) _statusSb.Append("  |  ").Append(toastClean);
 
             var line = _statusSb.ToString();
-            if (_toastFlush != null) _toastFlush.Text = line;
-            if (_toastMin != null) _toastMin.Text = line;
+            if (_statusLbl != null) _statusLbl.Text = line;
         }
 
         private void RefreshHotbarLabels(PlaytestStateSnapshot pt)
@@ -461,24 +449,15 @@ namespace Zombera.GodotSpike
             {
                 var txt = items != null && i < items.Count ? $"[{i + 1}] {items[i].DisplayName}" : DefaultHotbar[i];
                 if (_hotbarBtns[i] != null && _hotbarBtns[i].Text != txt) _hotbarBtns[i].Text = txt;
-                if (_minHotbarBtns[i] != null && _minHotbarBtns[i].Text != txt) _minHotbarBtns[i].Text = txt;
             }
         }
 
         private void FillHotbar(HBoxContainer strip, Button[] dst, int minH)
         {
-            for (var i = 0; i < 5; i++) { var idx = i; var b = CT.MakeCompactButton(DefaultHotbar[i], i == 0, 11, minH); b.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill; b.Pressed += () => HotbarSlotSelected?.Invoke(idx); strip.AddChild(b); dst[i] = b; }
+            for (var i = 0; i < 5; i++) { var idx = i; var b = CT.MakeCompactButton(DefaultHotbar[i], i == 0, 11, minH); b.Pressed += () => HotbarSlotSelected?.Invoke(idx); strip.AddChild(b); dst[i] = b; }
         }
 
         private static HBoxContainer MakeFullRow(Control p, int sep) { var r = new HBoxContainer(); r.SetAnchorsPreset(Control.LayoutPreset.FullRect); r.AddThemeConstantOverride("separation", sep); p.AddChild(r); return r; }
-
-        private static ProgressBar AddMicroBar(HBoxContainer p, string tag, Color fill, float w)
-        {
-            p.AddChild(CT.MakeLabel(tag, 10, CT.Muted));
-            var b = new ProgressBar { MinValue = 0, MaxValue = 100, Value = 100, ShowPercentage = false, CustomMinimumSize = new Vector2(w, 10f) };
-            b.AddThemeStyleboxOverride("background", CT.MakeBox(CT.Obsidian, CT.Hairline, 1, 2, 0, 0)); b.AddThemeStyleboxOverride("fill", MakeFill(fill));
-            p.AddChild(b); return b;
-        }
 
         private static ProgressBar SlimBar(VBoxContainer p, Color fill, float val)
         {

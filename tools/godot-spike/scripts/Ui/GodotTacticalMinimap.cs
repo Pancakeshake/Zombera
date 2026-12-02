@@ -1,5 +1,5 @@
 // GodotTacticalMinimap.cs — Milestone G16: Zero-allocation custom-drawn (_Draw) 200x200 Crimson
-// Containment tactical minimap mounted on Flush HUD (top-right, toggle N, zoom 60/120/240 m).
+// Containment dev-only tactical radar (top-right, HIDDEN by default, toggle Ctrl+Shift+N, zoom 60/120/240 m).
 // Renders cached nearby roads & buildings, outbreak heat underlay, player/squad/zombie/base/bunker/
 // floodlight markers, active RTS waypoint ring; LMB pans camera, RMB dispatches live RTS MoveTo.
 
@@ -41,7 +41,7 @@ namespace Zombera.GodotSpike
         private MinimapCanvas _canvas;
         private Label _zoomLbl, _coordLbl;
         private int _zoomIdx = 1;
-        private bool _userEnabled = true;
+        private bool _userEnabled; // #07 A3: hidden by default in real play; dev-only radar via Ctrl+Shift+N.
         private Vector2 _centerXZ, _cacheCenterXZ = new(float.NaN, float.NaN);
         private Vector2? _ownedHomeXZ;
         private float _cacheZoomM = -1f, _accumSec, _pulseSec, _playerYawRad;
@@ -72,7 +72,8 @@ namespace Zombera.GodotSpike
 
         public bool HandleInput(InputEvent ev, bool isPlayingState)
         {
-            if (ev is InputEventKey key && key.Pressed && !key.Echo && key.Keycode == Key.N && isPlayingState)
+            if (ev is InputEventKey key && key.Pressed && !key.Echo && key.Keycode == Key.N
+                && key.CtrlPressed && key.ShiftPressed && isPlayingState)
             {
                 _userEnabled = !_userEnabled;
                 SyncVisibility();
@@ -136,7 +137,7 @@ namespace Zombera.GodotSpike
 
             var hdr = new HBoxContainer(); hdr.AddThemeConstantOverride("separation", 4);
             vbox.AddChild(hdr);
-            var title = CT.MakeLabel("TACTICAL [N]", 10, CT.CrimsonBright);
+            var title = CT.MakeLabel("TACTICAL · DEV", 10, CT.CrimsonBright);
             title.SizeFlagsHorizontal = SizeFlags.ExpandFill;
             hdr.AddChild(title);
             _zoomLbl = CT.MakeLabel("120m", 10, CT.Bone);
