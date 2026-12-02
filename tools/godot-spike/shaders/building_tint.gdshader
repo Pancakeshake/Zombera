@@ -46,6 +46,8 @@ float vnoise2(vec2 p) {
 
 void fragment() {
 	if (v_world_y > clip_y) discard;
+	vec3 wmod = mod(v_wpos, 256.0); // one float32-safe world wrap reused by glass, walls and roofs
+	float cam_dist = distance(CAMERA_POSITION_WORLD, v_wpos);
 	vec3 albedo = COLOR.rgb * v_tint;
 	float rough = UV.x;
 	float metal = UV.y;
@@ -56,51 +58,50 @@ void fragment() {
 	float glass = max(1.0 - smoothstep(0.12, 0.30, UV.x), blue_glass);
 	float frame = smoothstep(0.35, 0.65, UV.x) * (1.0 - glass);
 	albedo *= mix(1.0, 0.45, frame);
-	// Dark smoked architectural glazing: deeply recessed per-bay interior, upper-half blind occlusion, soft non-repeating sky Fresnel (no uniform bands).
-	float bayHash = hash31(vec3(floor(mod(v_wpos.xz, 256.0) / 3.1), 3.7));
-	float g_vgrad = fract(v_wpos.y * 1.1);
-	// View-dependent recess: grazing views slide the interior sample so panes read as real recessed rooms, not flat tint.
-	float g_graze = 1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0);
-	float g_par = g_vgrad + g_graze * (bayHash - 0.5) * 0.45;
-	// Upper-half blind/curtain occlusion; depth varies per bay so one pane shows a lowered blind, the next deeper dark room.
-	float g_blind = smoothstep(0.5, 0.95, g_par) * mix(0.15, 0.75, bayHash);
-	// Recessed room: dark floor low in the pane lifting to a faintly lit ceiling high in it.
-	vec3 g_room = mix(albedo * 0.09, albedo * 0.24, smoothstep(0.1, 0.9, g_par)) * mix(0.7, 1.15, bayHash);
-	vec3 g_interior = g_room * (1.0 - 0.6 * g_blind);
-	float g_fres = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 4.0);
-	// Slow continuous world-space reflection (period > 18 m) so neighboring panes show clearly distinct sky/street, never repeating bands.
-	vec2 g_wp = mod(v_wpos.xz, 256.0);
-	float g_refl = 0.5 + 0.5 * sin(g_wp.x * 0.30 + g_wp.y * 0.21 + v_wpos.y * 0.08);
-	vec3 g_sky = mix(vec3(0.10, 0.12, 0.16), vec3(0.55, 0.62, 0.74), g_refl);
-	// S1-PASS17: warm amber twilight sheen on the low (horizon) reflection band so golden-hour glazing reads cinematic.
-	g_sky += vec3(0.09, 0.045, -0.02) * (1.0 - g_refl);
-	float g_day = 1.0 - night_windows;
-	float g_dist = clamp(distance(CAMERA_POSITION_WORLD, v_wpos) / 40.0, 0.0, 1.0); vec3 g_albedo = g_interior + g_sky * g_fres * 0.42 * g_day * g_dist;
-	// S1-PASS4: deepen floor-to-ceiling recess contrast so mullions/recesses read dimensional (bayHash-varied, never repeating bars).
-	g_albedo = mix(g_albedo * 0.82, g_albedo, smoothstep(0.08, 0.92, g_par));
-	// S1-PASS5: crisp recessed mullion framing at pane edges + subtle warm-ambient depth variation per bay (no flat bright blocks/bars).
-	vec2 g_cell = fract(vec2(g_wp.x / 1.55, v_wpos.y / 1.25));
-	float g_mull = max(smoothstep(0.44, 0.5, abs(g_cell.x - 0.5)), smoothstep(0.45, 0.5, abs(g_cell.y - 0.5)));
-	g_albedo = mix(g_albedo, albedo * 0.28, g_mull * 0.65);
-	// S1-PASS9: sheer draped curtains hugging the left/right 16% of each window cell + a soft low furniture silhouette band.
-	float curtain = smoothstep(0.16, 0.0, g_cell.x) + smoothstep(0.84, 1.0, g_cell.x);
-	float fold = 0.85 + 0.15 * sin(g_cell.x * 90.0); // fine vertical pleats
-	g_albedo = mix(g_albedo, albedo * 0.5 * fold, curtain * 0.5 * (1.0 - g_blind));
-	float sill = smoothstep(0.30, 0.42, g_cell.y) * smoothstep(0.54, 0.42, g_cell.y); // low interior silhouette band
-	g_albedo = mix(g_albedo, g_albedo * 0.6, sill * 0.4);
-	g_albedo *= 1.0 + (bayHash - 0.5) * 0.12;
-	albedo = mix(albedo, g_albedo, glass);
-	rough = mix(rough, 0.06, glass);
-	metal = mix(metal, 0.18, glass);
+	// Shared window-cell grid (cheap; reused by the wall rain-drip band below).
+	vec2 g_cell = fract(vec2(wmod.x / 1.55, v_wpos.y / 1.25));
+	float bayHash = 0.0;
+	float g_par = 0.0;
+	float g_mull = 0.0;
+	// Expensive per-bay recessed-interior glazing: only glass panes pay for it; walls/roofs/ground skip it entirely.
+	if (glass > 0.001) {
+		bayHash = hash31(vec3(floor(wmod.xz / 3.1), 3.7));
+		float g_vgrad = fract(v_wpos.y * 1.1);
+		// View-dependent recess: grazing views slide the interior sample so panes read as real recessed rooms, not flat tint.
+		float g_graze = 1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0);
+		g_par = g_vgrad + g_graze * (bayHash - 0.5) * 0.45;
+		float g_blind = smoothstep(0.5, 0.95, g_par) * mix(0.15, 0.75, bayHash);
+		vec3 g_room = mix(albedo * 0.09, albedo * 0.24, smoothstep(0.1, 0.9, g_par)) * mix(0.7, 1.15, bayHash);
+		vec3 g_interior = g_room * (1.0 - 0.6 * g_blind);
+		float g2 = g_graze * g_graze; float g_fres = g2 * g2; // reuse g_graze instead of a second dot+clamp+pow
+		float g_refl = 0.5 + 0.5 * sin(wmod.x * 0.30 + wmod.z * 0.21 + v_wpos.y * 0.08);
+		vec3 g_sky = mix(vec3(0.10, 0.12, 0.16), vec3(0.55, 0.62, 0.74), g_refl);
+		g_sky += vec3(0.09, 0.045, -0.02) * (1.0 - g_refl);
+		float g_day = 1.0 - night_windows;
+		float g_dist = clamp(cam_dist / 40.0, 0.0, 1.0);
+		vec3 g_albedo = g_interior + g_sky * g_fres * 0.42 * g_day * g_dist;
+		g_albedo = mix(g_albedo * 0.82, g_albedo, smoothstep(0.08, 0.92, g_par));
+		g_mull = max(smoothstep(0.44, 0.5, abs(g_cell.x - 0.5)), smoothstep(0.45, 0.5, abs(g_cell.y - 0.5)));
+		g_albedo = mix(g_albedo, albedo * 0.28, g_mull * 0.65);
+		float curtain = smoothstep(0.16, 0.0, g_cell.x) + smoothstep(0.84, 1.0, g_cell.x);
+		float fold = 0.85 + 0.15 * sin(g_cell.x * 90.0); // fine vertical pleats
+		g_albedo = mix(g_albedo, albedo * 0.5 * fold, curtain * 0.5 * (1.0 - g_blind));
+		float sill = smoothstep(0.30, 0.42, g_cell.y) * smoothstep(0.54, 0.42, g_cell.y); // low interior silhouette band
+		g_albedo = mix(g_albedo, g_albedo * 0.6, sill * 0.4);
+		g_albedo *= 1.0 + (bayHash - 0.5) * 0.12;
+		albedo = mix(albedo, g_albedo, glass);
+		rough = mix(rough, 0.06, glass);
+		metal = mix(metal, 0.18, glass);
+	}
 	// Opaque wall craft (walls carry COLOR.a==1): multi-scale plaster/brick/siding micro-roughness grain, capillary
 	// ground-contact damp/dirt darkening at the base, and faint eave rain-streak weathering near the top.
 	float wall = step(0.5, COLOR.a) * (1.0 - glass);
 	if (wall > 0.5) {
 		// S1-PASS9: smooth bilinear value noise (continuous, zero voxel blocks) + crisp staggered lap courses so
 		// close-up walls read as painted timber clapboard / plaster / weathered brick instead of pixel squares.
-		float brick = vnoise2(mod(v_wpos.xz, 256.0) * vec2(2.6, 1.3));
-		float fine = vnoise2(mod(v_wpos.xz, 256.0) * 9.0);
-		float siding = sin(mod(v_wpos.y, 256.0) * 11.0 + brick * 2.0) * 0.5 + 0.5; // horizontal courses, staggered by macro
+		float brick = vnoise2(wmod.xz * vec2(2.6, 1.3));
+		float fine = vnoise2(wmod.xz * 9.0);
+		float siding = sin(wmod.y * 11.0 + brick * 2.0) * 0.5 + 0.5; // horizontal courses, staggered by macro
 		float micro = brick * 0.5 + fine * 0.3 + siding * 0.2;
 		albedo *= 0.94 + 0.12 * micro;
 		rough = clamp(rough + (micro - 0.5) * 0.18, 0.2, 1.0);
@@ -110,17 +111,17 @@ void fragment() {
 		// S1-PASS16: lower stone-plinth masonry — smooth horizontal block-course mortar shading on the foundation
 		// base (v_localY<0.75, continuous sin/smoothstep, zero hash) so close-up house bases read as dressed stone.
 		float plinth = 1.0 - smoothstep(0.55, 0.75, v_localY);
-		float plinthCourse = 0.5 + 0.5 * sin(mod(v_wpos.y, 256.0) * 24.0);
+		float plinthCourse = 0.5 + 0.5 * sin(wmod.y * 24.0);
 		float plinthMortar = smoothstep(0.12, 0.0, abs(plinthCourse - 0.5)); // recessed mortar line between courses
 		albedo *= 1.0 - plinth * plinthMortar * 0.14;
 		rough = mix(rough, clamp(0.88 + (plinthCourse - 0.5) * 0.12, 0.82, 0.94), plinth);
-		float streak = smoothstep(0.55, 1.0, hash31(vec3(floor(mod(v_wpos.xz, 256.0) * 6.0), 2.0)));
+		float streak = smoothstep(0.55, 1.0, hash31(vec3(floor(wmod.xz * 6.0), 2.0)));
 		albedo *= 1.0 - smoothstep(2.6, 4.2, v_localY) * streak * 0.10; // eave weathering streaks
 		albedo *= 1.0 - smoothstep(3.2, 4.6, v_localY) * 0.12; // S1-PASS4: roof-eave overhang contact shadow on top wall edge
 		// S1-PASS14: soft rain-drip shadow hanging directly beneath each window band (per-cell g_cell.y just under the
 		// sill), patchy along a smooth wrapped horizontal wave so facades read handcrafted & grounded (subtle +/-4%).
 		float dripBand = smoothstep(0.30, 0.20, g_cell.y) * smoothstep(0.02, 0.14, g_cell.y);
-		float dripWave = 0.5 + 0.5 * sin(mod(v_wpos.x, 256.0) * 7.0 + mod(v_wpos.z, 256.0) * 3.0);
+		float dripWave = 0.5 + 0.5 * sin(wmod.x * 7.0 + wmod.z * 3.0);
 		albedo *= 1.0 - dripBand * smoothstep(0.45, 0.85, dripWave) * 0.04;
 		// S1-PASS5: rain-wet darkening on exposed upper walls when wet (upper storey catches the rain, base stays sheltered).
 		float wetWall = rain_wetness * smoothstep(1.5, 3.2, v_localY);
@@ -129,26 +130,27 @@ void fragment() {
 		// S1-PASS7: close-range (<32 m) clapboard/course shading as gentle CONTINUOUS albedo+roughness micro-modulation.
 		// The old S1-PASS3 dFdx/dFdy relief ran on hash-based `micro` and produced ±extreme normal spikes = black/white
 		// TV-static zebra on walls & plinths. Replaced with a smooth sin clapboard (no hash, no derivatives, ±0.035 max).
-		float cdist = distance(CAMERA_POSITION_WORLD, v_wpos);
-		float closeW = smoothstep(32.0, 4.0, cdist);
-		float course = sin(mod(v_wpos.y, 256.0) * 14.0); // smooth continuous timber/stucco clapboard band
-		rough = clamp(rough + closeW * course * 0.035, 0.2, 1.0);
-		albedo *= 1.0 + closeW * course * 0.035;
+		if (cam_dist < 45.0) {
+			float closeW = smoothstep(32.0, 4.0, cam_dist);
+			float course = sin(wmod.y * 14.0); // smooth continuous timber/stucco clapboard band
+			rough = clamp(rough + closeW * course * 0.035, 0.2, 1.0);
+			albedo *= 1.0 + closeW * course * 0.035;
+		}
 		// S1-PASS11: facade sun-aspect micro-warmth -- sunlit aspects warmer ivory/ochre, shaded/north walls cooler slate (+/-3%, palette-safe).
 		vec3 aspV = normalize(vec3(v_wnorm.x, 0.0, v_wnorm.z) + vec3(0.0001, 0.0, 0.0));
 		float aspect = dot(aspV, vec3(0.6, 0.0, -0.8)) * 0.5 + 0.5;
 		albedo *= mix(vec3(0.97, 0.985, 1.02), vec3(1.03, 1.01, 0.97), aspect);
 		// S1-PASS11: fascia/gutter contact weathering -- thin grimy drip band right along the roofline eave transition.
-		float fascia = smoothstep(4.4, 5.0, v_localY) * (0.65 + 0.35 * hash31(vec3(floor(mod(v_wpos.x, 256.0) * 3.0), 7.0, 0.0)));
+		float fascia = smoothstep(4.4, 5.0, v_localY) * (0.65 + 0.35 * hash31(vec3(floor(wmod.x * 3.0), 7.0, 0.0)));
 		albedo *= 1.0 - fascia * 0.10;
 	}
 	// Calibrated linear-PBR commercial flat-roof finishes (float32-safe mod 256 m coordinates).
 	float flat_roof = smoothstep(0.70, 0.90, v_up) * (1.0 - glass) * (1.0 - COLOR.a) * step(0.02, v_roof_style);
 	if (flat_roof > 0.01) {
-		vec2 wmod = mod(v_wpos.xz, 256.0);
-		float grain = hash31(vec3(floor(wmod * 4.0), 1.7)) * 0.026 - 0.013;
-		float rib_x = sin(wmod.x * 14.0) * 0.012;
-		float rib_z = sin(wmod.y * 12.0) * 0.012;
+		vec2 fmod = wmod.xz;
+		float grain = hash31(vec3(floor(fmod * 4.0), 1.7)) * 0.026 - 0.013;
+		float rib_x = sin(fmod.x * 14.0) * 0.012;
+		float rib_z = sin(fmod.y * 12.0) * 0.012;
 		int ridx = int(floor(v_roof_style * 6.0));
 		vec3 rc = vec3(0.055, 0.058, 0.065) + grain;
 		float rr = 0.88;
@@ -165,13 +167,13 @@ void fragment() {
 	// Standing-seam / corrugated rib micro-relief on sloped & low roofs (non-glass, non-wall); gentle ridge-cap weathering.
 	float sloped_roof = smoothstep(0.55, 0.80, v_up) * (1.0 - glass) * (1.0 - COLOR.a);
 	if (sloped_roof > 0.01) {
-		vec2 rmod = mod(v_wpos.xz, 256.0);
+		vec2 rmod = wmod.xz;
 		float rib = abs(fract(rmod.x * 1.4) - 0.5) * 2.0; // triangular corrugation profile across the slope
 		rough = mix(rough, clamp(rough + (rib - 0.5) * 0.22, 0.2, 1.0), sloped_roof);
 		albedo *= 1.0 + (rib - 0.5) * 0.08 * sloped_roof; // seam highlight/shadow
 		// S1-PASS12: smooth overlapping horizontal shingle/standing-seam courses down the slope (continuous fract+smoothstep
 		// profile, zero hash blocks) — each lap edge casts a soft tonal step so roofs read as crisp tiled rows from above.
-		float course = fract(mod(v_wpos.y, 256.0) * 3.2 + rmod.x * 0.015);
+		float course = fract(wmod.y * 3.2 + rmod.x * 0.015);
 		float courseStep = smoothstep(0.0, 0.12, course) * smoothstep(1.0, 0.82, course); // lit course body, shaded lap edge
 		albedo *= 1.0 + (courseStep - 0.6) * 0.07 * sloped_roof;
 		rough = mix(rough, clamp(rough + (0.6 - courseStep) * 0.18, 0.38, 0.68), sloped_roof * 0.6);
@@ -197,11 +199,11 @@ void fragment() {
 	float roof = smoothstep(0.55, 0.8, v_up) * (1.0 - glass);
 	float wet = rain_wetness * roof;
 	albedo *= mix(1.0, 0.55, wet);
-	rough = mix(rough, mix(0.28, 0.15, hash31(floor(mod(v_wpos, 256.0) / 2.3))), wet);
+	rough = mix(rough, mix(0.28, 0.15, hash31(floor(wmod / 2.3))), wet);
 	ALBEDO = clamp(albedo, vec3(0.0), vec3(0.92));
 	ROUGHNESS = rough;
 	METALLIC = metal;
 	SPECULAR = mix(0.5, 0.92, glass);
 	// S1-PASS8: room-coherent night windows. Whole-room cells (4.2x3.2x4.2 m) keep one lit state per pane (no 1.6m 2x2 checkerboard); warm ceiling-pooled glow high in the pane via recessed g_par; dark painted mullions (g_mull) kill emission so panes read as real glass over a furnished room; toned to <=0.42 so up close the recessed interior (g_interior) shows through.
-	vec3 g_rcell = floor(mod(v_wpos, 256.0) / vec3(4.2, 3.2, 4.2)); float g_lit = hash31(g_rcell); float em = g_lit < 0.45 ? 0.0 : (g_lit < 0.72 ? 0.5 : 1.0); float g_pool = mix(0.32, 1.0, smoothstep(0.08, 0.95, g_par)); em *= (1.0 - g_mull * 0.9) * g_pool; EMISSION = vec3(1.0, 0.74, 0.46) * glass * night_windows * em * mix(0.22, 0.42, bayHash) + cut_em;
+	vec3 g_rcell = floor(wmod / vec3(4.2, 3.2, 4.2)); float g_lit = hash31(g_rcell); float em = g_lit < 0.45 ? 0.0 : (g_lit < 0.72 ? 0.5 : 1.0); float g_pool = mix(0.32, 1.0, smoothstep(0.08, 0.95, g_par)); em *= (1.0 - g_mull * 0.9) * g_pool; EMISSION = vec3(1.0, 0.74, 0.46) * glass * night_windows * em * mix(0.22, 0.42, bayHash) + cut_em;
 }

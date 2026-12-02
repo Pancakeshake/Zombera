@@ -87,6 +87,7 @@ void fragment() {
 	}
 
 	if (isAsphalt > 0.001) {
+		float ndv = 1.0 - max(dot(NORMAL, VIEW), 0.0); // shared view-grazing term for glint + wet Fresnel
 		float mottle = pfbm(w * 0.25, 64.0);
 		float patchField = pfbm(w * 0.125 + vec2(9.0, 5.0), 32.0);
 		float repairPatch = smoothstep(0.60, 0.72, patchField); // dark cold-patch repair zones
@@ -153,7 +154,7 @@ void fragment() {
 		// S1-PASS4: view-angle sunlit mineral aggregate micro-glint (<24 m) + aged patch tonal drift across long
 		// avenues. Both scaled by dryK so Storm (rain_wetness >= 0.65) stays bit-identical and dry stays matte.
 		float glintClose = smoothstep(24.0, 2.0, cdist);
-		float viewGlint = pow(1.0 - max(dot(NORMAL, VIEW), 0.0), 5.0);
+		float viewGlint = ndv * ndv * ndv * ndv * ndv;
 		asph += vec3(0.90, 0.86, 0.72) * glintClose * viewGlint * smoothstep(0.88, 0.99, sparkle) * 0.06 * dryK;
 		// S1-PASS5: fine repaired tar-patch contrast — crisp darker rectangular resurfacing patches on dry lanes (dryK-gated).
 		float tarPatch = smoothstep(0.62, 0.66, pfbm(w * 0.09 + vec2(5.0, 19.0), 32.0));
@@ -171,7 +172,7 @@ void fragment() {
 			vec3 dryAsph = asph;
 			float dryR = r;
 			float dryS = s;
-			float fres = pow(1.0 - max(dot(NORMAL, VIEW), 0.0), 3.0);
+			float fres = ndv * ndv * ndv;
 			// Bold 8–16 m organic shallow puddles pooled into gutters/low patches. Wrapped world coords only
 			// (mod(v_wpos.xz, 256.0) -> w); a coarse low band biases pooling into curb-gutter strips.
 			float gutter = smoothstep(0.35, 0.70, pnoise(w * 0.05 + vec2(3.0, 9.0), 256.0));
