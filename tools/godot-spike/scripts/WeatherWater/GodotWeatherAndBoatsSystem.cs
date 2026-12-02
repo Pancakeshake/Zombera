@@ -3,6 +3,7 @@
 // Zero-allocation hot path governed by GodotFrameBudgetGovernor (<= 1.5 ms steady / <= 2.5 ms spike,
 // <= 70 m + camera frustum culling, Visible = false when idle, .SrgbToLinear() on all MultiMesh colors).
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using Godot;
 using Zombera.GodotSpike.ShadersVfx;
@@ -21,12 +22,18 @@ namespace Zombera.GodotSpike.WeatherWater
         const float BoardRange = 6f;
         const float FallbackVfxCullM = 70f;
 
-        Node3D _root;
+        Node3D _root, _sceneRoot, _cachedTerrainAndWater;
+        ZomberaMain _host;
+        WorldEnvironment _cachedWorldEnv;
+        DirectionalLight3D _cachedSunLight, _cachedSkyFill;
+        ShaderMaterial _cachedStormSkyMat;
         WorldTerrainSampler _terrain;
         GodotFrameBudgetGovernor _governor;
         GodotShaderVfxSuite _shadersVfx;
         readonly Random _rng = new(40);
         readonly Func<float, float, float> _groundSampler;
+        readonly List<ShaderMaterial> _cachedWaterMats = new(4);
+        readonly HashSet<ulong> _cachedWaterMatIds = new();
 
         MultiMesh _rippleMm, _rainMm, _hullMm, _cabinMm, _snowMm, _trimMm, _wakeMm, _breathMm;
         MultiMeshInstance3D _rippleNode, _rainNode, _hullNode, _cabinNode, _snowNode, _trimNode, _wakeNode, _breathNode;
@@ -39,10 +46,12 @@ namespace Zombera.GodotSpike.WeatherWater
         readonly WaterRipple[] _breath = new WaterRipple[BreathCap];
         readonly PlayableBoat[] _boats = new PlayableBoat[BoatCount];
 
-        bool _spawned;
+        bool _spawned, _overWaterActive, _savedSdfgiCaptured, _savedSdfgiEnabled, _savedSdfgiOcclusion, _lastAtmoOverWater, _stormSkyTintedNight;
         float _rippleTimer, _strikeTimer, _elapsedDays, _wakeTimer, _breathTimer, _rainTimer;
-        float _lastVfxCullM = -1f, _lastFarCullM = -1f;
-        int _boarded = -1;
+        float _lastVfxCullM = -1f, _lastFarCullM = -1f, _lastAtmoHour = float.NaN, _cachedNightFactor;
+        int _boarded = -1, _lastTerrainWaterChildren = -1;
+        WeatherPreset _lastAtmoWeather = (WeatherPreset)(-1);
+        Callable _deferredAtmoApply;
 
         public ImmersionState Immersion { get; private set; } = ImmersionState.Dry;
         public float Depth { get; private set; }
@@ -65,6 +74,9 @@ namespace Zombera.GodotSpike.WeatherWater
         public void Initialize(Node3D parent, WorldTerrainSampler terrain)
         {
             _terrain = terrain;
+            _sceneRoot = parent;
+            _host = parent as ZomberaMain;
+            _deferredAtmoApply = Callable.From(ReapplyCachedAtmosphere);
             _root = new Node3D { Name = "G40WeatherWater" };
             parent.AddChild(_root);
 
@@ -111,6 +123,7 @@ namespace Zombera.GodotSpike.WeatherWater
             UpdateLightning(weather, focus, clampedDt);
             UpdateSeasons(weather, clampedDt);
             UpdateWeatherFx(focus, weather, clampedDt);
+            SyncLiveAtmosphereAndOcean(focus, weather);
             Render(focus, weather, clampedDt);
             _governor?.RecordVfxWorkMs(GodotFrameBudgetGovernor.ElapsedMsSince(t0));
         }
@@ -261,7 +274,14 @@ namespace Zombera.GodotSpike.WeatherWater
             _boats[_boarded].Yaw += yawDelta;
         }
 
-        public void Dispose() { _root?.QueueFree(); _root = null; _governor = null; _shadersVfx = null; }
+        public void Dispose()
+        {
+            RestoreSdfgiIfOverridden();
+            _cachedWaterMats.Clear(); _cachedWaterMatIds.Clear();
+            _cachedWorldEnv = null; _cachedSunLight = null; _cachedSkyFill = null; _cachedTerrainAndWater = null; _cachedStormSkyMat = null;
+            _host = null; _sceneRoot = null;
+            _root?.QueueFree(); _root = null; _governor = null; _shadersVfx = null;
+        }
 
         public SelfTestResult RunHeadlessSelfTest()
         {
@@ -316,8 +336,31 @@ namespace Zombera.GodotSpike.WeatherWater
                 testGov.Free();
             }
 
-            r.Pass = r.SwimOk && r.RipplesOk && r.BoatNavOk && r.LightningOk && r.Seasons == 4 && r.WakeOk && r.BreathOk && cullOk;
+            var atmoOk = VerifyAtmosphereCurveSelfTest();
+            r.Pass = r.SwimOk && r.RipplesOk && r.BoatNavOk && r.LightningOk && r.Seasons == 4 && r.WakeOk && r.BreathOk && cullOk && atmoOk;
             return r;
+        }
+
+        private static bool VerifyAtmosphereCurveSelfTest()
+        {
+            var sunrise = WeatherAtmosphereCurve.Evaluate(6.5f, WeatherPreset.Clear, overWater: true);
+            var noonSea = WeatherAtmosphereCurve.Evaluate(13.0f, WeatherPreset.Clear, overWater: true);
+            var duskRain = WeatherAtmosphereCurve.Evaluate(18.0f, WeatherPreset.Storm, overWater: true);
+            var nightRain = WeatherAtmosphereCurve.Evaluate(22.5f, WeatherPreset.Storm, overWater: true);
+            var clearStreet = WeatherAtmosphereCurve.Evaluate(13.0f, WeatherPreset.Clear, overWater: false);
+            var overcastStreet = WeatherAtmosphereCurve.Evaluate(15.0f, WeatherPreset.Overcast, overWater: false);
+
+            var nightDarkerThanDusk = nightRain.AmbientEnergy < duskRain.AmbientEnergy
+                && nightRain.SunEnergy < duskRain.SunEnergy
+                && nightRain.WaterSkyColor.Luminance < 0.10f
+                && nightRain.FogColor.Luminance < 0.08f
+                && nightRain.AmbientColor.B > nightRain.AmbientColor.R
+                && nightRain.FogColor.B > nightRain.FogColor.R;
+            var dayOrderOk = noonSea.SunEnergy > sunrise.SunEnergy && sunrise.SunEnergy > duskRain.SunEnergy && duskRain.SunEnergy > nightRain.SunEnergy;
+            var constantHazeOk = MathF.Abs(overcastStreet.FogDensity - clearStreet.FogDensity) <= 0.00010f
+                && MathF.Abs(overcastStreet.VolumetricFogDensity - clearStreet.VolumetricFogDensity) <= 0.00030f
+                && MathF.Abs(overcastStreet.FogSkyAffect - clearStreet.FogSkyAffect) <= 0.05f;
+            return nightDarkerThanDusk && dayOrderOk && constantHazeOk;
         }
 
         public struct SelfTestResult

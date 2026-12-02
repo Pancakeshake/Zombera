@@ -5,6 +5,7 @@ using System;
 using System.Buffers.Binary;
 using System.Collections.Generic;
 using Godot;
+using Zombera.GodotSpike.WeatherWater;
 using ZomberaOrchHub.WorldSim;
 
 namespace Zombera.GodotSpike
@@ -82,9 +83,12 @@ namespace Zombera.GodotSpike
                 GlowBloom = 0.12f,
                 FogEnabled = true,
                 FogLightColor = new Color(0.68f, 0.76f, 0.86f),
-                FogDensity = 0.0012f,
+                FogDensity = 0.00018f,
+                FogAerialPerspective = 0.25f,
+                FogSkyAffect = 0.34f,
                 VolumetricFogEnabled = true,
-                VolumetricFogDensity = 0.0035f,
+                VolumetricFogDensity = 0.00060f,
+                VolumetricFogLength = 128f,
                 VolumetricFogAlbedo = new Color(0.75f, 0.80f, 0.86f)
             };
 
@@ -96,8 +100,12 @@ namespace Zombera.GodotSpike
                 Name = "SunLight",
                 ShadowEnabled = true,
                 DirectionalShadowMode = DirectionalLight3D.ShadowMode.Parallel4Splits,
+                DirectionalShadowSplit1 = 0.06f,
+                DirectionalShadowSplit2 = 0.18f,
+                DirectionalShadowSplit3 = 0.45f,
                 DirectionalShadowMaxDistance = 320f,
                 DirectionalShadowBlendSplits = true,
+                DirectionalShadowFadeStart = 0.85f,
                 ShadowBias = 0.03f,
                 ShadowNormalBias = 1.4f,
                 LightEnergy = 1.8f,
@@ -126,28 +134,29 @@ namespace Zombera.GodotSpike
             if (_rainParticles != null && focusPos.HasValue)
                 _rainParticles.GlobalPosition = focusPos.Value + new Vector3(0f, 32f, 0f);
 
-            var h = ((simHours % 24f) + 24f) % 24f;
-            var dayAngle = (h - 6f) / 12f * Mathf.Pi;
-            var elev = Mathf.Sin(dayAngle);
-            var isDay = elev > -0.05f;
-            var pitchDeg = isDay ? Mathf.Lerp(-8f, -68f, Mathf.Clamp(elev, 0f, 1f)) : -35f;
-            var yawDeg = Mathf.Lerp(-120f, 120f, Mathf.Clamp((h - 6f) / 12f, 0f, 1f));
-            _sun.RotationDegrees = new Vector3(pitchDeg, yawDeg, 0f);
+            var overWater = focusPos.HasValue && focusPos.Value.Y <= WeatherWaterMath.SeaLevel + 2.0f;
+            var atmo = WeatherAtmosphereCurve.Evaluate(simHours, weather, overWater);
 
-            var sunset = 1f - Mathf.Clamp(Mathf.Abs(elev) * 2.5f, 0f, 1f);
-            var weatherDim = weather == WeatherPreset.Storm ? 0.36f : weather == WeatherPreset.Overcast ? 0.62f : 1.0f;
-            var sunCol = isDay
-                ? new Color(1.0f, 0.96f, 0.88f).Lerp(new Color(1.0f, 0.56f, 0.28f), sunset * 0.75f)
-                : new Color(0.45f, 0.56f, 0.85f);
+            _sun.RotationDegrees = new Vector3(atmo.SunPitchDeg, atmo.SunYawDeg, 0f);
+            _sun.LightColor = atmo.SunColor;
+            _sun.LightEnergy = atmo.SunEnergy;
+            _sun.DirectionalShadowBlendSplits = true;
+            _sun.DirectionalShadowFadeStart = 0.85f;
 
-            _sun.LightColor = sunCol;
-            _sun.LightEnergy = (isDay ? Mathf.Lerp(0.45f, 2.0f, Mathf.Clamp(elev, 0f, 1f)) : 0.22f) * weatherDim;
-
-            _env.FogDensity = weather == WeatherPreset.Storm ? 0.0052f : weather == WeatherPreset.Overcast ? 0.0026f : 0.0010f;
-            _env.VolumetricFogDensity = weather == WeatherPreset.Storm ? 0.014f : weather == WeatherPreset.Overcast ? 0.006f : 0.0022f;
-            _env.FogLightColor = weather == WeatherPreset.Storm
-                ? new Color(0.28f, 0.33f, 0.40f)
-                : isDay ? new Color(0.70f, 0.78f, 0.88f) : new Color(0.08f, 0.11f, 0.18f);
+            if (_skyMat != null)
+            {
+                _skyMat.GroundColor = atmo.GroundColor;
+                _skyMat.EnergyMultiplier = Mathf.Lerp(1.0f, 0.18f, atmo.NightFactor);
+            }
+            _env.AmbientLightColor = atmo.AmbientColor;
+            _env.AmbientLightEnergy = atmo.AmbientEnergy;
+            _env.AmbientLightSkyContribution = atmo.AmbientSkyContribution;
+            _env.FogDensity = atmo.FogDensity;
+            _env.VolumetricFogDensity = atmo.VolumetricFogDensity;
+            _env.FogLightColor = atmo.FogColor;
+            _env.FogSkyAffect = atmo.FogSkyAffect;
+            _env.FogAerialPerspective = atmo.FogAerialPerspective;
+            _env.VolumetricFogAlbedo = atmo.FogColor.Lerp(Colors.White, (1f - atmo.NightFactor) * 0.25f);
 
             var wetness = weather == WeatherPreset.Storm ? 0.92f : weather == WeatherPreset.Overcast ? 0.25f : 0.0f;
             _terrainMat?.SetShaderParameter("wetness", wetness);
