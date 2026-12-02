@@ -40,6 +40,8 @@ namespace Zombera.GodotSpike
         public bool AllowRightDragOrbit { get; set; } = true;
         public bool DirectAimActive { get; set; }
         public bool IsFirstPersonMouseCaptured { get; private set; }
+        public bool DriveChaseLockActive { get; private set; }
+        public float? PivotHeightOverride { get; private set; }
         public Func<float, float, float> GroundYSampler { get; set; }
 
         public Vector2 ForwardXZ => new(-Mathf.Sin(YawRad), -Mathf.Cos(YawRad));
@@ -70,6 +72,9 @@ namespace Zombera.GodotSpike
         private float _savedThirdPitch = DefaultThirdPersonPitchDeg;
         private float _savedRtsDist = DefaultRtsDist;
         private float _savedRtsPitch = DefaultRtsPitchDeg;
+        private float _driveChaseYawRad;
+        private float _driveChasePitch = 16f;
+        private float _driveChaseDist = 8.2f;
         private WorldTerrainSampler _terrain;
 
         public void Initialize(Node3D parent, Vector2 startXZ, WorldTerrainSampler terrain)
@@ -92,8 +97,11 @@ namespace Zombera.GodotSpike
             GodotCameraControlMode mode,
             Vector2? snapXZ = null,
             float? distance = null,
-            float? pitchDeg = null)
+            float? pitchDeg = null,
+            float? yawDeg = null)
         {
+            DriveChaseLockActive = false;
+            PivotHeightOverride = null;
             if (ControlMode == GodotCameraControlMode.DirectThirdPerson)
             {
                 _savedThirdDist = Mathf.Clamp(Distance, 6f, 42f);
@@ -113,10 +121,30 @@ namespace Zombera.GodotSpike
             _orbitingRight = false;
             _orbitingMiddle = false;
             if (snapXZ.HasValue) TargetXZ = snapXZ.Value;
+            if (yawDeg.HasValue) YawRad = Mathf.DegToRad(yawDeg.Value);
 
             ApplyModeOptics(mode, distance, pitchDeg);
             UpdateTransform();
         }
+
+        public void SetDriveChaseLock(Vector2? snapXZ, float yawDeg, float pitchDeg = 16f, float dist = 8.2f, float? pivotHeight = 1.65f)
+        {
+            if (ControlMode == GodotCameraControlMode.FirstPerson) ReleaseMouseCapture();
+            ControlMode = GodotCameraControlMode.DirectThirdPerson;
+            if (Camera != null) { Camera.Near = 0.25f; Camera.Fov = DefaultTacticalFov; }
+            DriveChaseLockActive = true;
+            _driveChaseYawRad = Mathf.DegToRad(yawDeg);
+            _driveChasePitch = Mathf.Clamp(pitchDeg, 6f, 42f);
+            _driveChaseDist = Mathf.Clamp(dist, 5.5f, 12f);
+            PivotHeightOverride = pivotHeight;
+            if (snapXZ.HasValue) TargetXZ = snapXZ.Value;
+            YawRad = _driveChaseYawRad;
+            PitchDeg = _driveChasePitch;
+            Distance = _driveChaseDist;
+            UpdateTransform();
+        }
+
+        public void ClearDriveChaseLock() { DriveChaseLockActive = false; PivotHeightOverride = null; }
 
         public GodotCameraControlMode CycleControlMode(bool allowFirstPerson, Vector2? focusXZ = null)
         {
@@ -156,15 +184,32 @@ namespace Zombera.GodotSpike
         public void JumpTo(Vector2 xz, float distance = 78f)
         {
             TargetXZ = xz;
-            Distance = Mathf.Clamp(distance, 6f, 480f);
+            if (DriveChaseLockActive)
+            {
+                YawRad = _driveChaseYawRad;
+                PitchDeg = _driveChasePitch;
+                Distance = _driveChaseDist;
+            }
+            else
+            {
+                Distance = Mathf.Clamp(distance, 6f, 480f);
+            }
             UpdateTransform();
         }
 
         public void UpdateFollowPose(Vector2 xz, float dt, float? overrideDist = null)
         {
             TargetXZ = xz;
-            if (overrideDist.HasValue && ControlMode != GodotCameraControlMode.FirstPerson)
+            if (DriveChaseLockActive)
+            {
+                YawRad = _driveChaseYawRad;
+                PitchDeg = _driveChasePitch;
+                Distance = _driveChaseDist;
+            }
+            else if (overrideDist.HasValue && ControlMode != GodotCameraControlMode.FirstPerson)
+            {
                 Distance = Mathf.Clamp(overrideDist.Value, 6f, 42f);
+            }
             if (Camera != null && ControlMode == GodotCameraControlMode.FirstPerson)
             {
                 var targetFov = FirstPersonAiming ? FirstPersonAdsFov : FirstPersonBaseFov;
@@ -174,8 +219,10 @@ namespace Zombera.GodotSpike
             UpdateTransform();
         }
 
-        public void ApplyCameraSpec(float x, float z, float yawDeg, float pitchDeg, float distance)
+        public void ApplyCameraSpec(float x, float z, float yawDeg, float pitchDeg, float distance, float? pivotHeight = null)
         {
+            DriveChaseLockActive = false;
+            PivotHeightOverride = pivotHeight;
             if (ControlMode != GodotCameraControlMode.RtsTactical)
             {
                 ReleaseMouseCapture();
@@ -184,8 +231,8 @@ namespace Zombera.GodotSpike
             }
             TargetXZ = new Vector2(x, z);
             YawRad = Mathf.DegToRad(yawDeg);
-            PitchDeg = Mathf.Clamp(pitchDeg, 6f, 86f);
-            Distance = Mathf.Clamp(distance, 4f, 600f);
+            PitchDeg = Mathf.Clamp(pitchDeg, 2f, 86f);
+            Distance = Mathf.Clamp(distance, 2.2f, 600f);
             UpdateTransform();
         }
 
@@ -332,7 +379,8 @@ namespace Zombera.GodotSpike
                 return;
             }
 
-            var pivotY = ControlMode == GodotCameraControlMode.DirectThirdPerson ? groundY + 1.55f : groundY + 1.5f;
+            var baseY = PivotHeightOverride.HasValue ? MathF.Max(0f, groundY) : groundY;
+            var pivotY = PivotHeightOverride.HasValue ? baseY + PivotHeightOverride.Value : (ControlMode == GodotCameraControlMode.DirectThirdPerson ? groundY + 1.55f : groundY + 1.5f);
             var pivot = new Vector3(TargetXZ.X, pivotY, TargetXZ.Y);
             var pitchRad = Mathf.DegToRad(PitchDeg);
             var horiz = Mathf.Cos(pitchRad) * Distance;

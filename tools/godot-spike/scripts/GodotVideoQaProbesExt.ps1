@@ -1,11 +1,10 @@
 <#
 .SYNOPSIS
-  Extended Video QA Probe Catalog & Action Drivers for Probes 10..18 (W2-L5).
-  Probe 10 tightens boulevard centerline driving cam (8.8m/23deg); Probe 12 frames House #78 along
-  tree-free road-curb sightline; Probe 13 stays continuously on House #78 (intact->cutaway->restore);
-  Probe 14 lands settled 22:30 midnight-navy storm across #7-#9 over open sea; Probe 15 shows road+fence+trees
-  across #5-#9; Probe 17 holds Stage III horde=24 + outbreak=0.85 across #3-#9; Probe 18 shows Wanted >=1 star.
-  Strictly PowerShell 5.1 compatible (< 450L).
+  Extended Video QA Probe Catalog & Action Drivers for Probes 10..18 (W3-A5).
+  Probe 10 uses boulevard-corridor trailing chase cam (8.2m/16deg, Y=+3.9m); Probe 12 nudges +1.4m right
+  clearing the far-left margin pole; Probe 13 stays on House #78; Probe 14 frames coastal horizon overlook
+  (pitch 9.5deg -> sky+horizon+bluff+ocean+ripples across 06:30->13:00->18:00->22:30); Probe 17->18 runs
+  explicit outbreak reset + 0.25s settle guaranteeing Zombies==0. Strictly PowerShell 5.1 compatible (< 450L).
 #>
 
 function Get-VideoQaProbeCatalogExt {
@@ -18,7 +17,7 @@ function Get-VideoQaProbeCatalogExt {
         'night_headlights_driving' = @{
             Index = 10; Folder = '10-night-headlights-driving'; Group = 'world'
             Day1 = $true; Move = $true; Cutaway = $false; FollowPlayer = $true; UseThirdPerson = $true; StepCount = 4
-            Anchor = $bv; Cam = @{ x = $bv.x; z = $bv.z; yaw = $bv.yaw; pitch = 23; dist = 8.8 }
+            Anchor = $bv; Cam = @{ x = $bv.x; z = $bv.z; yaw = $bv.yaw; pitch = 16; dist = 8.2 }
             Atm = @{ hour = 22.5; weather = 'clear'; horde = 0; hud = $true }
         }
         'civilian_traffic_and_walkers' = @{
@@ -44,7 +43,7 @@ function Get-VideoQaProbeCatalogExt {
         'day_dusk_night_rain_cycle' = @{
             Index = 14; Folder = '14-day-dusk-night-rain-cycle'; Group = 'world'
             Day1 = $true; Move = $false; Cutaway = $false; FollowPlayer = $false; UseThirdPerson = $false; StepCount = 5
-            Anchor = $sh; Cam = @{ x = $sh.x; z = $sh.z; yaw = $sh.yaw; pitch = 26; dist = 28.0 }
+            Anchor = $sh; Cam = @{ x = $sh.x; z = $sh.z; yaw = $sh.yaw; pitch = 9.5; dist = 26.0 }
             Atm = @{ hour = 6.5; weather = 'clear'; horde = 0; hud = $true }
         }
         'roads_fences_and_hillsides' = @{
@@ -70,7 +69,7 @@ function Get-VideoQaProbeCatalogExt {
             Index = 18; Folder = '18-factions-patrols-and-wanted'; Group = 'sandbox'
             Day1 = $true; Move = $false; Cutaway = $false; FollowPlayer = $false; UseThirdPerson = $false; StepCount = 5
             Anchor = $bv; Cam = @{ x = $bv.x; z = $bv.z; yaw = $bv.yaw; pitch = 22; dist = 18.0 }
-            Atm = @{ hour = 11.5; weather = 'clear'; horde = 0; hud = $true }
+            Atm = @{ hour = 11.5; weather = 'clear'; horde = 0; outbreak = 0.0; hud = $true }
         }
     }
 }
@@ -84,23 +83,26 @@ function Invoke-VideoQaProbeStepExt {
 
     switch ($ProbeId) {
         'night_headlights_driving' {
+            $driveYaw = ([double]$Spec.Anchor.yaw + 180.0) % 360.0
             if ($StepIndex -eq 0) { [void](Invoke-GodotBridgeJson -Port $Port -Route '/playtest/action' -Method Post -Body @{ action = 'vehicle_toggle'; args = @{} } -Retries 1) }
             elseif ($StepIndex -lt ($TotalSteps - 1)) { [void](Invoke-GodotBridgeJson -Port $Port -Route '/playtest/action' -Method Post -Body @{ action = 'drive_vehicle_step'; throttle = 0.85; steer = 0.0; seconds = 0.55 } -Retries 1) }
             else { [void](Invoke-GodotBridgeJson -Port $Port -Route '/playtest/action' -Method Post -Body @{ action = 'vehicle_toggle'; args = @{} } -Retries 1) }
+            [void](Invoke-GodotQaDriveChase -Port $Port -Dist 8.2 -Pitch 16.0 -PivotY 1.65 -FallbackYawDeg $driveYaw)
         }
         'civilian_traffic_and_walkers' {
             $baseYaw = if ($null -ne $Spec.Anchor.yaw) { [double]$Spec.Anchor.yaw } else { 14.0 }
             Sync-CloseFollowCamera -Port $Port -X $ax -Z $az -Yaw ($baseYaw - 5.0 + $frac * 10.0) -Pitch 16.0 -Dist 14.0
         }
         'house_exterior_windows_night' {
-            # Aim directly at House #78's road-facing facade along the verified tree-free road/curb sightline!
+            # Nudge target +1.4m right & shift yaw slightly right so thin beige pole at far-left 5% margin is completely out of frame!
             $tx = if ($null -ne $Spec.Anchor.targetX) { [double]$Spec.Anchor.targetX } else { $ax }
             $tz = if ($null -ne $Spec.Anchor.targetZ) { [double]$Spec.Anchor.targetZ } else { $az }
             $baseYaw = if ($null -ne $Spec.Anchor.yaw) { [double]$Spec.Anchor.yaw } else { 34.0 }
-            Sync-CloseFollowCamera -Port $Port -X $tx -Z $tz -Yaw ($baseYaw - 5.0 + $frac * 10.0) -Pitch 15.0 -Dist 11.0
+            $rad = $baseYaw * [math]::PI / 180.0
+            $nx = $tx + [math]::Cos($rad) * 1.4; $nz = $tz - [math]::Sin($rad) * 1.4
+            Sync-CloseFollowCamera -Port $Port -X $nx -Z $nz -Yaw ($baseYaw - 2.0 + $frac * 10.0) -Pitch 15.0 -Dist 11.0
         }
         'house_enter_cutaway_interiors' {
-            # Continuously focused on House #78 ONLY: #1-#2 intact -> #3-#6 cutaway rooms & NPCs -> #7-#9 clean roof restore!
             $hBld = if ($null -ne $Spec.Anchor.building) { [int]$Spec.Anchor.building } else { 0 }
             if ($StepIndex -eq 0) {
                 Sync-CloseFollowCamera -Port $Port -X $ax -Z $az -Yaw 42.0 -Pitch 42.0 -Dist 15.0
@@ -115,16 +117,15 @@ function Invoke-VideoQaProbeStepExt {
             }
         }
         'day_dusk_night_rain_cycle' {
-            # Step 0 (0.0s): 06:30 clear -> Step 1 (0.6s): 13:00 clear -> Step 2 (1.2s): 18:00 rain -> Steps 3-4 (1.8s..3.0s): settled 22:30 rain!
+            # Coastal horizon overlook (pitch 9.5deg -> ~33% sky + horizon + bluff + ocean + ripples across 06:30->13:00->18:00->22:30)!
             $baseYaw = if ($null -ne $Spec.Anchor.yaw) { [double]$Spec.Anchor.yaw } else { 235.0 }
             if ($StepIndex -eq 0) { [void](Invoke-GodotBridgeJson -Port $Port -Route '/atmosphere' -Method Post -Body @{ hour = 6.5; weather = 'clear'; horde = 0; hud = $true } -Retries 1) }
             elseif ($StepIndex -eq 1) { [void](Invoke-GodotBridgeJson -Port $Port -Route '/atmosphere' -Method Post -Body @{ hour = 13.0; weather = 'clear'; horde = 0; hud = $true } -Retries 1) }
             elseif ($StepIndex -eq 2) { [void](Invoke-GodotBridgeJson -Port $Port -Route '/atmosphere' -Method Post -Body @{ hour = 18.0; weather = 'rain'; horde = 0; hud = $true } -Retries 1) }
             else { [void](Invoke-GodotBridgeJson -Port $Port -Route '/atmosphere' -Method Post -Body @{ hour = 22.5; weather = 'rain'; horde = 0; hud = $true } -Retries 1) }
-            Sync-CloseFollowCamera -Port $Port -X $ax -Z $az -Yaw ($baseYaw - 6.0 + $frac * 12.0) -Pitch 26.0 -Dist 28.0
+            Sync-CloseFollowCamera -Port $Port -X $ax -Z $az -Yaw ($baseYaw - 4.0 + $frac * 8.0) -Pitch 9.5 -Dist 26.0 -PivotY 3.2
         }
         'roads_fences_and_hillsides' {
-            # Stop 1 (Step 0, #1-#4): open downtown boulevard + distant hills; Stop 2 (Steps 1..3, #5-#9): road + timber fence + dappled trees!
             $baseYaw = if ($null -ne $Spec.Anchor.yaw) { [double]$Spec.Anchor.yaw } else { 14.0 }
             if ($StepIndex -eq 0) {
                 Sync-CloseFollowCamera -Port $Port -X $ax -Z $az -Yaw ($baseYaw - 4.0) -Pitch 19.0 -Dist 20.0
@@ -145,7 +146,6 @@ function Invoke-VideoQaProbeStepExt {
             } elseif ($StepIndex -eq ($TotalSteps - 1)) { [void](Invoke-GodotQaUiScreen -Port $Port -Screen 'hud') }
         }
         'outbreak_stage1_vs_stage3_horde' {
-            # Step 0 (#1-#2): Stage I peaceful; Step 1..4 (#3-#9): sustained Stage III/IV horde=24 + outbreak=0.85! Cleanup resets after clip!
             $baseYaw = if ($null -ne $Spec.Anchor.yaw) { [double]$Spec.Anchor.yaw } else { 14.0 }
             if ($StepIndex -eq 0) {
                 [void](Invoke-GodotBridgeJson -Port $Port -Route '/atmosphere' -Method Post -Body @{ hour = 13.0; weather = 'clear'; horde = 0; outbreak = 0.0; hud = $true } -Retries 1)
@@ -171,8 +171,13 @@ function Invoke-VideoQaProbeCleanup {
     [CmdletBinding()]
     param([int]$Port, [string]$ProbeId, [hashtable]$Spec)
 
-    if ($ProbeId -in @('combat_hit_ragdoll_gore', 'outbreak_stage1_vs_stage3_horde', 'day_dusk_night_rain_cycle', 'night_headlights_driving', 'house_exterior_windows_night')) {
+    if ($ProbeId -in @('combat_hit_ragdoll_gore', 'outbreak_stage1_vs_stage3_horde')) {
+        [void](Invoke-GodotQaResetOutbreak -Port $Port -Hour 11.5 -Weather 'clear' -WaitMs 250)
+    } elseif ($ProbeId -in @('day_dusk_night_rain_cycle', 'night_headlights_driving', 'house_exterior_windows_night')) {
         [void](Invoke-GodotBridgeJson -Port $Port -Route '/atmosphere' -Method Post -Body @{ hour = 11.5; weather = 'clear'; horde = 0; outbreak = 0.0; hud = $true } -Retries 1)
+    }
+    if ($ProbeId -in @('vehicle_enter_drive_exit', 'night_headlights_driving')) {
+        Invoke-GodotSetThirdPersonFollow -Port $Port -Dist 8.5 -Pitch 20.0
     }
     if ($ProbeId -eq 'house_enter_cutaway_interiors') {
         if ($null -ne $Spec.Anchor.building -and [int]$Spec.Anchor.building -ge 0) {

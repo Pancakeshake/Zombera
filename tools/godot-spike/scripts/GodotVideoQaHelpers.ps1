@@ -125,6 +125,25 @@ function Invoke-GodotQaVault {
     return Invoke-GodotBridgeJson -Port $Port -Route '/qa/vault' -Method Post -Body $body -TimeoutSec 3 -Retries 1
 }
 
+function Invoke-GodotQaDriveChase {
+    [CmdletBinding()]
+    param([int]$Port = 8794, [double]$Dist = 8.2, [double]$Pitch = 16.0, [double]$PivotY = 1.65, [double]$FallbackYawDeg = [double]::NaN)
+    $body = @{ dist = [math]::Round($Dist, 2); pitch = [math]::Round($Pitch, 1); pivotY = [math]::Round($PivotY, 2) }
+    if (-not [double]::IsNaN($FallbackYawDeg)) { $body['fallbackYawDeg'] = [math]::Round($FallbackYawDeg, 1) }
+    return Invoke-GodotBridgeJson -Port $Port -Route '/qa/drive-chase' -Method Post -Body $body -TimeoutSec 3 -Retries 1
+}
+
+function Invoke-GodotQaResetOutbreak {
+    [CmdletBinding()]
+    param([int]$Port = 8794, [double]$Hour = 11.5, [string]$Weather = 'clear', [int]$WaitMs = 250)
+    $res = Invoke-GodotBridgeJson -Port $Port -Route '/qa/reset-outbreak' -Method Post -Body @{ hour = $Hour; weather = $Weather; stage = 1; horde = 0 } -TimeoutSec 3 -Retries 1
+    if ($null -eq $res -or -not [bool]$res.ok) {
+        [void](Invoke-GodotBridgeJson -Port $Port -Route '/atmosphere' -Method Post -Body @{ hour = $Hour; weather = $Weather; horde = 0; outbreak = 0.0; hud = $true } -Retries 1)
+    }
+    if ($WaitMs -gt 0) { Start-Sleep -Milliseconds $WaitMs }
+    return $res
+}
+
 function Start-GodotInProcessClip {
     [CmdletBinding()]
     param(
