@@ -89,14 +89,17 @@ namespace Zombera.GodotSpike
             _syntheticZombies.Add(zombieFeet);
 
             var burstsBefore = TotalMuzzleBursts;
+            var killsBefore = VisualZombieKills;
+            FireVisualShot(farOrigin, Vector3.Forward, 32f);
             FireVisualShot(farOrigin, Vector3.Forward, 32f);
             TickShotJuice(0.03f);
 
             tracerHitDeltaM = LastTracerEnd.DistanceTo(expectedTarget);
             var hitExact = tracerHitDeltaM < 0.05f && LastTracerHitDeltaM < 0.05f;
             var juiceOk = TotalMuzzleBursts > burstsBefore && ActiveSmokePuffCount >= 3 && ActiveBrassCasingCount >= 1;
+            var killGoreOk = VisualZombieKills > killsBefore && ActiveBloodPoolCount >= 1 && ActiveBloodSprayCount >= 1;
             _syntheticZombies.Clear();
-            return hitExact && juiceOk;
+            return hitExact && juiceOk && killGoreOk;
         }
 
         private (int Pellets, bool TracersOk) TestShotgunSpreadAndTracers(Vector3 origin)

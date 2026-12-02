@@ -45,6 +45,7 @@ namespace Zombera.GodotSpike
         private readonly PrisonBook _prisonBook = new();
         private readonly WantedPrisonState _wanted = new();
 
+        private ZomberaMain _host;
         private LoadedWorldSimScene _scene;
         private GameSimWorldHost _simHost;
         private Vector2 _cityCenter;
@@ -61,6 +62,9 @@ namespace Zombera.GodotSpike
         private int _patrolDynamicIdx;
         private string _trackedLootId = "";
         private int _trackedLootCount = -1;
+        private int _lastSyncedSimStars;
+        private int _lastSyncedSimHeat;
+        private float _simWantedPollTimer;
 
         public IReadOnlyList<FactionOutpostDescriptor> Outposts => _outposts;
         public IReadOnlyList<RoamingPatrolSquad> Patrols => _patrols;
@@ -73,9 +77,8 @@ namespace Zombera.GodotSpike
 
         public void Initialize(ZomberaMain host, LoadedWorldSimScene scene, GameSimWorldHost simHost, Vector2 cityCenter)
         {
-            _scene = scene;
-            _simHost = simHost;
-            _cityCenter = cityCenter;
+            _host = host; _scene = scene; _simHost = simHost; _cityCenter = cityCenter;
+            _lastSyncedSimStars = 0; _lastSyncedSimHeat = 0; _simWantedPollTimer = 0f;
             _outposts.Clear(); _patrols.Clear(); _npcs.Clear(); _npcById.Clear(); _staticBoxes.Clear();
 
             PlaceFourFactionOutposts();
@@ -161,6 +164,7 @@ namespace Zombera.GodotSpike
             _simGameHours += (dt / 3600.0) * 30.0;
 
             var playerXZ = new Vector2(playerPos.X, playerPos.Z);
+            SyncWantedFromSimHost(dt, playerXZ);
             PollLootTheft(worldLoot, playerPos);
             TickPatrols(dt, playerXZ);
             TickOutpostGuards(dt, playerXZ);
@@ -180,35 +184,52 @@ namespace Zombera.GodotSpike
         }
 
         public void ReportCrime(CrimeKind crime, string summary = "", Vector2? locationXZ = null)
+            => ApplyCrimeCore(crime, summary, locationXZ ?? _cityCenter, syncToSimHost: true);
+
+        private void ApplyCrimeCore(CrimeKind crime, string summary, Vector2 loc, bool syncToSimHost)
         {
             if (!CrimeCatalog.IsCrime(crime)) return;
-            var loc = locationXZ ?? _cityCenter;
-            var baseHeat = Math.Max(10, CrimeCatalog.BaseHeat(crime, _wantedTuning));
+            var minHeat = crime is CrimeKind.Assault or CrimeKind.AssaultPolice or CrimeKind.Murder ? 45 : 15;
+            var baseHeat = Math.Max(minHeat, CrimeCatalog.BaseHeat(crime, _wantedTuning));
             var prevStars = _wanted.WantedLevel;
 
             _wanted.Heat = StarThresholds.ClampHeat(_wanted.Heat + baseHeat, _wantedTuning);
-            var newStars = Math.Clamp(StarThresholds.StarsFor(_wanted.Heat, _wantedTuning), 1, 5);
-            var bountyAdd = Math.Max(150, baseHeat * 15);
-            _wanted.WantedLevel = newStars;
-            _wanted.BountyAmount += bountyAdd;
+            var newStars = Math.Clamp(Math.Max(StarThresholds.StarsFor(_wanted.Heat, _wantedTuning), _wanted.Heat >= 40 ? 2 : 1), 1, 5);
+            var bountyAdd = Math.Max(250, baseHeat * 15);
+            _wanted.WantedLevel = newStars; _wanted.BountyAmount += bountyAdd;
             _wanted.BailAmount = Math.Max(_wantedTuning.FinePerStar * newStars, _wanted.BountyAmount);
-            _wanted.ResponseTier = TierForStars(newStars);
-            _wanted.HasLineOfSight = true;
+            _wanted.ResponseTier = TierForStars(newStars); _wanted.HasLineOfSight = true;
             _wanted.LosCooldownSec = CooldownModel.StepSeconds(newStars, _wantedTuning);
             _wanted.LastStatusMessage = $"{crime} -> {newStars}★ ({_wanted.ResponseTier})";
 
-            _wanted.CrimeLog.Add(new WantedCrimeEntry
-            {
-                Crime = crime, HeatAdded = baseHeat, BountyAdded = bountyAdd, TimestampSec = _simClockSec,
-                LocationXZ = loc, Summary = string.IsNullOrWhiteSpace(summary) ? crime.ToString() : summary
-            });
+            _wanted.CrimeLog.Add(new WantedCrimeEntry { Crime = crime, HeatAdded = baseHeat, BountyAdded = bountyAdd, TimestampSec = _simClockSec, LocationXZ = loc, Summary = string.IsNullOrWhiteSpace(summary) ? crime.ToString() : summary });
             if (_wanted.CrimeLog.Count > 24) _wanted.CrimeLog.RemoveAt(0);
 
             var lawDelta = CrimeCatalog.LawStandingDelta(crime, _wantedTuning);
             AdjustReputation(FactionRoster.Government, lawDelta != 0 ? lawDelta : -4);
             UpdateOfficerDecision(loc, loc);
             if (newStars > prevStars || _wanted.ActiveResponseUnits == 0) EnsureResponseUnitsForTier(loc);
-            SyncWantedToSimHost("wanted.commit", crime.ToString());
+            if (syncToSimHost)
+            {
+                SyncWantedToSimHost("wanted.commit", crime.ToString());
+                if (newStars >= 2 && (_simHost?.GetPlaytestState()?.WorldMeta?.WantedStars ?? 0) < 2)
+                    SyncWantedToSimHost("wanted.commit", crime.ToString());
+                RecordSimWantedWatermark();
+            }
+            RefreshWantedHudImmediate(loc);
+        }
+
+        public void ClearWanted(string reason = "Wanted cleared", bool syncToSimHost = true)
+        {
+            _prisonBook.Remove(PlayerPrisonerKey); _prisonBook.RemoveSentence(PlayerPrisonerKey);
+            _wanted.IsImprisoned = false; _wanted.SentenceSec = 0f;
+            _wanted.WantedLevel = 0; _wanted.Heat = 0; _wanted.BountyAmount = 0; _wanted.BailAmount = 0;
+            _wanted.ResponseTier = WantedResponseTier.None; _wanted.OfficerAction = OfficerAction.Despawn;
+            _wanted.HasLineOfSight = false; _wanted.LosCooldownSec = 0f; _wanted.LastStatusMessage = reason;
+            ClearResponseUnits();
+            if (syncToSimHost) SyncWantedToSimHost("wanted.clear", "");
+            _lastSyncedSimStars = 0; _lastSyncedSimHeat = 0;
+            RefreshWantedHudImmediate(_cityCenter);
         }
 
         public bool SurrenderOrArrest(float sentenceSecOverride = -1f)
@@ -250,22 +271,8 @@ namespace Zombera.GodotSpike
             if (!allowCredit && GetPlayerCash() < cost) return false;
 
             SpendCash(cost);
-            _prisonBook.Remove(PlayerPrisonerKey);
-            _prisonBook.RemoveSentence(PlayerPrisonerKey);
-            _wanted.IsImprisoned = false;
-            _wanted.SentenceSec = 0f;
-            _wanted.WantedLevel = 0;
-            _wanted.Heat = 0;
-            _wanted.BountyAmount = 0;
-            _wanted.BailAmount = 0;
-            _wanted.ResponseTier = WantedResponseTier.None;
-            _wanted.OfficerAction = OfficerAction.Despawn;
-            _wanted.HasLineOfSight = false;
-            _wanted.LosCooldownSec = 0f;
-            _wanted.LastStatusMessage = $"Cleared via ${CashFormat.Compact(cost)} bail";
             AdjustReputation(FactionRoster.Government, _wantedTuning.LawStandingFinePaid);
-            ClearResponseUnits();
-            SyncWantedToSimHost("wanted.clear", "");
+            ClearWanted($"Cleared via ${CashFormat.Compact(cost)} bail", syncToSimHost: true);
             return true;
         }
 
@@ -405,6 +412,42 @@ namespace Zombera.GodotSpike
             var step = delta == 0 ? FactionStandingMath.Delta(_standingTuning, StandingEventKind.ZombiesCleared, "other", FactionRank.RankAndFile) : delta;
             _factionRep[key] = Math.Clamp(GetReputation(key) + step, -100, 100);
         }
+
+        private void SyncWantedFromSimHost(float dt, Vector2 playerXZ)
+        {
+            if (_simHost == null) return;
+            var ovStars = _host?.LastFrame?.PlaytestOverlay?.WantedStars ?? -1;
+            _simWantedPollTimer -= dt;
+            if ((ovStars < 0 || ovStars == _lastSyncedSimStars) && _simWantedPollTimer > 0f) return;
+            _simWantedPollTimer = 0.20f;
+
+            var meta = _simHost.GetPlaytestState()?.WorldMeta;
+            if (meta == null) return;
+            if (meta.WantedStars > _lastSyncedSimStars || meta.WantedHeat > _lastSyncedSimHeat)
+            {
+                ApplyCrimeCore(CrimeKind.Assault, "Reported Assault", playerXZ, syncToSimHost: false);
+                _wanted.Heat = StarThresholds.ClampHeat(Math.Max(_wanted.Heat, Math.Max(45, meta.WantedHeat)), _wantedTuning);
+                _wanted.WantedLevel = Math.Clamp(Math.Max(_wanted.WantedLevel, Math.Max(meta.WantedStars, 2)), 1, 5);
+                _wanted.BountyAmount = Math.Max(_wanted.BountyAmount, Math.Max(250, _wanted.Heat * 15));
+                _wanted.ResponseTier = TierForStars(_wanted.WantedLevel);
+                if (meta.WantedStars < 2) SyncWantedToSimHost("wanted.commit", "Assault");
+                RecordSimWantedWatermark();
+                RefreshWantedHudImmediate(playerXZ);
+            }
+            else if (meta.WantedStars == 0 && meta.WantedHeat == 0 && (_lastSyncedSimStars > 0 || _lastSyncedSimHeat > 0))
+            {
+                ClearWanted("Cleared by law dispatch", syncToSimHost: false);
+            }
+        }
+
+        private void RecordSimWantedWatermark()
+        {
+            var meta = _simHost?.GetPlaytestState()?.WorldMeta;
+            if (meta != null) { _lastSyncedSimStars = meta.WantedStars; _lastSyncedSimHeat = meta.WantedHeat; }
+        }
+
+        private void RefreshWantedHudImmediate(Vector2 loc) =>
+            _host?.NpcDialogueOverlay?.UpdateHud(0f, new Vector3(loc.X, SampleTerrainY(loc.X, loc.Y), loc.Y), isPlaying: true, hideHud: _host.HideHud);
 
         private void SyncWantedToSimHost(string action, string crime)
         {

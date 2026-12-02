@@ -97,7 +97,7 @@ namespace Zombera.GodotSpike.NpcSocial
             SyncSurvivorMultiMesh();
 
             if (_layer == null || !GodotObject.IsInstanceValid(_layer) || _system == null) return;
-            if (!isPlaying || hideHud) { HideAllSlots(); return; }
+            if (!isPlaying || hideHud || IsBlockedByFullBleedUi()) { HideAllSlots(); return; }
 
             var cam = _host?.CameraController?.Camera;
             var viewport = _host?.GetViewport();
@@ -177,6 +177,15 @@ namespace Zombera.GodotSpike.NpcSocial
             for (var i = shown; i < MaxVisibleTags; i++)
                 if (_slots[i]?.Panel != null) _slots[i].Panel.Visible = false;
             VisibleTagCount = shown;
+            if (_layer != null && GodotObject.IsInstanceValid(_layer)) _layer.Visible = shown > 0;
+        }
+
+        private bool IsBlockedByFullBleedUi()
+        {
+            if (_host == null) return false;
+            if (_host.Subsystems?.GameplaySystem is GodotPlaytestController pt && pt.IsAnyUiOverlayOpen) return true;
+            if (_host.NpcDialogueOverlay?.IsOpen == true) return true;
+            return _host.NpcSocialOverlay?.IsOpen == true;
         }
 
         private void TickAmbientOrchBanter(float dt, Vector3 camPos)
@@ -330,6 +339,7 @@ namespace Zombera.GodotSpike.NpcSocial
             for (var i = 0; i < MaxVisibleTags; i++)
                 if (_slots[i]?.Panel != null && GodotObject.IsInstanceValid(_slots[i].Panel))
                     _slots[i].Panel.Visible = false;
+            if (_layer != null && GodotObject.IsInstanceValid(_layer)) _layer.Visible = false;
             VisibleTagCount = 0;
         }
 
