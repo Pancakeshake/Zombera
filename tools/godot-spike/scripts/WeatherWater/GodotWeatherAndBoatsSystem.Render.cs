@@ -52,6 +52,7 @@ namespace Zombera.GodotSpike.WeatherWater
 
         bool IsBoatVisible(Vector3 pos, Vector2 focus)
         {
+            if (_terrain != null && _terrain.Sample(pos.X, pos.Z) > WeatherWaterMath.SeaLevel + 2.0f) return false;
             var farDist = _governor != null ? _governor.FarCullDistanceM : 520f;
             if (_governor != null && _governor.HasCamera)
             {

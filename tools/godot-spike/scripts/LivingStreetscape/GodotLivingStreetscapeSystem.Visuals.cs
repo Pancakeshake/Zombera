@@ -12,6 +12,10 @@ namespace Zombera.GodotSpike
     public sealed partial class GodotLivingStreetscapeSystem
     {
         private const int MaxReadableSignLabels = 36;
+        private const int MaxVisibleSignLabels = 8;
+        private const float StandardSignCullM = 42f;
+        private const float StandardSignVisibleCutoffM = 45f;
+        private const float HighwaySignCullM = 65f;
         private static readonly Aabb WorldBoundsAabb = new(new Vector3(-20000f, -500f, -20000f), new Vector3(40000f, 3000f, 40000f));
         private static readonly Color ColSignalMast = new(0.24f, 0.26f, 0.29f);
         private static readonly Color ColSignalHousing = new(0.10f, 0.11f, 0.13f);
@@ -26,10 +30,18 @@ namespace Zombera.GodotSpike
         private static readonly Color ColWireDead = new(0.24f, 0.19f, 0.17f);
         private static readonly Color ColStreetLampPole = new(0.22f, 0.25f, 0.28f);
 
+        private readonly Label3D[] _signLabels = new Label3D[MaxReadableSignLabels];
+        private readonly Vector3[] _signLabelPos = new Vector3[MaxReadableSignLabels];
+        private readonly bool[] _signLabelHighway = new bool[MaxReadableSignLabels];
+        private readonly float[] _signLabelDistSq = new float[MaxReadableSignLabels];
+        private readonly int[] _signLabelCandIdx = new int[MaxReadableSignLabels];
+        private int _signLabelCount;
+
         public int RealPackPropInstances { get; private set; }
         public int RealGlbBatchesCount { get; private set; }
         public int StreetFurnitureCount { get; private set; }
         public int ReadableSignLabelCount { get; private set; }
+        public int VisibleSignLabelCount { get; private set; }
         public int ActiveSignalLensCount => _signalLampMm?.VisibleInstanceCount ?? 0;
 
         private void BuildBatchedVisuals(Node3D parent)
@@ -39,12 +51,12 @@ namespace Zombera.GodotSpike
 
             var lensMesh = new CylinderMesh { TopRadius = 0.135f, BottomRadius = 0.135f, Height = 0.09f, RadialSegments = 8, Rings = 1 };
             var globeMesh = new SphereMesh { Radius = 0.20f, Height = 0.32f, RadialSegments = 8, Rings = 4 };
-            _signalLampMm = CreateBatchedPool("TrafficSignalLenses", MaxSignals * LensesPerJunction, 0.18f, true, out _signalLampInst, lensMesh, 360f);
-            _structureMm = CreateBatchedPool("StreetMastsAndPoles", MaxSignals * 8 + (MaxPowerSpans + 32) * 2 + MaxSigns * 2 + MaxStreetLamps * 2 + 64, 0.80f, false, out _structureInst, null, 420f);
-            _streetLampGlobeMm = CreateBatchedPool("StreetLampGlobes", MaxStreetLamps + 4, 0.18f, true, out _streetLampGlobeInst, globeMesh, 340f);
-            _signAndGuardrailMm = CreateBatchedPool("SignsAndGuardrails", MaxSigns * 2 + MaxGuardrails, 0.58f, false, out _signAndGuardrailInst, null, 280f);
-            _poiMm = CreateBatchedPool("ParksAndWildernessPois", MaxPois, 0.78f, false, out _poiInst, null, 340f);
-            _powerWireMm = CreateBatchedPool("OverheadPowerWires", MaxPowerSpans * CatenarySubdivisions * WireStrandsPerSpan, 0.68f, false, out _powerWireInst, null, 380f);
+            _signalLampMm = CreateBatchedPool("TrafficSignalLenses", MaxSignals * LensesPerJunction, 0.18f, true, out _signalLampInst, lensMesh, 160f);
+            _structureMm = CreateBatchedPool("StreetMastsAndPoles", MaxSignals * 8 + (MaxPowerSpans + 32) * 2 + MaxSigns * 2 + MaxStreetLamps * 2 + 64, 0.80f, false, out _structureInst, null, 190f);
+            _streetLampGlobeMm = CreateBatchedPool("StreetLampGlobes", MaxStreetLamps + 4, 0.18f, true, out _streetLampGlobeInst, globeMesh, 150f);
+            _signAndGuardrailMm = CreateBatchedPool("SignsAndGuardrails", MaxSigns * 2 + MaxGuardrails, 0.58f, false, out _signAndGuardrailInst, null, 110f);
+            _poiMm = CreateBatchedPool("ParksAndWildernessPois", MaxPois, 0.78f, false, out _poiInst, null, 150f);
+            _powerWireMm = CreateBatchedPool("OverheadPowerWires", MaxPowerSpans * CatenarySubdivisions * WireStrandsPerSpan, 0.68f, false, out _powerWireInst, null, 130f);
 
             PopulateStructuresMultiMesh();
             PopulateSignsAndGuardrailsMultiMesh();
@@ -86,7 +98,8 @@ namespace Zombera.GodotSpike
                 }
             }
 
-            GodotPackGlbCache.FinalizeGroundedBatch(_signalLampMm, _signalLampInst, new Aabb(new Vector3(-0.2f, -0.2f, -0.2f), new Vector3(0.4f, 0.4f, 0.4f)), count, 360f);
+            GodotPackGlbCache.FinalizeGroundedBatch(_signalLampMm, _signalLampInst, new Aabb(new Vector3(-0.2f, -0.2f, -0.2f), new Vector3(0.4f, 0.4f, 0.4f)), count, 160f);
+            if (_signalLampInst != null && GodotObject.IsInstanceValid(_signalLampInst)) _signalLampInst.Visible = count > 0;
         }
 
         private void RefreshStreetLampGlobesMultiMesh()
@@ -105,7 +118,8 @@ namespace Zombera.GodotSpike
                 _streetLampGlobeMm.SetInstanceTransform(idx, new Transform3D(Basis.Identity, globePos));
                 _streetLampGlobeMm.SetInstanceColor(idx++, col.SrgbToLinear());
             }
-            GodotPackGlbCache.FinalizeGroundedBatch(_streetLampGlobeMm, _streetLampGlobeInst, new Aabb(new Vector3(-0.25f, -0.25f, -0.25f), new Vector3(0.5f, 0.5f, 0.5f)), idx, 340f);
+            GodotPackGlbCache.FinalizeGroundedBatch(_streetLampGlobeMm, _streetLampGlobeInst, new Aabb(new Vector3(-0.25f, -0.25f, -0.25f), new Vector3(0.5f, 0.5f, 0.5f)), idx, 150f);
+            if (_streetLampGlobeInst != null && GodotObject.IsInstanceValid(_streetLampGlobeInst)) _streetLampGlobeInst.Visible = idx > 0;
         }
 
         private void PopulateStructuresMultiMesh()
@@ -117,7 +131,8 @@ namespace Zombera.GodotSpike
             EmitUtilityPoleStructures(ref idx, cap);
             EmitStreetLampPoles(ref idx, cap);
             EmitSignPosts(ref idx, cap);
-            GodotPackGlbCache.FinalizeGroundedBatch(_structureMm, _structureInst, new Aabb(new Vector3(-0.5f, -0.5f, -0.5f), Vector3.One), idx, 420f);
+            GodotPackGlbCache.FinalizeGroundedBatch(_structureMm, _structureInst, new Aabb(new Vector3(-0.5f, -0.5f, -0.5f), Vector3.One), idx, 190f);
+            if (_structureInst != null && GodotObject.IsInstanceValid(_structureInst)) _structureInst.Visible = idx > 0;
         }
 
         private void EmitSignalStructures(ref int idx, int cap)
@@ -238,12 +253,15 @@ namespace Zombera.GodotSpike
                 _signAndGuardrailMm.SetInstanceColor(idx++, ColGuardrail.SrgbToLinear());
             }
 
-            GodotPackGlbCache.FinalizeGroundedBatch(_signAndGuardrailMm, _signAndGuardrailInst, new Aabb(new Vector3(-0.5f, -0.5f, -0.5f), Vector3.One), idx, 280f);
+            GodotPackGlbCache.FinalizeGroundedBatch(_signAndGuardrailMm, _signAndGuardrailInst, new Aabb(new Vector3(-0.5f, -0.5f, -0.5f), Vector3.One), idx, 110f);
+            if (_signAndGuardrailInst != null && GodotObject.IsInstanceValid(_signAndGuardrailInst)) _signAndGuardrailInst.Visible = idx > 0;
         }
 
         private void PopulateReadableSignLabels()
         {
             ReadableSignLabelCount = 0;
+            VisibleSignLabelCount = 0;
+            _signLabelCount = 0;
             if (_root == null || _signs.Count == 0) return;
 
             var maxLabels = Math.Min(MaxReadableSignLabels, _signs.Count);
@@ -255,14 +273,22 @@ namespace Zombera.GodotSpike
             }
 
             var remaining = maxLabels - ReadableSignLabelCount;
-            if (remaining <= 0) return;
-            var step = Math.Max(1, _signs.Count / remaining);
-            for (var i = 0; i < _signs.Count && ReadableSignLabelCount < maxLabels; i += step)
+            if (remaining > 0)
             {
-                var k = _signs[i].SignKind;
-                if (k != StreetSignKind.DistrictStreetName && k != StreetSignKind.HighwayExit)
-                    EmitSingleSignLabel(_signs[i]);
+                var step = Math.Max(1, _signs.Count / remaining);
+                for (var i = 0; i < _signs.Count && ReadableSignLabelCount < maxLabels; i += step)
+                {
+                    var k = _signs[i].SignKind;
+                    if (k != StreetSignKind.DistrictStreetName && k != StreetSignKind.HighwayExit)
+                        EmitSingleSignLabel(_signs[i]);
+                }
             }
+
+            var cam = _host?.CameraController?.Camera;
+            var focus = cam != null && GodotObject.IsInstanceValid(cam)
+                ? cam.GlobalPosition
+                : new Vector3((_host?.CityCenter.X ?? 0f), 0f, (_host?.CityCenter.Y ?? 0f));
+            UpdateSignLabelVisibility(focus, 1f);
         }
 
         private void EmitSingleSignLabel(StreetSignRecord s)
@@ -271,6 +297,7 @@ namespace Zombera.GodotSpike
             var isHighway = s.SignKind == StreetSignKind.HighwayExit;
             var isDistrict = s.SignKind == StreetSignKind.DistrictStreetName;
             var rot = Basis.FromEuler(new Vector3(0f, s.YawRad, 0f));
+            var worldPos = new Vector3(s.PosXZ.X, s.GroundY + liftY, s.PosXZ.Y) + rot * new Vector3(0f, 0f, 0.055f);
             var label = new Label3D
             {
                 Name = $"SignLabel_{ReadableSignLabelCount}",
@@ -284,14 +311,53 @@ namespace Zombera.GodotSpike
                 DoubleSided = true,
                 NoDepthTest = false,
                 CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
-                VisibilityRangeEnd = isHighway ? 140f : 92f,
-                VisibilityRangeEndMargin = 12f,
+                VisibilityRangeEnd = isHighway ? HighwaySignCullM : StandardSignCullM,
+                VisibilityRangeEndMargin = 4f,
                 VisibilityRangeFadeMode = GeometryInstance3D.VisibilityRangeFadeModeEnum.Disabled,
-                Position = new Vector3(s.PosXZ.X, s.GroundY + liftY, s.PosXZ.Y) + rot * new Vector3(0f, 0f, 0.055f),
-                Rotation = new Vector3(0f, s.YawRad, 0f)
+                Position = worldPos,
+                Rotation = new Vector3(0f, s.YawRad, 0f),
+                Visible = false
             };
             _root.AddChild(label);
+            if (_signLabelCount < MaxReadableSignLabels)
+            {
+                _signLabels[_signLabelCount] = label;
+                _signLabelPos[_signLabelCount] = worldPos;
+                _signLabelHighway[_signLabelCount] = isHighway;
+                _signLabelCount++;
+            }
             ReadableSignLabelCount++;
+        }
+
+        internal void UpdateSignLabelVisibility(Vector3 camPos, float cullScale = 1f)
+        {
+            if (_signLabelCount <= 0) { VisibleSignLabelCount = 0; return; }
+            var scale = Math.Clamp(cullScale, 0.55f, 1.0f);
+            var stdCutSq = StandardSignVisibleCutoffM * scale; stdCutSq *= stdCutSq;
+            var hwyCutSq = HighwaySignCullM * scale; hwyCutSq *= hwyCutSq;
+            var candCount = 0;
+
+            for (var i = 0; i < _signLabelCount; i++)
+            {
+                var lbl = _signLabels[i];
+                if (lbl == null || !GodotObject.IsInstanceValid(lbl)) continue;
+                var dSq = _signLabelPos[i].DistanceSquaredTo(camPos);
+                var cutSq = _signLabelHighway[i] ? hwyCutSq : stdCutSq;
+                if (dSq > cutSq) { if (lbl.Visible) lbl.Visible = false; continue; }
+                _signLabelDistSq[i] = dSq;
+                var pos = candCount++;
+                while (pos > 0 && _signLabelDistSq[_signLabelCandIdx[pos - 1]] > dSq) { _signLabelCandIdx[pos] = _signLabelCandIdx[pos - 1]; pos--; }
+                _signLabelCandIdx[pos] = i;
+            }
+
+            var visLimit = Math.Min(MaxVisibleSignLabels, candCount);
+            for (var k = 0; k < candCount; k++)
+            {
+                var lbl = _signLabels[_signLabelCandIdx[k]];
+                var shouldShow = k < visLimit;
+                if (lbl.Visible != shouldShow) lbl.Visible = shouldShow;
+            }
+            VisibleSignLabelCount = visLimit;
         }
 
         private static (float w, float h, float liftY, float rollZ, Color border) ResolveSignLayout(StreetSignKind kind) => kind switch
@@ -327,7 +393,8 @@ namespace Zombera.GodotSpike
                 _poiMm.SetInstanceColor(idx++, StreetscapeSignalTiming.PoiColor(p.PoiKind).SrgbToLinear());
             }
 
-            GodotPackGlbCache.FinalizeGroundedBatch(_poiMm, _poiInst, new Aabb(new Vector3(-0.5f, -0.5f, -0.5f), Vector3.One), idx, 340f);
+            GodotPackGlbCache.FinalizeGroundedBatch(_poiMm, _poiInst, new Aabb(new Vector3(-0.5f, -0.5f, -0.5f), Vector3.One), idx, 150f);
+            if (_poiInst != null && GodotObject.IsInstanceValid(_poiInst)) _poiInst.Visible = idx > 0;
         }
 
         private void RebuildPowerWireMultiMesh()
@@ -341,7 +408,8 @@ namespace Zombera.GodotSpike
             for (var i = 0; i < _powerSpans.Count && idx < cap; i++)
                 EmitPowerSpanStrands(_powerSpans[i], sagMult, col, ref idx, cap);
 
-            GodotPackGlbCache.FinalizeGroundedBatch(_powerWireMm, _powerWireInst, new Aabb(new Vector3(-0.5f, -0.5f, -0.5f), Vector3.One), idx, 380f);
+            GodotPackGlbCache.FinalizeGroundedBatch(_powerWireMm, _powerWireInst, new Aabb(new Vector3(-0.5f, -0.5f, -0.5f), Vector3.One), idx, 130f);
+            if (_powerWireInst != null && GodotObject.IsInstanceValid(_powerWireInst)) _powerWireInst.Visible = idx > 0;
         }
 
         private void EmitPowerSpanStrands(OverheadPowerSpan span, float sagMult, Color col, ref int idx, int cap)
