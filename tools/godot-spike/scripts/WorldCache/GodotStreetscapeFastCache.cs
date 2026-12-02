@@ -96,10 +96,13 @@ namespace Zombera.GodotSpike
             var byPat = new Dictionary<string, string[]>(patterns.Length); var allPaths = new List<string>(512); var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             using var sha = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
             sha.AppendData(Encoding.UTF8.GetBytes($"ZPL1-v{FormatVersion}|{Path.GetFullPath(dir ?? "").ToLowerInvariant()}\n"));
+            var dirInfo = !string.IsNullOrEmpty(dir) && Directory.Exists(dir) ? new DirectoryInfo(dir) : null;
             foreach (var pat in patterns) {
-                var files = Directory.Exists(dir) ? Directory.GetFiles(dir, pat) : Array.Empty<string>(); Array.Sort(files, StringComparer.Ordinal); byPat[pat] = files;
-                sha.AppendData(Encoding.UTF8.GetBytes($"pat:{pat}:{files.Length}\n"));
-                foreach (var f in files) { var fi = new FileInfo(f); sha.AppendData(Encoding.UTF8.GetBytes($"{fi.Name}|{fi.Length}|{fi.LastWriteTimeUtc.Ticks}\n")); if (seen.Add(f)) allPaths.Add(f); }
+                var fis = dirInfo != null ? dirInfo.GetFiles(pat) : Array.Empty<FileInfo>(); Array.Sort(fis, (a, b) => StringComparer.Ordinal.Compare(a.FullName, b.FullName));
+                var files = new string[fis.Length];
+                sha.AppendData(Encoding.UTF8.GetBytes($"pat:{pat}:{fis.Length}\n"));
+                for (var i = 0; i < fis.Length; i++) { var fi = fis[i]; files[i] = fi.FullName; sha.AppendData(Encoding.UTF8.GetBytes($"{fi.Name}|{fi.Length}|{fi.LastWriteTimeUtc.Ticks}\n")); if (seen.Add(fi.FullName)) allPaths.Add(fi.FullName); }
+                byPat[pat] = files;
             }
             var fp = Convert.ToHexString(sha.GetHashAndReset()).ToLowerInvariant();
             if (!IsDisabled() && TryLoadPlacements(cacheDir, fp, patterns, byPat, out var cached, out var bytes))
