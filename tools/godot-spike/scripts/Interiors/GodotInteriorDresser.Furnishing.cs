@@ -29,15 +29,19 @@ namespace Zombera.GodotSpike
         private float GetRoomFloorSurfaceY() => _activeFloorDeckRelY + 0.018f;
         private float GetPropFloorBaseY() => _activeFloorDeckRelY + 0.022f;
 
+        private static bool IsRetailArchetype(string archetype) =>
+            string.Equals(archetype, "corner-shop", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(archetype, "clinic", StringComparison.OrdinalIgnoreCase);
+
         private void EmitFunctionalRoomFloors(
             ref int cursor, Basis bRot, Vector3 origin, float w, float d,
             IReadOnlyDictionary<string, InteriorRectXZ[]> rects, Vector2 centerXZ, string archetype)
         {
             HideSalesFloorTiledOverlays();
             var floorY = GetRoomFloorSurfaceY();
-            var edgeInset = _hasKitBounds ? 0.28f : 0.16f;
+            var edgeInset = _hasKitBounds ? 0.32f : 0.24f;
             var limX = w * 0.5f - edgeInset; var limZ = d * 0.5f - edgeInset;
-            var isShop = archetype == "corner-shop" || archetype == "clinic";
+            var isShop = IsRetailArchetype(archetype);
             var idx = 0;
             foreach (var kv in rects)
             {
@@ -51,7 +55,7 @@ namespace Zombera.GodotSpike
                 var rd = MathF.Min(r.Depth - 0.16f, d - 0.56f);
                 if (rw < 0.75f || rd < 0.75f) continue;
 
-                if (rw >= 4.4f && rd >= 3.6f)
+                if (isShop && rw >= 4.4f && rd >= 3.6f)
                 { EmitSalesFloorTerrazzo(ref cursor, bRot, origin, lcx, lcz, rw, rd, floorY, limX, limZ); EmitRoomPerimeterBaseboards(ref cursor, bRot, origin, lcx, lcz, rw, rd, floorY, limX, limZ); continue; }
                 if (fn == RoomFunction.Corridor)
                 { EmitCorridorLinoleum(ref cursor, bRot, origin, lcx, lcz, rw, rd, floorY, limX, limZ); EmitCorridorRunnerDetail(ref cursor, bRot, origin, lcx, lcz, rw, rd, floorY, limX, limZ); EmitRoomPerimeterBaseboards(ref cursor, bRot, origin, lcx, lcz, rw, rd, floorY, limX, limZ); continue; }
@@ -135,7 +139,7 @@ namespace Zombera.GodotSpike
             EmitSlab(ref cursor, bRot, origin, new Vector3((x0 + x1) * 0.5f, ly, (z0 + z1) * 0.5f), new Vector3(x1 - x0, sy, z1 - z0), col);
         }
 
-        private void EmitDetailedCanonicalProp(ref int pCount, GodotResolvedInteriorProp p, Vector3 pos, Vector3 local)
+        private void EmitDetailedCanonicalProp(ref int pCount, GodotResolvedInteriorProp p, Vector3 pos, Vector3 local, bool isShop)
         {
             if (pCount == 0) _shelfCategorySeq = 0;
             var k = $"{p.PropKey} {p.Role}".ToLowerInvariant();
@@ -145,9 +149,17 @@ namespace Zombera.GodotSpike
             var basis = p.WorldBasis;
 
             if (k.Contains("counter") || k.Contains("desk") || k.Contains("table") || k.Contains("recept") || k.Contains("cash") || k.Contains("bench"))
-            { EmitCanonicalCheckoutCounter(ref pCount, basis, pos, sx, sy, sz, local); return; }
+            {
+                if (isShop) EmitCanonicalCheckoutCounter(ref pCount, basis, pos, sx, sy, sz, local);
+                else EmitResidentialTableOrCounter(ref pCount, basis, pos, sx, sy, sz, local);
+                return;
+            }
             if (k.Contains("shelf") || k.Contains("rack") || k.Contains("cabinet") || k.Contains("locker") || k.Contains("book") || k.Contains("store") || k.Contains("display"))
-            { EmitCanonicalShelfUnit(ref pCount, basis, pos, sx, sy, sz, local); return; }
+            {
+                if (isShop) EmitCanonicalShelfUnit(ref pCount, basis, pos, sx, sy, sz, local);
+                else EmitResidentialBookcase(ref pCount, basis, pos, sx, sy, sz, local);
+                return;
+            }
             if (k.Contains("fridge") || k.Contains("freez") || k.Contains("stove") || k.Contains("wash"))
             {
                 EmitOrientedSubBox(ref pCount, basis, pos, new Vector3(0f, sy * 0.5f, 0f), new Vector3(sx, sy, sz), MetalDark, local);
@@ -178,7 +190,7 @@ namespace Zombera.GodotSpike
             IReadOnlyDictionary<string, InteriorRectXZ[]> rects, Vector2 centerXZ, string archetype)
         {
             var canonicalCount = _placedFootprintCount;
-            var isShop = archetype == "corner-shop" || archetype == "clinic";
+            var isShop = IsRetailArchetype(archetype);
             var roomIdx = 0;
             foreach (var kv in rects)
             {
@@ -194,7 +206,7 @@ namespace Zombera.GodotSpike
                 var lcx = r.CenterX - centerXZ.X; var lcz = -(r.CenterZ - centerXZ.Y);
                 var rw = MathF.Min(r.Width, w - 0.50f); var rd = MathF.Min(r.Depth, d - 0.50f);
 
-                if (rw >= 4.4f && rd >= 3.6f)
+                if (isShop && rw >= 4.4f && rd >= 3.6f)
                 {
                     if (!TryFurnishRetailHallReal(ref pCount, canonicalCount, bRot, origin, lcx, lcz, rw, rd, maxX, maxZ))
                         FurnishMainRetailHall(ref pCount, canonicalCount, bRot, origin, lcx, lcz, rw, rd, maxX, maxZ);
@@ -203,18 +215,19 @@ namespace Zombera.GodotSpike
                 }
                 if (r.Width < 1.6f || r.Depth < 1.6f)
                 {
-                    if (!HasPropNear(_placedFootprintCount, lcx, lcz, 0.90f))
+                    if (!HasPropNear(_placedFootprintCount, lcx, lcz, 0.90f) && !OverlapsAnyOccupied(lcx, lcz, 0.55f, 0.55f, 0.25f))
                         EmitRearAlcoveBenchAndCabinet(ref pCount, bRot, origin, lcx, lcz, rw, rd, maxX, maxZ);
                     continue;
                 }
-                if (fn == RoomFunction.Study)
+                var existingInRoom = CountExistingProps(canonicalCount, lcx, lcz, rw, rd);
+                if (fn == RoomFunction.Study && (isShop || existingInRoom < 2))
                     EmitBackOfficeAccentDetails(ref pCount, _placedFootprintCount, bRot, origin, lcx, lcz, rw, rd, maxX, maxZ);
-                if (CountExistingProps(canonicalCount, lcx, lcz, rw, rd) < 5)
+                if (existingInRoom < (isShop ? 5 : 2))
                 {
-                    if (!TryFurnishZoneReal(bRot, origin, lcx, lcz, rw, rd, maxX, maxZ, fn))
-                        FurnishZone(ref pCount, bRot, origin, lcx, lcz, rw, rd, maxX, maxZ, fn);
+                    if (!TryFurnishZoneReal(bRot, origin, lcx, lcz, rw, rd, maxX, maxZ, fn, isShop))
+                        FurnishZone(ref pCount, bRot, origin, lcx, lcz, rw, rd, maxX, maxZ, fn, isShop);
                 }
-                if ((fn == RoomFunction.Study || fn == RoomFunction.Living) && !HasPropNear(_placedFootprintCount, lcx, lcz, 0.95f))
+                if (isShop && (fn == RoomFunction.Study || fn == RoomFunction.Living) && !HasPropNear(_placedFootprintCount, lcx, lcz, 0.95f))
                     EmitWaitingLoungeGrouping(ref pCount, bRot, origin, lcx, lcz, rw, rd, maxX, maxZ);
             }
             LiftNearBlackRealFurnitureMaterials();
@@ -316,11 +329,12 @@ namespace Zombera.GodotSpike
 
         private void FurnishZone(
             ref int pCount, Basis bRot, Vector3 origin, float cx, float cz, float rw, float rd,
-            float maxX, float maxZ, RoomFunction fn)
+            float maxX, float maxZ, RoomFunction fn, bool isShop)
         {
+            if (OverlapsAnyOccupied(cx, cz, MathF.Min(0.85f, rw * 0.25f), MathF.Min(0.85f, rd * 0.25f), 0.25f)) return;
             switch (fn)
             {
-                case RoomFunction.Storage: FurnishStockroom(ref pCount, bRot, origin, cx, cz, rw, rd, maxX, maxZ); break;
+                case RoomFunction.Storage: FurnishStockroom(ref pCount, bRot, origin, cx, cz, rw, rd, maxX, maxZ, isShop); break;
                 case RoomFunction.Restroom: FurnishRestroom(ref pCount, bRot, origin, cx, cz, rw, rd, maxX, maxZ); break;
                 case RoomFunction.BedroomA:
                 case RoomFunction.BedroomB: FurnishBedroom(ref pCount, bRot, origin, cx, cz, rw, rd, maxX, maxZ, fn == RoomFunction.BedroomB); break;
@@ -328,12 +342,16 @@ namespace Zombera.GodotSpike
                 case RoomFunction.Study: FurnishStudyClinic(ref pCount, bRot, origin, cx, cz, rw, rd, maxX, maxZ); break;
                 default: FurnishLivingLounge(ref pCount, bRot, origin, cx, cz, rw, rd, maxX, maxZ); break;
             }
+            RecordOccupiedBox(cx, cz, MathF.Min(1.0f, rw * 0.30f), MathF.Min(1.0f, rd * 0.30f));
         }
 
         private void FurnishStockroom(
-            ref int pCount, Basis bRot, Vector3 origin, float cx, float cz, float rw, float rd, float maxX, float maxZ)
+            ref int pCount, Basis bRot, Vector3 origin, float cx, float cz, float rw, float rd, float maxX, float maxZ, bool isShop)
         {
-            EmitOpenRetailGondola(ref pCount, bRot, origin, cx, cz - rd * 0.24f, MathF.Min(1.85f, rw * 0.62f), 2, cx, cz, rw, rd, maxX, maxZ);
+            if (isShop)
+                EmitOpenRetailGondola(ref pCount, bRot, origin, cx, cz - rd * 0.24f, MathF.Min(1.85f, rw * 0.62f), 2, cx, cz, rw, rd, maxX, maxZ);
+            else
+                EmitPropBox(ref pCount, bRot, origin, cx, 0f, cz - rd * 0.24f, MathF.Min(1.35f, rw * 0.50f), 1.32f, 0.44f, WoodWalnut, cx, cz, rw, rd, maxX, maxZ);
             // Wood pallet + stacked cardboard & olive supply cartons.
             EmitPropBox(ref pCount, bRot, origin, cx - rw * 0.18f, 0f, cz + rd * 0.22f, 0.96f, 0.12f, 0.86f, WoodOak, cx, cz, rw, rd, maxX, maxZ);
             EmitPropBox(ref pCount, bRot, origin, cx - rw * 0.24f, 0.12f, cz + rd * 0.22f, 0.44f, 0.40f, 0.42f, CardboardTan, cx, cz, rw, rd, maxX, maxZ);
@@ -433,7 +451,7 @@ namespace Zombera.GodotSpike
             var rMinX = MathF.Max(rCx - rw * 0.5f + 0.28f, bMinX); var rMaxX = MathF.Min(rCx + rw * 0.5f - 0.28f, bMaxX);
             var rMinZ = MathF.Max(rCz - rd * 0.5f + 0.28f, bMinZ); var rMaxZ = MathF.Min(rCz + rd * 0.5f - 0.28f, bMaxZ);
             var x = lx; var z = lz;
-            if (!TryFitPropInsideFloor(ref x, ref z, sx * 0.5f, sz * 0.5f, rCx, rCz, rMinX, rMaxX, rMinZ, rMaxZ, 0.90f)) return;
+            if (!TryFitPropInsideFloor(ref x, ref z, sx * 0.5f, sz * 0.5f, rCx, rCz, rMinX, rMaxX, rMinZ, rMaxZ, 0.22f)) return;
             var worldPos = origin + bRot * new Vector3(x, GetPropFloorBaseY() + baseY + sy * 0.5f, z);
             _propMesh.SetInstanceTransform(pCount, new Transform3D(bRot * Basis.FromScale(new Vector3(sx, sy, sz)), worldPos));
             _propMesh.SetInstanceColor(pCount, col.SrgbToLinear());
@@ -456,33 +474,5 @@ namespace Zombera.GodotSpike
                 if (MathF.Abs(_placedPropLocalXZ[i].X - cx) <= hw && MathF.Abs(_placedPropLocalXZ[i].Y - cz) <= hd) hits++;
             return hits;
         }
-
-        private static bool IsUpperFloorRoom(string roomId) =>
-            roomId != null && (roomId.StartsWith("l1", StringComparison.OrdinalIgnoreCase) || roomId.StartsWith("l2", StringComparison.OrdinalIgnoreCase));
-
-        private static RoomFunction ClassifyRoomFunction(string roomId, float rw, float rd, string archetype, int index, bool isShop)
-        {
-            var k = (roomId ?? "").ToLowerInvariant();
-            var aspect = MathF.Max(rw, rd) / MathF.Max(0.5f, MathF.Min(rw, rd));
-            if (k.Contains("corr") || k.Contains("hall") || k.Contains("stair") || (aspect >= 2.7f && MathF.Min(rw, rd) < 2.4f)) return RoomFunction.Corridor;
-            if (k.Contains("bath") || k.Contains("rest") || k.Contains("wc") || k.Contains("util") || (rw < 2.6f && rd < 2.6f)) return RoomFunction.Restroom;
-            if (k.Contains("store") || k.Contains("stock") || k.Contains("back") || k.Contains("ware")) return RoomFunction.Storage;
-            if (k.Contains("office") || k.Contains("study") || k.Contains("exam") || k.Contains("consult")) return RoomFunction.Study;
-            if (k.Contains("kitch") || k.Contains("din") || k.Contains("break")) return RoomFunction.Kitchen;
-            if (k.Contains("bed") || k.Contains("ward") || k.Contains("sleep")) return (index & 1) == 0 ? RoomFunction.BedroomA : RoomFunction.BedroomB;
-            if (k.Contains("living") || k.Contains("lounge") || k.Contains("wait") || k.Contains("shop")) return RoomFunction.Living;
-            if (isShop) return (index % 4) switch { 0 => RoomFunction.Storage, 1 => RoomFunction.Study, 2 => RoomFunction.Restroom, _ => RoomFunction.Study };
-            return (index % 5) switch { 0 => RoomFunction.BedroomA, 1 => RoomFunction.Study, 2 => RoomFunction.Kitchen, 3 => RoomFunction.BedroomB, _ => RoomFunction.Living };
-        }
-
-        private static (Color Floor, Color Carpet) PickRoomFloorColors(RoomFunction fn) => fn switch
-        {
-            RoomFunction.Study => (new Color(0.45f, 0.34f, 0.22f), OfficeCarpetBlue),
-            RoomFunction.Living => (new Color(0.36f, 0.26f, 0.18f), new Color(0.34f, 0.15f, 0.14f)),
-            RoomFunction.BedroomA => (new Color(0.31f, 0.24f, 0.17f), new Color(0.18f, 0.23f, 0.30f)),
-            RoomFunction.BedroomB => (new Color(0.34f, 0.27f, 0.20f), new Color(0.20f, 0.27f, 0.22f)),
-            RoomFunction.Kitchen => (new Color(0.38f, 0.39f, 0.37f), Colors.Transparent),
-            _ => (StorageConcrete, Colors.Transparent)
-        };
     }
 }

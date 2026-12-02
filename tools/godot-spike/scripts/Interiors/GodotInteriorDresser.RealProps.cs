@@ -56,7 +56,7 @@ namespace Zombera.GodotSpike
             var minY = cutBaseY - 0.10f; var maxY = cutBaseY + 0.65f;
             var bestFloorY = cutBaseY + 0.10f; var foundFloor = false;
             var xf = cut.GlobalTransform; var isId = xf == Transform3D.Identity;
-            var invRot = Basis.FromEuler(new Vector3(0f, yawRad, 0f));
+            var invRot = Basis.FromEuler(new Vector3(0f, -yawRad, 0f));
 
             for (var s = 0; s < cut.Mesh.GetSurfaceCount(); s++)
             {
@@ -213,12 +213,12 @@ namespace Zombera.GodotSpike
             Vector3 groundOrigin, Basis invRot, Basis bRot, float w, float d, float maxX, float maxZ,
             IReadOnlyDictionary<string, InteriorRectXZ[]> rects, Vector2 centerXZ, string archetype)
         {
-            _placedFootprintCount = 0;
-            _realPropsMatched = 0;
-            _fallbackBoxProps = 0;
+            _placedFootprintCount = 0; _occupiedBoxes.Clear();
+            _realPropsMatched = 0; _fallbackBoxProps = 0;
             _propLibrary.BeginBatch();
 
             var pCount = 0;
+            var isShop = IsRetailArchetype(archetype);
             var floorBaseWorldY = groundOrigin.Y + GetPropFloorBaseY();
             GetInteriorPropBounds(maxX, maxZ, KitPropWallInsetM, out var bMinX, out var bMaxX, out var bMinZ, out var bMaxZ);
             var midX = (bMinX + bMaxX) * 0.5f; var midZ = (bMinZ + bMaxZ) * 0.5f;
@@ -229,33 +229,38 @@ namespace Zombera.GodotSpike
                 if (p.FloorLevel > _forcedMaxFloor) continue;
                 var local = invRot * (p.WorldPosition - groundOrigin);
                 var targetSize = new Vector3(
-                    p.EffectiveSize.X,
-                    MathF.Min(p.EffectiveSize.Y, p.Role == "shelf" ? 1.56f : 1.85f),
-                    p.EffectiveSize.Z);
+                    p.EffectiveSize.X, MathF.Min(p.EffectiveSize.Y, p.Role == "shelf" ? 1.56f : 1.85f), p.EffectiveSize.Z);
                 var localBasis = MathF.Abs(p.PropYawOffsetDeg) > 0.01f
                     ? invRot * p.WorldBasis * Basis.FromEuler(new Vector3(0f, Mathf.DegToRad(p.PropYawOffsetDeg), 0f))
                     : invRot * p.WorldBasis;
                 ComputeRotatedHalfExtents(localBasis, targetSize, out var extX, out var extZ);
                 var lx = local.X; var lz = local.Z;
-                if (!TryFitPropInsideFloor(ref lx, ref lz, extX, extZ, midX, midZ, bMinX, bMaxX, bMinZ, bMaxZ, 0.78f)) continue;
+                if (!TryFitPropInsideFloor(ref lx, ref lz, extX, extZ, midX, midZ, bMinX, bMaxX, bMinZ, bMaxZ, 0.32f)) continue;
 
                 var relAboveFloor = MathF.Max(0f, p.LocalPosition.Y - 0.12f);
+                if (relAboveFloor < 0.35f && OverlapsAnyOccupied(lx, lz, extX, extZ, 0.14f)) continue;
                 var clampedLocal = new Vector3(lx, local.Y, lz);
                 var worldPos = new Vector3(groundOrigin.X, floorBaseWorldY + relAboveFloor, groundOrigin.Z) + bRot * new Vector3(lx, 0f, lz);
+                var propId = !isShop && IsRetailShelfOrFixtureId(p.PropId) ? (_loader?.ResolvePropId("bookcase") ?? "bookcase") : p.PropId;
 
-                if (_propLibrary.TryEnqueueProp(p.PropId, worldPos, p.WorldBasis, targetSize, p.PropYawOffsetDeg))
+                if (_propLibrary.TryEnqueueProp(propId, worldPos, p.WorldBasis, targetSize, p.PropYawOffsetDeg))
                 {
                     RecordPlacedFootprint(lx, lz);
-                    var keyLower = $"{p.PropKey} {p.Role}".ToLowerInvariant();
-                    if (keyLower.Contains("shelf") || keyLower.Contains("gondola"))
-                        EmitRealShelfStockDressings(ref pCount, p.WorldBasis, worldPos, targetSize, clampedLocal, _shelfCategorySeq++);
-                    else if (keyLower.Contains("counter") || keyLower.Contains("checkout"))
-                        EmitCheckoutPosDetailOverlay(ref pCount, p.WorldBasis, worldPos, targetSize, clampedLocal);
+                    if (relAboveFloor < 0.35f) RecordOccupiedBox(lx, lz, extX, extZ);
+                    if (isShop)
+                    {
+                        var keyLower = $"{p.PropKey} {p.Role}".ToLowerInvariant();
+                        if (keyLower.Contains("shelf") || keyLower.Contains("gondola"))
+                            EmitRealShelfStockDressings(ref pCount, p.WorldBasis, worldPos, targetSize, clampedLocal, _shelfCategorySeq++);
+                        else if (keyLower.Contains("counter") || keyLower.Contains("checkout"))
+                            EmitCheckoutPosDetailOverlay(ref pCount, p.WorldBasis, worldPos, targetSize, clampedLocal);
+                    }
                     _realPropsMatched++;
                     continue;
                 }
 
-                EmitDetailedCanonicalProp(ref pCount, p, worldPos, clampedLocal);
+                EmitDetailedCanonicalProp(ref pCount, p, worldPos, clampedLocal, isShop);
+                if (relAboveFloor < 0.35f) RecordOccupiedBox(lx, lz, extX, extZ);
                 _fallbackBoxProps++;
             }
 
@@ -350,7 +355,8 @@ namespace Zombera.GodotSpike
             var rMinZ = MathF.Max(rCz - rd * 0.5f + 0.30f, bMinZ);
             var rMaxZ = MathF.Min(rCz + rd * 0.5f - 0.30f, bMaxZ);
             var x = lx; var z = lz;
-            if (!TryFitPropInsideFloor(ref x, ref z, extX, extZ, rCx, rCz, rMinX, rMaxX, rMinZ, rMaxZ, 0.90f)) return false;
+            if (!TryFitPropInsideFloor(ref x, ref z, extX, extZ, rCx, rCz, rMinX, rMaxX, rMinZ, rMaxZ, 0.22f)) return false;
+            if (baseY < 0.30f && OverlapsAnyOccupied(x, z, extX, extZ, 0.25f)) return false;
 
             var worldPos = origin + bRot * new Vector3(x, GetPropFloorBaseY() + baseY, z);
             var basis = MathF.Abs(localYawDeg) > 0.01f
@@ -359,6 +365,7 @@ namespace Zombera.GodotSpike
             if (!_propLibrary.TryEnqueueProp(propId, worldPos, basis, tgt, yawOff)) return false;
 
             RecordPlacedFootprint(x, z);
+            if (baseY < 0.30f) RecordOccupiedBox(x, z, extX, extZ);
             return true;
         }
 
@@ -433,15 +440,15 @@ namespace Zombera.GodotSpike
 
         private bool TryFurnishZoneReal(
             Basis bRot, Vector3 origin, float cx, float cz, float rw, float rd,
-            float maxX, float maxZ, RoomFunction fn)
+            float maxX, float maxZ, RoomFunction fn, bool isShop)
         {
             if (_propLibrary.AvailableGlbCount == 0) return false;
             var ok = false;
             switch (fn)
             {
                 case RoomFunction.Storage:
-                    ok |= TryEmitRealPropInRoom("shop_shelf_bagged", bRot, origin, cx, 0f, cz - rd * 0.24f, 0f, new Vector3(MathF.Min(1.65f, rw * 0.56f), 1.54f, 0.56f), cx, cz, rw, rd, maxX, maxZ);
-                    ok |= TryEmitRealPropInRoom("storage_boxes", bRot, origin, cx - rw * 0.18f, 0f, cz + rd * 0.20f, 8f, new Vector3(0.96f, 0.75f, 0.74f), cx, cz, rw, rd, maxX, maxZ);
+                    ok |= TryEmitRealPropInRoom(isShop ? "shop_shelf_bagged" : "bookcase", bRot, origin, cx, 0f, cz - rd * 0.24f, 0f, new Vector3(MathF.Min(1.45f, rw * 0.52f), 1.50f, 0.48f), cx, cz, rw, rd, maxX, maxZ);
+                    ok |= TryEmitRealPropInRoom("storage_boxes", bRot, origin, cx - rw * 0.18f, 0f, cz + rd * 0.20f, 8f, new Vector3(0.90f, 0.72f, 0.70f), cx, cz, rw, rd, maxX, maxZ);
                     return ok;
                 case RoomFunction.Restroom:
                     ok |= TryEmitRealPropInRoom("washbasin", bRot, origin, cx - rw * 0.22f, 0.54f, cz - rd * 0.24f, 0f, new Vector3(0.74f, 0.36f, 0.50f), cx, cz, rw, rd, maxX, maxZ);

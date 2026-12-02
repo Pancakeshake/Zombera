@@ -218,5 +218,81 @@ namespace Zombera.GodotSpike
             EmitPropBox(ref pCount, bRot, origin, px - 0.18f, 0.38f, pz - 0.06f, 0.30f, 0.20f, 0.26f, KraftDark, rCx, rCz, rw, rd, maxX, maxZ);
             EmitPropBox(ref pCount, bRot, origin, px + 0.20f, 0.32f, pz + 0.06f, 0.26f, 0.08f, 0.22f, TinSlate, rCx, rCz, rw, rd, maxX, maxZ);
         }
+
+        // ---- R3-8 (#17): Per-building occupied 2D AABB footprint collision guard + clean residential furniture fallbacks ----
+        private readonly System.Collections.Generic.List<(float MinX, float MaxX, float MinZ, float MaxZ)> _occupiedBoxes = new(128);
+
+        private bool OverlapsAnyOccupied(float cx, float cz, float halfW, float halfD, float pad = 0.25f)
+        {
+            float aMinX = cx - halfW - pad, aMaxX = cx + halfW + pad, aMinZ = cz - halfD - pad, aMaxZ = cz + halfD + pad;
+            for (var i = 0; i < _occupiedBoxes.Count; i++)
+            {
+                var b = _occupiedBoxes[i];
+                if (aMinX < b.MaxX && aMaxX > b.MinX && aMinZ < b.MaxZ && aMaxZ > b.MinZ) return true;
+            }
+            return false;
+        }
+
+        private void RecordOccupiedBox(float cx, float cz, float halfW, float halfD)
+        {
+            if (_occupiedBoxes.Count < 256)
+                _occupiedBoxes.Add((cx - halfW, cx + halfW, cz - halfD, cz + halfD));
+        }
+
+        private static bool IsRetailShelfOrFixtureId(string propId)
+        {
+            if (string.IsNullOrWhiteSpace(propId)) return false;
+            var n = propId.ToLowerInvariant();
+            return n.Contains("shop_shelf") || n.Contains("gondola") || n.Contains("shop_multideck")
+                || n.Contains("shop_single_cooler") || n.Contains("shop_drinks") || n.Contains("shop_counter")
+                || n.Contains("cash_register") || n.Contains("pos_terminal");
+        }
+
+        private void EmitResidentialBookcase(ref int pCount, Basis basis, Vector3 pos, float sx, float sy, float sz, Vector3 local)
+        {
+            var h = Math.Clamp(sy, 1.10f, 1.55f);
+            var d = MathF.Min(sz, 0.44f);
+            EmitOrientedSubBox(ref pCount, basis, pos, new Vector3(0f, h * 0.5f, -d * 0.44f), new Vector3(sx, h, 0.04f), WoodEspresso, local);
+            EmitOrientedSubBox(ref pCount, basis, pos, new Vector3(-sx * 0.47f, h * 0.5f, 0f), new Vector3(0.05f, h, d), WoodWalnut, local);
+            EmitOrientedSubBox(ref pCount, basis, pos, new Vector3(sx * 0.47f, h * 0.5f, 0f), new Vector3(0.05f, h, d), WoodWalnut, local);
+            EmitOrientedSubBox(ref pCount, basis, pos, new Vector3(0f, 0.24f, 0f), new Vector3(sx * 0.92f, 0.04f, d * 0.90f), WoodOak, local);
+            EmitOrientedSubBox(ref pCount, basis, pos, new Vector3(0f, h * 0.54f, 0f), new Vector3(sx * 0.92f, 0.04f, d * 0.90f), WoodOak, local);
+            EmitOrientedSubBox(ref pCount, basis, pos, new Vector3(0f, h - 0.02f, 0f), new Vector3(sx, 0.05f, d), WoodWalnut, local);
+        }
+
+        private void EmitResidentialTableOrCounter(ref int pCount, Basis basis, Vector3 pos, float sx, float sy, float sz, Vector3 local)
+        {
+            var h = Math.Clamp(sy, 0.72f, 0.90f);
+            EmitOrientedSubBox(ref pCount, basis, pos, new Vector3(0f, h * 0.46f, 0f), new Vector3(sx * 0.92f, h * 0.88f, sz * 0.88f), WoodWalnut, local);
+            EmitOrientedSubBox(ref pCount, basis, pos, new Vector3(0f, h * 0.94f, 0f), new Vector3(sx, 0.06f, sz), WoodOak, local);
+        }
+
+        private static bool IsUpperFloorRoom(string roomId) =>
+            roomId != null && (roomId.StartsWith("l1", StringComparison.OrdinalIgnoreCase) || roomId.StartsWith("l2", StringComparison.OrdinalIgnoreCase));
+
+        private static RoomFunction ClassifyRoomFunction(string roomId, float rw, float rd, string archetype, int index, bool isShop)
+        {
+            var k = (roomId ?? "").ToLowerInvariant();
+            var aspect = MathF.Max(rw, rd) / MathF.Max(0.5f, MathF.Min(rw, rd));
+            if (k.Contains("corr") || k.Contains("hall") || k.Contains("stair") || (aspect >= 2.7f && MathF.Min(rw, rd) < 2.4f)) return RoomFunction.Corridor;
+            if (k.Contains("bath") || k.Contains("rest") || k.Contains("wc") || k.Contains("util") || (rw < 2.6f && rd < 2.6f)) return RoomFunction.Restroom;
+            if (k.Contains("store") || k.Contains("stock") || k.Contains("back") || k.Contains("ware")) return RoomFunction.Storage;
+            if (k.Contains("office") || k.Contains("study") || k.Contains("exam") || k.Contains("consult")) return RoomFunction.Study;
+            if (k.Contains("kitch") || k.Contains("din") || k.Contains("break")) return RoomFunction.Kitchen;
+            if (k.Contains("bed") || k.Contains("ward") || k.Contains("sleep")) return (index & 1) == 0 ? RoomFunction.BedroomA : RoomFunction.BedroomB;
+            if (k.Contains("living") || k.Contains("lounge") || k.Contains("wait") || k.Contains("shop")) return RoomFunction.Living;
+            if (isShop) return (index % 4) switch { 0 => RoomFunction.Storage, 1 => RoomFunction.Study, 2 => RoomFunction.Restroom, _ => RoomFunction.Study };
+            return (index % 5) switch { 0 => RoomFunction.BedroomA, 1 => RoomFunction.Study, 2 => RoomFunction.Kitchen, 3 => RoomFunction.BedroomB, _ => RoomFunction.Living };
+        }
+
+        private static (Color Floor, Color Carpet) PickRoomFloorColors(RoomFunction fn) => fn switch
+        {
+            RoomFunction.Study => (new Color(0.45f, 0.34f, 0.22f), OfficeCarpetBlue),
+            RoomFunction.Living => (new Color(0.36f, 0.26f, 0.18f), new Color(0.34f, 0.15f, 0.14f)),
+            RoomFunction.BedroomA => (new Color(0.31f, 0.24f, 0.17f), new Color(0.18f, 0.23f, 0.30f)),
+            RoomFunction.BedroomB => (new Color(0.34f, 0.27f, 0.20f), new Color(0.20f, 0.27f, 0.22f)),
+            RoomFunction.Kitchen => (new Color(0.38f, 0.39f, 0.37f), Colors.Transparent),
+            _ => (StorageConcrete, Colors.Transparent)
+        };
     }
 }

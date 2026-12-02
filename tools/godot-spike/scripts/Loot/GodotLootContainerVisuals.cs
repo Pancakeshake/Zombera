@@ -14,19 +14,15 @@ namespace Zombera.GodotSpike
     public sealed class GodotLootContainerVisuals
     {
         public const int MaxVisibleContainers = 64;
-        public const float HighlightRangeM = 28f;
-        private const float ShimmerPeakRangeM = 10f;
+        public const float HighlightRangeM = 3.2f;
         private const float OpenLidAngleRad = 1.18f; // ~68 degrees hinged back
 
         private static readonly Aabb WorldBoundsAabb = new(new Vector3(-20000f, -500f, -20000f), new Vector3(40000f, 3000f, 40000f));
-        private static readonly Color ColStandard = new(0.84f, 0.80f, 0.70f);
-        private static readonly Color ColTools = new(0.78f, 0.49f, 0.27f);
-        private static readonly Color ColMedical = new(0.24f, 0.68f, 0.56f);
-        private static readonly Color ColHighValue = new(0.88f, 0.66f, 0.22f);
-        private static readonly Color ColTheftWarn = new(0.85f, 0.18f, 0.23f);
-        private static readonly Color ColLidClosed = new(0.30f, 0.28f, 0.25f);
-        private static readonly Color ColLidOpen = new(0.46f, 0.42f, 0.36f);
-        private static readonly Color ColLidEmpty = new(0.18f, 0.18f, 0.20f);
+        private static readonly Color ColStandard = new(0.80f, 0.76f, 0.66f);
+        private static readonly Color ColTools = new(0.76f, 0.50f, 0.28f);
+        private static readonly Color ColMedical = new(0.24f, 0.66f, 0.54f);
+        private static readonly Color ColHighValue = new(0.84f, 0.64f, 0.24f);
+        private static readonly Color ColTheftWarn = new(0.76f, 0.24f, 0.26f);
 
         private readonly Dictionary<string, float> _lidAngles = new(64, StringComparer.Ordinal);
         private readonly HashSet<string> _openedOnce = new(64, StringComparer.Ordinal);
@@ -46,10 +42,12 @@ namespace Zombera.GodotSpike
             _root = new Node3D { Name = "ZomberaLootContainerVisuals" };
             host.AddChild(_root);
 
-            var rimMesh = new TorusMesh { InnerRadius = 0.44f, OuterRadius = 0.56f, Rings = 14, RingSegments = 6 };
-            _rimMm = CreatePool(_root, "LootProximityRimMM", rimMesh, roughness: 0.28f, emission: 0.55f);
+            // R3-8 (#16 Box 1): Subtle small ground ring (OuterRadius <= 0.34, emission <= 0.18) shown ONLY for the single
+            // nearest interactable container within 3.2 m; floating dark lid boxes hidden completely (VisibleInstanceCount=0).
+            var rimMesh = new TorusMesh { InnerRadius = 0.24f, OuterRadius = 0.32f, Rings = 14, RingSegments = 6 };
+            _rimMm = CreatePool(_root, "LootProximityRimMM", rimMesh, roughness: 0.42f, emission: 0.15f);
 
-            var lidMesh = new BoxMesh { Size = new Vector3(0.62f, 0.06f, 0.44f) };
+            var lidMesh = new BoxMesh { Size = new Vector3(0.54f, 0.05f, 0.38f) };
             _lidMm = CreatePool(_root, "LootContainerLidMM", lidMesh, roughness: 0.66f, emission: 0f);
         }
 
@@ -67,47 +65,45 @@ namespace Zombera.GodotSpike
             _shimmerClock += Math.Clamp(dt, 0f, 0.10f);
 
             var maxRangeSq = HighlightRangeM * HighlightRangeM;
-            var rimCount = 0;
-            var lidCount = 0;
-            var shimmerCount = 0;
+            WorldLootContainer nearest = null;
+            var nearestDistSq = maxRangeSq;
+            var nearestIdx = -1;
 
-            for (var i = 0; i < containers.Count && lidCount < MaxVisibleContainers; i++)
+            for (var i = 0; i < containers.Count; i++)
             {
                 var c = containers[i];
+                var isCurrentlyOpen = !string.IsNullOrEmpty(openContainerId) && c.Id == openContainerId;
                 var dx = c.WorldPos.X - focusPos.X;
                 var dz = c.WorldPos.Z - focusPos.Z;
                 var dSq = dx * dx + dz * dz;
-                if (dSq > maxRangeSq) continue;
+                if (!isCurrentlyOpen && (dSq > maxRangeSq || MathF.Abs(c.WorldPos.Y - focusPos.Y) > 3.6f)) continue;
 
-                var dist = MathF.Sqrt(dSq);
                 var isEmpty = c.LootGenerated && (c.Container == null || c.Container.Contents.Count == 0);
-                var isCurrentlyOpen = !string.IsNullOrEmpty(openContainerId) && c.Id == openContainerId;
                 var wasOpened = _openedOnce.Contains(c.Id) || isCurrentlyOpen;
                 var targetAngle = isCurrentlyOpen ? OpenLidAngleRad : (isEmpty ? 0.48f : (wasOpened ? 0.22f : 0f));
-
                 var curAngle = _lidAngles.TryGetValue(c.Id, out var prev) ? prev : 0f;
-                var nextAngle = Mathf.Lerp(curAngle, targetAngle, Math.Clamp(dt * 9f, 0.08f, 1f));
-                _lidAngles[c.Id] = nextAngle;
+                _lidAngles[c.Id] = Mathf.Lerp(curAngle, targetAngle, Math.Clamp(dt * 9f, 0.08f, 1f));
 
-                UploadLidInstance(ref lidCount, c, nextAngle, isCurrentlyOpen, isEmpty);
+                if (!isEmpty && dSq <= nearestDistSq) { nearestDistSq = dSq; nearest = c; nearestIdx = i; }
+            }
 
-                if (!isEmpty && rimCount < MaxVisibleContainers)
-                {
-                    var rarity = ClassifyRarity(c);
-                    var proximity = 1f - Math.Clamp((dist - ShimmerPeakRangeM) / (HighlightRangeM - ShimmerPeakRangeM), 0f, 1f);
-                    var pulse = 0.76f + 0.24f * (0.5f + 0.5f * MathF.Sin(_shimmerClock * 3.1f + (i & 31) * 0.7f));
-                    var boost = isCurrentlyOpen ? 1.15f : (wasOpened ? 0.65f : pulse);
-                    var intensity = Math.Clamp(proximity * boost, 0.18f, 1.15f);
-                    UploadRimInstance(ref rimCount, c, rarity, intensity, isCurrentlyOpen);
-                    if (!wasOpened) shimmerCount++;
-                }
+            var rimCount = 0;
+            var shimmerCount = 0;
+            if (nearest != null)
+            {
+                var isOpen = !string.IsNullOrEmpty(openContainerId) && nearest.Id == openContainerId;
+                var wasOpened = _openedOnce.Contains(nearest.Id) || isOpen;
+                var pulse = 0.78f + 0.22f * (0.5f + 0.5f * MathF.Sin(_shimmerClock * 3.1f + (nearestIdx & 31) * 0.7f));
+                var intensity = isOpen ? 0.92f : (wasOpened ? 0.55f : Math.Clamp(pulse * 0.80f, 0.35f, 0.85f));
+                UploadRimInstance(ref rimCount, nearest, ClassifyRarity(nearest), intensity, isOpen);
+                if (!wasOpened) shimmerCount = 1;
             }
 
             VisibleRimCount = rimCount;
-            VisibleLidCount = lidCount;
+            VisibleLidCount = 0;
             ShimmeringUnopenedCount = shimmerCount;
             _rimMm.VisibleInstanceCount = rimCount;
-            _lidMm.VisibleInstanceCount = lidCount;
+            _lidMm.VisibleInstanceCount = 0;
         }
 
         public static LootVisualRarity ClassifyRarity(WorldLootContainer c)
@@ -139,25 +135,11 @@ namespace Zombera.GodotSpike
         {
             var baseCol = ColorForRarity(rarity);
             var tinted = new Color(baseCol.R * intensity, baseCol.G * intensity, baseCol.B * intensity, 1f);
-            var scaleXZ = c.IsCorpse ? 1.15f : (isOpen ? 1.08f : 0.96f + intensity * 0.06f);
-            var basis = Basis.FromScale(new Vector3(scaleXZ, 0.24f, scaleXZ));
-            var pos = new Vector3(c.WorldPos.X, c.WorldPos.Y + 0.035f, c.WorldPos.Z);
+            var scaleXZ = c.IsCorpse ? 1.05f : (isOpen ? 1.02f : 0.94f);
+            var basis = Basis.FromScale(new Vector3(scaleXZ, 0.18f, scaleXZ));
+            var pos = new Vector3(c.WorldPos.X, c.WorldPos.Y + 0.025f, c.WorldPos.Z);
             _rimMm.SetInstanceTransform(idx, new Transform3D(basis, pos));
             _rimMm.SetInstanceColor(idx, tinted.SrgbToLinear());
-            idx++;
-        }
-
-        private void UploadLidInstance(ref int idx, WorldLootContainer c, float lidAngleRad, bool isOpen, bool isEmpty)
-        {
-            if (c.IsCorpse) return;
-            var lidHeight = c.Kind == ContainerKind.Locker ? 1.12f : (c.Kind == ContainerKind.MedicineCabinet ? 1.28f : 0.62f);
-            var hingeShiftZ = -0.22f * MathF.Sin(lidAngleRad);
-            var hingeLiftY = 0.22f * MathF.Sin(lidAngleRad);
-            var basis = Basis.FromEuler(new Vector3(-lidAngleRad, 0f, 0f));
-            var pos = new Vector3(c.WorldPos.X, c.WorldPos.Y + lidHeight + hingeLiftY, c.WorldPos.Z + hingeShiftZ);
-            var col = isEmpty ? ColLidEmpty : (isOpen ? ColLidOpen : ColLidClosed);
-            _lidMm.SetInstanceTransform(idx, new Transform3D(basis, pos));
-            _lidMm.SetInstanceColor(idx, col.SrgbToLinear());
             idx++;
         }
 
