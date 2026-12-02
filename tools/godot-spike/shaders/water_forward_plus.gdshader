@@ -85,6 +85,12 @@ void fragment() {
 	// Elevated mountain streams render deep blue-teal, not solid white foam.
 	float coastal = 1.0 - smoothstep(1.5, 4.0, v_world.y);
 	shore_foam *= mix(0.18, 1.0, coastal);
+	// S1-PASS4: gentle animated wave-interference caustic shimmer on shallow coastal shelves only (deep < 0.25),
+	// fading cleanly into deep water and off elevated creeks (coastal) so mountain streams stay clean, non-foamy.
+	float shelf = (1.0 - smoothstep(0.0, 0.25, deep)) * coastal;
+	float ca = sin(wp.x * 2.3 + t * 1.3) * sin(wp.y * 2.1 - t * 1.1) + noise2(wp * 3.0 + t * 0.6);
+	float caustic = pow(max(0.0, ca * 0.5 + 0.5), 3.0);
+	col += shallow_color * caustic * shelf * 0.40 * distFade;
 	float crest_foam = smoothstep(0.78, 1.05, h) * foam_n * 0.35 * distFade;
 	float foam = clamp(shore_foam + crest_foam + rain * 0.25, 0.0, 1.0);
 	col = mix(col, foam_color, foam);

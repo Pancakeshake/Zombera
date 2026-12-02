@@ -135,6 +135,13 @@ void fragment() {
 		float tire = smoothstep(0.52, 0.74, pfbm(w * vec2(0.6, 0.06) + vec2(21.0, 4.0), 128.0));
 		asph *= 1.0 - tire * 0.14;
 		r = mix(r, clamp(r - 0.10, 0.70, 0.94), tire);
+		// S1-PASS4: view-angle sunlit mineral aggregate micro-glint (<24 m) + aged patch tonal drift across long
+		// avenues. Both scaled by dryK so Storm (rain_wetness >= 0.65) stays bit-identical and dry stays matte.
+		float glintClose = smoothstep(24.0, 2.0, cdist);
+		float viewGlint = pow(1.0 - max(dot(NORMAL, VIEW), 0.0), 5.0);
+		asph += vec3(0.90, 0.86, 0.72) * glintClose * viewGlint * smoothstep(0.88, 0.99, sparkle) * 0.06 * dryK;
+		float aged = pfbm(w * 0.04 + vec2(31.0, 13.0), 32.0);
+		asph *= 1.0 + (aged - 0.5) * 0.12 * dryK;
 
 
 		// Wet puddle/normal reflections only above Storm threshold; Overcast (0.28) & dry stay matte (05 #9).

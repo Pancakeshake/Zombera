@@ -145,6 +145,13 @@ void fragment() {
 		// Crevice AO: steep rock faces and valley gullies sink their strata creases into soft contact shadow.
 		float crevice = smoothstep(0.34, 0.62, slope) * (1.0 - smoothstep(0.34, 0.52, strata));
 		col *= 1.0 - crevice * 0.34;
+		// S1-PASS4: slope-aspect tint — sun-facing slopes lean warm golden-ochre, shaded faces cool moss-slate.
+		// Scaled by slope so flat town lots (slope~0) stay neutral; crisper strata-crevice AO on steep rock.
+		float aspect = dot(normalize(v_world_norm), normalize(vec3(0.45, 0.78, 0.35)));
+		float aspAmt = smoothstep(0.08, 0.45, slope);
+		col = mix(col, col * vec3(1.10, 1.05, 0.88), smoothstep(0.10, 0.60, aspect) * aspAmt * 0.35);
+		col = mix(col, col * vec3(0.86, 0.94, 1.06), smoothstep(0.10, -0.30, aspect) * aspAmt * 0.35);
+		col *= 1.0 - smoothstep(0.40, 0.70, slope) * (1.0 - smoothstep(0.30, 0.55, bands)) * 0.22;
 		// Wet sand: darker and glossier at the waterline, always; rain wets everything.
 		float wet_sand = sand_mask * smoothstep(0.2, 1.0, shore);
 		float wet = max(wetness * 0.65, wet_sand * 0.45);

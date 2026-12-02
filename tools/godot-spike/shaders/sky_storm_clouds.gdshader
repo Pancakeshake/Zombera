@@ -97,6 +97,13 @@ void sky() {
 	// with a noise-modulated falloff: no straight bright stripe, no dark horizon seam. up=0 -> horizon_color.
 	float horizon_fall = smoothstep(0.0, 0.22 + 0.12 * low, up);
 	col = mix(horizon_color, col, horizon_fall);
+	// S1-PASS4: golden-hour -> dusk twilight horizon belt — rich amber-coral band low near the sun travel axis
+	// fading smoothly up to a deeper cobalt zenith; plus soft wispy high cirrus in clear weather only.
+	float belt = smoothstep(0.34, 0.0, up) * smoothstep(0.10, 0.70, sun_cos);
+	col = mix(col, col + vec3(0.42, 0.20, 0.06), belt * golden * 0.60);
+	col = mix(col, col * vec3(0.72, 0.80, 1.08), smoothstep(0.20, 0.75, up) * 0.22);
+	float cirrus = smoothstep(0.55, 0.95, fbm(EYEDIR.xz / (up + 0.18) * vec2(1.4, 3.0) + 4.0)) * smoothstep(0.10, 0.35, up);
+	col = mix(col, col + vec3(0.14, 0.13, 0.12), cirrus * (1.0 - coverage) * 0.50);
 
 	// Night: crisp starfield in cloud breaks + soft moon halo (LIGHT0_DIRECTION.y < 0).
 	float night = smoothstep(0.02, -0.12, LIGHT0_DIRECTION.y);

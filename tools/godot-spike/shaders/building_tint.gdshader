@@ -63,6 +63,8 @@ void fragment() {
 	vec3 g_sky = mix(vec3(0.10, 0.12, 0.16), vec3(0.55, 0.62, 0.74), g_refl);
 	float g_day = 1.0 - night_windows;
 	vec3 g_albedo = g_interior + g_sky * g_fres * 0.42 * g_day;
+	// S1-PASS4: deepen floor-to-ceiling recess contrast so mullions/recesses read dimensional (bayHash-varied, never repeating bars).
+	g_albedo = mix(g_albedo * 0.82, g_albedo, smoothstep(0.08, 0.92, g_par));
 	albedo = mix(albedo, g_albedo, glass);
 	rough = mix(rough, 0.06, glass);
 	metal = mix(metal, 0.18, glass);
@@ -80,6 +82,7 @@ void fragment() {
 		rough = mix(rough, min(rough + 0.08, 1.0), damp);
 		float streak = smoothstep(0.55, 1.0, hash31(vec3(floor(mod(v_wpos.xz, 256.0) * 6.0), 2.0)));
 		albedo *= 1.0 - smoothstep(2.6, 4.2, v_localY) * streak * 0.10; // eave weathering streaks
+		albedo *= 1.0 - smoothstep(3.2, 4.6, v_localY) * 0.12; // S1-PASS4: roof-eave overhang contact shadow on top wall edge
 		// S1-PASS3: close-range (<32 m) tangent-free horizontal siding/brick course micro-relief + mortar-groove
 		// roughening so walls read tactile up close; fades with distance, distant silhouette colour unchanged.
 		float cdist = distance(CAMERA_POSITION_WORLD, v_wpos);
