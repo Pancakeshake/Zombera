@@ -15,26 +15,34 @@ namespace Zombera.GodotSpike
     {
         private const int MaxBloodPools = 24;
         private const int MaxBloodSprays = 64;
+        private const int MaxCorpses = 6;
+        private const int CorpseParts = 6; // torso, head, 2 arms, 2 legs
         private const float BloodSprayLifeSec = 0.65f;
         private const float BloodPoolLifeSec = 45.0f;
+        private const float CorpseLifeSec = 18.0f;
 
         private static readonly Color ColBloodFresh = new(0.62f, 0.045f, 0.055f, 0.94f);
         private static readonly Color ColBloodCoag = new(0.30f, 0.020f, 0.028f, 0.92f);
         private static readonly Color ColBloodSpray = new(0.72f, 0.055f, 0.065f, 0.96f);
+        private static readonly Color ColCorpseCloth = new(0.11f, 0.10f, 0.11f, 1.0f);
+        private static readonly Color ColCorpseSkin = new(0.64f, 0.58f, 0.52f, 1.0f);
 
         private struct GroundBloodPool { public bool Active; public Vector3 Pos; public float StartR, TargetR, ExpandSec, Age, Yaw; }
         private struct BloodSprayDrop { public bool Active; public Vector3 Pos, Vel; public float GroundY, Radius, Age; }
+        private struct FallenCorpse { public bool Active; public Vector3 Pos; public float Yaw, Age; }
 
         private readonly GroundBloodPool[] _bloodPools = new GroundBloodPool[MaxBloodPools];
         private readonly BloodSprayDrop[] _bloodSprays = new BloodSprayDrop[MaxBloodSprays];
+        private readonly FallenCorpse[] _corpses = new FallenCorpse[MaxCorpses];
         private readonly Dictionary<int, float> _visualZombieHp = new(32);
         private readonly HashSet<int> _visualDeadZombieIds = new(32);
 
-        private MultiMesh _bloodPoolMm, _bloodSprayMm;
-        private int _bloodPoolCursor, _bloodSprayCursor;
+        private MultiMesh _bloodPoolMm, _bloodSprayMm, _corpseMm;
+        private int _bloodPoolCursor, _bloodSprayCursor, _corpseCursor;
 
         public int ActiveBloodPoolCount { get; private set; }
         public int ActiveBloodSprayCount { get; private set; }
+        public int ActiveCorpseCount { get; private set; }
         public int VisualZombieKills { get; private set; }
 
         private void InitBloodJuicePools()
@@ -48,6 +56,10 @@ namespace Zombera.GodotSpike
                 "BallisticsBloodSprays", MaxBloodSprays,
                 new SphereMesh { Radius = 0.055f, Height = 0.11f, RadialSegments = 6, Rings = 3 },
                 unshaded: true, alpha: false, metallic: 0f, rough: 0.20f);
+            _corpseMm = BuildJuicePool(
+                "BallisticsFallenCorpses", MaxCorpses * CorpseParts,
+                new CapsuleMesh { Radius = 0.11f, Height = 0.5f, RadialSegments = 6, Rings = 2 },
+                unshaded: false, alpha: false, metallic: 0f, rough: 0.9f);
         }
 
         private bool IsVisuallyDeadZombie(int zombieId) => zombieId >= 0 && _visualDeadZombieIds.Contains(zombieId);
@@ -74,6 +86,7 @@ namespace Zombera.GodotSpike
 
             if (!lethal) return;
             VisualZombieKills++;
+            SpawnFallenCorpse(feetPos, dirNorm);
             if (zombieId >= 0) _visualDeadZombieIds.Add(zombieId);
             if (liveDto != null) { liveDto.Health = 0f; liveDto.State = "dead"; }
             if (zombieId >= 0) EliminateZombieInSimHost(zombieId);
@@ -107,10 +120,12 @@ namespace Zombera.GodotSpike
         {
             var slot = _bloodPoolCursor; _bloodPoolCursor = (_bloodPoolCursor + 1) % MaxBloodPools;
             var clamped = Math.Clamp(targetRadius, 0.35f, 1.45f);
+            // Sample the walkable surface (not raw terrain) so the pool rests on raised asphalt decks, not sunk under them.
+            var surfaceY = SampleWalkableGroundY(feetPos.X, feetPos.Z);
             _bloodPools[slot] = new GroundBloodPool
             {
                 Active = true,
-                Pos = new Vector3(feetPos.X, feetPos.Y + 0.028f, feetPos.Z),
+                Pos = new Vector3(feetPos.X, surfaceY + 0.028f, feetPos.Z),
                 StartR = clamped * 0.42f,
                 TargetR = clamped,
                 ExpandSec = MathF.Max(0.25f, expandSec),
@@ -126,16 +141,17 @@ namespace Zombera.GodotSpike
             for (var k = 0; k < count; k++)
             {
                 var slot = _bloodSprayCursor; _bloodSprayCursor = (_bloodSprayCursor + 1) % MaxBloodSprays;
-                var spreadX = (NextJuiceFloat() - 0.5f) * 2.8f;
-                var spreadY = 1.1f + NextJuiceFloat() * 2.2f;
-                var spd = 2.6f + NextJuiceFloat() * 3.2f;
+                // Fine arterial spray: tight velocity spread so droplets splatter near the target, not 15 m down the road.
+                var spreadX = (NextJuiceFloat() - 0.5f) * 0.9f;
+                var spreadY = 0.5f + NextJuiceFloat() * 0.9f;
+                var spd = 1.2f + NextJuiceFloat() * 1.3f;
                 _bloodSprays[slot] = new BloodSprayDrop
                 {
                     Active = true,
                     Pos = hitPos + new Vector3(0f, (NextJuiceFloat() - 0.5f) * 0.25f, 0f),
                     Vel = dirNorm * spd + right * spreadX + Vector3.Up * spreadY,
                     GroundY = groundY + 0.03f,
-                    Radius = 0.85f + NextJuiceFloat() * 0.95f,
+                    Radius = 0.025f + NextJuiceFloat() * 0.030f,
                     Age = 0f
                 };
             }
@@ -146,6 +162,63 @@ namespace Zombera.GodotSpike
             PruneDeadFrameZombies();
             if (_bloodPoolMm != null) TickBloodPools(dt);
             if (_bloodSprayMm != null) TickBloodSprays(dt);
+            if (_corpseMm != null) TickCorpses(dt);
+        }
+
+        private float SampleWalkableGroundY(float x, float z)
+        {
+            var terrain = _host?.WorldScene?.Terrain;
+            var surface = (_host?.Subsystems?.ActorSystem as GodotRealActorSystem)?.WalkableSurface;
+            return surface != null ? surface.SampleGroundY(terrain, x, z) : terrain?.Sample(x, z) ?? 0f;
+        }
+
+        private void SpawnFallenCorpse(Vector3 feetPos, Vector3 dirNorm)
+        {
+            var slot = _corpseCursor; _corpseCursor = (_corpseCursor + 1) % MaxCorpses;
+            var surfaceY = SampleWalkableGroundY(feetPos.X, feetPos.Z);
+            var fwdXZ = new Vector2(dirNorm.X, dirNorm.Z);
+            var yaw = fwdXZ.LengthSquared() > 1e-5f ? MathF.Atan2(dirNorm.X, dirNorm.Z) : NextJuiceFloat() * Mathf.Tau;
+            _corpses[slot] = new FallenCorpse { Active = true, Pos = new Vector3(feetPos.X, surfaceY + 0.09f, feetPos.Z), Yaw = yaw, Age = 0f };
+        }
+
+        private void TickCorpses(float dt)
+        {
+            var vis = 0;
+            for (var i = 0; i < MaxCorpses; i++)
+            {
+                if (!_corpses[i].Active) continue;
+                ref var c = ref _corpses[i];
+                c.Age += dt;
+                if (c.Age >= CorpseLifeSec) { c.Active = false; continue; }
+                vis = WriteCorpseParts(vis, c);
+            }
+            ActiveCorpseCount = vis / CorpseParts;
+            _corpseMm.VisibleInstanceCount = vis;
+        }
+
+        // Supine fallen-zombie silhouette laid flat along the shot direction: torso + head + splayed arms/legs.
+        private int WriteCorpseParts(int vis, FallenCorpse c)
+        {
+            var fwd = new Vector3(MathF.Sin(c.Yaw), 0f, MathF.Cos(c.Yaw));
+            var side = fwd.Cross(Vector3.Up).Normalized();
+            vis = WriteCorpsePart(vis, c.Pos, fwd, 1.5f, 1.1f, ColCorpseCloth);                                  // torso
+            vis = WriteCorpsePart(vis, c.Pos + fwd * 0.42f, fwd, 1.1f, 0.5f, ColCorpseSkin);                     // head
+            vis = WriteCorpsePart(vis, c.Pos + fwd * 0.12f + side * 0.24f, fwd * 0.35f + side, 0.55f, 1.1f, ColCorpseCloth);   // left arm
+            vis = WriteCorpsePart(vis, c.Pos + fwd * 0.12f - side * 0.24f, fwd * 0.35f - side, 0.55f, 1.1f, ColCorpseCloth);   // right arm
+            vis = WriteCorpsePart(vis, c.Pos - fwd * 0.42f + side * 0.13f, -fwd + side * 0.3f, 0.7f, 1.2f, ColCorpseCloth);     // left leg
+            vis = WriteCorpsePart(vis, c.Pos - fwd * 0.42f - side * 0.13f, -fwd - side * 0.3f, 0.7f, 1.2f, ColCorpseCloth);     // right leg
+            return vis;
+        }
+
+        private int WriteCorpsePart(int vis, Vector3 center, Vector3 longAxis, float radiusScale, float lengthScale, Color col)
+        {
+            var y = longAxis.LengthSquared() > 1e-5f ? longAxis.Normalized() : Vector3.Up;
+            var x = (MathF.Abs(y.Y) > 0.9f ? Vector3.Right : Vector3.Up).Cross(y).Normalized();
+            var z = x.Cross(y).Normalized();
+            var basis = new Basis(x * radiusScale, y * lengthScale, z * radiusScale);
+            _corpseMm.SetInstanceTransform(vis, new Transform3D(basis, center));
+            _corpseMm.SetInstanceColor(vis, col.SrgbToLinear());
+            return vis + 1;
         }
 
         private void PruneDeadFrameZombies()
@@ -205,13 +278,15 @@ namespace Zombera.GodotSpike
         {
             Array.Clear(_bloodPools, 0, MaxBloodPools);
             Array.Clear(_bloodSprays, 0, MaxBloodSprays);
+            Array.Clear(_corpses, 0, MaxCorpses);
             _visualZombieHp.Clear();
             _visualDeadZombieIds.Clear();
-            ActiveBloodPoolCount = ActiveBloodSprayCount = 0;
+            ActiveBloodPoolCount = ActiveBloodSprayCount = ActiveCorpseCount = 0;
             if (_bloodPoolMm != null) _bloodPoolMm.VisibleInstanceCount = 0;
             if (_bloodSprayMm != null) _bloodSprayMm.VisibleInstanceCount = 0;
+            if (_corpseMm != null) _corpseMm.VisibleInstanceCount = 0;
         }
 
-        private void ResetBloodJuiceRefs() { _bloodPoolMm = null; _bloodSprayMm = null; }
+        private void ResetBloodJuiceRefs() { _bloodPoolMm = null; _bloodSprayMm = null; _corpseMm = null; }
     }
 }

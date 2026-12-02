@@ -95,8 +95,14 @@ namespace Zombera.GodotSpike
         {
             if (_muzzleLight == null || _muzzleQuad == null) return;
             _muzzleFlashTimer = suppressed ? MuzzleFlashDurationSec * 0.45f : MuzzleFlashDurationSec;
-            _muzzleLight.GlobalPosition = muzzlePos; _muzzleLight.LightEnergy = suppressed ? 0.65f : 2.8f; _muzzleLight.Visible = true;
-            _muzzleQuad.GlobalPosition = muzzlePos; _muzzleQuad.Scale = Vector3.One * (suppressed ? 0.08f : 0.17f); _muzzleQuad.Visible = true;
+            _muzzleLight.GlobalPosition = muzzlePos; _muzzleLight.LightEnergy = suppressed ? 0.65f : 2.2f; _muzzleLight.Visible = true;
+            // Show only the authored WarFX/Vefects flipbook card; the default sphere "orb" stays hidden so the
+            // compact pooled MultiMesh starburst (SpawnShotJuice) is the single muzzle flash at the live barrel.
+            if (WarFxBound)
+            {
+                _muzzleQuad.GlobalPosition = muzzlePos; _muzzleQuad.Scale = Vector3.One * (suppressed ? 0.06f : 0.12f); _muzzleQuad.Visible = true;
+            }
+            else _muzzleQuad.Visible = false;
         }
 
         public void SpawnTracer(Vector3 start, Vector3 end, bool suppressed)
@@ -218,7 +224,8 @@ namespace Zombera.GodotSpike
         {
             if (_host == null || _reticle == null) return;
             var pt = _host.Subsystems?.GameplaySystem as GodotPlaytestController;
-            var hidden = _host.IsQaHudHidden || !_host.IsHudVisible || pt?.IsMenuActive == true
+            var rts = _host.CameraController?.ControlMode == GodotCameraControlMode.RtsTactical;
+            var hidden = rts || _host.IsQaHudHidden || !_host.IsHudVisible || pt?.IsMenuActive == true
                 || (pt?.CrimsonUi != null && pt.CrimsonUi.ActivePanelIndex >= 0);
             _reticle.Visible = !hidden;
         }
