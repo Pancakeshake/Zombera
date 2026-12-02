@@ -246,7 +246,8 @@ namespace Zombera.GodotSpike
             {
                 var w = _enterableWallBuf[i];
                 if (w.IsDoorwayOpen) continue;
-                var halfT = MathF.Max(WallMinHalfThickM, w.HalfThickness);
+                // Thin padding on enterable walls so the player clears ~1.0 m doorways (front + interior) instead of needing 1.34 m.
+                var halfT = MathF.Max(0.08f, w.HalfThickness);
                 _dynamicWallScratch.Add(new WorldCollisionSegment(w.Ax, w.Az, w.Bx, w.Bz, 3.4f, false, halfT));
             }
             ExternalWallSegmentsProvider?.Invoke(centerXZ, 16f, _dynamicWallScratch);

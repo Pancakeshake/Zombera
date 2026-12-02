@@ -227,7 +227,8 @@ namespace Zombera.GodotSpike
             // Any tall dark multi-cubby grid shelf variant — residential swaps these for the low warm oak bookcase.
             return n.Contains("bookcase") || n.Contains("tallopenbookcase") || n.Contains("gridshelf")
                 || n.Contains("shelfgrid") || n.Contains("cubby") || n.Contains("cubeshelf")
-                || n.Contains("openshelf") || n.Contains("etagere");
+                || n.Contains("openshelf") || n.Contains("etagere")
+                || n.Contains("shelf") || n.Contains("shelv") || n.Contains("rack") || n.Contains("storage");
         }
 
         private int UploadActiveRealAndFallbackProps(
