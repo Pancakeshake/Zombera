@@ -173,9 +173,13 @@ namespace Zombera.GodotSpike
 
     internal sealed partial class HotwireMinigameOverlay : Control
     {
-        private string _vehLabel = "VEHICLE";
-        private int _mechSkill = 1;
-        private float _progress01, _remainSec, _alarmChance, _sweetWave, _sparkClock;
+        private string _lastRawVehId = "";
+        private string _titleText = "HOTWIRE IGNITION  [VEHICLE]";
+        private string _statusText = "MECH LV 1  |  ALARM 0%";
+        private string _footerText = "[H] SPLICE SURGE IN GREEN   0%  (0.0s)";
+        private int _lastSkill = -1, _lastAlarmPct = -1, _lastPct = -1, _lastTenthsSec = -1;
+        private bool _lastAlarmTriggered;
+        private float _progress01, _sweetWave, _sparkClock;
         private bool _alarmTriggered;
 
         public HotwireMinigameOverlay()
@@ -190,14 +194,35 @@ namespace Zombera.GodotSpike
             string vehId, int mechSkill, float progress01, float remainSec,
             bool alarmTriggered, float alarmChance, float sweetWave, float dt)
         {
-            _vehLabel = string.IsNullOrWhiteSpace(vehId) ? "VEHICLE" : vehId.ToUpperInvariant();
-            _mechSkill = mechSkill;
             _progress01 = Math.Clamp(progress01, 0f, 1f);
-            _remainSec = remainSec;
             _alarmTriggered = alarmTriggered;
-            _alarmChance = Math.Clamp(alarmChance, 0f, 1f);
             _sweetWave = Math.Clamp(sweetWave, 0f, 1f);
             _sparkClock += dt;
+
+            string safeId = string.IsNullOrWhiteSpace(vehId) ? "VEHICLE" : vehId;
+            if (!string.Equals(_lastRawVehId, safeId, StringComparison.Ordinal))
+            {
+                _lastRawVehId = safeId;
+                _titleText = $"HOTWIRE IGNITION  [{safeId.ToUpperInvariant()}]";
+            }
+
+            int alarmPct = (int)MathF.Round(Math.Clamp(alarmChance, 0f, 1f) * 100f);
+            if (_lastSkill != mechSkill || _lastAlarmPct != alarmPct || _lastAlarmTriggered != alarmTriggered)
+            {
+                _lastSkill = mechSkill;
+                _lastAlarmPct = alarmPct;
+                _lastAlarmTriggered = alarmTriggered;
+                _statusText = alarmTriggered ? "ALARM TRIGGERED!" : $"MECH LV {mechSkill}  |  ALARM {alarmPct}%";
+            }
+
+            int pct = (int)MathF.Round(_progress01 * 100f);
+            int tenths = (int)MathF.Round(MathF.Max(0f, remainSec) * 10f);
+            if (_lastPct != pct || _lastTenthsSec != tenths)
+            {
+                _lastPct = pct;
+                _lastTenthsSec = tenths;
+                _footerText = $"[H] SPLICE SURGE IN GREEN   {pct}%  ({tenths * 0.1f:F1}s)";
+            }
             QueueRedraw();
         }
 
@@ -216,11 +241,8 @@ namespace Zombera.GodotSpike
             var font = ThemeDB.FallbackFont;
             if (font != null)
             {
-                DrawString(font, new Vector2(x + 12f, y + 24f), $"HOTWIRE IGNITION  [{_vehLabel}]", HorizontalAlignment.Left, w - 24f, 13, CT.Bone);
-                var statusText = _alarmTriggered
-                    ? "ALARM TRIGGERED!"
-                    : $"MECH LV {_mechSkill}  |  ALARM {(int)MathF.Round(_alarmChance * 100f)}%";
-                DrawString(font, new Vector2(x + 12f, y + 42f), statusText, HorizontalAlignment.Left, w - 24f, 11, _alarmTriggered ? CT.CrimsonBright : CT.AmberWarn);
+                DrawString(font, new Vector2(x + 12f, y + 24f), _titleText, HorizontalAlignment.Left, w - 24f, 13, CT.Bone);
+                DrawString(font, new Vector2(x + 12f, y + 42f), _statusText, HorizontalAlignment.Left, w - 24f, 11, _alarmTriggered ? CT.CrimsonBright : CT.AmberWarn);
             }
 
             // Wire-splice copper leads + moving spark sweet-spot strip
@@ -240,10 +262,7 @@ namespace Zombera.GodotSpike
             DrawRect(progBar, CT.Hairline, false, 1.0f);
 
             if (font != null)
-            {
-                var pct = (int)MathF.Round(_progress01 * 100f);
-                DrawString(font, new Vector2(x + 12f, y + 103f), $"[H] SPLICE SURGE IN GREEN   {pct}%  ({_remainSec:F1}s)", HorizontalAlignment.Left, w - 24f, 11, CT.Bone);
-            }
+                DrawString(font, new Vector2(x + 12f, y + 103f), _footerText, HorizontalAlignment.Left, w - 24f, 11, CT.Bone);
         }
     }
 }

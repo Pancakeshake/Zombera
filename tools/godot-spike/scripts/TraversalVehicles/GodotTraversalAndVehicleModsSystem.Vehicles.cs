@@ -1,5 +1,7 @@
 // GodotTraversalAndVehicleModsSystem.Vehicles.cs — Vehicle hotwiring minigame (Tier-1 Zombera.Driving),
-// weld-on vehicle armor plates (pooled .SrgbToLinear() MultiMesh), and driver steering/head IK poses.
+// weld-on vehicle armor plates (mounted on suspension pitch/roll basis & swinging A-pillar doors,
+// pooled .SrgbToLinear() MultiMesh), damage progression, and driver steering/head IK poses.
+using System;
 using Godot;
 using Zombera.Core;
 using Zombera.Driving;
@@ -9,7 +11,9 @@ namespace Zombera.GodotSpike
 {
     public sealed partial class GodotTraversalAndVehicleModsSystem
     {
-        public VehicleHotwireState RegisterVehicle(string vehicleId, Vector3 pos, bool isLocked = true, bool hasKey = false, float yawRad = 0f)
+        public VehicleHotwireState RegisterVehicle(
+            string vehicleId, Vector3 pos, bool isLocked = true, bool hasKey = false, float yawRad = 0f,
+            float engineHealthPct = 100f, bool hasTrunkLoot = true, EmergencyServiceKind emergencyKind = EmergencyServiceKind.None)
         {
             var state = new VehicleHotwireState
             {
@@ -18,14 +22,42 @@ namespace Zombera.GodotSpike
                 YawRad = yawRad,
                 IsLocked = isLocked,
                 HasKey = hasKey,
-                EngineUnlocked = !isLocked || hasKey
+                EngineUnlocked = !isLocked || hasKey,
+                EngineHealthPct = Math.Clamp(engineHealthPct, 0f, 100f),
+                HasTrunkLoot = hasTrunkLoot,
+                EmergencyKind = emergencyKind
             };
             _vehicles[vehicleId] = state;
+            _armorDirty = true;
             return state;
         }
 
         public bool TryGetVehicle(string vehicleId, out VehicleHotwireState state) =>
             _vehicles.TryGetValue(vehicleId, out state);
+
+        public void SetVehicleEngineHealth(string vehicleId, float healthPct)
+        {
+            if (_vehicles.TryGetValue(vehicleId, out var v))
+                v.EngineHealthPct = Math.Clamp(healthPct, 0f, 100f);
+        }
+
+        public bool TriggerVehicleDoorSwing(string vehicleId, bool driverSide = true)
+        {
+            if (!_vehicles.TryGetValue(vehicleId, out var v)) return false;
+            VehicleDoorSwingSolver.TriggerEnterExitCue(ref v.Doors, driverSide);
+            if ((v.InstalledArmor & VehicleArmorSlot.DoorPlates) != 0) _armorDirty = true;
+            return true;
+        }
+
+        public void SetVehicleSiren(string vehicleId, bool on)
+        {
+            if (_vehicles.TryGetValue(vehicleId, out var v)) v.SirenOn = on;
+        }
+
+        public void SetVehicleTrunkLoot(string vehicleId, bool hasLoot)
+        {
+            if (_vehicles.TryGetValue(vehicleId, out var v)) v.HasTrunkLoot = hasLoot;
+        }
 
         public HotwireOutcome BeginHotwire(string vehicleId, int mechanicsSkill, Vector3 actorPos, IRandomSource rngOverride = null)
         {
@@ -92,8 +124,13 @@ namespace Zombera.GodotSpike
             v.RamDamageMultiplier = ram;
         }
 
-        public float ApplyVehicleIncomingDamage(string vehicleId, float rawDamage) =>
-            _vehicles.TryGetValue(vehicleId, out var v) ? Mathf.Max(0f, rawDamage) * v.IncomingDamageMultiplier : rawDamage;
+        public float ApplyVehicleIncomingDamage(string vehicleId, float rawDamage)
+        {
+            if (!_vehicles.TryGetValue(vehicleId, out var v)) return rawDamage;
+            float mitigated = Mathf.Max(0f, rawDamage) * v.IncomingDamageMultiplier;
+            v.EngineHealthPct = Math.Clamp(v.EngineHealthPct - mitigated * 0.5f, 0f, 100f);
+            return mitigated;
+        }
 
         public float ComputeVehicleRamDamage(string vehicleId, float baseRamDamage) =>
             _vehicles.TryGetValue(vehicleId, out var v) ? Mathf.Max(0f, baseRamDamage) * v.RamDamageMultiplier : baseRamDamage;
@@ -138,6 +175,8 @@ namespace Zombera.GodotSpike
                     v.IsLocked = false;
                     v.EngineUnlocked = true;
                     v.HotwireProgress = 1f;
+                    v.AlarmTriggered = false;
+                    VehicleDoorSwingSolver.TriggerEnterExitCue(ref v.Doors, driverSide: true);
                     _host?.SquadJobs?.AwardSkillXp("player", SquadSkill.Mechanics, _drivingTuning.HotwireSuccessXp);
                 }
             }
@@ -200,42 +239,54 @@ namespace Zombera.GodotSpike
             {
                 var v = kv.Value;
                 if (v.InstalledArmor == VehicleArmorSlot.None) continue;
-                var rot = Basis.FromEuler(new Vector3(0f, v.YawRad, 0f));
-                EmitVehicleArmorAssembly(v, rot, ref idx);
+                var rot = VehicleSuspensionSolver.BuildUprightBasis(v.YawRad, v.Suspension.TotalPitchRad, v.Suspension.TotalRollRad);
+                var origin = v.Position + new Vector3(0f, v.Suspension.DynamicHeaveM, 0f);
+                EmitVehicleArmorAssembly(v, origin, rot, ref idx);
             }
             _armorMm.VisibleInstanceCount = idx;
         }
 
-        private void EmitVehicleArmorAssembly(VehicleHotwireState v, Basis rot, ref int idx)
+        private void EmitVehicleArmorAssembly(VehicleHotwireState v, Vector3 origin, Basis rot, ref int idx)
         {
             if ((v.InstalledArmor & VehicleArmorSlot.FrontRamBumper) != 0)
             {
                 var col = VehicleArmorCatalog.PlateColor(VehicleArmorSlot.FrontRamBumper);
-                EmitArmorPart(v.Position, rot, new Vector3(0f, 0.48f, 2.26f), new Vector3(1.94f, 0.34f, 0.22f), col, ref idx);
-                EmitArmorPart(v.Position, rot, new Vector3(-0.62f, 0.68f, 2.34f), new Vector3(0.14f, 0.54f, 0.16f), col.Darkened(0.12f), ref idx);
-                EmitArmorPart(v.Position, rot, new Vector3(0.62f, 0.68f, 2.34f), new Vector3(0.14f, 0.54f, 0.16f), col.Darkened(0.12f), ref idx);
-                EmitArmorPart(v.Position, rot, new Vector3(0f, 0.88f, 2.30f), new Vector3(1.56f, 0.10f, 0.12f), col.Lightened(0.08f), ref idx);
+                EmitArmorPart(origin, rot, new Vector3(0f, 0.48f, 2.26f), new Vector3(1.94f, 0.34f, 0.22f), col, ref idx);
+                EmitArmorPart(origin, rot, new Vector3(-0.62f, 0.68f, 2.34f), new Vector3(0.14f, 0.54f, 0.16f), col.Darkened(0.12f), ref idx);
+                EmitArmorPart(origin, rot, new Vector3(0.62f, 0.68f, 2.34f), new Vector3(0.14f, 0.54f, 0.16f), col.Darkened(0.12f), ref idx);
+                EmitArmorPart(origin, rot, new Vector3(0f, 0.88f, 2.30f), new Vector3(1.56f, 0.10f, 0.12f), col.Lightened(0.08f), ref idx);
             }
             if ((v.InstalledArmor & VehicleArmorSlot.DoorPlates) != 0)
             {
                 var col = VehicleArmorCatalog.PlateColor(VehicleArmorSlot.DoorPlates);
-                EmitArmorPart(v.Position, rot, new Vector3(-0.98f, 0.92f, 0.12f), new Vector3(0.09f, 0.56f, 1.72f), col, ref idx);
-                EmitArmorPart(v.Position, rot, new Vector3(0.98f, 0.92f, 0.12f), new Vector3(0.09f, 0.56f, 1.72f), col, ref idx);
+                EmitHingedDoorArmor(origin, rot, true, v.Doors.DriverAngleRad, col, ref idx);
+                EmitHingedDoorArmor(origin, rot, false, v.Doors.PassengerAngleRad, col, ref idx);
             }
             if ((v.InstalledArmor & VehicleArmorSlot.WindshieldBars) != 0)
             {
                 var col = VehicleArmorCatalog.PlateColor(VehicleArmorSlot.WindshieldBars);
                 for (int bar = 0; bar < 3; bar++)
-                    EmitArmorPart(v.Position, rot, new Vector3(0f, 1.24f + bar * 0.12f, 0.96f - bar * 0.08f), new Vector3(1.54f, 0.055f, 0.06f), col, ref idx);
+                    EmitArmorPart(origin, rot, new Vector3(0f, 1.24f + bar * 0.12f, 0.96f - bar * 0.08f), new Vector3(1.54f, 0.055f, 0.06f), col, ref idx);
             }
             if ((v.InstalledArmor & VehicleArmorSlot.RoofCage) != 0)
             {
                 var col = VehicleArmorCatalog.PlateColor(VehicleArmorSlot.RoofCage);
-                EmitArmorPart(v.Position, rot, new Vector3(-0.76f, 1.82f, -0.10f), new Vector3(0.08f, 0.14f, 2.05f), col, ref idx);
-                EmitArmorPart(v.Position, rot, new Vector3(0.76f, 1.82f, -0.10f), new Vector3(0.08f, 0.14f, 2.05f), col, ref idx);
-                EmitArmorPart(v.Position, rot, new Vector3(0f, 1.84f, 0.88f), new Vector3(1.56f, 0.08f, 0.08f), col.Lightened(0.06f), ref idx);
-                EmitArmorPart(v.Position, rot, new Vector3(0f, 1.84f, -1.08f), new Vector3(1.56f, 0.08f, 0.08f), col.Lightened(0.06f), ref idx);
+                EmitArmorPart(origin, rot, new Vector3(-0.76f, 1.82f, -0.10f), new Vector3(0.08f, 0.14f, 2.05f), col, ref idx);
+                EmitArmorPart(origin, rot, new Vector3(0.76f, 1.82f, -0.10f), new Vector3(0.08f, 0.14f, 2.05f), col, ref idx);
+                EmitArmorPart(origin, rot, new Vector3(0f, 1.84f, 0.88f), new Vector3(1.56f, 0.08f, 0.08f), col.Lightened(0.06f), ref idx);
+                EmitArmorPart(origin, rot, new Vector3(0f, 1.84f, -1.08f), new Vector3(1.56f, 0.08f, 0.08f), col.Lightened(0.06f), ref idx);
             }
+        }
+
+        private void EmitHingedDoorArmor(Vector3 origin, Basis rot, bool driverSide, float swingRad, Color col, ref int idx)
+        {
+            if (idx >= ArmorPoolCapacity) return;
+            VehicleDoorSwingSolver.ComputeDoorPanelTransform(
+                origin, rot, driverSide, swingRad,
+                halfTrackX: 0.99f, doorMidY: 0.90f, frontHingeZ: 0.64f, doorLengthM: 1.08f,
+                out _, out var doorBasis, out var panelCenter);
+            _armorMm.SetInstanceTransform(idx, new Transform3D(doorBasis * Basis.FromScale(new Vector3(0.09f, 0.56f, 1.12f)), panelCenter));
+            _armorMm.SetInstanceColor(idx++, col.SrgbToLinear());
         }
 
         private void EmitArmorPart(Vector3 origin, Basis rot, Vector3 localOffset, Vector3 scale, Color col, ref int idx)

@@ -1,7 +1,8 @@
 // GodotTraversalAndVehicleModsSystem.cs — G51 parity lane: spatial-indexed Fence Vaulting,
 // Broken-Window climbing (glass-cut risk into G44 MedicalNeeds) & Ladder climbing with G45 Athletics XP;
 // plus Tier-1 Zombera.Driving vehicle hotwiring minigame (alarm -> OutbreakHeatmap & G36 Wanted),
-// weld-on vehicle armor plates (pooled .SrgbToLinear() MultiMesh), and driver steering/head IK poses.
+// weld-on vehicle armor plates (pooled .SrgbToLinear() MultiMesh), driver steering/head IK poses,
+// and live vehicle feel (suspension, lights/blinkers/lightbars, door swing, damage smoke/sparks, trunk loot).
 using System;
 using System.Collections.Generic;
 using Godot;
@@ -30,6 +31,7 @@ namespace Zombera.GodotSpike
         private readonly Dictionary<long, TraversalLink> _linksById = new();
         private readonly Dictionary<string, ActiveTraversalState> _activeTraversals = new();
         private readonly Dictionary<string, VehicleHotwireState> _vehicles = new(StringComparer.Ordinal);
+        private readonly List<string> _finishedTraversals = new(4);
         private readonly DrivingTuning _drivingTuning = new();
         private readonly SystemRandomSource _rng = new(51051);
         private readonly long[] _xpRingKeys = new long[XpRingCapacity];
@@ -58,6 +60,7 @@ namespace Zombera.GodotSpike
                 host.AddChild(_root);
                 _armorMm = BuildArmorMultiMeshPool();
                 InitializeTraversalAndHotwireVisuals();
+                InitializeVehicleFeelVisuals();
             }
 
             SeedDefaultLinksAndVehicles(cityCenter);
@@ -69,13 +72,23 @@ namespace Zombera.GodotSpike
             _linksById.Clear();
             _activeTraversals.Clear();
             _vehicles.Clear();
+            _finishedTraversals.Clear();
             _xpRingCount = 0;
             _xpRingNext = 0;
+            DisposeVehicleFeelVisuals();
             DisposeTraversalAndHotwireVisuals();
             if (_root != null && GodotObject.IsInstanceValid(_root)) _root.QueueFree();
             _root = null;
             _armorMm = null;
             _host = null;
+        }
+
+        private float SampleWalkableGroundY(float x, float z)
+        {
+            var terrain = _host?.WorldScene?.Terrain;
+            var surface = (_host?.Subsystems?.ActorSystem as GodotRealActorSystem)?.WalkableSurface;
+            if (surface != null) return surface.SampleGroundY(terrain, x, z);
+            return terrain != null ? terrain.Sample(x, z) : 0f;
         }
 
         private MultiMesh BuildArmorMultiMeshPool()
@@ -103,12 +116,15 @@ namespace Zombera.GodotSpike
         {
             float cx = center.X;
             float cz = center.Y;
-            float SampleY(float x, float z) => _host?.WorldScene?.Terrain?.Sample(x, z) ?? 0f;
-            RegisterFenceVault(new Vector3(cx + 6f, SampleY(cx + 6f, cz + 2f), cz + 2f), new Vector3(cx + 8.2f, SampleY(cx + 8.2f, cz + 2f), cz + 2f), 1.15f);
-            RegisterBrokenWindow(new Vector3(cx + 12f, SampleY(cx + 12f, cz + 4f), cz + 4f), new Vector3(cx + 13.8f, SampleY(cx + 13.8f, cz + 4f), cz + 4f), hasGlassRisk: true);
-            RegisterLadder(new Vector3(cx + 15f, SampleY(cx + 15f, cz + 6f), cz + 6f), heightM: 3.6f);
-            RegisterVehicle("veh_sedan_01", new Vector3(cx + 4f, SampleY(cx + 4f, cz - 8f), cz - 8f), isLocked: true, hasKey: false);
-            RegisterVehicle("veh_pickup_02", new Vector3(cx - 8f, SampleY(cx - 8f, cz - 6f), cz - 6f), isLocked: false, hasKey: true, yawRad: 0.35f);
+            RegisterFenceVault(new Vector3(cx + 6f, SampleWalkableGroundY(cx + 6f, cz + 2f), cz + 2f), new Vector3(cx + 8.2f, SampleWalkableGroundY(cx + 8.2f, cz + 2f), cz + 2f), 1.15f);
+            RegisterBrokenWindow(new Vector3(cx + 12f, SampleWalkableGroundY(cx + 12f, cz + 4f), cz + 4f), new Vector3(cx + 13.8f, SampleWalkableGroundY(cx + 13.8f, cz + 4f), cz + 4f), hasGlassRisk: true);
+            RegisterLadder(new Vector3(cx + 15f, SampleWalkableGroundY(cx + 15f, cz + 6f), cz + 6f), heightM: 3.6f);
+
+            RegisterVehicle("veh_sedan_01", new Vector3(cx + 4f, SampleWalkableGroundY(cx + 4f, cz - 8f), cz - 8f), isLocked: true, hasKey: false, yawRad: 0f, engineHealthPct: 100f, hasTrunkLoot: true);
+            RegisterVehicle("veh_pickup_02", new Vector3(cx - 8f, SampleWalkableGroundY(cx - 8f, cz - 6f), cz - 6f), isLocked: false, hasKey: true, yawRad: 0.35f, engineHealthPct: 52f, hasTrunkLoot: true);
+            RegisterVehicle("veh_police_03", new Vector3(cx + 14f, SampleWalkableGroundY(cx + 14f, cz - 12f), cz - 12f), isLocked: false, hasKey: true, yawRad: -0.22f, engineHealthPct: 92f, hasTrunkLoot: true, emergencyKind: EmergencyServiceKind.Police);
+            SetVehicleSiren("veh_police_03", true);
+
             var seedScrap = 10;
             WeldArmorPlate("veh_pickup_02", VehicleArmorSlot.FrontRamBumper, ref seedScrap, 35);
             WeldArmorPlate("veh_pickup_02", VehicleArmorSlot.DoorPlates, ref seedScrap, 35);
@@ -318,10 +334,8 @@ namespace Zombera.GodotSpike
             return true;
         }
 
-        public bool TryHandleSpaceVaultOrClimb(Vector3 playerPos, Vector3 forward)
-        {
-            return TryStartTraversal("player", playerPos, forward, 100f, out _, out _, out _, out _);
-        }
+        public bool TryHandleSpaceVaultOrClimb(Vector3 playerPos, Vector3 forward) =>
+            TryStartTraversal("player", playerPos, forward, 100f, out _, out _, out _, out _);
 
         public void Tick(float dt, Vector3 actorPos, bool actorDamaged = false)
         {
@@ -329,6 +343,7 @@ namespace Zombera.GodotSpike
             _simClockSec += clampedDt;
             TickTraversals(clampedDt);
             TickHotwires(clampedDt, actorPos, actorDamaged);
+            TickVehicleFeelAndVisuals(clampedDt, actorPos);
             SyncLiveTraversalAndHotwireVisuals(clampedDt);
             if (_armorDirty && _armorMm != null) RebuildArmorMultiMesh();
         }
@@ -336,20 +351,16 @@ namespace Zombera.GodotSpike
         private void TickTraversals(float dt)
         {
             if (_activeTraversals.Count == 0) return;
-            List<string> finished = null;
+            _finishedTraversals.Clear();
             foreach (var kv in _activeTraversals)
             {
                 var st = kv.Value;
                 st.ElapsedSec = Mathf.Min(st.DurationSec, st.ElapsedSec + dt);
                 st.CurrentPos = EvaluateTraversalPosition(st);
-                if (st.Completed)
-                {
-                    finished ??= new List<string>(2);
-                    finished.Add(kv.Key);
-                }
+                if (st.Completed) _finishedTraversals.Add(kv.Key);
             }
-            if (finished == null) return;
-            for (int i = 0; i < finished.Count; i++) _activeTraversals.Remove(finished[i]);
+            for (int i = 0; i < _finishedTraversals.Count; i++)
+                _activeTraversals.Remove(_finishedTraversals[i]);
         }
 
         private static Vector3 EvaluateTraversalPosition(ActiveTraversalState st) =>

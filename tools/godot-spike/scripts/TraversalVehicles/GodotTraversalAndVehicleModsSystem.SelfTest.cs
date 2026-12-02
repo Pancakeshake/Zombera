@@ -1,6 +1,8 @@
 // GodotTraversalAndVehicleModsSystem.SelfTest.cs — Isolated zero-GPU headless self-tests for G51
 // covering Fence Vault arc/stamina/XP, Broken-Window glass risk, Ladder vertical climb,
-// Hotwire low-skill alarm vs high-skill unlock, Weld-On Armor mitigation/ram bonus, and Rider IK.
+// Hotwire low-skill alarm vs high-skill unlock, Weld-On Armor mitigation/ram bonus, Rider IK,
+// non-inverted Suspension pitch/roll sign, progressive Engine Damage tiers, Lightbars/signals,
+// and A-pillar hinged Door swing enter/exit cues.
 using Godot;
 using Zombera.Core;
 
@@ -23,10 +25,17 @@ namespace Zombera.GodotSpike
             bool hotwireOk = VerifyHotwireMinigame();
             bool weldArmorOk = VerifyWeldOnArmor();
             bool riderIkOk = VerifyRiderIkPose();
-            bool ok = vaultOk && windowClimbOk && ladderOk && hotwireOk && weldArmorOk && riderIkOk;
+            bool suspensionSignOk = GodotExtendedVehiclesSystem.VerifySuspensionSign();
+            bool damageTiersOk = VerifyVehicleDamageProgression();
+            bool lightbarsOk = VerifyVehicleLightbarsAndSignals();
+            bool doorAnimOk = VerifyVehicleDoorSwingCue();
+
+            bool ok = vaultOk && windowClimbOk && ladderOk && hotwireOk && weldArmorOk && riderIkOk
+                && suspensionSignOk && damageTiersOk && lightbarsOk && doorAnimOk;
 
             return new TraversalVehiclesSelfTestResult(
-                ok, vaultOk, windowClimbOk, ladderOk, hotwireOk, weldArmorOk, riderIkOk);
+                ok, vaultOk, windowClimbOk, ladderOk, hotwireOk, weldArmorOk, riderIkOk,
+                suspensionSignOk, damageTiersOk, lightbarsOk, doorAnimOk);
         }
 
         private static bool VerifyFenceVault()
@@ -147,6 +156,62 @@ namespace Zombera.GodotSpike
             bool spanValid = Mathf.Abs(handSpan - SteeringWheelRadiusM * 2f) < 0.01f;
 
             return handsMirrored && headFollowsTurn && spanValid;
+        }
+
+        private static bool VerifyVehicleDamageProgression()
+        {
+            var sim = new GodotTraversalAndVehicleModsSystem();
+            var v = sim.RegisterVehicle("v_dmg", Vector3.Zero, isLocked: false, hasKey: true, engineHealthPct: 100f);
+            bool healthy = v.DamageTier == EngineDamageTier.Healthy;
+
+            sim.ApplyVehicleIncomingDamage("v_dmg", 80f); // -> 60% (< 65% light steam)
+            bool steam = v.DamageTier == EngineDamageTier.LightSteam;
+
+            sim.ApplyVehicleIncomingDamage("v_dmg", 70f); // -> 25% (< 35% dark smoke + sputter)
+            bool darkSmoke = v.DamageTier == EngineDamageTier.ThickSmokeSputter;
+
+            sim.SetVehicleEngineHealth("v_dmg", 6f);      // -> 6% (< 10% flame sparks)
+            bool flame = v.DamageTier == EngineDamageTier.FlameSparks;
+
+            return healthy && steam && darkSmoke && flame && GodotExtendedVehiclesSystem.VerifyEngineDamageTiers();
+        }
+
+        private static bool VerifyVehicleLightbarsAndSignals()
+        {
+            var sim = new GodotTraversalAndVehicleModsSystem();
+            var pol = sim.RegisterVehicle("v_pol", Vector3.Zero, isLocked: false, hasKey: true, emergencyKind: EmergencyServiceKind.Police);
+            sim.SetVehicleSiren("v_pol", true);
+            pol.IsBraking = true;
+            pol.SteerInput = 0.7f;
+
+            bool sawRed = false, sawBlue = false, sawBrake = false, sawLeftBlink = false;
+            for (int i = 0; i < 16; i++)
+            {
+                sim.Tick(0.06f, Vector3.Zero);
+                if (pol.Lights.EmergencyRedLit && !pol.Lights.EmergencyBlueLit) sawRed = true;
+                if (pol.Lights.EmergencyBlueLit && !pol.Lights.EmergencyRedLit) sawBlue = true;
+                sawBrake |= pol.Lights.BrakeLightsOn;
+                sawLeftBlink |= pol.Lights.LeftBlinkerLit && !pol.Lights.RightBlinkerLit;
+            }
+            return sawRed && sawBlue && sawBrake && sawLeftBlink && GodotExtendedVehiclesSystem.VerifyLightbarsAndSignals();
+        }
+
+        private static bool VerifyVehicleDoorSwingCue()
+        {
+            var sim = new GodotTraversalAndVehicleModsSystem();
+            var v = sim.RegisterVehicle("v_door", Vector3.Zero, isLocked: false, hasKey: true);
+            if (!sim.TriggerVehicleDoorSwing("v_door", driverSide: true)) return false;
+
+            float peakAngle = 0f;
+            for (int i = 0; i < 30; i++)
+            {
+                sim.Tick(0.03f, Vector3.Zero);
+                if (v.Doors.DriverAngleRad > peakAngle) peakAngle = v.Doors.DriverAngleRad;
+            }
+            for (int i = 0; i < 55; i++)
+                sim.Tick(0.04f, Vector3.Zero);
+
+            return peakAngle >= 0.90f && v.Doors.DriverAngleRad <= 0.03f && GodotExtendedVehiclesSystem.VerifyDoorSwingAnimation();
         }
     }
 }

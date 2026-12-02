@@ -1,7 +1,7 @@
 // GodotExtendedVehiclesSystem.cs — Milestone G58 simulation for helicopter flight, motorcycle lean,
-// towable trailer hitch coupling, tank/APC turret + cannon, wrecked highway roadblocks and a rail-guided
-// tram shuttle. Pure logic + pooled MultiMesh visuals that only attach when a live host is present.
-// RunHeadlessSelfTest() is ZERO GPU; .SrgbToLinear() colors via GodotCompanionVisuals, CastShadow Off, zero GC.
+// articulated towable trailer hitch coupling, emergency fleet (Police, Ambulance, Fire) with
+// alternating red-blue lightbars, tank/APC turret + cannon, wrecked highway roadblocks, and rail-guided
+// tram shuttle. Strictly grounded & upright on walkable roads/terrain; zero GC in Tick; zero UnityEngine refs.
 using System;
 using System.Collections.Generic;
 using Godot;
@@ -18,12 +18,30 @@ namespace Zombera.GodotSpike
         public readonly bool TankTurretOk;
         public readonly bool SirenOk;
         public readonly int Roadblocks;
+        public readonly bool SuspensionSignOk;
+        public readonly bool DamageTiersOk;
+        public readonly bool LightbarsOk;
+        public readonly bool DoorAnimOk;
         public readonly string Error;
 
-        public ExtendedVehiclesSelfTestReport(bool ok, int archetypes, bool heli, bool moto, bool trailer, bool tank, bool siren, int roadblocks, string error = "")
+        public ExtendedVehiclesSelfTestReport(
+            bool ok, int archetypes, bool heli, bool moto, bool trailer, bool tank, bool siren, int roadblocks,
+            bool suspensionSignOk = true, bool damageTiersOk = true, bool lightbarsOk = true, bool doorAnimOk = true,
+            string error = "")
         {
-            Ok = ok; Archetypes = archetypes; HeliFlightOk = heli; MotoLeanOk = moto;
-            TrailerHitchOk = trailer; TankTurretOk = tank; SirenOk = siren; Roadblocks = roadblocks; Error = error ?? "";
+            Ok = ok;
+            Archetypes = archetypes;
+            HeliFlightOk = heli;
+            MotoLeanOk = moto;
+            TrailerHitchOk = trailer;
+            TankTurretOk = tank;
+            SirenOk = siren;
+            Roadblocks = roadblocks;
+            SuspensionSignOk = suspensionSignOk;
+            DamageTiersOk = damageTiersOk;
+            LightbarsOk = lightbarsOk;
+            DoorAnimOk = doorAnimOk;
+            Error = error ?? "";
         }
 
         public string FormatSmokeLine()
@@ -31,21 +49,22 @@ namespace Zombera.GodotSpike
             var err = string.IsNullOrEmpty(Error) ? "" : $" Error={Error}";
             return $"[ExtendedVehicles] SelfTest={(Ok ? "PASS" : "FAIL")} Archetypes={Archetypes} " +
                    $"HeliFlightOk={HeliFlightOk} MotoLeanOk={MotoLeanOk} TrailerHitchOk={TrailerHitchOk} " +
-                   $"TankTurretOk={TankTurretOk} SirenOk={SirenOk} Roadblocks={Roadblocks}{err}";
+                   $"TankTurretOk={TankTurretOk} SirenOk={SirenOk} Roadblocks={Roadblocks} " +
+                   $"SuspensionSignOk={SuspensionSignOk} DamageTiersOk={DamageTiersOk} " +
+                   $"LightbarsOk={LightbarsOk} DoorAnimOk={DoorAnimOk}{err}";
         }
     }
 
-    public sealed class GodotExtendedVehiclesSystem
+    public sealed partial class GodotExtendedVehiclesSystem
     {
         private const float Gravity = 9.8f;
         private const float MaxLift = 18f;
+        private const float HitchLengthM = 4.0f;
+        private const float MaxJackknifeRad = 1.2f;
         public static float HoverCollective => Gravity / MaxLift;
 
         private ZomberaMain _host;
-        private MultiMeshInstance3D _roadblockVis;
-        private MultiMeshInstance3D _tramVis;
-        private MultiMesh _roadblockMm;
-        private MultiMesh _tramMm;
+        private Node3D _root;
 
         // Live demo state.
         public float HeliAltitude { get; private set; }
@@ -54,138 +73,133 @@ namespace Zombera.GodotSpike
         public int ShellsFired { get; private set; }
         public int RoadblockCount { get; private set; }
         public float TramT { get; private set; }
-        public bool SirenOn { get; private set; }
+        public bool SirenOn { get; private set; } = true;
         public float RotorAngle { get; private set; }
+        public float TrailerArticulationRad { get; private set; }
 
         private float _heliVertVel;
-        private float _sirenT, _motoLeanT, _motoWheelAngle;
-        private MeshInstance3D[] _motoWheels;
-        private const float MotoWheelRadius = 0.3f, MotoCruiseMps = 8f;
-        private MultiMeshInstance3D _heliRotor, _tankTurret, _policeLight, _moto;
+        private float _clockSec;
+        private float _motoWheelAngle;
+        private float _trailerDemoPhase;
+
+        private VehicleSuspensionState _policeSusp;
+        private VehicleSuspensionState _ambulanceSusp;
+        private VehicleSuspensionState _fireSusp;
+        private VehicleSuspensionState _truckSusp;
+        private VehicleSuspensionState _trailerSusp;
+        private VehicleLightingState _policeLights;
+        private VehicleLightingState _ambulanceLights;
+        private VehicleLightingState _fireLights;
+        private VehicleDoorSwingState _policeDoors;
+
         private readonly Vector3 _tramA = new(-120f, 0f, 40f);   // G29 rail corridor endpoints
         private readonly Vector3 _tramB = new(120f, 0f, 40f);
+        private static readonly Vector3 PoliceAnchor = new(20f, 0f, 10f);
+        private static readonly Vector3 AmbulanceAnchor = new(28f, 0f, 14f);
+        private static readonly Vector3 FireAnchor = new(36f, 0f, 18f);
+        private static readonly Vector3 TruckAnchor = new(-24f, 0f, 24f);
+        private static readonly Vector3 MotoAnchor = new(0f, 0f, -30f);
 
         public void Initialize(ZomberaMain host)
         {
             _host = host;
             var sites = ExtendedVehicleCatalog.RoadblockSites(6);
             RoadblockCount = sites.Count;
-            BuildVisuals(sites);
-            BuildVehicleVisuals();
-        }
-
-        private void BuildVisuals(IReadOnlyList<(float X, float Z, float Yaw)> sites)
-        {
-            if (_host == null) return;
-            var wreck = new Color(0.32f, 0.30f, 0.28f);
-            var tram = new Color(0.70f, 0.20f, 0.18f);
-            _roadblockMm = GodotCompanionVisuals.CreateColoredPipMultiMesh(_host, "G58_Roadblocks", sites.Count, 0.9f, wreck, false, out _roadblockVis);
-            _tramMm = GodotCompanionVisuals.CreateColoredPipMultiMesh(_host, "G58_Tram", 1, 1.4f, tram, false, out _tramVis);
-            if (_roadblockVis != null) _roadblockVis.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
-            if (_tramVis != null) _tramVis.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
-            for (int i = 0; i < sites.Count; i++)
+            if (_host != null)
             {
-                var o = new Vector3(sites[i].X, GroundAt(sites[i].X, sites[i].Z), sites[i].Z);
-                _roadblockMm?.SetInstanceTransform(i, new Transform3D(Basis.Identity.Rotated(Vector3.Up, sites[i].Yaw), o));
+                _root = new Node3D { Name = "G58ExtendedVehicles" };
+                _host.AddChild(_root);
+                BuildAllVisuals(sites);
             }
-        }
-
-        private float GroundAt(float x, float z) => _host?.WorldScene?.Terrain?.Sample(x, z) ?? 0f;
-
-        // Procedural multi-part pip meshes for the called-out extended vehicles, grounded on terrain,
-        // CastShadow Off, colors via the SrgbToLinear pip helper (no direct SetInstanceColor, no lights).
-        private void BuildVehicleVisuals()
-        {
-            if (_host == null) return;
-            BuildPart("G58_Helipad", 1, 3f, new Color(0.90f, 0.90f, 0.90f), true, new Vector3(60f, 0f, 60f), 0.05f, false);
-            BuildPart("G58_HeliBody", 5, 0.8f, new Color(0.15f, 0.18f, 0.22f), false, new Vector3(60f, 0f, 60f), 1.2f, false);
-            _heliRotor = BuildPart("G58_HeliRotor", 4, 0.5f, new Color(0.08f, 0.08f, 0.08f), false, new Vector3(60f, 0f, 60f), 3f, true);
-            BuildPart("G58_TankHull", 4, 0.9f, new Color(0.20f, 0.24f, 0.15f), false, new Vector3(-40f, 0f, -20f), 0.7f, false);
-            _tankTurret = BuildPart("G58_TankTurret", 3, 0.7f, new Color(0.22f, 0.26f, 0.16f), false, new Vector3(-40f, 0f, -20f), 1.6f, false);
-            BuildPart("G58_PoliceBody", 4, 0.5f, new Color(0.08f, 0.08f, 0.10f), false, new Vector3(20f, 0f, 10f), 0.6f, false);
-            _policeLight = BuildPart("G58_PoliceLightbar", 2, 0.35f, new Color(0.90f, 0.10f, 0.10f), true, new Vector3(20f, 0f, 10f), 1.3f, false);
-            _moto = BuildPart("G58_Motorcycle", 3, 0.4f, new Color(0.10f, 0.10f, 0.12f), false, new Vector3(0f, 0f, -30f), 0.6f, false);
-            _motoWheels = new MeshInstance3D[2];
-            var motoWheelMesh = new CylinderMesh
-            {
-                TopRadius = MotoWheelRadius, BottomRadius = MotoWheelRadius, Height = 0.12f,
-                RadialSegments = 10, Rings = 1,
-                Material = new StandardMaterial3D { AlbedoColor = new Color(0.03f, 0.03f, 0.04f) }
-            };
-            for (var i = 0; i < 2; i++)
-            {
-                _motoWheels[i] = new MeshInstance3D { Name = $"MotoWheel{i}", Mesh = motoWheelMesh, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
-                _moto.AddChild(_motoWheels[i]);
-            }
-        }
-
-        // Builds one pooled pip cluster at (x, terrain+height, z); blades radiate when cross, else parts sit in a row.
-        private MultiMeshInstance3D BuildPart(string name, int n, float r, Color srgb, bool unshaded, Vector3 pos, float height, bool cross)
-        {
-            var mm = GodotCompanionVisuals.CreateColoredPipMultiMesh(_host, name, n, r, srgb, unshaded, out var inst);
-            if (inst != null) inst.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
-            pos.Y = GroundAt(pos.X, pos.Z) + height;
-            if (inst != null) inst.Position = pos;
-            for (int i = 0; i < n; i++)
-            {
-                var local = cross
-                    ? new Vector3(MathF.Cos(i * MathF.Tau / n), 0f, MathF.Sin(i * MathF.Tau / n)) * (r * 4f)
-                    : new Vector3((i - (n - 1) * 0.5f) * r * 1.6f, 0f, 0f);
-                mm?.SetInstanceTransform(i, new Transform3D(Basis.Identity, local));
-            }
-            return inst;
         }
 
         public void ToggleSiren() => SirenOn = !SirenOn;
 
+        public void TriggerPoliceDoorCue(bool driverSide = true) =>
+            VehicleDoorSwingSolver.TriggerEnterExitCue(ref _policeDoors, driverSide);
+
+        public void FireCannon() => ShellsFired++;
+
         public void Tick(float dt)
         {
-            // Rail-guided tram shuttle ping-pongs along the G29 corridor; turret idles a slow sweep.
-            TramT += dt * 0.05f;
+            float clampedDt = Math.Clamp(dt, 0f, 0.1f);
+            if (clampedDt <= 0f) return;
+            _clockSec += clampedDt;
+
+            TramT += clampedDt * 0.05f;
             if (TramT > 1f) TramT -= 1f;
-            if (_tramMm != null)
-            {
-                var p = _tramA.Lerp(_tramB, PingPong(TramT));
-                p.Y = GroundAt(p.X, p.Z) + 0.5f;
-                _tramMm.SetInstanceTransform(0, new Transform3D(Basis.Identity, p));
-            }
-            TurretAzimuth += dt * 0.2f;
+
+            TurretAzimuth += clampedDt * 0.2f;
             if (TurretAzimuth > MathF.Tau) TurretAzimuth -= MathF.Tau;
 
-            // Spin main rotor (RPM ramps with altitude), aim turret, bank the bike to ±38°, flash the lightbar.
-            RotorAngle += dt * (6f + HeliAltitude * 0.5f);
+            RotorAngle += clampedDt * (6f + HeliAltitude * 0.5f);
             if (RotorAngle > MathF.Tau) RotorAngle -= MathF.Tau;
-            if (_heliRotor != null) _heliRotor.Rotation = new Vector3(0f, RotorAngle, 0f);
-            if (_tankTurret != null) _tankTurret.Rotation = new Vector3(0f, TurretAzimuth, 0f);
-            _motoLeanT += dt;
-            if (_moto != null)
-            {
-                float leanRad = ExtendedVehicleCatalog.VehicleMath.LeanDegrees(18f, 0.5f) * MathF.Sin(_motoLeanT) * (MathF.PI / 180f);
-                _moto.Rotation = new Vector3(0f, 0f, leanRad);
-                // Demo prop has no travel; roll wheels at a representative cruise speed so they visibly spin.
-                _motoWheelAngle = (_motoWheelAngle + MotoCruiseMps * dt / MotoWheelRadius) % (MathF.PI * 2f);
-                var cth = MathF.Cos(_motoWheelAngle); var sth = MathF.Sin(_motoWheelAngle);
-                var wb = new Basis(new Vector3(cth, sth, 0f), new Vector3(0f, 0f, 1f), new Vector3(-sth, cth, 0f));
-                _motoWheels[0].Transform = new Transform3D(wb, new Vector3(0.7f, -0.3f, 0f));
-                _motoWheels[1].Transform = new Transform3D(wb, new Vector3(-0.7f, -0.3f, 0f));
-            }
-            if (_policeLight != null)
-            {
-                _sirenT += dt;
-                _policeLight.Visible = !SirenOn || ((int)(_sirenT * 6f) & 1) == 0;
-            }
+
+            // Articulated trailer hitch yaw sweep (clamped safely within ±MaxJackknifeRad).
+            _trailerDemoPhase += clampedDt * 0.45f;
+            TrailerArticulationRad = Math.Clamp(MathF.Sin(_trailerDemoPhase) * 0.42f, -MaxJackknifeRad, MaxJackknifeRad);
+
+            // Evaluate emergency fleet lighting (Police, Ambulance, Fire) + subtle idle/alert door & suspension state.
+            bool liveSiren = SirenOn || (_host?.VehiclePhysics?.State?.SirenOn == true);
+            VehicleLightingSolver.Evaluate(ref _policeLights, 0f, 0f, false, false, 0f, true, false, EmergencyServiceKind.Police, liveSiren, _clockSec);
+            VehicleLightingSolver.Evaluate(ref _ambulanceLights, 0f, 0f, false, false, 0f, true, false, EmergencyServiceKind.Ambulance, liveSiren, _clockSec);
+            VehicleLightingSolver.Evaluate(ref _fireLights, 0f, 0f, false, false, 0f, true, false, EmergencyServiceKind.Fire, liveSiren, _clockSec);
+            VehicleDoorSwingSolver.Step(ref _policeDoors, clampedDt);
+
+            if (_root != null)
+                SyncAllVisuals(clampedDt);
         }
 
-        private static float PingPong(float t) => 1f - MathF.Abs(2f * t - 1f);
+        public void Dispose()
+        {
+            DisposeVisuals();
+            if (_root != null && GodotObject.IsInstanceValid(_root)) _root.QueueFree();
+            _root = null;
+            _host = null;
+        }
 
-        // --- deterministic headless physics (GPU-free) ---
+        // --- Walkable road/terrain grounding helpers (zero GC) ---
 
-        // One helicopter tick: collective [0..1] lift vs gravity over flat ground at groundY, smooth touchdown.
+        private float GroundAt(float x, float z)
+        {
+            var terrain = _host?.WorldScene?.Terrain;
+            var surface = (_host?.Subsystems?.ActorSystem as GodotRealActorSystem)?.WalkableSurface;
+            if (surface != null) return surface.SampleGroundY(terrain, x, z);
+            return terrain != null ? terrain.Sample(x, z) : 0f;
+        }
+
+        private void SampleFourPointGround(
+            float x, float z, float yawRad, float halfLen, float halfWid,
+            out float yCenter, out float yFront, out float yRear, out float yLeft, out float yRight)
+        {
+            float fx = MathF.Sin(yawRad);
+            float fz = MathF.Cos(yawRad);
+            float lx = fz;
+            float lz = -fx;
+
+            yCenter = GroundAt(x, z);
+            yFront = GroundAt(x + fx * halfLen, z + fz * halfLen);
+            yRear = GroundAt(x - fx * halfLen, z - fz * halfLen);
+            yLeft = GroundAt(x + lx * halfWid, z + lz * halfWid);
+            yRight = GroundAt(x - lx * halfWid, z - lz * halfWid);
+        }
+
+        private Transform3D BuildGroundedTransform(float x, float z, float yawRad, float halfLen, float halfWid, float liftY, ref VehicleSuspensionState susp, float dt)
+        {
+            SampleFourPointGround(x, z, yawRad, halfLen, halfWid, out float yc, out float yf, out float yr, out float yl, out float yri);
+            VehicleSuspensionSolver.Step(ref susp, yf, yr, yl, yri, halfLen * 2f, halfWid * 2f, 0f, 0f, dt);
+            var basis = VehicleSuspensionSolver.BuildUprightBasis(yawRad, susp.TotalPitchRad, susp.TotalRollRad);
+            float avgY = (yc * 2f + yf + yr) * 0.25f;
+            return new Transform3D(basis, new Vector3(x, MathF.Max(yc, avgY) + liftY + susp.DynamicHeaveM, z));
+        }
+
+        // --- Deterministic headless physics helpers (GPU-free) ---
+
         private void StepHeli(float collective, float groundY, float dt)
         {
             _heliVertVel += (collective * MaxLift - Gravity) * dt;
             HeliAltitude += _heliVertVel * dt;
-            if (HeliAltitude <= groundY)   // auto-level touchdown onto the pad: clamp AGL, kill descent
+            if (HeliAltitude <= groundY)
             {
                 HeliAltitude = groundY;
                 if (_heliVertVel < 0f) _heliVertVel = 0f;
@@ -193,80 +207,35 @@ namespace Zombera.GodotSpike
             HeliFuel = MathF.Max(0f, HeliFuel - 0.8f * dt);
         }
 
-        public ExtendedVehiclesSelfTestReport RunHeadlessSelfTest()
+        // Rigid-bar hitch articulation step with jackknife clamp (<= MaxJackknifeRad).
+        public static void StepTrailerHitch(
+            ref Vector2 trailerPos, ref Vector2 trailerHeading,
+            Vector2 towPos, Vector2 towHeading,
+            float hitchLen = HitchLengthM, float maxJackknifeRad = MaxJackknifeRad)
         {
-            var sim = new GodotExtendedVehiclesSystem();
-            int archetypes = ExtendedVehicleCatalog.Archetypes.Count;
-            const float groundY = 0f, dt = 1f / 30f;
+            var toTrailer = trailerPos - towPos;
+            if (toTrailer.LengthSquared() > 1e-6f)
+                trailerHeading = toTrailer.Normalized();
 
-            // 1) Helicopter: collective takeoff to hover AGL, then auto-level landing back onto the pad.
-            sim.HeliAltitude = groundY;
-            for (int i = 0; i < 120; i++) sim.StepHeli(0.75f, groundY, dt);
-            bool climbed = sim.HeliAltitude - groundY > 15f;
-            for (int i = 0; i < 400; i++) sim.StepHeli(0.30f, groundY, dt);
-            bool landed = sim.HeliAltitude - groundY < 0.5f;
-            bool heliOk = climbed && landed && sim.HeliFuel < 100f;
-
-            // 2) Motorcycle counter-steer lean at speed with a turn input (±38° clamp).
-            float lean = ExtendedVehicleCatalog.VehicleMath.LeanDegrees(15f, 0.4f);
-            bool motoOk = lean > 5f && lean <= 38f;
-
-            // 3) Towable trailer: rigid hitch keeps it the hitch length behind the truck, jackknife-clamped.
-            const float hitchLen = 4f, maxJack = 1.2f;
-            var truck = new Vector2(0f, 0f);
-            var trailer = new Vector2(-hitchLen, 0f);
-            var trailerHeading = new Vector2(1f, 0f);
-            var truckHeading = new Vector2(1f, 0f);
-            bool jackOk = true, behind = true;
-            for (int i = 0; i < 200; i++)
+            float jackAngle = AngleBetween(towHeading, -trailerHeading);
+            if (MathF.Abs(jackAngle) > maxJackknifeRad)
             {
-                float turn = i > 60 ? 0.03f : 0f;   // drive straight, then hold a steady curve
-                truckHeading = Rotate(truckHeading, turn).Normalized();
-                truck += truckHeading * (12f * dt);
-                var toTrailer = trailer - truck;
-                if (toTrailer.Length() > 0.0001f) trailerHeading = toTrailer.Normalized();
-                trailer = truck + trailerHeading * hitchLen;
-                if (MathF.Abs(AngleBetween(truckHeading, -trailerHeading)) > maxJack) jackOk = false;
-                if ((truck - trailer).Dot(truckHeading) <= 0f) behind = false;
+                float clamped = MathF.Sign(jackAngle) * maxJackknifeRad;
+                trailerHeading = -Rotate(towHeading, clamped).Normalized();
             }
-            float followErr = MathF.Abs((trailer - truck).Length() - hitchLen);
-            bool trailerOk = followErr < 0.25f && jackOk && behind;
-
-            // 4) Tank turret: 360° azimuth tracking to a target bearing + one HE cannon shell blast.
-            float targetBearing = 2.3f, az = 0f;
-            const float slew = 1.5f;
-            for (int i = 0; i < 200; i++)
-            {
-                float diff = Wrap(targetBearing - az);
-                az += MathF.Sign(diff) * MathF.Min(MathF.Abs(diff), slew * dt);
-            }
-            sim.ShellsFired++;   // HE shell blast feeds G24 Destructible + G33 Fire + G32 Gore at runtime
-            bool turretOk = MathF.Abs(Wrap(targetBearing - az)) < 0.05f && sim.ShellsFired > 0;
-
-            int roadblocks = ExtendedVehicleCatalog.RoadblockSites(6).Count;
-            // 5) Police siren toggles on then back off deterministically.
-            sim.ToggleSiren(); bool sirenOn1 = sim.SirenOn; sim.ToggleSiren(); bool sirenOk = sirenOn1 && !sim.SirenOn;
-            bool ok = archetypes == 8 && heliOk && motoOk && trailerOk && turretOk && sirenOk && roadblocks == 6;
-            return new ExtendedVehiclesSelfTestReport(ok, archetypes, heliOk, motoOk, trailerOk, turretOk, sirenOk, roadblocks);
+            trailerPos = towPos + trailerHeading * hitchLen;
         }
 
-        public void FireCannon() => ShellsFired++;
-
-        public void Dispose()
-        {
-            _roadblockVis?.QueueFree(); _roadblockVis = null; _roadblockMm = null;
-            _tramVis?.QueueFree(); _tramVis = null; _tramMm = null;
-            _heliRotor?.QueueFree(); _tankTurret?.QueueFree(); _policeLight?.QueueFree(); _moto?.QueueFree();
-            _heliRotor = _tankTurret = _policeLight = _moto = null;
-            _host = null;
-        }
+        private static float PingPong(float t) => 1f - MathF.Abs(2f * t - 1f);
 
         private static Vector2 Rotate(Vector2 v, float r)
         {
             float c = MathF.Cos(r), s = MathF.Sin(r);
             return new Vector2(v.X * c - v.Y * s, v.X * s + v.Y * c);
         }
+
         private static float AngleBetween(Vector2 a, Vector2 b) => Wrap(MathF.Atan2(b.Y, b.X) - MathF.Atan2(a.Y, a.X));
+
         private static float Wrap(float a)
         {
             while (a > MathF.PI) a -= MathF.Tau;
