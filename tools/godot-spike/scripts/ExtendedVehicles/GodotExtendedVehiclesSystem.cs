@@ -22,12 +22,14 @@ namespace Zombera.GodotSpike
         public readonly bool DamageTiersOk;
         public readonly bool LightbarsOk;
         public readonly bool DoorAnimOk;
+        public readonly bool HeadlightAnchorOk;
+        public readonly bool K9ClearanceOk;
         public readonly string Error;
 
         public ExtendedVehiclesSelfTestReport(
             bool ok, int archetypes, bool heli, bool moto, bool trailer, bool tank, bool siren, int roadblocks,
             bool suspensionSignOk = true, bool damageTiersOk = true, bool lightbarsOk = true, bool doorAnimOk = true,
-            string error = "")
+            bool headlightAnchorOk = true, bool k9ClearanceOk = true, string error = "")
         {
             Ok = ok;
             Archetypes = archetypes;
@@ -41,6 +43,8 @@ namespace Zombera.GodotSpike
             DamageTiersOk = damageTiersOk;
             LightbarsOk = lightbarsOk;
             DoorAnimOk = doorAnimOk;
+            HeadlightAnchorOk = headlightAnchorOk;
+            K9ClearanceOk = k9ClearanceOk;
             Error = error ?? "";
         }
 
@@ -51,7 +55,8 @@ namespace Zombera.GodotSpike
                    $"HeliFlightOk={HeliFlightOk} MotoLeanOk={MotoLeanOk} TrailerHitchOk={TrailerHitchOk} " +
                    $"TankTurretOk={TankTurretOk} SirenOk={SirenOk} Roadblocks={Roadblocks} " +
                    $"SuspensionSignOk={SuspensionSignOk} DamageTiersOk={DamageTiersOk} " +
-                   $"LightbarsOk={LightbarsOk} DoorAnimOk={DoorAnimOk}{err}";
+                   $"LightbarsOk={LightbarsOk} DoorAnimOk={DoorAnimOk} " +
+                   $"HeadlightAnchorOk={HeadlightAnchorOk} K9ClearanceOk={K9ClearanceOk}{err}";
         }
     }
 
@@ -65,6 +70,7 @@ namespace Zombera.GodotSpike
 
         private ZomberaMain _host;
         private Node3D _root;
+        private Node3D _cachedK9Root;
 
         // Live demo state.
         public float HeliAltitude { get; private set; }
@@ -148,6 +154,8 @@ namespace Zombera.GodotSpike
 
             if (_root != null)
                 SyncAllVisuals(clampedDt);
+
+            EnforceK9ZeroVehicleClipping();
         }
 
         public void Dispose()
@@ -155,7 +163,49 @@ namespace Zombera.GodotSpike
             DisposeVisuals();
             if (_root != null && GodotObject.IsInstanceValid(_root)) _root.QueueFree();
             _root = null;
+            _cachedK9Root = null;
             _host = null;
+        }
+
+        // Runs after TickParityG37 (K9Companion.Update) every frame so the K9 never clips into
+        // the starter sedan trunk, extra parked vehicles, road traffic, or extended fleet vehicles.
+        private void EnforceK9ZeroVehicleClipping()
+        {
+            var k9 = _host?.K9Companion;
+            if (k9 == null || k9.IsFenceLeaping) return;
+            var pos = k9.Dog.Position;
+            if (!TryPushK9OutOfWorldVehicles(ref pos)) return;
+
+            pos.Y = GroundAt(pos.X, pos.Z);
+            k9.Dog.Position = pos;
+            SyncK9VisualRootPosition(pos);
+        }
+
+        private bool TryPushK9OutOfWorldVehicles(ref Vector3 pos)
+        {
+            var moved = false;
+            if (_host.Subsystems?.GameplaySystem is GodotPlaytestController pt && pt.WorldRenderer is { } wr)
+            {
+                if (wr.TryGetStarterVehicleObb(out var vPos, out var vBasis, out var vAabb))
+                    moved |= GodotVehicleLampAnchors.TryPushOutOfVehicleObb(ref pos, vPos, vBasis, vAabb);
+                moved |= wr.ResolveK9ExtraVehiclesPushout(ref pos);
+            }
+            var surface = (_host.Subsystems?.ActorSystem as GodotRealActorSystem)?.WalkableSurface;
+            if (surface != null)
+            {
+                float wx = pos.X, wz = pos.Z;
+                if (surface.ResolveParkedVehiclePushout(ref wx, ref wz)) { pos.X = wx; pos.Z = wz; moved = true; }
+            }
+            if (_fleetPlaced) moved |= PushK9OutOfExtendedFleet(ref pos);
+            return moved;
+        }
+
+        private void SyncK9VisualRootPosition(Vector3 pos)
+        {
+            if (_cachedK9Root == null || !GodotObject.IsInstanceValid(_cachedK9Root))
+                _cachedK9Root = _host.GetNodeOrNull<Node3D>("G37_K9Companion");
+            if (_cachedK9Root != null && GodotObject.IsInstanceValid(_cachedK9Root))
+                _cachedK9Root.Position = new Vector3(pos.X, pos.Y + 0.02f, pos.Z);
         }
 
         // --- Walkable road/terrain grounding helpers (zero GC) ---

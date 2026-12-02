@@ -166,7 +166,8 @@ namespace Zombera.GodotSpike
         {
             lights.HeadlightsOn = headlightsOn;
             lights.BrakeLightsOn = isBraking || handbrake || (longAccelMps2 < -1.8f && speedMps > 0.35f);
-            lights.TailLightsOn = headlightsOn || lights.BrakeLightsOn;
+            // Keep parked, unbraked vehicles dark at the rear so stationary trunks never show detached red lamps.
+            lights.TailLightsOn = lights.BrakeLightsOn || (headlightsOn && MathF.Abs(speedMps) > 0.10f);
             lights.ReverseLightsOn = speedMps < -0.20f;
             lights.HazardActive = hazardOn;
 

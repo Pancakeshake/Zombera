@@ -31,6 +31,8 @@ namespace Zombera.GodotSpike
             public ArrayMesh Mesh;
             public float BottomY;
             public Vector3 BoundsSize;
+            public Aabb LocalAabb;
+            public VehicleLampRigSpec LampSpec;
             public float HalfLen, HalfWid;
             public MultiMesh BodyMultiMesh;
             public MultiMeshInstance3D BodyInstance;
@@ -107,6 +109,21 @@ namespace Zombera.GodotSpike
         }
 
         public ArrayMesh GetVehicleMesh(string kind) => GetVehicleMesh(kind, out _, out _);
+
+        public bool TryGetVehicleLampSpec(string kind, out VehicleLampRigSpec spec)
+        {
+            var idx = ResolvePoolIndex(kind);
+            if (idx >= 0 && idx < _pools.Count) { spec = _pools[idx].LampSpec; return true; }
+            spec = GodotVehicleLampAnchors.ComputeAnchors(new Aabb(new Vector3(-0.95f, 0f, -2.06f), new Vector3(1.90f, 1.18f, 4.12f)));
+            return false;
+        }
+
+        public int CollectLoadedVehicleAabbs(List<Aabb> dst)
+        {
+            if (dst == null) return 0;
+            for (var i = 0; i < _pools.Count; i++) dst.Add(_pools[i].LocalAabb);
+            return _pools.Count;
+        }
 
         public void SyncCars(List<WorldSimCarDto> cars, WorldTerrainSampler terrain, GodotWalkableSurfaceSampler surface = null)
         {
@@ -282,9 +299,11 @@ namespace Zombera.GodotSpike
             if (trimMesh != null)
                 (trimMm, trimInst) = CreateMultiMeshNode($"VehTrim_{kind}", trimMesh, GeometryInstance3D.ShadowCastingSetting.Off);
 
+            var localAabb = fullMesh.GetAabb();
             var pool = new VehicleArchetypePool
             {
                 Kind = kind, Mesh = fullMesh, BottomY = bottomY, BoundsSize = boundsSize,
+                LocalAabb = localAabb, LampSpec = GodotVehicleLampAnchors.ComputeAnchors(localAabb),
                 HalfLen = Math.Clamp(boundsSize.Z * 0.42f, 1.1f, 3.4f),
                 HalfWid = Math.Clamp(boundsSize.X * 0.42f, 0.65f, 1.5f),
                 BodyMultiMesh = bodyMm, BodyInstance = bodyInst,
