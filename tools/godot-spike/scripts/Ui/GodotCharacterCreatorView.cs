@@ -28,7 +28,7 @@ namespace Zombera.GodotSpike
         private readonly Label[] _skillLevels = new Label[15];
         private readonly Label[] _skillPassions = new Label[15];
         private readonly List<StandardMaterial3D> _previewMats = new(8);
-        private readonly List<ShaderMaterial> _hairMats = new(2);
+        private StandardMaterial3D _hairMatte;
         private readonly Random _rng = new();
 
         private string _repoRoot = "";
@@ -108,8 +108,8 @@ namespace Zombera.GodotSpike
             if (IsFaceFocus)
             {
                 var hScale = CurrentDraft?.BodyDna is { Length: > 0 } dna ? 0.90f + dna[0] * 0.22f : 1.01f;
-                var targetY = (_loadedIsFemale ? 1.49f : 1.58f) + (hScale - 1.01f) * 1.48f;
-                var eye = new Vector3(0.06f, targetY + 0.03f, 0.88f);
+                var targetY = (_loadedIsFemale ? 1.50f : 1.59f) + (hScale - 1.01f) * 1.48f;
+                var eye = new Vector3(0.06f, targetY + 0.03f, 1.06f);
                 _studioCam.Fov = 32f; _studioCam.Transform = new Transform3D(Basis.LookingAt((new Vector3(0f, targetY, 0f) - eye).Normalized(), Vector3.Up), eye);
                 return;
             }
@@ -356,7 +356,7 @@ namespace Zombera.GodotSpike
 
         private void ReloadPreviewModel(bool isFemale)
         {
-            _loadedIsFemale = isFemale; _previewMats.Clear(); _hairMats.Clear(); _previewSkeleton = null; ClearChildren(_turntablePivot);
+            _loadedIsFemale = isFemale; _previewMats.Clear(); _hairMatte = null; _previewSkeleton = null; ClearChildren(_turntablePivot);
             var glbPath = isFemale ? _paths?.FemaleGlbPath : _paths?.PlayerGlbPath;
             _previewActor = GodotGlbMeshExtractor.LoadScene(glbPath);
             if (_previewActor != null)
@@ -382,18 +382,24 @@ namespace Zombera.GodotSpike
         {
             if (_previewActor == null || _previewSkeleton == null) return;
             var d = CurrentDraft;
-            _previewMats.Clear(); _hairMats.Clear();
+            _previewMats.Clear(); _hairMatte = null;
             GodotCharacterRigPool.StripAllGarmentNodes(_previewActor, includeHairAttachments: true);
             var attached = new List<MeshInstance3D>(8);
             var outfit = GodotCharacterCreatorBridge.BuildDraftOutfitMeshes(d);
             _garments.AttachOutfit(_previewSkeleton, d.IsFemale, outfit, attached);
             GodotCharacterHairBuilder.EnsureUndershirtAttached(_previewSkeleton, _garments, d.IsFemale, attached);
-            GodotCharacterHairBuilder.AttachHairToSkeleton(_previewSkeleton, d.IsFemale, ResolveDraftHairTint(d), out var hairMat);
-            if (hairMat != null) _hairMats.Add(hairMat);
+            // Matte espresso hair lifted +1.5 cm off the brow kills the glossy plastic cap; warm tee replaces the black sawtooth collar.
+            var hairNode = GodotCharacterHairBuilder.AttachHairToSkeleton(_previewSkeleton, d.IsFemale, ResolveDraftHairTint(d), out _);
+            if (hairNode != null)
+            {
+                hairNode.Position += new Vector3(0f, 0.015f, 0f);
+                hairNode.MaterialOverride = _hairMatte = new StandardMaterial3D { AlbedoColor = ResolveDraftHairTint(d), Roughness = 0.88f, Metallic = 0f, MetallicSpecular = 0.12f };
+            }
             ApplySkinTone();
             for (var i = 0; i < attached.Count; i++)
-                if (!GodotCharacterHairBuilder.IsUndershirtMesh(attached[i])
-                    && attached[i].Name.ToString().StartsWith("G_Chest", StringComparison.OrdinalIgnoreCase))
+                if (GodotCharacterHairBuilder.IsUndershirtMesh(attached[i]))
+                    attached[i].MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(0.34f, 0.30f, 0.28f), Roughness = 0.9f };
+                else if (attached[i].Name.ToString().StartsWith("G_Chest", StringComparison.OrdinalIgnoreCase))
                     CollectPreviewMaterials(attached[i]);
         }
 
@@ -436,9 +442,7 @@ namespace Zombera.GodotSpike
                 ? GodotCharacterCreatorBridge.ParseHexOrDefault(d.JacketColorHex, jacketBase)
                 : Colors.White.Lerp(jacketBase, 0.42f);
             for (var i = 0; i < _previewMats.Count; i++) _previewMats[i].AlbedoColor = jacketTint;
-            var hairTint = ResolveDraftHairTint(d);
-            for (var i = 0; i < _hairMats.Count; i++)
-                GodotCharacterHairBuilder.ApplyHairMaterialTint(_hairMats[i], hairTint);
+            if (_hairMatte != null) _hairMatte.AlbedoColor = ResolveDraftHairTint(d);
         }
 
         private void RandomizeCurrentSurvivor()

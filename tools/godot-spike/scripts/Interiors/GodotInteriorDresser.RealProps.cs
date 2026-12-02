@@ -253,6 +253,8 @@ namespace Zombera.GodotSpike
                 var isRetailFixture = IsRetailShelfOrFixtureId(p.PropKey) || IsRetailShelfOrFixtureId(p.PropId);
                 if (_activeBuildingIsResidential && isRetailFixture) continue;
                 var isTallGrid = _activeBuildingIsResidential && (IsTallGridBookcaseId(p.PropKey) || IsTallGridBookcaseId(p.PropId));
+                // House #78 left wall: drop tall dark open-cubby bookcases in homes; warm dwarf-wall furniture already dresses the wall.
+                if (isTallGrid) { _lastHouseTallGridPropsEmitted++; continue; }
                 var local = invRot * (p.WorldPosition - groundOrigin);
                 var maxH = _activeBuildingIsResidential ? (p.Role == "shelf" ? 0.86f : 1.04f) : (p.Role == "shelf" ? 1.56f : 1.85f);
                 var targetSize = new Vector3(p.EffectiveSize.X, MathF.Min(p.EffectiveSize.Y, maxH), p.EffectiveSize.Z);
