@@ -25,12 +25,14 @@ namespace Zombera.GodotSpike {
         private readonly List<Lot> _lots = new();
         private readonly Dictionary<long, List<int>> _grid = new();
         private readonly LoadedWorldSimScene _scene;
+        private readonly GodotRoadClearanceIndex _roadIndex;
 
         public GodotLotGrader(LoadedWorldSimScene scene, SceneBuildingRec[] buildings) {
 #if DEBUG
             if (!_checked) { _checked = true; SelfCheck(); }
 #endif
             _scene = scene;
+            _roadIndex = new GodotRoadClearanceIndex(scene?.Polylines, RoadClearM);
             if (scene?.Terrain == null || buildings == null) return;
             for (var i = 0; i < buildings.Length; i++) {
                 ref readonly var b = ref buildings[i];
@@ -62,8 +64,7 @@ namespace Zombera.GodotSpike {
                 }
             if (bestT <= 0f) return rawY;
             // Keep lot grading off the carriageway: don't raise points on a road surface (critic: terrain covers the road).
-            if (ResidentialPodiumGrader.FindNearestRoad(_scene, x, z) is { } road
-                && road.Dist < road.HalfWidth + RoadClearM) return rawY;
+            if (_roadIndex.IsOnRoad(x, z)) return rawY;
             return rawY + (bestPad - rawY) * bestT;
         }
 

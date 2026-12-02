@@ -24,6 +24,8 @@ namespace Zombera.GodotSpike
         private readonly ImageTexture _nearTex;
         private bool _nearDirty;
         private readonly GodotLotGrader _grader;
+        private System.Collections.Generic.Dictionary<long, TerrainTileCpu> _prebaked;
+        private float _worldX, _worldZ;
 
         public GodotTerrainAndWaterBuilder(Node3D parent, LoadedWorldSimScene scene, GodotWorldSceneData data)
         {
@@ -58,6 +60,7 @@ namespace Zombera.GodotSpike
             _farWaterMat.SetShaderParameter("near_cells", _nearTex);
             _farWaterMat.SetShaderParameter("near_bounds", new Vector4(0f, 0f, 1f / (tilesX * TileM), 1f / (tilesZ * TileM)));
 
+            _worldX = worldX; _worldZ = worldZ;
             BuildFarGround(worldX, worldZ);
             _streamer = new GodotCellStreamer(TileM, StreamRadiusM, TilesPerFrame, new Vector2(worldX, worldZ), BuildTile, OnTileChanged);
         }
@@ -67,7 +70,9 @@ namespace Zombera.GodotSpike
 
         public void Update(Vector2 focus, bool buildAll = false)
         {
+            if (buildAll) PrebakeMissingTilesParallel(focus);
             _streamer.Update(focus, buildAll);
+            _prebaked = null;
             if (!_nearDirty) return;
             _nearDirty = false;
             _nearTex.Update(_nearImg);
@@ -88,13 +93,28 @@ namespace Zombera.GodotSpike
             _nearDirty = true;
         }
 
+        private void PrebakeMissingTilesParallel(Vector2 focus)
+        {
+            int maxGx = (int)MathF.Ceiling(_worldX / TileM) - 1, maxGz = (int)MathF.Ceiling(_worldZ / TileM) - 1, r = (int)MathF.Ceiling(StreamRadiusM / TileM);
+            int fgx = (int)MathF.Floor(focus.X / TileM), fgz = (int)MathF.Floor(focus.Y / TileM);
+            var coords = new System.Collections.Generic.List<(int, int)>(128);
+            for (var gx = Math.Max(0, fgx - r); gx <= Math.Min(maxGx, fgx + r); gx++)
+            for (var gz = Math.Max(0, fgz - r); gz <= Math.Min(maxGz, fgz + r); gz++)
+            {
+                if (_streamer.Get(gx, gz) != null) continue;
+                float dx = MathF.Max(0f, MathF.Max(gx * TileM - focus.X, focus.X - (gx + 1) * TileM)), dz = MathF.Max(0f, MathF.Max(gz * TileM - focus.Y, focus.Y - (gz + 1) * TileM));
+                if (dx * dx + dz * dz <= StreamRadiusM * StreamRadiusM) coords.Add((gx, gz));
+            }
+            if (coords.Count > 1) _prebaked = GodotTerrainFastBuild.BuildTerrainBatchParallel(coords, _scene.Terrain, TileM, StepM, (x, z, y) => _grader.Grade(x, z, y));
+        }
+
         private Node3D BuildTile(int gx, int gz)
         {
             float x0 = gx * TileM, z0 = gz * TileM;
             var tile = new MeshInstance3D
             {
                 Name = $"Terrain_{gx}_{gz}",
-                Mesh = BuildTerrainGrid(_scene.Terrain, x0, z0, TileM, StepM, 0f, _grader),
+                Mesh = (_prebaked != null && _prebaked.TryGetValue(((long)gx << 32) | (uint)gz, out var pre)) ? MakeMesh(pre.Verts, pre.Normals, pre.Indices) : BuildTerrainGrid(_scene.Terrain, x0, z0, TileM, StepM, 0f, _grader),
                 MaterialOverride = _terrainMat,
             };
             _root.AddChild(tile);
@@ -143,28 +163,7 @@ namespace Zombera.GodotSpike
         {
             if (!d.HasWater) return ImageTexture.CreateFromImage(Image.CreateEmpty(1, 1, false, Image.Format.R8));
             int w = d.GridW, h = d.GridH;
-            var f = new float[w * h];
-            for (var i = 0; i < f.Length; i++) f[i] = d.WaterMask[i] != 0 ? 1f : 0f;
-            var tmp = new float[w * h];
-            for (var pass = 0; pass < 6; pass++)
-            {
-                for (var z = 0; z < h; z++)
-                for (var x = 0; x < w; x++)
-                {
-                    float sum = 0f; int n = 0;
-                    for (var dz = -1; dz <= 1; dz++)
-                    for (var dx = -1; dx <= 1; dx++)
-                    {
-                        int nx = x + dx, nz = z + dz;
-                        if (nx < 0 || nz < 0 || nx >= w || nz >= h) continue;
-                        sum += f[nz * w + nx]; n++;
-                    }
-                    tmp[z * w + x] = sum / n;
-                }
-                (f, tmp) = (tmp, f);
-            }
-            var bytes = new byte[w * h];
-            for (var i = 0; i < bytes.Length; i++) bytes[i] = (byte)Math.Clamp((int)(f[i] * 255f), 0, 255);
+            var bytes = GodotTerrainFastBuild.BlurShoreMaskParallel(d.WaterMask, w, h);
             return ImageTexture.CreateFromImage(Image.CreateFromData(w, h, false, Image.Format.R8, bytes));
         }
 

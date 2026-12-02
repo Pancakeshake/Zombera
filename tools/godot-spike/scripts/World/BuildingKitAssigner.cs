@@ -52,6 +52,18 @@ namespace Zombera.GodotSpike
         public static KitAssignment[] Assign(SceneBuildingRec[] buildings, IReadOnlyList<KitEntry> kits,
             LoadedWorldSimScene scene)
         {
+            var kitSigs = new string[kits.Count + 1];
+            for (var ki = 0; ki < kits.Count; ki++) kitSigs[ki] = $"{kits[ki].Name}|{kits[ki].Width:F2}|{kits[ki].Depth:F2}";
+            kitSigs[kits.Count] = "__srcsha__:" + ComputeKitSourceContentHash();
+            var kCacheDir = GodotKitAssignDiskCache.ResolveCacheDirectory();
+            var kFp = GodotKitAssignDiskCache.ComputeFingerprint(buildings.Length, kitSigs, scene, out var kFpSum);
+            if (GodotKitAssignDiskCache.TryLoad(kCacheDir, kFp, buildings.Length, out var kCached, out var kHitMs))
+            {
+                var restored = new KitAssignment[kCached.Length];
+                for (var ri = 0; ri < kCached.Length; ri++) restored[ri] = new KitAssignment { Kit = kCached[ri].Kit, Tint = kCached[ri].Tint, FloorY = kCached[ri].FloorY, HeightMod = kCached[ri].HeightMod > 0.01f ? kCached[ri].HeightMod : 1f, WidthMod = kCached[ri].WidthMod > 0.01f ? kCached[ri].WidthMod : 1f, DepthMod = kCached[ri].DepthMod > 0.01f ? kCached[ri].DepthMod : 1f, YawOffsetRad = kCached[ri].YawOffsetRad, OffsetX = kCached[ri].OffsetX, OffsetZ = kCached[ri].OffsetZ, RoofVariant = kCached[ri].RoofVariant };
+                Godot.GD.Print($"[KitAssignCache] HIT kit-{kFp.Substring(0, 16)}.zkit1 ({kCached.Length} bldgs) in {kHitMs} ms");
+                return restored;
+            }
             var byName = new Dictionary<string, KitEntry>(kits.Count);
             var indexOf = new Dictionary<string, int>(kits.Count);
             for (var i = 0; i < kits.Count; i++) { byName[kits[i].Name] = kits[i]; indexOf[kits[i].Name] = i; }
@@ -94,7 +106,30 @@ namespace Zombera.GodotSpike
                 if (string.IsNullOrEmpty(names[i])) continue;
                 Bucket(grid, b.Cx, b.Cz).Add(i);
             }
+            var kOut = new KitCacheEntry[result.Length];
+            for (var si = 0; si < result.Length; si++) kOut[si] = new KitCacheEntry { Kit = result[si].Kit, Tint = result[si].Tint, FloorY = result[si].FloorY, HeightMod = result[si].HeightMod > 0.01f ? result[si].HeightMod : 1f, WidthMod = result[si].WidthMod > 0.01f ? result[si].WidthMod : 1f, DepthMod = result[si].DepthMod > 0.01f ? result[si].DepthMod : 1f, YawOffsetRad = result[si].YawOffsetRad, OffsetX = result[si].OffsetX, OffsetZ = result[si].OffsetZ, RoofVariant = result[si].RoofVariant };
+            if (GodotKitAssignDiskCache.Save(kCacheDir, kFp, kOut, out var kSaveMs, out var kBytes))
+                Godot.GD.Print($"[KitAssignCache] MISS ({kFpSum}) SAVED kit-{kFp.Substring(0, 16)}.zkit1 ({kBytes / 1024.0:F1} KB) in {kSaveMs} ms");
             return result;
+        }
+
+        // EXP-060a: Hash active-worktree BuildingKit*.cs + RoofDetails.cs contents via ProjectSettings.GlobalizePath
+        // so any 1-byte edit on wt-godot-agy immediately invalidates stale kit-*.zkit1 disk caches.
+        private static string ComputeKitSourceContentHash()
+        {
+            using var sha = System.Security.Cryptography.IncrementalHash.CreateHash(System.Security.Cryptography.HashAlgorithmName.SHA256);
+            string[] names = { "BuildingKitAssigner.cs", "BuildingKitMatcher.cs", "BuildingKitMatcher.Tables.cs", "ResidentialPodiumGrader.cs", "GodotKitBuildingStreamer.RoofDetails.cs" };
+            var hashed = 0;
+            foreach (var name in names)
+            {
+                var p = Godot.ProjectSettings.GlobalizePath("res://scripts/World/" + name);
+                if (string.IsNullOrEmpty(p) || !System.IO.File.Exists(p)) continue;
+                var txt = System.IO.File.ReadAllText(p).Replace("\r\n", "\n");
+                sha.AppendData(System.Text.Encoding.UTF8.GetBytes($"kit-src:{name}:{txt.Length}\n"));
+                sha.AppendData(System.Text.Encoding.UTF8.GetBytes(txt));
+                hashed++;
+            }
+            return $"{hashed}:{Convert.ToHexString(sha.GetHashAndReset()).ToLowerInvariant()}";
         }
 
         // Deterministic street-facing forecourt pullback shared identically by KitAssigner and Carpark.cs:
