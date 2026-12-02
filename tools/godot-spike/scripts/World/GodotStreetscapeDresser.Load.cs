@@ -43,13 +43,13 @@ namespace Zombera.GodotSpike
             EmitDownhillRoadsideCanopy();
         }
 
-        // R44-A2 (02 & 06 #11): Staggered town downhill shade trees + organic roadside woodland clusters (3-5 trees)
-        // screening uninhabited rural western hairpins (140..580m) while leaving clear meadow gaps between pockets.
+        // R45-A2 (02 & 06 #11 perf): Compact town downhill shade trees + light roadside woodland screens (1 companion max)
+        // on uninhabited western hairpins (reachM=460, mask>0.56) to keep 06 hairpins screened at minimal prop cost.
         private void EmitDownhillRoadsideCanopy()
         {
             int hubIdx = GodotQaShotPlan.FindCutaway(_scene.Buildings, _focus);
             var hub = hubIdx < 0 ? _focus : new Vector2(_scene.Buildings[hubIdx].X, _scene.Buildings[hubIdx].Z);
-            const float reachM = 580f, cellM = 18f;
+            const float reachM = 460f, cellM = 20f;
             int cells = (int)(reachM / cellM);
             for (var ci = -cells; ci <= cells; ci++)
             for (var cj = -cells; cj <= cells; cj++)
@@ -57,11 +57,11 @@ namespace Zombera.GodotSpike
                 float cx = hub.X + ci * cellM, cz = hub.Y + cj * cellM;
                 float d2 = (cx - hub.X) * (cx - hub.X) + (cz - hub.Y) * (cz - hub.Y);
                 if (d2 <= 180f * 180f && Hash2(cx * 0.13f + 2.7f, cz * 0.11f - 1.3f) > 0.68f) continue;
-                if (d2 > 180f * 180f && ValueNoise(cx, cz, 68f) <= 0.44f) continue; // organic pockets, zero dotted rows
+                if (d2 > 180f * 180f && ValueNoise(cx, cz, 68f) <= 0.56f) continue;
                 if (!TryRoadsideVergePoint(cx, cz, cellM, out float tx, out float tz)) continue;
                 EmitRoadsideCanopyTree(tx, tz);
                 if (d2 > 140f * 140f && _fields.NearestLowBuildingH(tx, tz, 34f, 40f) < 0f)
-                    EmitGroveCompanions(tx, tz, EnsureSlenderEucalyptProto());
+                    EmitGroveCompanions(tx, tz, EnsureSlenderEucalyptProto(), maxCompanions: 1);
             }
         }
 
@@ -233,8 +233,8 @@ namespace Zombera.GodotSpike
         private const float RoadsideJitterM = 1.8f;
         private const float RoadSatM = 5.0f;          // RoadEdgeDist saturates at 5.1 m; >= this means "far from any road"
 
-        // R44-A2 (06 #12): Multi-octave isotropic macro grove mask (>0.55 -> tight 3-6 tree bushland grove; <=0.55 -> 100% open
-        // clear grass meadow, zero solitary dotted lines on slopes!), with +/-24m lateral jitter breaking contour rows!
+        // R45-A2 (PERF + 06 #12): Strict clearing threshold (>0.74) + secondary 115m macro clearing cut (<0.44) break the
+        // diagonal hillside strip into irregular copses and hold total [STREET] props <= 1.15M for 100+ FPS!
         private void AddWildTree(RawItem it, int streetProto)
         {
             bool open = _fields.RoadEdgeDist(it.X, it.Z) >= RoadSatM;
@@ -252,15 +252,15 @@ namespace Zombera.GodotSpike
             float mask = WarpedClearingMask(jx, jz);
             if (dFocus2 > 220f * 220f && (openSeated || _fields.NearestLowBuildingH(jx, jz, 34f, 40f) < 0f))
             {
-                if (mask <= 0.55f) { Skip("wild-clearing"); return; } // 100% clean meadow outside macro bushland pockets!
-                if (Hash2(jx * 2.7f + 3.1f, jz * 1.9f - 4.3f) < 0.35f) { Skip("wild-slope-gap"); return; }
+                if (mask <= 0.74f || ValueNoise(jx + 63f, jz - 41f, 115f) < 0.44f) { Skip("wild-clearing"); return; }
+                if (Hash2(jx * 2.7f + 3.1f, jz * 1.9f - 4.3f) < 0.50f) { Skip("wild-slope-gap"); return; }
                 EmitWildTree(jx, jz, WildSpeciesProto(jx, jz, streetProto), roadside: false);
-                EmitGroveCompanions(jx, jz, streetProto);
+                if (mask > 0.78f) EmitGroveCompanions(jx, jz, streetProto, maxCompanions: 2);
                 return;
             }
             if (openSeated && !FeatheredKeep(mask, jx * 3.1f - 4.2f, jz * 2.6f + 7.7f)) { Skip("wild-clearing"); return; }
             EmitWildTree(jx, jz, WildSpeciesProto(jx, jz, streetProto), roadside: !openSeated);
-            if (openSeated && mask > 0.50f) EmitGroveCompanions(jx, jz, streetProto);
+            if (openSeated && mask > 0.76f) EmitGroveCompanions(jx, jz, streetProto, maxCompanions: 2);
         }
 
         private bool OpenHillSeat(float x, float z, out float jx, out float jz)
@@ -284,7 +284,7 @@ namespace Zombera.GodotSpike
 
         private static bool FeatheredKeep(float mask, float hx, float hz)
         {
-            float p = Mathf.Clamp((mask - 0.36f) / 0.30f, 0f, 1f);
+            float p = Mathf.Clamp((mask - 0.48f) / 0.28f, 0f, 1f);
             return Hash2(hx, hz) <= p * p * (3f - 2f * p);
         }
 
@@ -313,8 +313,8 @@ namespace Zombera.GodotSpike
         private static readonly float[] YardTreeDepths = { 1.6f, 2.8f, 4.0f, 5.2f };
         private static readonly float[] YardDeepDepths = { 2.8f, 5.6f, 8.8f, 12.2f };
 
-        // R44-A2 (01 #1 & 06): Deep outer fenced lots (clear >=9.5m behind house) get bold 3-5 tree mature orchard/canopy
-        // clusters on ~58% of lots alternating with open lawns; compact foreground lots keep 1-3 varied trees with gaps.
+        // R45-A2 (01 #1, 07 #13 & perf): Compact 2-3 tree backyard clusters cycling distinct silhouettes (wide low oak ->
+        // crisp conical pine -> tall narrow eucalypt; never 2 identical species back-to-back!) to kill 07 #13 oval repeats!
         private void AddResidentialYardTrees()
         {
             if (_scene?.Buildings == null || _ground == null || _fields == null) return;
@@ -332,7 +332,7 @@ namespace Zombera.GodotSpike
                     continue;
                 }
                 bool deepYard = HasDeepRearLawn(b.X, b.Z, b.YawRad, b.Depth * 0.5f);
-                if (deepYard && hLot < 0.58f)
+                if (deepYard && hLot < 0.56f)
                     EmitYardTreeCluster(b.X, b.Z, b.YawRad, b.Depth * 0.5f, b.Width * 0.5f, true, true, (int)(hLot * 997f));
                 else if (!deepYard && pocket > 0.38f && hLot < 0.46f)
                     EmitYardTreeCluster(b.X, b.Z, b.YawRad, b.Depth * 0.5f, b.Width * 0.5f, hLot < 0.22f, false, (int)(hLot * 997f));
@@ -353,9 +353,9 @@ namespace Zombera.GodotSpike
         private void EmitYardTreeCluster(float bx, float bz, float yaw, float halfD, float halfW, bool mature, bool deepYard, int lotSeed)
         {
             float c = MathF.Cos(yaw), s = MathF.Sin(yaw);
-            int maxTrees = deepYard ? 3 + (lotSeed % 3) : mature ? 2 + (lotSeed & 1) : 1 + (lotSeed & 1);
+            int maxTrees = (deepYard || mature) ? 2 + (lotSeed & 1) : 1 + (lotSeed & 1);
             var depths = deepYard ? YardDeepDepths : YardTreeDepths;
-            float minSep2 = deepYard ? 18f : 27f;
+            float minSep2 = deepYard ? 24f : 34f;
             int startSpot = lotSeed % YardTreeSpots.Length, placed = 0;
             float lastX = 1e9f, lastZ = 1e9f;
             foreach (float depth in depths)
@@ -368,23 +368,22 @@ namespace Zombera.GodotSpike
                     float z = bz + s * outD + c * latW + (Hash2(bz - si, bx - depth) - 0.5f) * 2.2f;
                     if ((x - lastX) * (x - lastX) + (z - lastZ) * (z - lastZ) < minSep2) continue;
                     if (_fields.InsideBuilding(x, z, 1.5f) || _fields.RoadEdgeDist(x, z) < 2.2f || _carparkRect.HasPoint(new Vector2(x, z))) continue;
-                    EmitYardTree(x, z, mature);
+                    EmitYardTree(x, z, mature, (lotSeed + placed) % 3);
                     lastX = x; lastZ = z; placed++;
                 }
         }
 
-        // Mixes compact 0.72x ornamental broadleaves, tall 1.48x slender eucalypts, and varied conical pines.
-        private void EmitYardTree(float x, float z, bool mature)
+        // Cycles distinct silhouettes (0: wide low oak, 1: conical pine, 2: tall narrow eucalypt) -> zero repeated ovals (07 #13)!
+        private void EmitYardTree(float x, float z, bool mature, int speciesIdx)
         {
-            float sp = Hash2(x * 1.37f + 2.1f, z * 1.73f - 1.4f);
             float hJit = Hash2(x * 0.53f, z * 0.61f), wJit = Hash2(x * 0.91f + 1.3f, z * 0.37f), zJit = Hash2(z * 0.77f + 2.9f, x * 0.43f);
-            int proto = sp < 0.36f ? EnsureWildBroadleafProto() : sp < 0.74f ? EnsureSlenderEucalyptProto() : EnsureWildPineProto();
+            int proto = speciesIdx == 0 ? EnsureWildBroadleafProto() : speciesIdx == 1 ? EnsureWildPineProto() : EnsureSlenderEucalyptProto();
             var p = _protos[proto];
-            float sy = sp < 0.36f ? (mature ? 0.86f + 0.30f * hJit : 0.72f + 0.28f * hJit)
-                     : sp < 0.74f ? (mature ? 1.18f + 0.38f * hJit : 1.02f + 0.46f * hJit)
-                                  : (mature ? 0.96f + 0.44f * hJit : 0.78f + 0.42f * hJit);
-            float sx = sp < 0.36f ? 0.92f + 0.36f * wJit : sp < 0.74f ? 0.64f + 0.26f * wJit : 0.74f + 0.28f * wJit;
-            float sz = sp < 0.36f ? 0.88f + 0.34f * zJit : sp < 0.74f ? 0.62f + 0.26f * zJit : 0.74f + 0.28f * zJit;
+            float sy = speciesIdx == 0 ? (mature ? 0.78f + 0.20f * hJit : 0.72f + 0.18f * hJit)
+                     : speciesIdx == 1 ? (mature ? 1.08f + 0.28f * hJit : 0.96f + 0.28f * hJit)
+                                       : (mature ? 1.26f + 0.28f * hJit : 1.14f + 0.30f * hJit);
+            float sx = speciesIdx == 0 ? 1.22f + 0.24f * wJit : speciesIdx == 1 ? 0.88f + 0.18f * wJit : 0.66f + 0.16f * wJit;
+            float sz = speciesIdx == 0 ? 1.16f + 0.24f * zJit : speciesIdx == 1 ? 0.88f + 0.18f * zJit : 0.64f + 0.16f * zJit;
             if (sy * p.BaseH > OpenZoneMaxH) { float k = OpenZoneMaxH / (sy * p.BaseH); sx *= k; sy *= k; sz *= k; }
             AddProp(proto, x, _ground.Sample(x, z), z, Hash2(x * 1.1f, z * 1.7f) * (2f * MathF.PI), sx, sy, sz);
         }
@@ -392,28 +391,27 @@ namespace Zombera.GodotSpike
         private void EmitWildTree(float jx, float jz, int proto, bool roadside, bool mature = false)
         {
             var p = _protos[proto];
-            float sy = mature   ? 1.35f + Hash2(jx * 0.5f, jz * 0.5f) * 0.45f   // 1.35x..1.80x mature yard shade tree
-                     : roadside ? 0.85f + Hash2(jx * 0.5f, jz * 0.5f) * 0.50f   // 0.85x..1.35x staggered roadside canopy
-                                : 0.62f + Hash2(jx * 0.5f, jz * 0.5f) * 1.03f;  // 0.62x..1.65x hillside height
-            float sx = 0.72f + Hash2(jx * 0.9f + 1f, jz * 0.3f) * 0.63f;        // 0.72x..1.35x crown
-            float sz = 0.72f + Hash2(jx * 0.4f, jz * 0.8f + 3f) * 0.63f;
+            float sy = mature   ? 1.35f + Hash2(jx * 0.5f, jz * 0.5f) * 0.45f
+                     : roadside ? 0.85f + Hash2(jx * 0.5f, jz * 0.5f) * 0.50f
+                                : 0.58f + Hash2(jx * 0.5f, jz * 0.5f) * 1.06f;
+            float sx = 0.72f + Hash2(jx * 0.9f + 1f, jz * 0.3f) * 0.63f, sz = 0.72f + Hash2(jx * 0.4f, jz * 0.8f + 3f) * 0.63f;
             if (sy * p.BaseH > OpenZoneMaxH) { float k = OpenZoneMaxH / (sy * p.BaseH); sx *= k; sy *= k; sz *= k; }
             AddProp(proto, jx, _ground.Sample(jx, jz), jz, Hash2(jx * 1.1f, jz * 1.7f) * (2f * MathF.PI), sx, sy, sz);
         }
 
-        // R44-A2 (06 #11/#12): Tight organic 2-5 companion (3-6 total) multi-scale bushland grove (3.0..11.5m, 0.55x..1.65x).
-        private void EmitGroveCompanions(float cx, float cz, int streetProto)
+        // R45-A2 (PERF + 06 #12): Strictly capped to 1-2 companions MAX (3.0..11.0m, 0.55x..1.65x, oak/eucalypt/pine).
+        private void EmitGroveCompanions(float cx, float cz, int streetProto, int maxCompanions = 2)
         {
-            int n = 2 + (int)(Hash2(cx * 3.3f, cz * 2.7f) * 4f); // 2..5 companions -> 3..6 trees per bushland grove
+            int n = Math.Min(maxCompanions, 1 + (int)(Hash2(cx * 3.3f, cz * 2.7f) * maxCompanions));
             for (var i = 0; i < n; i++)
             {
                 float ang = Hash2(cx * (1.3f + i), cz * (2.1f - i)) * (2f * MathF.PI);
-                float rad = 3.0f + Hash2(cz * (0.9f + i), cx * (1.7f + i)) * 8.5f; // tight 3.0..11.5m organic pocket
+                float rad = 3.0f + Hash2(cz * (0.9f + i), cx * (1.7f + i)) * 8.0f;
                 float gx = cx + MathF.Cos(ang) * rad, gz = cz + MathF.Sin(ang) * rad;
                 if (!Clear(gx, gz)) continue;
                 int proto = GroveSpecies(gx, gz, streetProto);
                 var p = _protos[proto];
-                float h = 0.55f + Hash2(gx * 0.5f, gz * 0.5f) * 1.10f; // 0.55x..1.65x wide scale variety
+                float h = 0.55f + Hash2(gx * 0.5f, gz * 0.5f) * 1.10f;
                 float wx = 0.68f + Hash2(gx * 0.8f, gz * 0.6f) * 0.62f, wz = 0.68f + Hash2(gz * 0.7f, gx * 0.9f) * 0.62f;
                 if (h * p.BaseH > OpenZoneMaxH) { float k = OpenZoneMaxH / (h * p.BaseH); wx *= k; wz *= k; h *= k; }
                 AddProp(proto, gx, _ground.Sample(gx, gz), gz, Hash2(gx, gz) * (2f * MathF.PI), wx, h, wz);
