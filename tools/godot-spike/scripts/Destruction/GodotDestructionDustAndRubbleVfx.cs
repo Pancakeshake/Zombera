@@ -124,6 +124,31 @@ namespace Zombera.GodotSpike
             _rubbleDirty = true;
         }
 
+        public void EmitSplinterDust(Vector3 worldPos, bool isMetal, bool boardSnapped)
+        {
+            var count = boardSnapped ? 6 : 3;
+            var dustCol = isMetal ? DustMetal : DustWood;
+            for (var i = 0; i < count; i++)
+            {
+                var slot = _puffCursor++ % MaxDustPuffs;
+                var ang = slot * 2.39996f + i * 0.65f;
+                var radial = (boardSnapped ? 0.85f : 0.45f) + (i % 3) * 0.28f;
+                _puffs[slot] = new DustPuff
+                {
+                    Active = true,
+                    Pos = new Vector3(worldPos.X + MathF.Cos(ang) * 0.25f, worldPos.Y + (i % 2) * 0.18f, worldPos.Z + MathF.Sin(ang) * 0.25f),
+                    Vel = new Vector3(MathF.Cos(ang) * radial, (boardSnapped ? 1.35f : 0.85f) + (i % 2) * 0.30f, MathF.Sin(ang) * radial),
+                    StartRadius = boardSnapped ? 0.28f : 0.18f,
+                    EndRadius = boardSnapped ? 1.15f : 0.68f,
+                    CurrentRadius = boardSnapped ? 0.28f : 0.18f,
+                    AgeSec = 0f,
+                    MaxAgeSec = boardSnapped ? 1.35f : 0.85f,
+                    BaseColor = dustCol
+                };
+            }
+            _dustDirty = true;
+        }
+
         public void Update(float dt)
         {
             if (dt <= 0f) return;

@@ -21,11 +21,14 @@ namespace Zombera.GodotSpike.Fire
         private static readonly Color FlameCoreYellow = new(1.00f, 0.88f, 0.34f, 0.92f);
         private static readonly Color FlameMidOrange = new(0.98f, 0.44f, 0.10f, 0.86f);
         private static readonly Color FlameOuterCrimson = new(0.84f, 0.14f, 0.06f, 0.72f);
-        private static readonly Color SmokeDarkSoot = new(0.11f, 0.10f, 0.10f, 0.52f);
+        private static readonly Color SmokeDarkSoot = new(0.11f, 0.10f, 0.10f, 0.54f);
         private static readonly Color SmokeLightGray = new(0.24f, 0.22f, 0.21f, 0.14f);
-        private static readonly Color EmberBright = new(1.00f, 0.64f, 0.16f, 0.96f);
-        private static readonly Color EmberDim = new(0.92f, 0.24f, 0.06f, 0.40f);
+        private static readonly Color SmokeRainSteam = new(0.72f, 0.77f, 0.82f, 0.36f);
+        private static readonly Color EmberWhiteHot = new(1.00f, 0.94f, 0.60f, 0.98f);
+        private static readonly Color EmberBright = new(1.00f, 0.62f, 0.14f, 0.96f);
+        private static readonly Color EmberDim = new(0.92f, 0.22f, 0.05f, 0.36f);
         private static readonly Color CharSoot = new(0.06f, 0.05f, 0.05f, 0.78f);
+        private static readonly Color CharGlowEmber = new(0.86f, 0.26f, 0.05f, 0.58f);
 
         private Node3D _root;
         private MultiMesh _flamesMm, _smokeMm, _embersMm, _charMm;
@@ -43,6 +46,10 @@ namespace Zombera.GodotSpike.Fire
         public int ActiveSmokeInstances => _smokeMm?.VisibleInstanceCount ?? 0;
         public int ActiveEmberInstances => _embersMm?.VisibleInstanceCount ?? 0;
         public int ActiveCharInstances => _charMm?.VisibleInstanceCount ?? 0;
+        public float LastWindSmokeDriftMeters { get; private set; }
+        public float LastEmberFlickerSpan { get; private set; }
+        public int LastRainSteamInstances { get; private set; }
+        public float MaxScorchAlphaSeen { get; private set; }
         public bool VefectsFlipbookBound { get; private set; }
         public GodotFireThrowAndFoamVfx ThrowAndFoamVfx => _throwFoamVfx;
 
@@ -103,14 +110,17 @@ namespace Zombera.GodotSpike.Fire
             VefectsFlipbookBound = boundAny;
         }
 
-        public void Sync(float clockSec, IReadOnlyList<FireCell> cells, CharDecalRecord[] charRing, int charCount, ActiveMolotov[] molotovs, in SuppressionStreamState suppression, Vector2 windDir, Vector2 cameraXZ)
+        public void Sync(
+            float clockSec, IReadOnlyList<FireCell> cells, CharDecalRecord[] charRing, int charCount,
+            ActiveMolotov[] molotovs, in SuppressionStreamState suppression, Vector2 windDir, Vector2 cameraXZ,
+            float rain01 = 0f, float windStrength = 1.0f)
         {
             if (_root == null) return;
             var dt = _lastSyncClockSec > 0f ? Math.Clamp(clockSec - _lastSyncClockSec, 0f, 0.35f) : 0.016f;
             _lastSyncClockSec = clockSec;
-            SyncFlamesSmokeEmbers(clockSec, cells, windDir);
-            SyncCharDecals(charRing, charCount);
-            SyncPooledLights(clockSec, cells, cameraXZ);
+            SyncFlamesSmokeEmbers(clockSec, cells, charRing, charCount, windDir, rain01, windStrength);
+            SyncCharDecals(clockSec, charRing, charCount);
+            SyncPooledLights(clockSec, cells, cameraXZ, rain01);
             SyncMolotovsAndSuppression(clockSec, molotovs, in suppression);
             _throwFoamVfx.Sync(dt, clockSec, molotovs, in suppression);
         }
@@ -126,6 +136,10 @@ namespace Zombera.GodotSpike.Fire
             if (_foamConeNode != null) _foamConeNode.Visible = false;
             _throwFoamVfx.Clear();
             _lastSyncClockSec = 0f;
+            LastWindSmokeDriftMeters = 0f;
+            LastEmberFlickerSpan = 0f;
+            LastRainSteamInstances = 0;
+            MaxScorchAlphaSeen = 0f;
         }
 
         public void Dispose() { _throwFoamVfx.Dispose(); if (_root != null && GodotObject.IsInstanceValid(_root)) _root.QueueFree(); _root = null; }
@@ -159,101 +173,180 @@ namespace Zombera.GodotSpike.Fire
             _root.AddChild(_foamConeNode);
         }
 
-        private void SyncFlamesSmokeEmbers(float clockSec, IReadOnlyList<FireCell> cells, Vector2 windDir)
+        private void SyncFlamesSmokeEmbers(
+            float clockSec, IReadOnlyList<FireCell> cells, CharDecalRecord[] charRing, int charCount,
+            Vector2 windDir, float rain01, float windStrength)
         {
-            int flameIdx = 0, smokeIdx = 0, emberIdx = 0;
+            int flameIdx = 0, smokeIdx = 0, emberIdx = 0, steamCount = 0;
+            float maxDrift = 0f, emberMin = 10f, emberMax = 0f;
+            var wStr = Math.Clamp(windStrength, 0.35f, 2.4f);
+
             for (var c = 0; c < cells.Count; c++)
-            {
-                var cell = cells[c];
-                var inten = cell.EffectiveIntensity;
-                if (inten < 0.03f) continue;
+                EmitCellVisuals(cells[c], clockSec, windDir, rain01, wStr,
+                    ref flameIdx, ref smokeIdx, ref emberIdx, ref steamCount, ref maxDrift, ref emberMin, ref emberMax);
 
-                var tongueCount = inten > 0.65f ? 3 : 2;
-                for (var t = 0; t < tongueCount && flameIdx < MaxFlames; t++)
-                    WriteFlameInstance(flameIdx++, cell, t, inten, clockSec, windDir);
+            EmitSmolderingCharWisps(clockSec, charRing, charCount, windDir, rain01, wStr, ref smokeIdx, ref steamCount, ref maxDrift);
 
-                var smokeCount = inten > 0.50f ? 2 : 1;
-                for (var s = 0; s < smokeCount && smokeIdx < MaxSmoke; s++)
-                    WriteSmokeInstance(smokeIdx++, cell, s, inten, clockSec, windDir);
-
-                var emberCount = inten > 0.45f ? 2 : 1;
-                for (var e = 0; e < emberCount && emberIdx < MaxEmbers; e++)
-                    WriteEmberInstance(emberIdx++, cell, e, inten, clockSec, windDir);
-            }
-
+            LastWindSmokeDriftMeters = maxDrift;
+            LastEmberFlickerSpan = emberIdx > 1 ? MathF.Max(0f, emberMax - emberMin) : 0f;
+            LastRainSteamInstances = steamCount;
             _flamesMm.VisibleInstanceCount = flameIdx;
             _smokeMm.VisibleInstanceCount = smokeIdx;
             _embersMm.VisibleInstanceCount = emberIdx;
         }
 
-        private void WriteFlameInstance(int idx, FireCell cell, int sub, float inten, float clockSec, Vector2 windDir)
+        private void EmitCellVisuals(
+            FireCell cell, float clockSec, Vector2 windDir, float rain01, float wStr,
+            ref int flameIdx, ref int smokeIdx, ref int emberIdx, ref int steamCount,
+            ref float maxDrift, ref float emberMin, ref float emberMax)
+        {
+            var inten = cell.EffectiveIntensity;
+            if (inten < 0.03f) return;
+
+            var cellRainDamp = cell.Tuning.Sheltered ? 0f : Math.Clamp(MathF.Max(rain01, cell.State.RainExposure01), 0f, 1f);
+            var tongueCount = inten > 0.65f ? 3 : 2;
+            for (var t = 0; t < tongueCount && flameIdx < MaxFlames; t++)
+                WriteFlameInstance(flameIdx++, cell, t, inten, clockSec, windDir, cellRainDamp, wStr);
+
+            var smokeCount = (inten > 0.50f || cellRainDamp > 0.35f) ? 3 : 2;
+            for (var s = 0; s < smokeCount && smokeIdx < MaxSmoke; s++)
+            {
+                var drift = WriteSmokeInstance(smokeIdx++, cell, s, inten, clockSec, windDir, cellRainDamp, wStr, ref steamCount);
+                if (drift > maxDrift) maxDrift = drift;
+            }
+
+            var emberCount = cellRainDamp > 0.70f ? 1 : (inten > 0.45f ? 3 : 2);
+            for (var e = 0; e < emberCount && emberIdx < MaxEmbers; e++)
+            {
+                var fl = WriteEmberInstance(emberIdx++, cell, e, inten, clockSec, windDir, wStr);
+                if (fl < emberMin) emberMin = fl;
+                if (fl > emberMax) emberMax = fl;
+            }
+        }
+
+        private void WriteFlameInstance(
+            int idx, FireCell cell, int sub, float inten, float clockSec, Vector2 windDir, float rainDamp, float windStrength)
         {
             var p = cell.SeedPhase + sub * 2.13f;
-            var flicker = 0.78f + 0.34f * MathF.Sin(clockSec * 12.5f + p * 3.1f);
-            var hScale = (0.55f + 1.35f * inten) * flicker * (sub == 0 ? 1.15f : 0.85f);
+            var flicker = 0.72f + 0.24f * MathF.Sin(clockSec * 12.8f + p * 3.1f) + 0.14f * MathF.Sin(clockSec * 23.4f + p * 1.7f);
+            var crouch = 1f - 0.50f * rainDamp;
+            var hScale = (0.55f + 1.35f * inten) * flicker * crouch * (sub == 0 ? 1.15f : 0.85f);
             var wScale = (0.65f + 0.60f * inten) * (sub == 0 ? 1.0f : 0.78f);
             var ox = sub == 0 ? 0f : MathF.Cos(p) * 0.55f;
             var oz = sub == 0 ? 0f : MathF.Sin(p) * 0.55f;
-            var sway = MathF.Sin(clockSec * 8.4f + p) * 0.12f;
+            var sway = MathF.Sin(clockSec * 8.4f + p) * 0.14f * windStrength;
 
-            var basis = Basis.Identity.Rotated(Vector3.Up, p).Rotated(Vector3.Right, sway + windDir.Y * 0.14f).Scaled(new Vector3(wScale, hScale, wScale));
-            var pos = new Vector3(cell.WorldX + ox + windDir.X * 0.12f, cell.WorldY + 0.56f * hScale, cell.WorldZ + oz + windDir.Y * 0.12f);
+            var basis = Basis.Identity.Rotated(Vector3.Up, p).Rotated(Vector3.Right, sway + windDir.Y * 0.18f * windStrength).Scaled(new Vector3(wScale, hScale, wScale));
+            var pos = new Vector3(cell.WorldX + ox + windDir.X * 0.16f * windStrength, cell.WorldY + 0.54f * hScale, cell.WorldZ + oz + windDir.Y * 0.16f * windStrength);
             _flamesMm.SetInstanceTransform(idx, new Transform3D(basis, pos));
 
-            var grad = sub == 0 ? FlameCoreYellow.Lerp(FlameMidOrange, 0.35f) : FlameMidOrange.Lerp(FlameOuterCrimson, 0.55f);
-            grad.A = Math.Clamp(grad.A * (0.45f + 0.55f * inten), 0.15f, 0.96f);
+            var grad = sub == 0 ? FlameCoreYellow.Lerp(FlameMidOrange, 0.32f + 0.35f * rainDamp) : FlameMidOrange.Lerp(FlameOuterCrimson, 0.52f + 0.25f * rainDamp);
+            grad.A = Math.Clamp(grad.A * (0.45f + 0.55f * inten) * (1f - 0.30f * rainDamp), 0.12f, 0.96f);
             _flamesMm.SetInstanceColor(idx, grad.SrgbToLinear());
         }
 
-        private void WriteSmokeInstance(int idx, FireCell cell, int sub, float inten, float clockSec, Vector2 windDir)
+        private float WriteSmokeInstance(
+            int idx, FireCell cell, int sub, float inten, float clockSec, Vector2 windDir,
+            float rainDamp, float windStrength, ref int steamCount)
         {
-            var cycle = (clockSec * 0.24f + cell.SeedPhase * 0.17f + sub * 0.5f) % 1f;
-            var rise = 1.1f + cycle * 6.8f;
-            var drift = cycle * 3.2f;
-            var sc = (0.65f + cycle * 2.15f) * (0.65f + 0.55f * inten);
-            var pos = new Vector3(cell.WorldX + windDir.X * drift, cell.WorldY + rise, cell.WorldZ + windDir.Y * drift);
-            _smokeMm.SetInstanceTransform(idx, new Transform3D(Basis.Identity.Scaled(new Vector3(sc, sc * 0.88f, sc)), pos));
+            var cycle = (clockSec * 0.26f + cell.SeedPhase * 0.17f + sub * 0.333f) % 1f;
+            var rise = 1.05f + cycle * (6.9f - 1.6f * rainDamp);
+            var drift = cycle * (2.6f + 3.2f * windStrength) * (0.45f + 0.55f * cycle);
+            var curl = MathF.Sin(clockSec * 1.9f + cell.SeedPhase + sub * 2.1f) * (0.28f + 0.65f * cycle);
+            var crossX = -windDir.Y * curl;
+            var crossZ = windDir.X * curl;
+            var sc = (0.62f + cycle * 2.25f) * (0.65f + 0.55f * MathF.Max(inten, rainDamp * 0.7f));
+            var pos = new Vector3(cell.WorldX + windDir.X * drift + crossX, cell.WorldY + rise, cell.WorldZ + windDir.Y * drift + crossZ);
+            _smokeMm.SetInstanceTransform(idx, new Transform3D(Basis.Identity.Scaled(new Vector3(sc, sc * 0.86f, sc)), pos));
 
-            var col = SmokeDarkSoot.Lerp(SmokeLightGray, cycle);
-            col.A = Math.Clamp((1f - cycle) * 0.52f * inten, 0.04f, 0.56f);
+            var sootCol = SmokeDarkSoot.Lerp(SmokeLightGray, cycle);
+            var col = rainDamp > 0.20f ? sootCol.Lerp(SmokeRainSteam, Math.Clamp(rainDamp * 0.92f, 0f, 0.92f)) : sootCol;
+            if (rainDamp > 0.35f) steamCount++;
+            col.A = Math.Clamp((1f - cycle) * (0.50f * inten + 0.24f * rainDamp), 0.05f, 0.58f);
             _smokeMm.SetInstanceColor(idx, col.SrgbToLinear());
+            return drift;
         }
 
-        private void WriteEmberInstance(int idx, FireCell cell, int sub, float inten, float clockSec, Vector2 windDir)
+        private void EmitSmolderingCharWisps(
+            float clockSec, CharDecalRecord[] charRing, int charCount, Vector2 windDir,
+            float rain01, float windStrength, ref int smokeIdx, ref int steamCount, ref float maxDrift)
         {
-            var cycle = (clockSec * 0.62f + cell.SeedPhase * 0.31f + sub * 0.47f) % 1f;
-            var swirl = clockSec * 4.5f + cell.SeedPhase + sub * 1.9f;
-            var radius = 0.25f + cycle * 1.25f;
-            var pos = new Vector3(
-                cell.WorldX + MathF.Cos(swirl) * radius + windDir.X * cycle * 2.4f,
-                cell.WorldY + 0.6f + cycle * 5.2f,
-                cell.WorldZ + MathF.Sin(swirl) * radius + windDir.Y * cycle * 2.4f);
-            var sc = 0.65f + (1f - cycle) * 0.75f;
-            _embersMm.SetInstanceTransform(idx, new Transform3D(Basis.Identity.Scaled(new Vector3(sc, sc, sc)), pos));
-
-            var col = EmberBright.Lerp(EmberDim, cycle);
-            col.A = Math.Clamp((1f - cycle) * inten, 0.08f, 0.98f);
-            _embersMm.SetInstanceColor(idx, col.SrgbToLinear());
+            var vis = Math.Min(charCount, MaxCharDecals);
+            for (var i = 0; i < vis && smokeIdx < MaxSmoke; i++)
+            {
+                var d = charRing[i];
+                if (!d.Active || d.SmolderSec <= 0.05f) continue;
+                var smolderAlpha = Math.Clamp(d.SmolderSec / 4.0f, 0f, 1f);
+                var cycle = (clockSec * 0.38f + i * 0.29f) % 1f;
+                var drift = cycle * (1.8f + 2.4f * windStrength);
+                if (drift > maxDrift) maxDrift = drift;
+                var pos = new Vector3(d.X + windDir.X * drift, d.Y + 0.35f + cycle * 3.1f, d.Z + windDir.Y * drift);
+                var sc = (0.42f + cycle * 1.35f) * (0.65f + 0.35f * smolderAlpha);
+                _smokeMm.SetInstanceTransform(smokeIdx, new Transform3D(Basis.FromScale(new Vector3(sc, sc * 0.80f, sc)), pos));
+                var col = rain01 > 0.30f ? SmokeRainSteam : SmokeLightGray;
+                if (rain01 > 0.30f) steamCount++;
+                col.A = Math.Clamp((1f - cycle) * smolderAlpha * 0.36f, 0.04f, 0.42f);
+                _smokeMm.SetInstanceColor(smokeIdx, col.SrgbToLinear());
+                smokeIdx++;
+            }
         }
 
-        private void SyncCharDecals(CharDecalRecord[] charRing, int charCount)
+        private float WriteEmberInstance(int idx, FireCell cell, int sub, float inten, float clockSec, Vector2 windDir, float windStrength)
+        {
+            var cycle = (clockSec * 0.68f + cell.SeedPhase * 0.31f + sub * 0.37f) % 1f;
+            var swirl = clockSec * 5.2f + cell.SeedPhase + sub * 2.1f;
+            var radius = 0.22f + cycle * 1.35f;
+            var flicker = Math.Clamp(
+                0.56f + 0.28f * MathF.Sin(clockSec * 17.3f + cell.SeedPhase + sub * 3.7f)
+                + 0.18f * MathF.Sin(clockSec * 31.7f + cell.SeedPhase * 2.3f + sub * 1.9f), 0.18f, 1.15f);
+            var drift = cycle * (2.2f + 1.8f * windStrength);
+            var pos = new Vector3(
+                cell.WorldX + MathF.Cos(swirl) * radius + windDir.X * drift,
+                cell.WorldY + 0.55f + cycle * 5.6f,
+                cell.WorldZ + MathF.Sin(swirl) * radius + windDir.Y * drift);
+            var sc = (0.55f + (1f - cycle) * 0.85f) * (0.65f + 0.45f * flicker);
+            var stretchY = sc * (1.45f + 0.45f * flicker);
+            var tilt = Basis.Identity.Rotated(Vector3.Up, swirl).Rotated(Vector3.Right, 0.16f * windStrength);
+            _embersMm.SetInstanceTransform(idx, new Transform3D(tilt * Basis.FromScale(new Vector3(sc, stretchY, sc)), pos));
+
+            var col = flicker > 0.82f
+                ? EmberWhiteHot.Lerp(EmberBright, cycle * 0.65f)
+                : EmberBright.Lerp(EmberDim, cycle);
+            col.A = Math.Clamp((1f - cycle) * inten * flicker, 0.10f, 0.98f);
+            _embersMm.SetInstanceColor(idx, col.SrgbToLinear());
+            return flicker;
+        }
+
+        private void SyncCharDecals(float clockSec, CharDecalRecord[] charRing, int charCount)
         {
             var vis = Math.Min(charCount, MaxCharDecals);
             var written = 0;
-            for (var i = 0; i < vis; i++)
+            for (var i = 0; i < vis && written < MaxCharDecals; i++)
             {
                 var d = charRing[i];
                 if (!d.Active) continue;
                 var basis = Basis.Identity.Rotated(Vector3.Up, d.YawRad).Scaled(new Vector3(d.Radius * 2f, 1f, d.Radius * 2f));
                 _charMm.SetInstanceTransform(written, new Transform3D(basis, new Vector3(d.X, d.Y + 0.03f, d.Z)));
                 var col = new Color(CharSoot.R, CharSoot.G, CharSoot.B, d.Alpha01);
+                if (d.Alpha01 > MaxScorchAlphaSeen) MaxScorchAlphaSeen = d.Alpha01;
                 _charMm.SetInstanceColor(written, col.SrgbToLinear());
                 written++;
+
+                if (d.CoreGlow01 > 0.06f && written < MaxCharDecals)
+                {
+                    var glowPulse = 0.78f + 0.22f * MathF.Sin(clockSec * 6.5f + i * 1.7f);
+                    var gRad = d.Radius * 0.92f;
+                    var gBasis = Basis.Identity.Rotated(Vector3.Up, d.YawRad + 0.7f).Scaled(new Vector3(gRad, 1f, gRad));
+                    _charMm.SetInstanceTransform(written, new Transform3D(gBasis, new Vector3(d.X, d.Y + 0.045f, d.Z)));
+                    var gCol = new Color(CharGlowEmber.R, CharGlowEmber.G, CharGlowEmber.B, Math.Clamp(d.CoreGlow01 * glowPulse * 0.72f, 0.05f, 0.76f));
+                    _charMm.SetInstanceColor(written, gCol.SrgbToLinear());
+                    written++;
+                }
             }
             _charMm.VisibleInstanceCount = written;
         }
 
-        private void SyncPooledLights(float clockSec, IReadOnlyList<FireCell> cells, Vector2 cameraXZ)
+        private void SyncPooledLights(float clockSec, IReadOnlyList<FireCell> cells, Vector2 cameraXZ, float rain01)
         {
             for (var k = 0; k < MaxFireLights; k++) { _topLightIdx[k] = -1; _topLightScore[k] = -1f; }
 
@@ -267,6 +360,7 @@ namespace Zombera.GodotSpike.Fire
                 InsertTopLight(i, score);
             }
 
+            var rainDim = 1f - 0.38f * Math.Clamp(rain01, 0f, 1f);
             for (var k = 0; k < MaxFireLights; k++)
             {
                 var light = _lights[k];
@@ -274,11 +368,12 @@ namespace Zombera.GodotSpike.Fire
                 var idx = _topLightIdx[k];
                 if (idx < 0) { light.Visible = false; continue; }
                 var c = cells[idx];
-                var pulse = 0.85f + 0.25f * MathF.Sin(clockSec * 14f + c.SeedPhase);
+                var pulse = 0.78f + 0.16f * MathF.Sin(clockSec * 13.8f + c.SeedPhase) + 0.10f * MathF.Sin(clockSec * 27.4f + c.SeedPhase * 1.9f);
                 light.Visible = true;
                 light.Position = new Vector3(c.WorldX, c.WorldY + 1.45f, c.WorldZ);
-                light.LightEnergy = (1.6f + 2.4f * c.EffectiveIntensity) * pulse;
-                light.OmniRange = 7.5f + 5.5f * c.EffectiveIntensity;
+                light.LightColor = new Color(1.0f, Math.Clamp(0.42f + 0.18f * pulse * c.EffectiveIntensity, 0.32f, 0.68f), 0.14f);
+                light.LightEnergy = (1.6f + 2.4f * c.EffectiveIntensity) * pulse * rainDim;
+                light.OmniRange = (7.5f + 5.5f * c.EffectiveIntensity) * (0.85f + 0.15f * rainDim);
             }
         }
 

@@ -141,10 +141,14 @@ namespace Zombera.GodotSpike
                     if (s.Delta <= DeepMoatThreshold && !IsNear(placedMoats, wx, wz, 2.2f))
                     {
                         placedMoats.Add(new Vector2(wx, wz));
-                        var waterY = MathF.Max(s.Height + 0.12f, (s.Height - s.Delta) - 1.12f);
+                        var lipMin = MathF.Min(
+                            MathF.Min(sampleHeight(wx + 1.15f, wz), sampleHeight(wx - 1.15f, wz)),
+                            MathF.Min(sampleHeight(wx, wz + 1.15f), sampleHeight(wx, wz - 1.15f)));
+                        var rawWaterY = MathF.Max(s.Height + 0.10f, (s.Height - s.Delta) - 1.12f);
+                        var waterY = MathF.Min(rawWaterY, MathF.Max(s.Height + 0.05f, lipMin - 0.08f));
                         group.AddChild(new MeshInstance3D
                         {
-                            Name = $"GroundwaterMoat_{moats}", Mesh = new PlaneMesh { Size = new Vector2(2.85f, 2.85f) },
+                            Name = $"GroundwaterMoat_{moats}", Mesh = new PlaneMesh { Size = new Vector2(2.25f, 2.25f) },
                             MaterialOverride = _matWater, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, Position = new Vector3(wx, waterY, wz)
                         });
                         moats++;
@@ -154,7 +158,12 @@ namespace Zombera.GodotSpike
                     placedBoards.Add(new Vector2(wx, wz));
                     var yaw = MathF.Atan2(sampleSurface(wx + 0.9f, wz).Delta - sampleSurface(wx - 0.9f, wz).Delta,
                                           sampleSurface(wx, wz + 0.9f).Delta - sampleSurface(wx, wz - 0.9f).Delta) + MathF.PI * 0.5f;
-                    SpawnDuckboardPanel(group, new Vector3(wx, sampleHeight(wx, wz) + 0.08f, wz), Basis.FromEuler(new Vector3(0f, yaw, 0f)));
+                    var dirX = MathF.Sin(yaw); var dirZ = MathF.Cos(yaw);
+                    var hFwd = sampleHeight(wx + dirX * 0.55f, wz + dirZ * 0.55f);
+                    var hBack = sampleHeight(wx - dirX * 0.55f, wz - dirZ * 0.55f);
+                    var pitch = Math.Clamp(MathF.Atan2(hBack - hFwd, 1.10f), -0.32f, 0.32f);
+                    var rot = Basis.FromEuler(new Vector3(0f, yaw, 0f)) * Basis.FromEuler(new Vector3(pitch, 0f, 0f));
+                    SpawnDuckboardPanel(group, new Vector3(wx, sampleHeight(wx, wz) + 0.07f, wz), rot);
                     boards++;
                 }
         }

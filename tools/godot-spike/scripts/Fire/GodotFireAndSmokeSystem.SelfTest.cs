@@ -30,15 +30,25 @@ namespace Zombera.GodotSpike.Fire
             var ignitedAfterMolotov = _activeCells.Count;
             var molotovVfxOk = trailSeen && burstSeen && _vfxPool.ThrowAndFoamVfx.TotalImpactBursts > burstsBefore;
 
-            // 2. Dry wind propagation + G24 building fire damage trigger
+            // 2. Dry wind propagation + wind-drifted smoke plumes + dynamic ember flicker + G24 building fire damage
             var bldgHitsBefore = _totalBuildingFireHits;
             var spreadBefore = _totalSpreadIgnitions;
-            for (var i = 0; i < 24; i++) Update(0.20f, _host?.LastFrame, WeatherPreset.Clear, _host?.CityCenter ?? Vector2.Zero);
+            var maxSmokeDrift = 0f;
+            var maxEmberFlicker = 0f;
+            for (var i = 0; i < 24; i++)
+            {
+                Update(0.20f, _host?.LastFrame, WeatherPreset.Clear, _host?.CityCenter ?? Vector2.Zero);
+                if (_vfxPool.LastWindSmokeDriftMeters > maxSmokeDrift) maxSmokeDrift = _vfxPool.LastWindSmokeDriftMeters;
+                if (_vfxPool.LastEmberFlickerSpan > maxEmberFlicker) maxEmberFlicker = _vfxPool.LastEmberFlickerSpan;
+            }
             var spreadCount = _totalSpreadIgnitions - spreadBefore;
             var bldgFireHitOk = (_totalBuildingFireHits - bldgHitsBefore) > 0;
+            var windSmokeEmberOk = maxSmokeDrift > 1.2f && maxEmberFlicker > 0.08f
+                && _vfxPool.ActiveEmberInstances > 0 && _vfxPool.MaxScorchAlphaSeen >= 0.70f;
 
-            // 3. Storm rain dampening (>= 3.5x faster than clear weather)
+            // 3. Storm rain dampening (>= 3.5x faster) + full clean rain-damping extinguish & rain-steam response
             var rainDampenOk = VerifyStormDampening();
+            var rainExtinguishOk = VerifyStormRainExtinguish(anchor);
 
             // 4. Fire extinguisher cone suppression
             var extOrigin = anchor + new Vector3(-2.5f, 1.2f, 0f);
@@ -57,10 +67,30 @@ namespace Zombera.GodotSpike.Fire
                 && _vfxPool.ThrowAndFoamVfx.AllShadowless
                 && _vfxPool.AllFireLightsShadowless();
             var charDecals = _charCount;
+            var fireSpreadExtinguishOk = spreadCount >= 1 && windSmokeEmberOk && rainDampenOk
+                && rainExtinguishOk && extinguishOk && charDecals > 0;
 
             ClearAll();
-            var ok = ignitedAfterMolotov >= 3 && molotovVfxOk && spreadCount >= 1 && bldgFireHitOk && rainDampenOk && extinguishOk && charDecals > 0;
-            return new FireSelfTestResult(ok, ignitedAfterMolotov, spreadCount, bldgFireHitOk, rainDampenOk, extinguishOk, charDecals);
+            var ok = ignitedAfterMolotov >= 3 && molotovVfxOk && spreadCount >= 1 && bldgFireHitOk
+                && rainDampenOk && extinguishOk && charDecals > 0 && fireSpreadExtinguishOk;
+            return new FireSelfTestResult(
+                ok, ignitedAfterMolotov, spreadCount, bldgFireHitOk, rainDampenOk,
+                extinguishOk, charDecals, fireSpreadExtinguishOk);
+        }
+
+        private bool VerifyStormRainExtinguish(Vector3 anchor)
+        {
+            var rainPos = anchor + new Vector3(24f, 0f, 18f);
+            var dousedBefore = _totalRainDoused;
+            var cell = IgniteCell(rainPos, 0.72f, FireSurfaceType.Grass);
+            var cellKey = cell.CellKey;
+            var steamSeen = false;
+            for (var i = 0; i < 40 && _cellsByKey.ContainsKey(cellKey); i++)
+            {
+                Update(0.20f, _host?.LastFrame, WeatherPreset.Storm, _host?.CityCenter ?? Vector2.Zero);
+                if (_vfxPool.LastRainSteamInstances > 0) steamSeen = true;
+            }
+            return !_cellsByKey.ContainsKey(cellKey) && _totalRainDoused > dousedBefore && steamSeen;
         }
 
         private bool VerifyStormDampening()

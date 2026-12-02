@@ -17,6 +17,7 @@ namespace Zombera.GodotSpike
         private static readonly int[] SharedIndices = BuildIndices();
         private static readonly Vector2[] SharedUvs = BuildUvs();
         private static readonly Vector4[] HoleUniformBuf = new Vector4[4], BaseCutoutBuf = new Vector4[8];
+        private static readonly float[] HoleDepthBuf = new float[4];
         private static Material _sharedMat;
         private static ShaderMaterial _terrainShaderMat;
         private static float _rainWetness;
@@ -55,11 +56,14 @@ namespace Zombera.GodotSpike
             _terrainShaderMat?.SetShaderParameter("rain_wetness", _rainWetness);
         }
 
-        public static void SetHoleCutouts(IReadOnlyList<Vector4> holes)
+        public static void SetHoleCutouts(IReadOnlyList<Vector4> holes, IReadOnlyList<float> depths = null)
         {
             _holeCount = Math.Min(holes?.Count ?? 0, HoleUniformBuf.Length);
             for (var i = 0; i < HoleUniformBuf.Length; i++)
+            {
                 HoleUniformBuf[i] = i < _holeCount ? holes[i] : Vector4.Zero;
+                HoleDepthBuf[i] = (i < _holeCount && depths != null && i < depths.Count) ? MathF.Max(2.4f, depths[i]) : 3.0f;
+            }
             if (_terrainShaderMat == null) return;
             _terrainShaderMat.SetShaderParameter("hole_rects", HoleUniformBuf);
             _terrainShaderMat.SetShaderParameter("hole_count", _holeCount);
@@ -111,7 +115,7 @@ namespace Zombera.GodotSpike
             _root.AddChild(_body);
 
             SampleVertices(0, 0, CellsPerSide, CellsPerSide, sampler);
-            RecomputeNormals(0, 0, CellsPerSide, CellsPerSide);
+            RecomputeNormals(0, 0, CellsPerSide, CellsPerSide, sampler);
             UploadMeshAndCollider();
             sw.Stop();
             LastRebuildMs = sw.Elapsed.TotalMilliseconds;
@@ -129,12 +133,17 @@ namespace Zombera.GodotSpike
 
             var sw = Stopwatch.StartNew();
             SampleVertices(minGx, minGz, maxGx, maxGz, sampler);
-            RecomputeNormals(Math.Max(0, minGx - 1), Math.Max(0, minGz - 1), Math.Min(CellsPerSide, maxGx + 1), Math.Min(CellsPerSide, maxGz + 1));
+            RecomputeNormals(Math.Max(0, minGx - 1), Math.Max(0, minGz - 1), Math.Min(CellsPerSide, maxGx + 1), Math.Min(CellsPerSide, maxGz + 1), sampler);
             UploadMeshAndCollider();
             sw.Stop();
             LastRebuildMs = sw.Elapsed.TotalMilliseconds;
             return LastRebuildMs;
         }
+
+        public float GetVertexHeight(int gx, int gz) => _heights[Math.Clamp(gz, 0, CellsPerSide) * VertexSide + Math.Clamp(gx, 0, CellsPerSide)];
+        public Vector3 GetVertexNormal(int gx, int gz) => _normals[Math.Clamp(gz, 0, CellsPerSide) * VertexSide + Math.Clamp(gx, 0, CellsPerSide)];
+        public Color GetVertexColor(int gx, int gz) => _colors[Math.Clamp(gz, 0, CellsPerSide) * VertexSide + Math.Clamp(gx, 0, CellsPerSide)];
+        public float GetColliderHeight(int gx, int gz) => _colliderHeights[Math.Clamp(gz, 0, CellsPerSide) * VertexSide + Math.Clamp(gx, 0, CellsPerSide)];
 
         public bool TrySampleHeight(float worldX, float worldZ, out float height)
         {
@@ -169,7 +178,7 @@ namespace Zombera.GodotSpike
                     var wx = OriginX + gx * CellStepMeters; var i = row + gx;
                     var (h, delta, dirt) = sampler(wx, wz);
                     _heights[i] = h; _deltas[i] = delta; _dirtMask[i] = dirt;
-                    _colliderHeights[i] = IsInsideAnyHole(wx, wz) ? h - 3.6f : h;
+                    _colliderHeights[i] = TryGetHoleDepth(wx, wz, out var holeDepth) ? h - MathF.Max(3.6f, holeDepth + 0.85f) : h;
                     _verts[i] = new Vector3(wx, h, wz);
                     _colors[i] = EvaluateColor(delta, dirt);
                     if (MathF.Abs(delta) > 0.002f || dirt > 0) HasModifications = true;
@@ -177,18 +186,24 @@ namespace Zombera.GodotSpike
             }
         }
 
-        private void RecomputeNormals(int minGx, int minGz, int maxGx, int maxGz)
+        private void RecomputeNormals(
+            int minGx, int minGz, int maxGx, int maxGz,
+            Func<float, float, (float Height, float Delta, byte Dirt)> sampler)
         {
+            const float invTwoStep = 1f / (2f * CellStepMeters);
             for (var gz = minGz; gz <= maxGz; gz++)
             {
-                var gz0 = gz > 0 ? gz - 1 : 0; var gz1 = gz < CellsPerSide ? gz + 1 : CellsPerSide;
-                var dz = (gz1 - gz0) * CellStepMeters; var row = gz * VertexSide;
+                var wz = OriginZ + gz * CellStepMeters;
+                var row = gz * VertexSide;
                 for (var gx = minGx; gx <= maxGx; gx++)
                 {
-                    var gx0 = gx > 0 ? gx - 1 : 0; var gx1 = gx < CellsPerSide ? gx + 1 : CellsPerSide;
-                    var dx = (gx1 - gx0) * CellStepMeters;
-                    var nx = -(_heights[row + gx1] - _heights[row + gx0]) / dx;
-                    var nz = -(_heights[gz1 * VertexSide + gx] - _heights[gz0 * VertexSide + gx]) / dz;
+                    var wx = OriginX + gx * CellStepMeters;
+                    var hL = gx > 0 ? _heights[row + gx - 1] : sampler(wx - CellStepMeters, wz).Height;
+                    var hR = gx < CellsPerSide ? _heights[row + gx + 1] : sampler(wx + CellStepMeters, wz).Height;
+                    var hU = gz > 0 ? _heights[(gz - 1) * VertexSide + gx] : sampler(wx, wz - CellStepMeters).Height;
+                    var hD = gz < CellsPerSide ? _heights[(gz + 1) * VertexSide + gx] : sampler(wx, wz + CellStepMeters).Height;
+                    var nx = -(hR - hL) * invTwoStep;
+                    var nz = -(hD - hU) * invTwoStep;
                     _normals[row + gx] = new Vector3(nx, 1f, nz).Normalized();
                 }
             }
@@ -207,13 +222,14 @@ namespace Zombera.GodotSpike
             _heightShape.MapData = _colliderHeights;
         }
 
-        private static bool IsInsideAnyHole(float wx, float wz)
+        private static bool TryGetHoleDepth(float wx, float wz, out float depth)
         {
             for (var i = 0; i < _holeCount; i++)
             {
                 var r = HoleUniformBuf[i];
-                if (wx >= r.X && wx <= r.Z && wz >= r.Y && wz <= r.W) return true;
+                if (wx >= r.X && wx <= r.Z && wz >= r.Y && wz <= r.W) { depth = HoleDepthBuf[i]; return true; }
             }
+            depth = 0f;
             return false;
         }
 
@@ -235,13 +251,19 @@ namespace Zombera.GodotSpike
 
         private static Color EvaluateColor(float delta, byte dirt)
         {
-            // Packs excavation masks for editable_terrain.gdshader:
+            // Packs smooth excavation masks for editable_terrain.gdshader:
             // R = cut mask, G = raise/berm mask, B = disturbed/painted dirt mask, A = normalized depth.
-            var cut = Math.Clamp(-delta / 1.15f, 0f, 1f);
-            var raise = Math.Clamp(delta / 0.85f, 0f, 1f);
-            var disturbed = MathF.Max(dirt / 255f, Math.Clamp(MathF.Abs(delta) * 5.0f, 0f, 1f));
+            var cut = Smooth01(-delta / 1.15f);
+            var raise = Smooth01(delta / 0.85f);
+            var disturbed = MathF.Max(Smooth01(dirt / 255f), Smooth01(MathF.Abs(delta) * 4.2f));
             var depth = Math.Clamp(-delta / 2.0f, 0f, 1f);
             return new Color(cut, raise, disturbed, depth);
+        }
+
+        private static float Smooth01(float x)
+        {
+            var t = Math.Clamp(x, 0f, 1f);
+            return t * t * (3f - 2f * t);
         }
 
         private static int[] BuildIndices()

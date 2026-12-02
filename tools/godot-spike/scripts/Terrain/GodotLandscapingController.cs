@@ -28,6 +28,7 @@ namespace Zombera.GodotSpike
         public bool BunkerOk { get; init; }
         public bool FortifyOk { get; init; }
         public bool BunkerHatchOk { get; init; }
+        public bool TrenchSeamOk { get; init; }
         public bool BunkerRoofOpen { get; init; }
         public int BunkerCount { get; init; }
         public int BunkerColliders { get; init; }
@@ -45,7 +46,7 @@ namespace Zombera.GodotSpike
         public int EditsJsonBytes { get; init; }
     }
 
-    public sealed class GodotLandscapingController
+    public sealed partial class GodotLandscapingController
     {
         private readonly GodotLandscapingSurfaceAdapter _adapter = new();
         private readonly GodotTerrainSculptTool _sculptTool = new();
@@ -53,7 +54,7 @@ namespace Zombera.GodotSpike
         private GodotPhysicsAndNavSystem _physicsNav;
         private GodotWalkableSurfaceSampler _walkableSurface;
         private WorldTerrainSampler _baseTerrain;
-        private bool _initialized, _lastRoundTripOk, _lastUndoRedoOk, _lastBunkerOk, _lastFortifyOk, _lastBunkerHatchOk;
+        private bool _initialized, _lastRoundTripOk, _lastUndoRedoOk, _lastBunkerOk, _lastFortifyOk, _lastBunkerHatchOk, _lastTrenchSeamOk;
 
         public bool IsInitialized => _initialized;
         public GodotLandscapingSurfaceAdapter Adapter => _adapter;
@@ -141,6 +142,7 @@ namespace Zombera.GodotSpike
                 MaxDeltaY = MathF.Round(_adapter.MaxDeltaY, 3), LastRebuildMs = Math.Round(_adapter.LastRebuildMs, 3),
                 NavRebakeCount = _adapter.NavRebakeCount, RoundTripOk = _lastRoundTripOk, UndoRedoOk = _lastUndoRedoOk,
                 BunkerOk = _lastBunkerOk, FortifyOk = _lastFortifyOk, BunkerHatchOk = _lastBunkerHatchOk,
+                TrenchSeamOk = _lastTrenchSeamOk,
                 BunkerRoofOpen = _adapter.Bunkers.IsRoofOpen, BunkerCount = _adapter.BunkerCount, BunkerColliders = _adapter.BunkerColliderCount,
                 Sandbags = _adapter.Fortifier.SandbagCount, Duckboards = _adapter.Fortifier.DuckboardCount,
                 Stakes = _adapter.Fortifier.StakeCount, MoatBasins = _adapter.Fortifier.MoatBasinCount,
@@ -229,9 +231,12 @@ namespace Zombera.GodotSpike
             var bunkerHatchOk = sealedState && openState;
             _lastBunkerHatchOk = bunkerHatchOk;
 
+            var trenchSeamOk = VerifyTrenchAndBunkerSeams(centerXZ, bunker);
+            _lastTrenchSeamOk = trenchSeamOk;
+
             var pass = digRes.Ok && raiseRes.Ok && digDelta <= -0.80f && raiseDelta >= 0.60f
                 && joltOk && walkableOk && roundTripOk && demoTrenchOk && undoRedoOk
-                && bunkerOk && fortifyOk && bunkerHatchOk && warmRes.RebuildMs < 1.5;
+                && bunkerOk && fortifyOk && bunkerHatchOk && trenchSeamOk && warmRes.RebuildMs < 1.5;
 
             GD.Print(
                 $"[Landscaping] SelfTest={(pass ? "PASS" : "FAIL")} Chunks={_adapter.ModifiedChunkCount} " +
@@ -241,7 +246,7 @@ namespace Zombera.GodotSpike
                 $"JoltOk={joltOk} WalkableOk={walkableOk} RoundTripOk={roundTripOk} " +
                 $"DemoTrenchOk={demoTrenchOk} UndoRedoOk={undoRedoOk} BunkerOk={bunkerOk} " +
                 $"FortifyOk={fortifyOk} (Bags={fort.Sandbags},Boards={fort.Duckboards},Stakes={fort.Stakes},Moats={fort.MoatBasins}) " +
-                $"BunkerHatchOk={bunkerHatchOk} JsonBytes={bunkerSavedJson.Length} NavRebakes={_adapter.NavRebakeCount}");
+                $"BunkerHatchOk={bunkerHatchOk} TrenchSeamOk={trenchSeamOk} JsonBytes={bunkerSavedJson.Length} NavRebakes={_adapter.NavRebakeCount}");
             return pass;
         }
 

@@ -42,11 +42,13 @@ namespace Zombera.GodotSpike
         private readonly List<PlankBarricade> _barricades = new(8);
         private Node3D _root, _generatorNode;
         private MeshInstance3D _generatorLed;
+        private MultiMesh _cableMm;
+        private MultiMeshInstance3D _cableNode;
         private GameSimWorldHost _simHost;
         private GodotLandscapingController _landscaping;
-        private StandardMaterial3D _matSteel, _matGenYellow, _matLensOn, _matLensOff, _matLedOn, _matLedOff, _matPlank, _matCleat, _matCone;
-    private readonly GodotBaseDebrisChunks _debris = new();
-    private readonly GodotBaseBuildPreviewGhost _ghost = new();
+        private StandardMaterial3D _matSteel, _matGenYellow, _matLensOn, _matLensOff, _matLedOn, _matLedOff, _matPlank, _matPlankChipped, _matCleat, _matCone;
+        private readonly GodotBaseDebrisChunks _debris = new();
+        private readonly GodotBaseBuildPreviewGhost _ghost = new();
 
         private string _generatorNodeId = "";
         private bool _isPowered = true, _powerToggleOk, _stakeDamageOk, _hasDeployedPerimeter;
@@ -79,9 +81,12 @@ namespace Zombera.GodotSpike
             _root = new Node3D { Name = "BaseFortifications" };
             parent.AddChild(_root);
             EnsureMaterials(); SyncFromPowerGrid();
+            EnsureCableBatch();
             _debris.Initialize(_root);
             _ghost.Initialize(_root, new Vector3(2.5f, 1.4f, 0.5f));
         }
+
+        public void Tick(float dt) => _debris.Tick(dt);
 
         public void ClearAll()
         {
@@ -91,6 +96,7 @@ namespace Zombera.GodotSpike
                 if (_barricades[i].Root != null && GodotObject.IsInstanceValid(_barricades[i].Root)) _barricades[i].Root.QueueFree();
             if (_generatorNode != null && GodotObject.IsInstanceValid(_generatorNode)) _generatorNode.QueueFree();
             _towers.Clear(); _barricades.Clear(); _generatorNode = null; _generatorLed = null; _stakeDurability = 100f; _hasDeployedPerimeter = false;
+            if (_cableMm != null) _cableMm.VisibleInstanceCount = 0;
         }
 
         public SavedFortificationStateDto ExportState()
@@ -177,10 +183,25 @@ namespace Zombera.GodotSpike
             if (_barricades.Count == 0) return 0f;
             var b = _barricades[_barricades.Count - 1];
             var prevVis = b.VisiblePlanks;
+            var prevHp = b.Hp;
             b.Hp = Math.Clamp(b.Hp - MathF.Max(0f, damage), 0f, 100f);
             var vis = b.VisiblePlanks;
-            if (vis < prevVis) { var gy = SampleY(b.X, b.Z); _debris.SpawnBurst(new Vector3(b.X, gy + 1.0f, b.Z), gy); }
-            for (var i = 0; i < b.Planks.Length; i++) b.Planks[i].Visible = i < vis;
+            if (b.Hp < prevHp && (vis < prevVis || damage >= 8f))
+            {
+                var gy = SampleY(b.X, b.Z);
+                _debris.SpawnBurst(new Vector3(b.X, gy + 0.30f + Math.Max(0, vis) * 0.25f, b.Z), gy);
+            }
+            var topSliceRatio = vis > 0 ? Math.Clamp((b.Hp - (vis - 1) * 25f) / 25f, 0f, 1f) : 0f;
+            for (var i = 0; i < b.Planks.Length; i++)
+            {
+                b.Planks[i].Visible = i < vis;
+                if (i >= vis) continue;
+                var chipped = i == vis - 1 && topSliceRatio < 0.72f;
+                b.Planks[i].MaterialOverride = chipped ? _matPlankChipped : _matPlank;
+                var baseRoll = (i & 1) == 0 ? 0.03f : -0.025f;
+                var dmgRoll = chipped ? (topSliceRatio < 0.38f ? -0.14f : 0.07f) : 0f;
+                b.Planks[i].Transform = new Transform3D(Basis.FromEuler(new Vector3(0f, 0f, baseRoll + dmgRoll)), new Vector3(0f, 0.24f + i * 0.29f, 0f));
+            }
             if (b.Collider != null) b.Collider.Disabled = vis == 0;
             return b.Hp;
         }
@@ -317,6 +338,48 @@ namespace Zombera.GodotSpike
                 _towers[i].LensB.MaterialOverride = lensMat;
             }
             if (_generatorLed != null) _generatorLed.MaterialOverride = _isPowered ? _matLedOn : _matLedOff;
+            RebuildPowerCables();
+        }
+
+        private void EnsureCableBatch()
+        {
+            if (_root == null || _cableMm != null) return;
+            _cableMm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseColors = true, InstanceCount = 48, VisibleInstanceCount = 0, Mesh = new BoxMesh { Size = Vector3.One } };
+            _cableNode = new MultiMeshInstance3D
+            {
+                Name = "PerimeterPowerCablesMM", Multimesh = _cableMm,
+                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+                MaterialOverride = new StandardMaterial3D { VertexColorUseAsAlbedo = true, Roughness = 0.80f, Metallic = 0.14f }
+            };
+            _root.AddChild(_cableNode);
+        }
+
+        private void RebuildPowerCables()
+        {
+            if (_cableMm == null || _generatorNode == null || !GodotObject.IsInstanceValid(_generatorNode)) return;
+            var genTap = _generatorNode.Position + new Vector3(0.55f, 0.72f, 0f);
+            var wireCol = _isPowered ? new Color(0.20f, 0.18f, 0.15f) : new Color(0.10f, 0.10f, 0.11f);
+            var collarCol = _isPowered ? new Color(0.92f, 0.64f, 0.16f) : new Color(0.22f, 0.24f, 0.26f);
+            var idx = 0;
+            for (var t = 0; t < _towers.Count; t++)
+            {
+                if (_towers[t].Root == null || !GodotObject.IsInstanceValid(_towers[t].Root)) continue;
+                var target = _towers[t].Root.Position + new Vector3(0f, 4.35f, 0f);
+                const int segs = 6;
+                for (var s = 0; s < segs && idx < 48; s++)
+                {
+                    var t0 = s / (float)segs; var t1 = (s + 1) / (float)segs;
+                    var p0 = genTap.Lerp(target, t0) - new Vector3(0f, 2.2f * t0 * (1f - t0), 0f);
+                    var p1 = genTap.Lerp(target, t1) - new Vector3(0f, 2.2f * t1 * (1f - t1), 0f);
+                    var d = p1 - p0; var len = MathF.Max(0.05f, d.Length()); var dir = d / len;
+                    var up = MathF.Abs(dir.Y) < 0.94f ? Vector3.Up : Vector3.Right;
+                    var xf = new Transform3D(Basis.LookingAt(dir, up) * Basis.FromScale(new Vector3(0.045f, 0.045f, len + 0.02f)), (p0 + p1) * 0.5f);
+                    _cableMm.SetInstanceTransform(idx, xf);
+                    _cableMm.SetInstanceColor(idx, (s == 0 ? collarCol : wireCol).SrgbToLinear());
+                    idx++;
+                }
+            }
+            _cableMm.VisibleInstanceCount = idx;
         }
 
         private float SampleY(float x, float z) => _landscaping != null ? _landscaping.SampleModifiedHeight(x, z) : 0f;
@@ -331,6 +394,7 @@ namespace Zombera.GodotSpike
             _matLedOn = new StandardMaterial3D { AlbedoColor = new Color(0.20f, 0.92f, 0.36f), EmissionEnabled = true, Emission = new Color(0.20f, 0.92f, 0.36f), EmissionEnergyMultiplier = 3.0f };
             _matLedOff = new StandardMaterial3D { AlbedoColor = new Color(0.76f, 0.16f, 0.16f), EmissionEnabled = true, Emission = new Color(0.76f, 0.16f, 0.16f), EmissionEnergyMultiplier = 1.6f };
             _matPlank = new StandardMaterial3D { AlbedoColor = new Color(0.42f, 0.30f, 0.18f), Roughness = 0.88f, Metallic = 0.02f };
+            _matPlankChipped = new StandardMaterial3D { AlbedoColor = new Color(0.30f, 0.20f, 0.11f), Roughness = 0.94f, Metallic = 0.02f };
             _matCleat = new StandardMaterial3D { AlbedoColor = new Color(0.26f, 0.18f, 0.11f), Roughness = 0.90f, Metallic = 0.02f };
             _matCone = new StandardMaterial3D { AlbedoColor = new Color(1.0f, 0.94f, 0.80f, 0.06f), Transparency = BaseMaterial3D.TransparencyEnum.Alpha, BlendMode = BaseMaterial3D.BlendModeEnum.Add, ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, CullMode = BaseMaterial3D.CullModeEnum.Disabled };
         }

@@ -17,7 +17,15 @@ namespace Zombera.GodotSpike
             Workbenches.AddCraftBill(WorkbenchStation.AmmoPress, "9mm_ammo", 20, BillMode.DoUntilYouHave);
         }
 
-        partial void TickParityG52(float dt) { if (_workbenchesAuto) Workbenches?.Tick(dt); }
+        partial void TickParityG52(float dt)
+        {
+            if (Workbenches == null) return;
+            var powered = Fortifications?.IsInitialized == true
+                ? Fortifications.IsPowered
+                : (UtilitiesSystem?.Grid?.PowerGridActive ?? true);
+            Workbenches.SetGeneratorPowered(powered);
+            if (_workbenchesAuto) Workbenches.Tick(dt);
+        }
 
         partial void InputParityG52(InputEvent @event, bool isPlaying, ref bool handled)
         {
@@ -32,7 +40,7 @@ namespace Zombera.GodotSpike
 
         partial void SmokeParityG52(ref bool allOk)
         {
-            var result = new GodotWorkbenchesAndSalvageSystem().RunHeadlessSelfTest();
+            var result = (Workbenches ?? new GodotWorkbenchesAndSalvageSystem()).RunHeadlessSelfTest();
             GD.Print(result.FormatSmokeLine());
             allOk = allOk && result.Ok;
         }

@@ -91,12 +91,12 @@ namespace Zombera.GodotSpike
             _suppressUndoCapture = true;
             try
             {
-                ApplyEdit("level", x, z, MathF.Max(width, length) * 0.72f, 0.5f);
-                ApplyEdit("paint", x, z, MathF.Max(width, length) * 0.78f, 1.0f);
+                ApplyEdit("level", x, z, MathF.Max(width, length) * 0.78f, 1.0f);
+                ApplyEdit("paint", x, z, MathF.Max(width, length) * 0.84f, 1.0f);
                 var surfaceY = SampleSurface(x, z).Height;
                 var spec = _bunkers.CarveBunker(x, z, surfaceY, width, length, depth);
-                SyncDirtyChunksInWorldRect(x - width, z - length, x + width, z + length);
-                RequestRegionRebake(new WorldAabb(x - width, surfaceY - depth - 1f, z - length, x + width, surfaceY + 2f, z + length));
+                SyncDirtyChunksInWorldRect(x - width - 2f, z - length - 2f, x + width + 2f, z + length + 2f);
+                RequestRegionRebake(new WorldAabb(x - width - 2f, surfaceY - depth - 1f, z - length - 2f, x + width + 2f, surfaceY + 2f, z + length + 2f));
                 return spec;
             }
             finally
