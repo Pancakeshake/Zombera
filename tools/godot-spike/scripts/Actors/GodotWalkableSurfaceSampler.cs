@@ -25,17 +25,26 @@ namespace Zombera.GodotSpike
 
         private struct RoadTri { public float Ax, Ay, Az, Bx, By, Bz, Cx, Cy, Cz; }
         private struct PaintStrip { public float Cx, Cy, Cz, Ux, Uz, Vx, Vz, HalfW, HalfL, SlopeU, SlopeV; public bool IsSidewalk; }
+        public readonly struct ParkedVehicleObb
+        {
+            public readonly float Cx, Cz, FwdX, FwdZ, RightX, RightZ, HalfW, HalfL, MaxR;
+            public readonly bool IsVan;
+            public ParkedVehicleObb(float cx, float cz, float fx, float fz, float rx, float rz, float hw, float hl, bool isVan)
+            { Cx = cx; Cz = cz; FwdX = fx; FwdZ = fz; RightX = rx; RightZ = rz; HalfW = hw; HalfL = hl; MaxR = MathF.Sqrt(hw * hw + hl * hl) + 0.5f; IsVan = isVan; }
+        }
 
         private readonly List<RoadTri> _tris = new(4096);
         private readonly Dictionary<long, List<int>> _grid = new(2048);
         private readonly List<PaintStrip> _paintStrips = new(3072);
         private readonly Dictionary<long, List<int>> _paintGrid = new(1536);
         private readonly List<MultiMeshInstance3D> _paintNodes = new(8);
+        private readonly List<MultiMeshInstance3D> _vehicleNodes = new(16);
+        private readonly List<ParkedVehicleObb> _vehicleObbs = new(64);
 
         private MeshInstance3D _roadNode;
         private Rid _cachedMeshRid;
-        private int _cachedSurfaceCount = -1, _scanThrottle, _paintScanThrottle;
-        private ulong _cachedPaintSig;
+        private int _cachedSurfaceCount = -1, _scanThrottle, _paintScanThrottle, _vehScanTick;
+        private ulong _cachedPaintSig, _cachedVehSig;
         private bool _hasFogLines, _hasSidewalks;
         private Aabb _cachedAabb;
         private Transform3D _cachedXform;
@@ -53,6 +62,7 @@ namespace Zombera.GodotSpike
             if (worldRoot == null) return;
             SyncRoadMesh(worldRoot);
             SyncPaintNodes(worldRoot);
+            SyncVehicleObbs(worldRoot);
         }
 
         public float SampleGroundY(WorldTerrainSampler terrain, float x, float z)
@@ -121,7 +131,7 @@ namespace Zombera.GodotSpike
 
         private void SyncPaintNodes(Node3D worldRoot)
         {
-            var needScan = !_hasFogLines || !_hasSidewalks || _paintNodes.Count == 0 || HasInvalidPaintNode();
+            var needScan = !_hasFogLines || !_hasSidewalks || _paintNodes.Count == 0 || HasInvalidNode(_paintNodes);
             if (needScan)
             {
                 var tick = _paintScanThrottle++;
@@ -129,7 +139,7 @@ namespace Zombera.GodotSpike
                 if (tick > 2 && tick % stride != 0) return;
                 _paintNodes.Clear();
                 _hasFogLines = false; _hasSidewalks = false;
-                CollectPaintMultiMeshes(worldRoot, _paintNodes);
+                CollectMatchingMultiMeshes(worldRoot, _paintNodes, vehicles: false);
                 for (var i = 0; i < _paintNodes.Count; i++)
                 {
                     var n = _paintNodes[i].Name.ToString();
@@ -138,27 +148,25 @@ namespace Zombera.GodotSpike
                 }
             }
 
-            var sig = ComputePaintSignature();
+            var sig = ComputeMultiMeshSignature(_paintNodes);
             if (sig == _cachedPaintSig) return;
             _cachedPaintSig = sig;
             RebuildPaintGrid();
         }
 
-        private bool HasInvalidPaintNode()
+        private static bool HasInvalidNode(List<MultiMeshInstance3D> nodes)
         {
-            for (var i = 0; i < _paintNodes.Count; i++)
-                if (!GodotObject.IsInstanceValid(_paintNodes[i]) || _paintNodes[i].Multimesh == null) return true;
+            for (var i = 0; i < nodes.Count; i++)
+                if (!GodotObject.IsInstanceValid(nodes[i]) || nodes[i].Multimesh == null) return true;
             return false;
         }
 
-        private ulong ComputePaintSignature()
+        private static ulong ComputeMultiMeshSignature(List<MultiMeshInstance3D> nodes)
         {
-            var h = 14695981039346656037UL ^ (ulong)_paintNodes.Count;
-            for (var i = 0; i < _paintNodes.Count; i++)
+            var h = 14695981039346656037UL ^ (ulong)nodes.Count;
+            for (var i = 0; i < nodes.Count; i++)
             {
-                var node = _paintNodes[i];
-                var mm = node.Multimesh;
-                var o = node.GlobalTransform.Origin;
+                var node = nodes[i]; var mm = node.Multimesh; var o = node.GlobalTransform.Origin;
                 h = (h ^ mm.GetRid().Id) * 1099511628211UL;
                 h = (h ^ (ulong)(uint)mm.InstanceCount) * 1099511628211UL;
                 h = (h ^ (ulong)(uint)(mm.VisibleInstanceCount + 2)) * 1099511628211UL;
@@ -351,15 +359,11 @@ namespace Zombera.GodotSpike
 
         private static bool IsInsideAnyBuilding(IReadOnlyList<WorldSimBuildingMeta> buildings, float x, float z, float padM)
         {
-            if (buildings == null || buildings.Count == 0) return false;
+            if (buildings == null) return false;
             for (var i = 0; i < buildings.Count; i++)
             {
-                var b = buildings[i];
-                var hw = MathF.Max(2.5f, b.Width * 0.5f) + padM;
-                var hd = MathF.Max(2.5f, b.Depth * 0.5f) + padM;
-                var dx = x - b.X; var dz = z - b.Z;
-                var c = MathF.Cos(b.YawRad); var s = MathF.Sin(b.YawRad);
-                if (MathF.Abs(dx * c - dz * s) < hw && MathF.Abs(dx * s + dz * c) < hd) return true;
+                var b = buildings[i]; var dx = x - b.X; var dz = z - b.Z; var c = MathF.Cos(b.YawRad); var s = MathF.Sin(b.YawRad);
+                if (MathF.Abs(dx * c - dz * s) < MathF.Max(2.5f, b.Width * 0.5f) + padM && MathF.Abs(dx * s + dz * c) < MathF.Max(2.5f, b.Depth * 0.5f) + padM) return true;
             }
             return false;
         }
@@ -368,38 +372,29 @@ namespace Zombera.GodotSpike
         {
             if (occupied == null || count <= 0) return false;
             var sepSq = minSep * minSep;
-            for (var i = 0; i < count; i++)
-            {
-                var dx = x - occupied[i].X; var dz = z - occupied[i].Y;
-                if (dx * dx + dz * dz < sepSq) return true;
-            }
+            for (var i = 0; i < count; i++) { var dx = x - occupied[i].X; var dz = z - occupied[i].Y; if (dx * dx + dz * dz < sepSq) return true; }
             return false;
         }
 
-        private static void CollectPaintMultiMeshes(Node node, List<MultiMeshInstance3D> dst)
+        private static void CollectMatchingMultiMeshes(Node node, List<MultiMeshInstance3D> dst, bool vehicles)
         {
             if (node is MultiMeshInstance3D mmi && mmi.Multimesh != null)
             {
                 var n = mmi.Name.ToString();
-                if (IsRoadPaintNodeName(n) || IsWalkableSidewalkNodeName(n)) dst.Add(mmi);
+                if (vehicles ? IsParkedVehicleNodeName(n) : (IsRoadPaintNodeName(n) || IsWalkableSidewalkNodeName(n))) dst.Add(mmi);
             }
-            for (var i = 0; i < node.GetChildCount(); i++) CollectPaintMultiMeshes(node.GetChild(i), dst);
+            for (var i = 0; i < node.GetChildCount(); i++) CollectMatchingMultiMeshes(node.GetChild(i), dst, vehicles);
         }
 
         private static bool IsWalkableSidewalkNodeName(string n) =>
-            n.Equals("RoadCurbsAndGutters", StringComparison.OrdinalIgnoreCase)
-            || n.Equals("ShopSidewalk", StringComparison.OrdinalIgnoreCase)
-            || n.Equals("ShopPlinth", StringComparison.OrdinalIgnoreCase)
-            || n.Equals("ShopStep", StringComparison.OrdinalIgnoreCase)
+            n.Equals("RoadCurbsAndGutters", StringComparison.OrdinalIgnoreCase) || n.Equals("ShopSidewalk", StringComparison.OrdinalIgnoreCase)
+            || n.Equals("ShopPlinth", StringComparison.OrdinalIgnoreCase) || n.Equals("ShopStep", StringComparison.OrdinalIgnoreCase)
             || (n.Contains("Sidewalk", StringComparison.OrdinalIgnoreCase) && !n.Contains("Prop", StringComparison.OrdinalIgnoreCase));
 
         private static bool IsRoadPaintNodeName(string n) =>
-            n.Equals("RoadEdgeFogLines", StringComparison.OrdinalIgnoreCase)
-            || n.Equals("CarparkStripes", StringComparison.OrdinalIgnoreCase)
-            || n.Equals("CarparkYellowMarkings", StringComparison.OrdinalIgnoreCase)
-            || n.Equals("CarparkEntryArrow", StringComparison.OrdinalIgnoreCase)
-            || n.Contains("FogLine", StringComparison.OrdinalIgnoreCase)
-            || n.Contains("RoadPaint", StringComparison.OrdinalIgnoreCase)
+            n.Equals("RoadEdgeFogLines", StringComparison.OrdinalIgnoreCase) || n.Equals("CarparkStripes", StringComparison.OrdinalIgnoreCase)
+            || n.Equals("CarparkYellowMarkings", StringComparison.OrdinalIgnoreCase) || n.Equals("CarparkEntryArrow", StringComparison.OrdinalIgnoreCase)
+            || n.Contains("FogLine", StringComparison.OrdinalIgnoreCase) || n.Contains("RoadPaint", StringComparison.OrdinalIgnoreCase)
             || n.Contains("RoadMarking", StringComparison.OrdinalIgnoreCase);
 
         private static MeshInstance3D FindRoadMeshNode(Node node)
@@ -414,6 +409,79 @@ namespace Zombera.GodotSpike
             for (var i = 0; i < node.GetChildCount(); i++) { var found = FindRoadMeshNode(node.GetChild(i)); if (found != null) return found; }
             return null;
         }
+
+        public bool ResolveParkedVehiclePushout(ref float wx, ref float wz)
+        {
+            if (_vehicleObbs.Count == 0) return false;
+            var moved = false;
+            for (var pass = 0; pass < 2; pass++)
+            {
+                var hitAny = false;
+                for (var i = 0; i < _vehicleObbs.Count; i++)
+                {
+                    var v = _vehicleObbs[i]; var dx = wx - v.Cx; var dz = wz - v.Cz;
+                    if (MathF.Abs(dx) > v.MaxR || MathF.Abs(dz) > v.MaxR) continue;
+                    var du = dx * v.RightX + dz * v.RightZ; var dv = dx * v.FwdX + dz * v.FwdZ;
+                    if (MathF.Abs(du) >= v.HalfW || MathF.Abs(dv) >= v.HalfL) continue;
+                    var penU = v.HalfW - MathF.Abs(du); var penV = v.HalfL - MathF.Abs(dv);
+                    if (penU <= penV) { var p = (du >= 0f ? 1f : -1f) * (penU + 0.35f); wx += v.RightX * p; wz += v.RightZ * p; }
+                    else { var p = (dv >= 0f ? 1f : -1f) * (penV + 0.35f); wx += v.FwdX * p; wz += v.FwdZ * p; }
+                    hitAny = true; moved = true;
+                }
+                if (!hitAny) break;
+            }
+            return moved;
+        }
+
+        public bool TryFindNearestParkedVehicle(float x, float z, float maxDistM, bool preferVan, out ParkedVehicleObb best)
+        {
+            best = default;
+            var found = false; var foundVan = false; var bestD2 = maxDistM * maxDistM;
+            for (var i = 0; i < _vehicleObbs.Count; i++)
+            {
+                var v = _vehicleObbs[i]; var d2 = (v.Cx - x) * (v.Cx - x) + (v.Cz - z) * (v.Cz - z);
+                if (d2 > maxDistM * maxDistM) continue;
+                if (preferVan && v.IsVan && !foundVan) { best = v; bestD2 = d2; foundVan = true; found = true; continue; }
+                if (preferVan && foundVan && !v.IsVan) continue;
+                if (d2 < bestD2) { best = v; bestD2 = d2; found = true; }
+            }
+            return found;
+        }
+
+        private void SyncVehicleObbs(Node3D worldRoot)
+        {
+            if (_vehicleNodes.Count == 0 || HasInvalidNode(_vehicleNodes) || (_vehScanTick++ % 6 == 0))
+            { _vehicleNodes.Clear(); CollectMatchingMultiMeshes(worldRoot, _vehicleNodes, vehicles: true); }
+            var sig = ComputeMultiMeshSignature(_vehicleNodes);
+            if (sig == _cachedVehSig) return;
+            _cachedVehSig = sig; _vehicleObbs.Clear();
+            for (var n = 0; n < _vehicleNodes.Count; n++) IndexVehicleMultiMesh(_vehicleNodes[n]);
+        }
+
+        private void IndexVehicleMultiMesh(MultiMeshInstance3D node)
+        {
+            var mm = node.Multimesh;
+            if (mm == null || mm.InstanceCount <= 0) return;
+            var count = mm.VisibleInstanceCount >= 0 ? Math.Min(mm.VisibleInstanceCount, mm.InstanceCount) : mm.InstanceCount;
+            var aabb = mm.Mesh != null ? mm.Mesh.GetAabb() : new Aabb(new Vector3(-1f, 0f, -2.4f), new Vector3(2f, 1.6f, 4.8f));
+            var mc = aabb.GetCenter(); var isVan = node.Name.ToString().Contains("microbus", StringComparison.OrdinalIgnoreCase);
+            var nXf = node.GlobalTransform; var isId = nXf == Transform3D.Identity;
+            for (var i = 0; i < count; i++)
+            {
+                var xf = isId ? mm.GetInstanceTransform(i) : nXf * mm.GetInstanceTransform(i);
+                var sx = MathF.Sqrt(xf.Basis.X.X * xf.Basis.X.X + xf.Basis.X.Z * xf.Basis.X.Z);
+                var sz = MathF.Sqrt(xf.Basis.Z.X * xf.Basis.Z.X + xf.Basis.Z.Z * xf.Basis.Z.Z);
+                if (sx < 0.05f || sz < 0.05f) continue;
+                var cx = xf.Origin.X + xf.Basis.X.X * mc.X + xf.Basis.Z.X * mc.Z;
+                var cz = xf.Origin.Z + xf.Basis.X.Z * mc.X + xf.Basis.Z.Z * mc.Z;
+                _vehicleObbs.Add(new ParkedVehicleObb(cx, cz, xf.Basis.Z.X / sz, xf.Basis.Z.Z / sz, xf.Basis.X.X / sx, xf.Basis.X.Z / sx,
+                    MathF.Max(1.55f, aabb.Size.X * sx * 0.5f + 0.35f), MathF.Max(3.05f, aabb.Size.Z * sz * 0.5f + 0.35f), isVan));
+            }
+        }
+
+        private static bool IsParkedVehicleNodeName(string n) =>
+            n.StartsWith("svp_", StringComparison.OrdinalIgnoreCase) || n.StartsWith("VehPool_", StringComparison.OrdinalIgnoreCase)
+            || n.StartsWith("fallback_curb_", StringComparison.OrdinalIgnoreCase) || n.StartsWith("mil_", StringComparison.OrdinalIgnoreCase);
 
         private static long PackCell(int cx, int cz) => ((long)cx << 32) | (uint)cz;
     }

@@ -419,6 +419,7 @@ namespace Zombera.GodotSpike
             float[] buf, int idx, float x, float fallbackY, float z, float yaw, float speed, int id,
             float scaleXZ, float scaleY, float bottomY, WorldTerrainSampler terrain, GodotWalkableSurfaceSampler surface, float timeSec, Color col)
         {
+            surface?.ResolveParkedVehiclePushout(ref x, ref z);
             var groundY = surface != null ? surface.SampleActorGroundY(terrain, x, z) : (terrain != null ? terrain.Sample(x, z) : fallbackY);
             var moving = speed > 0.15f;
             var freq = moving ? Math.Clamp(speed * (1.85f + Hash01(id * 23 + 9) * 0.55f), 3.4f, 9.6f) : 1.4f;

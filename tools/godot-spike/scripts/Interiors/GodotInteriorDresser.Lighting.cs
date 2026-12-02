@@ -36,12 +36,12 @@ namespace Zombera.GodotSpike
 
             var lightSpecs = new (string Name, Color Col, float Energy, float Range)[]
             {
-                ("CutawayAisleLightA", new Color(1.00f, 0.95f, 0.86f), 1.40f, 9.2f),
-                ("CutawayAisleLightB", new Color(1.00f, 0.94f, 0.84f), 1.20f, 8.8f),
-                ("CutawayRearStockLight", new Color(1.00f, 0.93f, 0.82f), 1.55f, 8.8f),
-                ("CutawayRearCenterLight", new Color(1.00f, 0.91f, 0.78f), 1.65f, 9.0f),
-                ("CutawayRearOfficeLight", new Color(1.00f, 0.90f, 0.76f), 1.75f, 9.4f),
-                ("CutawayRightAlcoveLight", new Color(0.96f, 0.94f, 0.88f), 1.85f, 9.0f)
+                ("CutawayAisleLightA", new Color(1.00f, 0.95f, 0.86f), 1.30f, 9.0f),
+                ("CutawayAisleLightB", new Color(1.00f, 0.94f, 0.84f), 0.95f, 8.4f),
+                ("CutawayRearStockLight", new Color(1.00f, 0.93f, 0.82f), 1.25f, 8.5f),
+                ("CutawayRearCenterLight", new Color(1.00f, 0.91f, 0.78f), 1.50f, 8.8f),
+                ("CutawayRearOfficeLight", new Color(1.00f, 0.90f, 0.76f), 1.65f, 9.2f),
+                ("CutawayRightAlcoveLight", new Color(0.96f, 0.94f, 0.88f), 1.75f, 8.8f)
             };
 
             for (var i = 0; i < _indoorLights.Length; i++)
@@ -72,7 +72,7 @@ namespace Zombera.GodotSpike
                 var mat = new StandardMaterial3D
                 {
                     AlbedoTexture = sharedTex,
-                    Roughness = 0.88f, Metallic = 0.01f,
+                    Roughness = 0.90f, Metallic = 0.01f,
                     TextureFilter = BaseMaterial3D.TextureFilterEnum.LinearWithMipmapsAnisotropic,
                     TextureRepeat = true
                 };
@@ -106,17 +106,17 @@ namespace Zombera.GodotSpike
                 for (var x = 0; x < dim; x++)
                 {
                     var cx = x / cellPx; var lx = x % cellPx;
-                    // Crisp architectural ceramic grout joint (~1.7 cm at 0.55 m tile pitch) on warm muted limestone-grey so midday sun never clips detail!
+                    // Crisp dark charcoal-stone grout joint (~1.7 cm at 0.55 m tile pitch) on warm mid-stone so noon sun & white furniture pop sharply!
                     var isGrout = lx == 0 || ly == 0 || lx == cellPx - 1 || ly == cellPx - 1;
                     var isBevel = !isGrout && (lx == 1 || ly == 1 || lx == cellPx - 2 || ly == cellPx - 2);
-                    if (isGrout) { img.SetPixel(x, y, new Color(0.37f, 0.36f, 0.34f)); continue; }
+                    if (isGrout) { img.SetPixel(x, y, new Color(0.26f, 0.25f, 0.24f)); continue; }
                     var checker = ((cx + cy) & 1) == 0 ? 0.020f : -0.020f;
                     var speck = (((x * 37 + y * 91) ^ (x * 13 - y * 29)) & 15) * (0.018f / 15f) - 0.009f;
-                    var delta = cellShade[cy * cells + cx] * 0.60f + checker + speck + (isBevel ? -0.024f : 0f);
+                    var delta = cellShade[cy * cells + cx] * 0.60f + checker + speck + (isBevel ? -0.028f : 0f);
                     img.SetPixel(x, y, new Color(
-                        Math.Clamp(0.56f + delta, 0.47f, 0.61f),
-                        Math.Clamp(0.55f + delta, 0.46f, 0.60f),
-                        Math.Clamp(0.52f + delta, 0.43f, 0.57f)));
+                        Math.Clamp(0.44f + delta, 0.36f, 0.48f),
+                        Math.Clamp(0.43f + delta, 0.35f, 0.47f),
+                        Math.Clamp(0.40f + delta, 0.32f, 0.44f)));
                 }
             }
             img.GenerateMipmaps();
