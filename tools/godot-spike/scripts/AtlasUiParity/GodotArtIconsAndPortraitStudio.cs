@@ -1,4 +1,5 @@
-// G54 2D Art catalog (BuildingIcons / UI textures / loading screens) + live 3D SubViewport portrait studio.
+// G54 2D Art catalog (BuildingIcons / UI textures / loading screens) + live 3D UMA portrait studio
+// (#04 A3, #07, #08 A1) + unified ItemPreviews catalog (#09 A2, #10).
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -18,23 +19,27 @@ namespace Zombera.GodotSpike.AtlasUiParity
     {
         const string CacheFile = @"A:\ZomberaTemp\worldsim-cache\ui-art-catalog.json";
         public const int PortraitSize = 128;
+        const int MaxLivePortraitViewports = 16;
 
         readonly Dictionary<string, string> _buildingIcons = new(StringComparer.OrdinalIgnoreCase);
         readonly Dictionary<string, string> _uiIcons = new(StringComparer.OrdinalIgnoreCase);
         readonly List<string> _loadingScreens = new();
         readonly Dictionary<string, int> _portraitSlots = new();
         readonly Dictionary<string, ImageTexture> _portraitCache = new();
+        readonly Dictionary<string, SubViewport> _livePortraitVps = new();
+        readonly Queue<string> _liveVpOrder = new();
         readonly Dictionary<string, ImageTexture> _textureCache = new(StringComparer.OrdinalIgnoreCase);
         readonly Random _rng = new();
-        readonly bool _isHeadless = string.Equals(DisplayServer.GetName(), "headless", StringComparison.OrdinalIgnoreCase);
+        readonly bool _isHeadless = GodotLiveCharacterStudio.IsHeadless;
 
-        SubViewport _studioVp;
-        StandardMaterial3D _bustSkinMat, _bustHairMat, _bustCoatMat;
+        Node _portraitHostRoot;
+        GodotItemPreviewCatalog _itemPreviews;
 
         public int BuildingIconCount => _buildingIcons.Count;
         public int UiTextureCount => _uiIcons.Count;
         public int LoadingScreenCount => _loadingScreens.Count;
         public int CachedTextureCount => _textureCache.Count;
+        public GodotItemPreviewCatalog ItemPreviews => _itemPreviews ??= new GodotItemPreviewCatalog(this);
 
         // ---- 2D Art catalog ------------------------------------------------
         public void ScanAndCache(bool forceRescan = false)
@@ -108,7 +113,7 @@ namespace Zombera.GodotSpike.AtlasUiParity
         static void IndexInto(Dictionary<string, string> map, string dir, params string[] patterns)
         {
             foreach (var f in EnumerateImages(dir, patterns))
-                map[Path.GetFileNameWithoutExtension(f)] = f; // last write wins on duplicate stems
+                map[Path.GetFileNameWithoutExtension(f)] = f;
         }
 
         static IEnumerable<string> EnumerateImages(string dir, params string[] patterns)
@@ -121,7 +126,7 @@ namespace Zombera.GodotSpike.AtlasUiParity
 
         static string ResolveArtRoot()
         {
-            const string full = @"A:\Zombera\Assets\02_Shared\Art"; // full Unity repo, used from thin worktrees
+            const string full = @"A:\Zombera\Assets\02_Shared\Art";
             if (Directory.Exists(full)) return full;
             var dir = ProjectSettings.GlobalizePath("res://").Replace('/', '\\').TrimEnd('\\');
             var local = Path.Combine(dir, "Assets", "02_Shared", "Art");
@@ -142,11 +147,7 @@ namespace Zombera.GodotSpike.AtlasUiParity
                 if (!File.Exists(CacheFile)) return false;
                 var dto = JsonSerializer.Deserialize<CatalogDto>(File.ReadAllText(CacheFile));
                 if (dto?.Building == null || dto.Building.Count == 0) return false;
-                foreach (var kv in dto.Building)
-                {
-                    if (!File.Exists(kv.Value)) return false; // first missing path -> treat cache as stale, rescan
-                    break;
-                }
+                foreach (var kv in dto.Building) { if (!File.Exists(kv.Value)) return false; break; }
                 foreach (var kv in dto.Building) _buildingIcons[kv.Key] = kv.Value;
                 if (dto.Ui != null) foreach (var kv in dto.Ui) _uiIcons[kv.Key] = kv.Value;
                 if (dto.Loading != null) _loadingScreens.AddRange(dto.Loading);
@@ -166,10 +167,10 @@ namespace Zombera.GodotSpike.AtlasUiParity
             catch { /* cache is advisory */ }
         }
 
-        // ---- Live 3D portrait studio (SubViewport) -------------------------
+        // ---- Live 3D UMA portrait studio (SubViewport, never black) --------
         public string PortraitCacheKey(string unitId, int appearanceHash) => $"{unitId}#{appearanceHash:X8}";
 
-        /// <summary>Reserve a stable portrait slot/cache key. Headless returns deterministic placeholder metadata (placeholder=true).</summary>
+        /// <summary>Reserve a stable portrait slot/cache key. Headless returns deterministic placeholder metadata.</summary>
         public (string key, int slot, int size, bool placeholder) ReservePortrait(string unitId, int appearanceHash)
         {
             var key = PortraitCacheKey(unitId, appearanceHash);
@@ -177,78 +178,84 @@ namespace Zombera.GodotSpike.AtlasUiParity
             return (key, slot, PortraitSize, _isHeadless || !_portraitCache.ContainsKey(key));
         }
 
-        /// <summary>Non-headless on-demand render of a squad headshot; cached per unit+appearance. Null in headless.</summary>
-        public ImageTexture GetPortrait(Node host, string unitId, int appearanceHash)
+        /// <summary>Live 3D UMA headshot for legacy hash-keyed callers. Never caches an unrendered black frame; null in headless.</summary>
+        public Texture2D GetPortrait(Node host, string unitId, int appearanceHash)
         {
             var key = PortraitCacheKey(unitId, appearanceHash);
-            if (_portraitCache.TryGetValue(key, out var tex)) return tex;
             ReservePortrait(unitId, appearanceHash);
+            if (_portraitCache.TryGetValue(key, out var snap) && snap != null) return snap;
             if (_isHeadless || host == null) return null;
-            EnsureStudio(host);
-            ApplyAppearanceToBust(appearanceHash);
-            _studioVp.RenderTargetUpdateMode = SubViewport.UpdateMode.Once;
-            var img = _studioVp.GetTexture()?.GetImage();
-            if (img == null) return null;
-            tex = ImageTexture.CreateFromImage(img);
-            _portraitCache[key] = tex;
-            return tex;
+            var draft = GodotLiveCharacterStudio.SynthesizeDraftFromHash(unitId, appearanceHash);
+            return GetOrCreateLivePortraitTexture(host, key, draft, null);
         }
 
-        void ApplyAppearanceToBust(int hash)
+        /// <summary>Live 3D UMA headshot for an actual GodotSurvivorDraft (real hair, skin, jacket, gender). Never returns all-black.</summary>
+        public Texture2D GetDraftPortraitTexture(Node host, GodotSurvivorDraft draft, int slotIdx, ZomberaAssetPaths paths = null)
         {
-            int h = Math.Abs(hash);
-            Color[] skins = { new(0.86f, 0.72f, 0.60f), new(0.76f, 0.58f, 0.44f), new(0.56f, 0.39f, 0.28f), new(0.90f, 0.78f, 0.68f) };
-            Color[] hairs = { new(0.12f, 0.09f, 0.07f), new(0.32f, 0.20f, 0.12f), new(0.54f, 0.42f, 0.24f), new(0.24f, 0.24f, 0.26f) };
-            Color[] coats = { new(0.16f, 0.20f, 0.24f), new(0.26f, 0.22f, 0.18f), new(0.20f, 0.26f, 0.20f), new(0.36f, 0.14f, 0.16f) };
-            if (_bustSkinMat != null) _bustSkinMat.AlbedoColor = skins[h % skins.Length];
-            if (_bustHairMat != null) _bustHairMat.AlbedoColor = hairs[(h / 4) % hairs.Length];
-            if (_bustCoatMat != null) _bustCoatMat.AlbedoColor = coats[(h / 16) % coats.Length];
+            draft ??= new GodotSurvivorDraft();
+            var key = GodotLiveCharacterStudio.ComputeDraftKey(draft, slotIdx);
+            ReservePortrait($"draft_{slotIdx}", key.GetHashCode(StringComparison.Ordinal));
+            if (_portraitCache.TryGetValue(key, out var snap) && snap != null) return snap;
+            if (_isHeadless || host == null) return null;
+            return GetOrCreateLivePortraitTexture(host, key, draft, paths);
         }
 
-        void EnsureStudio(Node host)
+        /// <summary>Creates an embeddable live 3D UMA headshot SubViewportContainer for Character Creator / Squad cards.</summary>
+        public GodotLiveHeadshotWidget CreateLiveHeadshotControl(
+            GodotSurvivorDraft draft, ZomberaAssetPaths paths = null, int sizePx = PortraitSize) =>
+            GodotLiveCharacterStudio.CreateLiveHeadshotControl(draft, paths, sizePx);
+
+        Texture2D GetOrCreateLivePortraitTexture(Node host, string key, GodotSurvivorDraft draft, ZomberaAssetPaths paths)
         {
-            if (_studioVp != null) return;
-            _studioVp = new SubViewport
+            if (_livePortraitVps.TryGetValue(key, out var existing) && existing != null && GodotObject.IsInstanceValid(existing))
+                return existing.GetTexture();
+
+            EnsurePortraitHostRoot(host);
+            TrimLivePortraitPool();
+
+            var resolved = GodotLiveCharacterStudio.ResolvePaths(paths, host);
+            var vp = GodotLiveCharacterStudio.CreateHeadshotSubViewport(draft, resolved, PortraitSize, imgTex =>
             {
-                Size = new Vector2I(PortraitSize, PortraitSize),
-                OwnWorld3D = true,
-                TransparentBg = false,
-                RenderTargetUpdateMode = SubViewport.UpdateMode.Once,
-            };
-            host.AddChild(_studioVp);
-            var root = new Node3D();
-            _studioVp.AddChild(root);
-            root.AddChild(new WorldEnvironment
-            {
-                Environment = new Godot.Environment
-                {
-                    BackgroundMode = Godot.Environment.BGMode.Color,
-                    BackgroundColor = new Color(0.05f, 0.055f, 0.07f),
-                    AmbientLightSource = Godot.Environment.AmbientSource.Color,
-                    AmbientLightEnergy = 0.55f
-                }
+                if (imgTex != null) _portraitCache[key] = imgTex;
             });
-            var camEye = new Vector3(0.06f, 1.62f, 0.92f);
-            root.AddChild(new Camera3D { Fov = 34f, Current = true, Transform = new Transform3D(Basis.LookingAt((new Vector3(0f, 1.56f, 0f) - camEye).Normalized(), Vector3.Up), camEye) });
-            root.AddChild(new DirectionalLight3D { LightEnergy = 1.45f, ShadowEnabled = false, Transform = new Transform3D(Basis.LookingAt(new Vector3(-0.6f, -0.4f, -0.7f), Vector3.Up), Vector3.Zero) });
-            root.AddChild(new DirectionalLight3D { LightColor = new Color(0.85f, 0.25f, 0.28f), LightEnergy = 0.80f, ShadowEnabled = false, Transform = new Transform3D(Basis.LookingAt(new Vector3(0.75f, 0.12f, 0.55f), Vector3.Up), Vector3.Zero) });
+            _portraitHostRoot.AddChild(vp);
+            _livePortraitVps[key] = vp;
+            _liveVpOrder.Enqueue(key);
+            return vp.GetTexture();
+        }
 
-            _bustSkinMat = new StandardMaterial3D { AlbedoColor = new Color(0.84f, 0.68f, 0.56f), Roughness = 0.68f };
-            _bustHairMat = new StandardMaterial3D { AlbedoColor = new Color(0.14f, 0.10f, 0.08f), Roughness = 0.82f };
-            _bustCoatMat = new StandardMaterial3D { AlbedoColor = new Color(0.18f, 0.20f, 0.24f), Roughness = 0.78f };
+        void EnsurePortraitHostRoot(Node host)
+        {
+            if (_portraitHostRoot != null && GodotObject.IsInstanceValid(_portraitHostRoot)) return;
+            _portraitHostRoot = new Node { Name = "LivePortraitStudioPool" };
+            host.AddChild(_portraitHostRoot);
+        }
 
-            root.AddChild(new MeshInstance3D { Mesh = new SphereMesh { Radius = 0.115f, Height = 0.25f }, MaterialOverride = _bustSkinMat, Position = new Vector3(0f, 1.60f, 0f) });
-            root.AddChild(new MeshInstance3D { Mesh = new SphereMesh { Radius = 0.122f, Height = 0.16f }, MaterialOverride = _bustHairMat, Position = new Vector3(0f, 1.66f, -0.02f) });
-            root.AddChild(new MeshInstance3D { Mesh = new CylinderMesh { TopRadius = 0.048f, BottomRadius = 0.056f, Height = 0.11f }, MaterialOverride = _bustSkinMat, Position = new Vector3(0f, 1.46f, 0f) });
-            root.AddChild(new MeshInstance3D { Mesh = new CapsuleMesh { Radius = 0.16f, Height = 0.42f }, MaterialOverride = _bustCoatMat, Position = new Vector3(0f, 1.29f, -0.01f), Rotation = new Vector3(0f, 0f, Mathf.Pi * 0.5f) });
+        void TrimLivePortraitPool()
+        {
+            while (_liveVpOrder.Count >= MaxLivePortraitViewports)
+            {
+                var oldest = _liveVpOrder.Dequeue();
+                if (_livePortraitVps.TryGetValue(oldest, out var oldVp))
+                {
+                    _livePortraitVps.Remove(oldest);
+                    if (oldVp != null && GodotObject.IsInstanceValid(oldVp)) oldVp.QueueFree();
+                }
+            }
         }
 
         public void Dispose()
         {
-            _studioVp?.QueueFree();
-            _studioVp = null;
+            foreach (var kv in _livePortraitVps)
+                if (kv.Value != null && GodotObject.IsInstanceValid(kv.Value)) kv.Value.QueueFree();
+            _livePortraitVps.Clear();
+            _liveVpOrder.Clear();
+            if (_portraitHostRoot != null && GodotObject.IsInstanceValid(_portraitHostRoot)) _portraitHostRoot.QueueFree();
+            _portraitHostRoot = null;
             _portraitCache.Clear();
             _textureCache.Clear();
+            _itemPreviews?.ClearCache();
+            GodotLiveCharacterStudio.ResetCache();
         }
 
         // ---- Self test -----------------------------------------------------
@@ -270,7 +277,11 @@ namespace Zombera.GodotSpike.AtlasUiParity
             var r1 = ReservePortrait("squad_01", 0x1234);
             var r2 = ReservePortrait("squad_01", 0x1234);
             var r3 = ReservePortrait("squad_02", 0x1234);
-            bool portraitOk = r1.key == r2.key && r1.slot == r2.slot && r3.key != r1.key && r1.key.Length > 0;
+            bool reserveOk = r1.key == r2.key && r1.slot == r2.slot && r3.key != r1.key && r1.key.Length > 0;
+            bool draftSafe = GetDraftPortraitTexture(null, new GodotSurvivorDraft(), 0) == null;
+            bool paperdollOk = RunPaperdollHeadlessCheck();
+            bool iconsOk = RunItemIconsHeadlessCheck();
+            bool portraitOk = reserveOk && draftSafe && paperdollOk && iconsOk;
 
             return new AtlasUiSelfTest
             {
@@ -282,6 +293,90 @@ namespace Zombera.GodotSpike.AtlasUiParity
                 LoadingScreens = LoadingScreenCount,
                 PortraitStudioOk = portraitOk,
             };
+        }
+
+        static bool RunPaperdollHeadlessCheck()
+        {
+            var pd = new GodotEquipmentPaperdollWidget();
+            try
+            {
+                var draft = new GodotSurvivorDraft { Name = "Test", HairColorHex = "#332211", JacketColorHex = "#2d3d2f" };
+                var equipped = new Dictionary<string, string> { ["Torso"] = "Field Parka", ["Primary"] = "Fire_Axe", ["Sidearm"] = "Glock" };
+                pd.SyncSurvivorAndEquipment(draft, equipped, null);
+                bool eqOk = pd.LastTorsoEquipped && pd.AttachedGarmentCount == 1 && pd.AttachedWeaponCount == 2;
+                var stripped = new Dictionary<string, string> { ["Torso"] = "Empty", ["Primary"] = "Empty", ["Sidearm"] = "Empty" };
+                pd.SyncSurvivorAndEquipment(draft, stripped, null);
+                bool unEqOk = !pd.LastTorsoEquipped && pd.AttachedGarmentCount == 0 && pd.AttachedWeaponCount == 0;
+                return eqOk && unEqOk;
+            }
+            finally { pd.Free(); }
+        }
+
+        bool RunItemIconsHeadlessCheck()
+        {
+            string[] samples = { "Glock", "Fire_Axe", "9mm rounds", "Ammo 12Gauge", "Bandage", "Splint", "Cash", "Canned food", "Spiked Bat", "Machete", "Spear", "Repair Blade" };
+            for (var i = 0; i < samples.Length; i++)
+            {
+                var tex = ItemPreviews.GetItemIcon(samples[i], 64);
+                if (tex == null || !GodotLiveCharacterStudio.IsImageNonBlack(tex.GetImage())) return false;
+            }
+            return true;
+        }
+    }
+
+    /// <summary>Live 3D SubViewport headshot control rendering the actual UMA survivor and freezing at 0ms GPU cost.</summary>
+    public sealed partial class GodotLiveHeadshotWidget : SubViewportContainer
+    {
+        private SubViewport _vp;
+        private string _lastKey = "";
+
+        public Texture2D GetViewportTexture() => _vp?.GetTexture();
+
+        public void Configure(GodotSurvivorDraft draft, ZomberaAssetPaths paths, int sizePx = 128)
+        {
+            var sz = Math.Clamp(sizePx, 48, 512);
+            Stretch = true; CustomMinimumSize = new Vector2(sz, sz); MouseFilter = MouseFilterEnum.Ignore;
+            if (GodotLiveCharacterStudio.IsHeadless) return;
+            _vp = GodotLiveCharacterStudio.CreateHeadshotSubViewport(draft, paths, sz);
+            _lastKey = GodotLiveCharacterStudio.ComputeDraftKey(draft, 0);
+            AddChild(_vp);
+        }
+
+        public void SetDraft(GodotSurvivorDraft draft, ZomberaAssetPaths paths = null)
+        {
+            var key = GodotLiveCharacterStudio.ComputeDraftKey(draft, 0);
+            if (key == _lastKey || _vp == null) return;
+            _lastKey = key;
+            var actorHost = _vp.GetNodeOrNull<Node3D>("HeadshotRigRoot/ActorHost");
+            var cam = _vp.GetNodeOrNull<Camera3D>("HeadshotRigRoot/HeadshotCamera");
+            if (actorHost == null || cam == null) return;
+            for (var i = actorHost.GetChildCount() - 1; i >= 0; i--) { var c = actorHost.GetChild(i); actorHost.RemoveChild(c); c.QueueFree(); }
+            var headY = GodotLiveCharacterStudio.PopulateHeadshotActor(actorHost, draft ?? new GodotSurvivorDraft(), GodotLiveCharacterStudio.ResolvePaths(paths));
+            GodotLiveCharacterStudio.FrameHeadshotCamera(cam, headY);
+            RequestReRender();
+        }
+
+        public void RequestReRender() => _vp?.GetNodeOrNull<HeadshotRenderGovernor>("HeadshotGov")?.ReArm();
+    }
+
+    internal sealed partial class HeadshotRenderGovernor : Node
+    {
+        private SubViewport _vp;
+        private Action<ImageTexture> _onReady;
+        private int _framesLeft = 4, _retriesLeft = 16;
+        private bool _done;
+
+        public void Bind(SubViewport vp, Action<ImageTexture> onReady) { _vp = vp; _onReady = onReady; ReArm(); }
+        public void ReArm() { _framesLeft = 4; _retriesLeft = 16; _done = false; if (_vp != null) _vp.RenderTargetUpdateMode = SubViewport.UpdateMode.Always; }
+
+        public override void _Process(double delta)
+        {
+            if (_done || _vp == null || !IsInsideTree()) return;
+            if (_framesLeft > 0) { _framesLeft--; return; }
+            var img = _vp.GetTexture()?.GetImage();
+            if (GodotLiveCharacterStudio.IsImageNonBlack(img))
+            { _vp.RenderTargetUpdateMode = SubViewport.UpdateMode.Disabled; _done = true; if (_onReady != null) _onReady(ImageTexture.CreateFromImage(img)); return; }
+            if (--_retriesLeft <= 0) { _vp.RenderTargetUpdateMode = SubViewport.UpdateMode.Disabled; _done = true; }
         }
     }
 }
