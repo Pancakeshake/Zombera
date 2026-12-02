@@ -130,8 +130,11 @@ namespace Zombera.GodotSpike
                 p.Z += legSide * s.StrideZ * s.StrideDir * lw;
                 if (s.DragLeftZ != 0f && p.X < -0.02f) p.Z += s.DragLeftZ * lw;
                 if (s.StanceSpreadX != 0f) p.X += legSide * s.StanceSpreadX * lw;
-                if (s.KneeBendZ != 0f) p.Z += MathF.Sin(lw * MathF.PI) * s.KneeBendZ;
-                if (s.CrouchScaleY < 0.999f) p.Y *= s.CrouchScaleY;
+                // Upright shamble: cap knee bend (~25 deg) and floor leg crouch so nobody deep-squats.
+                var kneeBend = MathF.Min(s.KneeBendZ, 0.10f);
+                if (kneeBend != 0f) p.Z += MathF.Sin(lw * MathF.PI) * kneeBend;
+                var crouchY = MathF.Max(s.CrouchScaleY, 0.94f);
+                if (crouchY < 0.999f) p.Y *= crouchY;
                 return;
             }
             if (p.Y <= 0.90f) return;
@@ -149,7 +152,9 @@ namespace Zombera.GodotSpike
             // Unified upper-body hunch, yaw twist, sideways slump & crouch drop (shoulders, head & hair move as one).
             var tw = Math.Clamp((p.Y - 0.90f) / 0.76f, 0f, 1f);
             var hipPivot = new Vector3(0f, 0.90f, 0f);
-            if (MathF.Abs(s.TorsoHunchX) > 1e-3f) RotateAroundX(ref p, ref n, hipPivot, s.TorsoHunchX * tw);
+            // Natural 12-18 deg forward lean, not a 25-50 deg crab hunch (backward arch kept for look-up pose).
+            var hunch = Math.Clamp(s.TorsoHunchX, -0.22f, 0.31f);
+            if (MathF.Abs(hunch) > 1e-3f) RotateAroundX(ref p, ref n, hipPivot, hunch * tw);
             if (MathF.Abs(s.TorsoTwistY) > 1e-3f) RotateAroundY(ref p, ref n, new Vector3(0f, p.Y, 0f), s.TorsoTwistY * tw);
             if (MathF.Abs(s.TorsoRollZ) > 1e-3f) RotateAroundZ(ref p, ref n, hipPivot, s.TorsoRollZ * tw);
             if (MathF.Abs(s.TorsoDropY) > 1e-3f) p.Y += s.TorsoDropY * tw;

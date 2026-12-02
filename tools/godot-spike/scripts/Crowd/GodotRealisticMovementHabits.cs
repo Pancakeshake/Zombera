@@ -240,7 +240,7 @@ namespace Zombera.GodotSpike.Crowd
             var dist = MathF.Sqrt(toPx * toPx + toPz * toPz);
             var faceYaw = dist > 1e-4f ? MathF.Atan2(toPx, toPz) : tr.Yaw;
             tr.Yaw = StepSmoothYaw(tr.Yaw, faceYaw, 7.5f, stepDt);
-            var combatSpd = 0.80f + Hash01(zombieId * 43 + 7) * 0.45f; // 0.80..1.25 m/s controlled combat approach
+            var combatSpd = 1.15f + Hash01(zombieId * 43 + 7) * 0.50f; // 1.15..1.65 m/s steady close-range shamble
             if (dist > 1.48f)
             {
                 var step = MathF.Min(dist - 1.45f, combatSpd * stepDt);
@@ -487,7 +487,7 @@ namespace Zombera.GodotSpike.Crowd
                 && (MathF.Abs(idleSt.BreathOffsetY) > 1e-4f || MathF.Abs(idleSt.WeightShiftX) > 1e-4f);
             var zTrack = default(EngagedZombieTrack); float zx = 0f, zz = 5.5f, zy = 0f, zSpd = 0f;
             for (var i = 0; i < 20; i++) StepEngagedZombieTowardPlayer(ref zTrack, 42, -i * 0.4f, 5.5f, -1.5f, 0f, 0f, i * 0.05f, 0.05f, out zx, out zz, out zy, out zSpd);
-            var engageOk = zz < 5.0f && zz > 1.3f && MathF.Abs(zx) < 0.15f && zSpd >= 0.78f && zSpd <= 1.28f && MathF.Cos(WrapAnglePi(zy - MathF.PI)) > 0.95f;
+            var engageOk = zz < 5.0f && zz > 1.3f && MathF.Abs(zx) < 0.15f && zSpd >= 1.14f && zSpd <= 1.66f && MathF.Cos(WrapAnglePi(zy - MathF.PI)) > 0.95f;
             float dogX = 0f, dogZ = 0.2f;
             GodotCompanionVisuals.PushCompanionClearOfFenceSegment(ref dogX, ref dogZ, 0f, -1.5f, -5f, 0f, 5f, 0f, 0.85f);
             var dogOk = dogZ <= -0.84f;
