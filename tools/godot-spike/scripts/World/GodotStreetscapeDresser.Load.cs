@@ -335,8 +335,8 @@ namespace Zombera.GodotSpike
         // in every fenced backyard when the nearest ring clips a building or road (01 Defect #1 SE block).
         private static readonly float[] YardTreeDepths = { 1.6f, 2.8f, 4.0f, 5.2f };
 
-        // R41-A2 (06 #12): Mix broad oaks, slender upright eucalypts, and conical pines across residential yards with
-        // deliberate open-lot breathing gaps (~42% of outer lots, 1-3 trees max, 4.8m spacing) so rooflines & yard gaps read clearly.
+        // R42-A2 (06): Wider yard height/species contrast (0.72x compact ornamentals .. 1.48x slender eucalypts) & clearer
+        // open-lot breathing gaps across outer blocks so rooflines & sunlit walls read cleanly while keeping rich 01 yards.
         private void AddResidentialYardTrees()
         {
             if (_scene?.Buildings == null || _ground == null || _fields == null) return;
@@ -353,9 +353,9 @@ namespace Zombera.GodotSpike
                 {
                     if (hLot < 0.38f) EmitYardTreeCluster(b.X, b.Z, b.YawRad, b.Depth * 0.5f, b.Width * 0.5f, mature: true, (int)(hLot * 997f));
                 }
-                else if (d2 <= 520f * 520f && pocket > 0.34f && hLot < 0.52f)
+                else if (d2 <= 520f * 520f && pocket > 0.38f && hLot < 0.48f)
                 {
-                    EmitYardTreeCluster(b.X, b.Z, b.YawRad, b.Depth * 0.5f, b.Width * 0.5f, mature: hLot < 0.22f, (int)(hLot * 997f));
+                    EmitYardTreeCluster(b.X, b.Z, b.YawRad, b.Depth * 0.5f, b.Width * 0.5f, mature: hLot < 0.20f, (int)(hLot * 997f));
                 }
             }
         }
@@ -375,25 +375,25 @@ namespace Zombera.GodotSpike
                     float outD = end * (halfD + depth), latW = lat * (halfW + 1.2f);
                     float x = bx + c * outD - s * latW + (Hash2(bx + si, bz + depth) - 0.5f) * 1.4f;
                     float z = bz + s * outD + c * latW + (Hash2(bz - si, bx - depth) - 0.5f) * 1.4f;
-                    if ((x - lastX) * (x - lastX) + (z - lastZ) * (z - lastZ) < 23f) continue; // >= 4.8m spacing inside yard
+                    if ((x - lastX) * (x - lastX) + (z - lastZ) * (z - lastZ) < 27f) continue; // >= 5.2m spacing inside yard
                     if (_fields.InsideBuilding(x, z, 1.3f) || _fields.RoadEdgeDist(x, z) < 1.3f || _carparkRect.HasPoint(new Vector2(x, z))) continue;
                     EmitYardTree(x, z, mature);
                     lastX = x; lastZ = z; placed++;
                 }
         }
 
-        // Mixes broad oak, slender upright eucalypt, and conical pine with independent X/Z vs Y scaling (0.78x..1.62x).
+        // Mixes compact 0.72x ornamental broadleaves, tall 1.48x slender eucalypts, and varied conical pines.
         private void EmitYardTree(float x, float z, bool mature)
         {
             float sp = Hash2(x * 1.37f + 2.1f, z * 1.73f - 1.4f);
             float hJit = Hash2(x * 0.53f, z * 0.61f), wJit = Hash2(x * 0.91f + 1.3f, z * 0.37f), zJit = Hash2(z * 0.77f + 2.9f, x * 0.43f);
-            int proto = sp < 0.38f ? EnsureWildBroadleafProto() : sp < 0.74f ? EnsureSlenderEucalyptProto() : EnsureWildPineProto();
+            int proto = sp < 0.36f ? EnsureWildBroadleafProto() : sp < 0.74f ? EnsureSlenderEucalyptProto() : EnsureWildPineProto();
             var p = _protos[proto];
-            float sy = sp < 0.38f ? (mature ? 0.96f + 0.34f * hJit : 0.78f + 0.32f * hJit)
-                     : sp < 0.74f ? (mature ? 1.15f + 0.47f * hJit : 0.95f + 0.45f * hJit)
-                                  : (mature ? 1.00f + 0.48f * hJit : 0.82f + 0.44f * hJit);
-            float sx = sp < 0.38f ? 1.04f + 0.36f * wJit : sp < 0.74f ? 0.68f + 0.26f * wJit : 0.76f + 0.28f * wJit;
-            float sz = sp < 0.38f ? 0.96f + 0.34f * zJit : sp < 0.74f ? 0.66f + 0.26f * zJit : 0.76f + 0.28f * zJit;
+            float sy = sp < 0.36f ? (mature ? 0.86f + 0.30f * hJit : 0.72f + 0.28f * hJit)
+                     : sp < 0.74f ? (mature ? 1.18f + 0.38f * hJit : 1.02f + 0.46f * hJit)
+                                  : (mature ? 0.96f + 0.44f * hJit : 0.78f + 0.42f * hJit);
+            float sx = sp < 0.36f ? 0.92f + 0.36f * wJit : sp < 0.74f ? 0.64f + 0.26f * wJit : 0.74f + 0.28f * wJit;
+            float sz = sp < 0.36f ? 0.88f + 0.34f * zJit : sp < 0.74f ? 0.62f + 0.26f * zJit : 0.74f + 0.28f * zJit;
             if (sy * p.BaseH > OpenZoneMaxH) { float k = OpenZoneMaxH / (sy * p.BaseH); sx *= k; sy *= k; sz *= k; }
             AddProp(proto, x, _ground.Sample(x, z), z, Hash2(x * 1.1f, z * 1.7f) * (2f * MathF.PI), sx, sy, sz);
         }
