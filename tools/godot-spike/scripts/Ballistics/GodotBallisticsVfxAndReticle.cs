@@ -256,7 +256,7 @@ namespace Zombera.GodotSpike
                 var len = MathF.Max(0.15f, delta.Length());
                 var fade = 1f - (_tracers[i].AgeSec / _tracers[i].MaxAgeSec);
                 var c = new Color(_tracers[i].Color.R * fade, _tracers[i].Color.G * fade, _tracers[i].Color.B * fade, 1f);
-                _tracerMm.SetInstanceTransform(vis, new Transform3D(AlignZBasis(delta / len).Scaled(new Vector3(1f, 1f, len)), (_tracers[i].Start + _tracers[i].End) * 0.5f));
+                _tracerMm.SetInstanceTransform(vis, new Transform3D(AlignZBasis(delta / len) * Basis.FromScale(new Vector3(1f, 1f, len)), (_tracers[i].Start + _tracers[i].End) * 0.5f));
                 _tracerMm.SetInstanceColor(vis, c.SrgbToLinear());
                 vis++;
             }
