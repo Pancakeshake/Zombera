@@ -343,14 +343,14 @@ namespace Zombera.GodotSpike
         {
             var h0 = BuildingKitMatcher.SpatialHash(b.Cx * 1.37 + 19.1, b.Cz * 1.53 - 23.7);
             var h1 = BuildingKitMatcher.SpatialHash(b.Cx * 2.11 - 41.3, b.Cz * 0.97 + 13.9);
-            // Varied 0.72..0.94x house footprints free generous lawns & let L-/T-wings project cleanly inside each parcel.
-            wMod = 0.72f + ((h0 & 0xFFu) / 255f) * 0.22f;
-            dMod = 0.72f + (((h0 >> 8) & 0xFFu) / 255f) * 0.18f;
+            // Varied 0.82..0.96x house footprints preserve lawns while keeping walls aligned to parcel & enterable bounds.
+            wMod = 0.82f + ((h0 & 0xFFu) / 255f) * 0.14f;
+            dMod = 0.80f + (((h0 >> 8) & 0xFFu) / 255f) * 0.14f;
             var aspect = b.W / MathF.Max(0.5f, b.D);
             var rotSlot = (int)((h1 >> 4) & 3u);
             yawOff = aspect >= 0.78f && aspect <= 1.28f ? rotSlot * (MathF.PI * 0.5f) : ((rotSlot & 1) == 1 ? MathF.PI : 0f);
             var gh = BuildingKitMatcher.SpatialHash(MathF.Floor(b.Cx / 26f) * 31.7, MathF.Floor(b.Cz / 26f) * 47.3);
-            var setback = Math.Clamp((((gh & 0xFFu) / 255f) - 0.5f) * 2.0f + ((((h1 >> 12) & 0xFFu) / 255f) - 0.5f) * 1.4f, -1.5f, 1.5f);
+            var setback = Math.Clamp((((gh & 0xFFu) / 255f) - 0.5f) * 1.2f + ((((h1 >> 12) & 0xFFu) / 255f) - 0.5f) * 0.8f, -0.85f, 0.85f);
             float dirX = MathF.Sin(b.YawRad), dirZ = MathF.Cos(b.YawRad);
             if (scene != null && ResidentialPodiumGrader.FindNearestRoad(scene, b.Cx, b.Cz) is { } r)
             {

@@ -25,6 +25,8 @@ namespace Zombera.GodotSpike
         private readonly List<int>[] _perKit;
         private readonly List<int> _shell = new(4096);
         private readonly MultiMeshInstance3D _shellPool;
+        private readonly bool[] _suppressed;
+        private readonly Dictionary<long, List<int>> _bldgGrid = new(4096);
         private Vector2 _lastFocus = new(float.MaxValue, float.MaxValue);
         private int _cutIndex = -1;
         private readonly HashSet<int> _proxyExcluded = new(); // G24: kit buildings hidden because a destructible proxy owns them
@@ -39,7 +41,9 @@ namespace Zombera.GodotSpike
             _recs = data.Buildings;
             var t0 = Time.GetTicksMsec();
             _assign = BuildingKitAssigner.Assign(_recs, lib.Entries, scene);
-            GD.Print($"[KIT] assigned {_recs.Length} buildings to {lib.Count} kits in {Time.GetTicksMsec() - t0} ms");
+            _suppressed = new bool[_recs.Length];
+            var deduped = BuildSpatialIndexAndDeduplicate();
+            GD.Print($"[KIT] assigned {_recs.Length} buildings to {lib.Count} kits (deduped={deduped}) in {Time.GetTicksMsec() - t0} ms");
             _root = new Node3D { Name = "KitBuildings" };
             parent.AddChild(_root);
             _mat = new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/building_tint.gdshader") };
@@ -78,7 +82,7 @@ namespace Zombera.GodotSpike
             _shell.Clear();
             for (var i = 0; i < _recs.Length; i++)
             {
-                if (i == _cutIndex || _proxyExcluded.Contains(i)) continue;
+                if (i == _cutIndex || _suppressed[i] || _proxyExcluded.Contains(i)) continue;
                 float dx = _recs[i].Cx - focus.X, dz = _recs[i].Cz - focus.Y;
                 var d2 = dx * dx + dz * dz;
                 if (d2 > ShellRadiusM * ShellRadiusM) continue;
@@ -180,6 +184,146 @@ namespace Zombera.GodotSpike
             var d = MathF.Max(2f, (quarterTurn ? b.W : b.D) * MathF.Max(0.55f, a.DepthMod));
             var basis = new Basis(Vector3.Up, b.YawRad + a.YawOffsetRad) * Basis.FromScale(new Vector3(w, h, d));
             return new Transform3D(basis, new Vector3(b.Cx + a.OffsetX, a.FloorY, b.Cz + a.OffsetZ));
+        }
+
+        private const float SpatialGridCellM = 24f;
+        private const float ResDedupeOverlapM = 0.65f;
+
+        private static long GridKey(int gx, int gz) => ((long)gx << 32) | (uint)gz;
+
+        private void AssignedFootprint(int i, out float cx, out float cz, out float hw, out float hd, out float yaw)
+        {
+            ref readonly var b = ref _recs[i];
+            ref readonly var a = ref _assign[i];
+            var quarterTurn = MathF.Abs(MathF.Sin(a.YawOffsetRad)) > 0.5f;
+            cx = b.Cx + a.OffsetX;
+            cz = b.Cz + a.OffsetZ;
+            hw = MathF.Max(1f, (quarterTurn ? b.D : b.W) * MathF.Max(0.55f, a.WidthMod)) * 0.5f;
+            hd = MathF.Max(1f, (quarterTurn ? b.W : b.D) * MathF.Max(0.55f, a.DepthMod)) * 0.5f;
+            yaw = b.YawRad + a.YawOffsetRad;
+        }
+
+        private int BuildSpatialIndexAndDeduplicate()
+        {
+            var rawGrid = new Dictionary<long, List<int>>(Math.Max(64, _recs.Length / 4));
+            for (var i = 0; i < _recs.Length; i++)
+            {
+                AssignedFootprint(i, out var cx, out var cz, out _, out _, out _);
+                AddToGrid(rawGrid, cx, cz, i);
+            }
+
+            var deduped = 0;
+            for (var i = 0; i < _recs.Length; i++)
+            {
+                if (_suppressed[i] || _recs[i].District != 0) continue;
+                deduped += SuppressOverlappingResidentialNeighbors(rawGrid, i);
+            }
+
+            _bldgGrid.Clear();
+            for (var i = 0; i < _recs.Length; i++)
+            {
+                if (_suppressed[i]) continue;
+                AssignedFootprint(i, out var cx, out var cz, out _, out _, out _);
+                AddToGrid(_bldgGrid, cx, cz, i);
+            }
+            return deduped;
+        }
+
+        private int SuppressOverlappingResidentialNeighbors(Dictionary<long, List<int>> rawGrid, int i)
+        {
+            AssignedFootprint(i, out var ax, out var az, out var ahw, out var ahd, out var aYaw);
+            int gx = (int)MathF.Floor(ax / SpatialGridCellM), gz = (int)MathF.Floor(az / SpatialGridCellM);
+            var count = 0;
+            for (var dx = -1; dx <= 1; dx++)
+            for (var dz = -1; dz <= 1; dz++)
+            {
+                if (!rawGrid.TryGetValue(GridKey(gx + dx, gz + dz), out var bucket)) continue;
+                count += SuppressBucketOverlaps(bucket, i, ax, az, ahw, ahd, aYaw);
+                if (_suppressed[i]) return count;
+            }
+            return count;
+        }
+
+        private int SuppressBucketOverlaps(
+            List<int> bucket, int i, float ax, float az, float ahw, float ahd, float aYaw)
+        {
+            var areaA = ahw * ahd;
+            var count = 0;
+            for (var k = 0; k < bucket.Count; k++)
+            {
+                var j = bucket[k];
+                if (j <= i || _suppressed[j] || _recs[j].District != 0) continue;
+                AssignedFootprint(j, out var bx, out var bz, out var bhw, out var bhd, out var bYaw);
+                if (ObbOverlapDepthM(ax, az, ahw, ahd, aYaw, bx, bz, bhw, bhd, bYaw) <= ResDedupeOverlapM) continue;
+                var victim = (bhw * bhd > areaA + 0.25f) ? i : j;
+                _suppressed[victim] = true;
+                count++;
+                if (victim == i) return count;
+            }
+            return count;
+        }
+
+        internal bool IsSpotClearOfOtherBuildings(
+            int selfIdx, float wx, float wz, float halfW, float halfD, float yawRad, float padM)
+        {
+            float checkHW = halfW + padM, checkHD = halfD + padM;
+            int gx = (int)MathF.Floor(wx / SpatialGridCellM), gz = (int)MathF.Floor(wz / SpatialGridCellM);
+            for (var dx = -1; dx <= 1; dx++)
+            for (var dz = -1; dz <= 1; dz++)
+            {
+                if (!_bldgGrid.TryGetValue(GridKey(gx + dx, gz + dz), out var bucket)) continue;
+                if (!IsBucketClear(bucket, selfIdx, wx, wz, checkHW, checkHD, yawRad)) return false;
+            }
+            return true;
+        }
+
+        private bool IsBucketClear(
+            List<int> bucket, int selfIdx, float wx, float wz, float checkHW, float checkHD, float yawRad)
+        {
+            for (var k = 0; k < bucket.Count; k++)
+            {
+                var j = bucket[k];
+                if (j == selfIdx || _suppressed[j]) continue;
+                AssignedFootprint(j, out var bx, out var bz, out var bhw, out var bhd, out var bYaw);
+                if (ObbOverlapDepthM(wx, wz, checkHW, checkHD, yawRad, bx, bz, bhw, bhd, bYaw) > 0f)
+                    return false;
+            }
+            return true;
+        }
+
+        private static void AddToGrid(Dictionary<long, List<int>> grid, float cx, float cz, int idx)
+        {
+            var key = GridKey((int)MathF.Floor(cx / SpatialGridCellM), (int)MathF.Floor(cz / SpatialGridCellM));
+            if (!grid.TryGetValue(key, out var list)) grid[key] = list = new List<int>(8);
+            list.Add(idx);
+        }
+
+        private static float ObbOverlapDepthM(
+            float ax, float az, float ahw, float ahd, float aYaw,
+            float bx, float bz, float bhw, float bhd, float bYaw)
+        {
+            float dx = bx - ax, dz = bz - az;
+            var maxReach = ahw + ahd + bhw + bhd;
+            if (dx * dx + dz * dz >= maxReach * maxReach) return -1f;
+            float ca = MathF.Cos(aYaw), sa = MathF.Sin(aYaw), cb = MathF.Cos(bYaw), sb = MathF.Sin(bYaw);
+            var minPen = SatAxisPen(dx, dz, ca, -sa, ahw, ahd, ca, sa, bhw, bhd, cb, sb);
+            if (minPen <= 0f) return -1f;
+            minPen = MathF.Min(minPen, SatAxisPen(dx, dz, sa, ca, ahw, ahd, ca, sa, bhw, bhd, cb, sb));
+            if (minPen <= 0f) return -1f;
+            minPen = MathF.Min(minPen, SatAxisPen(dx, dz, cb, -sb, ahw, ahd, ca, sa, bhw, bhd, cb, sb));
+            if (minPen <= 0f) return -1f;
+            return MathF.Min(minPen, SatAxisPen(dx, dz, sb, cb, ahw, ahd, ca, sa, bhw, bhd, cb, sb));
+        }
+
+        private static float SatAxisPen(
+            float dx, float dz, float nx, float nz,
+            float ahw, float ahd, float ca, float sa,
+            float bhw, float bhd, float cb, float sb)
+        {
+            var dist = MathF.Abs(dx * nx + dz * nz);
+            var pa = ahw * MathF.Abs(ca * nx - sa * nz) + ahd * MathF.Abs(sa * nx + ca * nz);
+            var pb = bhw * MathF.Abs(cb * nx - sb * nz) + bhd * MathF.Abs(sb * nx + cb * nz);
+            return pa + pb - dist;
         }
     }
 }

@@ -372,12 +372,12 @@ namespace Zombera.GodotSpike
             float cx = ox + wRight.X * lat + wOut.X * outDist, cz = oz + wRight.Z * lat + wOut.Z * outDist;
             if (TouchesRealFence(fences, cx, cz, MathF.Max(halfW, halfD) + 0.55f)) return false;
             if (_fields == null) return true;
-            if (_fields.InsideBuilding(cx, cz, 1.35f) || _fields.RoadEdgeDist(cx, cz) < 1.75f) return false;
+            if (_fields.InsideBuilding(cx, cz, 1.85f) || _fields.RoadEdgeDist(cx, cz) < 1.85f) return false;
             for (int sx = -1; sx <= 1; sx += 2)
             for (int sz = -1; sz <= 1; sz += 2)
             {
                 float px = cx + wRight.X * (sx * halfW) + wOut.X * (sz * halfD), pz = cz + wRight.Z * (sx * halfW) + wOut.Z * (sz * halfD);
-                if (_fields.InsideBuilding(px, pz, 0.35f) || _fields.RoadEdgeDist(px, pz) < 1.35f) return false;
+                if (_fields.InsideBuilding(px, pz, 0.75f) || _fields.RoadEdgeDist(px, pz) < 1.50f) return false;
             }
             return true;
         }
@@ -413,6 +413,7 @@ namespace Zombera.GodotSpike
         private void EmitBackyardShed(float ox, float oz, Vector3 wRight, Vector3 wOut, float lat, float outDist, float sw, float sd, Color wallCol, Color roofCol, List<Transform3D> curbXf, List<Color> curbCol, float sh = 2.05f)
         {
             float mx = ox + wRight.X * lat + wOut.X * outDist, mz = oz + wRight.Z * lat + wOut.Z * outDist, hw = sw * 0.48f, hd = sd * 0.48f;
+            if (_fields != null && (_fields.InsideBuilding(mx, mz, 3.5f) || _fields.RoadEdgeDist(mx, mz) < 2.5f || _fields.InsideBuilding(mx - wRight.X * hw, mz - wRight.Z * hw, 1.6f) || _fields.InsideBuilding(mx + wRight.X * hw, mz + wRight.Z * hw, 1.6f) || _fields.InsideBuilding(mx - wOut.X * hd, mz - wOut.Z * hd, 1.6f) || _fields.InsideBuilding(mx + wOut.X * hd, mz + wOut.Z * hd, 1.6f))) return;
             float gMax = MathF.Max(_ground.Sample(mx, mz), MathF.Max(MathF.Max(_ground.Sample(mx - wRight.X * hw, mz - wRight.Z * hw), _ground.Sample(mx + wRight.X * hw, mz + wRight.Z * hw)), MathF.Max(_ground.Sample(mx - wOut.X * hd, mz - wOut.Z * hd), _ground.Sample(mx + wOut.X * hd, mz + wOut.Z * hd))));
             Vector3 fFlat = new Vector3(wOut.X, 0f, wOut.Z).Normalized(), rFlat = Vector3.Up.Cross(fFlat).Normalized();
             curbXf.Add(RoadStrip(mx, gMax + (sh - 1.20f) * 0.5f, mz, rFlat, Vector3.Up, fFlat, sw, sh + 1.20f, sd)); curbCol.Add(wallCol);
