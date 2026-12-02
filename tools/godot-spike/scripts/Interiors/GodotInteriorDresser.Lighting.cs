@@ -180,7 +180,14 @@ namespace Zombera.GodotSpike
                 {
                     if (_indoorLights[i] == null) continue;
                     var keep = i == 4;
-                    if (keep) _indoorLights[i].GlobalPosition = groundOrigin + bRot * new Vector3(midX, ceilY, midZ);
+                    if (keep)
+                    {
+                        _indoorLights[i].GlobalPosition = groundOrigin + bRot * new Vector3(midX, ceilY, midZ);
+                        // ~20% softer, warmer golden fill so oak furniture & clothed UMA NPCs keep crisp depth.
+                        // shortcut: absolute values tied to the index-4 "CutawayRetailAisleBounce" spec; retune if that spec moves.
+                        _indoorLights[i].LightEnergy = 1.24f;
+                        _indoorLights[i].LightColor = new Color(1.00f, 0.90f, 0.72f);
+                    }
                     _indoorLights[i].Visible = keep;
                 }
                 SetCutawayFloorBounceEmission(true);

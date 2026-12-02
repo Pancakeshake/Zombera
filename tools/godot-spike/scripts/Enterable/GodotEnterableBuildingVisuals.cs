@@ -44,6 +44,11 @@ namespace Zombera.GodotSpike
         private MultiMesh _frameMesh, _doorMesh, _realDoorMesh, _detailMesh;
         private Aabb _realDoorBounds;
 
+        // Per-proxy emit cache so a roof-cutaway toggle re-emits ONLY the changed building (pooled slots persist),
+        // keeping CutawayTransitionMs a pure cursor flip instead of a full re-marshal of every active proxy.
+        private struct ProxyEmitCache { public int Sig, Bf, Bd, Brd, Bdet, Bpl, Af, Ad, Ard, Adet, Apl; }
+        private ProxyEmitCache[] _emitCache;
+
         public bool HasRealWoodDoorGlb => _realDoorMesh != null;
         public int ActiveShardCount => _glassBurst.ActiveShardCount;
         public int TotalShardsSpawned => _glassBurst.TotalShardsSpawned;
@@ -87,15 +92,26 @@ namespace Zombera.GodotSpike
         public void SyncProxies(IReadOnlyList<EnterableBuildingProxy> proxies, bool hasKitWorld = false)
         {
             if (_root == null || _frameMesh == null) return;
+            if (_emitCache == null || _emitCache.Length != proxies.Count) _emitCache = new ProxyEmitCache[proxies.Count];
             int fCur = 0, dCur = 0, rdCur = 0, detCur = 0, plankDet = 0;
             for (var i = 0; i < proxies.Count; i++)
             {
                 var p = proxies[i];
-                var bRot = Basis.FromEuler(new Vector3(0f, p.YawRad, 0f));
                 var cutBlend = p.CutawayBlend > 0.01f ? p.CutawayBlend : (p.RoofCutawayActive ? 1f : 0f);
+                var sig = ComputeProxyEmitSig(p, cutBlend, hasKitWorld);
+                ref var c = ref _emitCache[i];
+                // Unchanged proxy at the same cursor range: its pooled instances are already correct, skip the re-marshal.
+                if (sig == c.Sig && fCur == c.Bf && dCur == c.Bd && rdCur == c.Brd && detCur == c.Bdet && plankDet == c.Bpl)
+                {
+                    fCur = c.Af; dCur = c.Ad; rdCur = c.Ard; detCur = c.Adet; plankDet = c.Apl;
+                    continue;
+                }
+                c.Sig = sig; c.Bf = fCur; c.Bd = dCur; c.Brd = rdCur; c.Bdet = detCur; c.Bpl = plankDet;
+                var bRot = Basis.FromEuler(new Vector3(0f, p.YawRad, 0f));
                 // Never emit a duplicate white perimeter box over the real kit building or GodotInteriorDresser shell (R2 #09).
                 EmitDoors(p, bRot, cutBlend, hasKitWorld, ref fCur, ref dCur, ref rdCur, ref detCur, ref plankDet);
                 EmitWindows(p, bRot, cutBlend, hasKitWorld, ref fCur, ref detCur, ref plankDet);
+                c.Af = fCur; c.Ad = dCur; c.Ard = rdCur; c.Adet = detCur; c.Apl = plankDet;
             }
             LastPlankDetailCount = plankDet;
             _frameMesh.VisibleInstanceCount = Math.Min(fCur, MaxFrameInstances);
@@ -113,6 +129,32 @@ namespace Zombera.GodotSpike
                 _root.QueueFree();
             }
             _root = null; _frameMesh = null; _doorMesh = null; _realDoorMesh = null; _detailMesh = null;
+        }
+
+        // Hash of every input EmitDoors/EmitWindows read for this proxy. Cutaway affects emit ONLY via the
+        // cutBlend > 0.35f boolean, so a blend animates to a single re-emit at the crossing, not every frame.
+        private static int ComputeProxyEmitSig(EnterableBuildingProxy p, float cutBlend, bool hasKitWorld)
+        {
+            var h = new HashCode();
+            h.Add(hasKitWorld);
+            h.Add(cutBlend > 0.35f);
+            h.Add(MathF.Round(p.YawRad * 128f));
+            for (var i = 0; i < p.Doors.Count; i++)
+            {
+                var d = p.Doors[i];
+                h.Add((int)d.State); h.Add(d.PlankCount);
+                h.Add(MathF.Round(d.CurrentAngleRad * 128f));
+                h.Add(d.WorldPos); h.Add(MathF.Round(d.LocalYawRad * 128f));
+                h.Add(d.WidthM); h.Add(d.HeightM);
+            }
+            for (var i = 0; i < p.Windows.Count; i++)
+            {
+                var w = p.Windows[i];
+                h.Add((int)w.State); h.Add(w.PlankCount);
+                h.Add(w.WorldPos); h.Add(MathF.Round(w.LocalYawRad * 128f));
+                h.Add(w.SillY); h.Add(w.WidthM); h.Add(w.HeightM);
+            }
+            return h.ToHashCode();
         }
 
         private void EmitDoors(
