@@ -126,8 +126,9 @@ void sky() {
 
 	// Night: deepen the whole storm deck/sky into midnight-navy — storm_struct/billows otherwise hold a
 	// daytime mid-grey at 22:30. Done before the moon/star block so the moon glow stays bright on top.
-	float night = smoothstep(0.02, -0.12, LIGHT0_DIRECTION.y);
-	col = mix(col, col * vec3(0.09, 0.11, 0.17) + vec3(0.010, 0.014, 0.026), night);
+	float night = smoothstep(0.02, -0.05, LIGHT0_DIRECTION.y);
+	// S1-PASS29: sink zenith+horizon+storm deck to true midnight-navy (~0.01-0.035 lin), cool steel-blue, zero grey horizon glow.
+	col = mix(col, col * vec3(0.045, 0.055, 0.10) + vec3(0.006, 0.009, 0.020), night);
 	// crisp starfield in cloud breaks + soft moon halo (LIGHT0_DIRECTION.y < 0).
 	if (night > 0.001) {
 		vec2 sgrid = EYEDIR.xz / (up + 0.03);
