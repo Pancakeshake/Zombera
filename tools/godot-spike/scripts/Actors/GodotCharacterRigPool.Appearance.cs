@@ -162,20 +162,14 @@ namespace Zombera.GodotSpike
             new[] { "G_Chest_Denim_Jacket", "G_Legs_Camo_Pants", "G_Feet_Black_Canvas_Shoes" }
         };
 
-        private static readonly Color[] Tier0ZombieShirtTints =
-        {
-            new(0.42f, 0.24f, 0.22f), new(0.26f, 0.34f, 0.44f),
-            new(0.32f, 0.26f, 0.20f), new(0.40f, 0.36f, 0.28f)
-        };
-
+        private static readonly Color[] Tier0ZombieShirtTints = { new(0.42f, 0.24f, 0.22f), new(0.26f, 0.34f, 0.44f), new(0.32f, 0.26f, 0.20f), new(0.40f, 0.36f, 0.28f) };
         private readonly Vector2[] _tier0PlacedXZ = new Vector2[MaxTier0Slots];
         private int _tier0PlacedCount;
 
         private Vector2 ResolveTier0PriorityOriginXZ(GameSimFrame frame)
         {
             var cam = _root != null && _root.IsInsideTree() ? _root.GetViewport()?.GetCamera3D() : null;
-            if (cam != null) { var p = cam.GlobalPosition; return new Vector2(p.X, p.Z); }
-            return new Vector2(frame.FocusX, frame.FocusZ);
+            return cam != null ? new Vector2(cam.GlobalPosition.X, cam.GlobalPosition.Z) : new Vector2(frame.FocusX, frame.FocusZ);
         }
 
         private int CollectNearestTier0Candidates(GameSimFrame frame, int extraStressZombies, float timeSec)
@@ -265,32 +259,24 @@ namespace Zombera.GodotSpike
             if (node is MeshInstance3D mi)
             {
                 var n = mi.Name.ToString();
-                var skip = !castPrimaryShadow
-                    || n.StartsWith("G_", StringComparison.OrdinalIgnoreCase)
-                    || IsMinorShadowSkipPart(n);
+                var skip = !castPrimaryShadow || n.StartsWith("G_", StringComparison.OrdinalIgnoreCase) || IsMinorShadowSkipPart(n);
                 mi.CastShadow = skip ? GeometryInstance3D.ShadowCastingSetting.Off : GeometryInstance3D.ShadowCastingSetting.On;
             }
             for (var i = 0; i < node.GetChildCount(); i++) ApplyRigShadowPolicy(node.GetChild(i), castPrimaryShadow);
         }
 
         private static bool IsMinorShadowSkipPart(string n) =>
-            n.Contains("Hand", StringComparison.OrdinalIgnoreCase) || n.Contains("Foot", StringComparison.OrdinalIgnoreCase)
-            || n.Contains("Feet", StringComparison.OrdinalIgnoreCase) || n.Contains("Eye", StringComparison.OrdinalIgnoreCase)
-            || n.Contains("Teeth", StringComparison.OrdinalIgnoreCase) || n.Contains("Tongue", StringComparison.OrdinalIgnoreCase)
-            || n.Contains("Lash", StringComparison.OrdinalIgnoreCase) || n.Contains("Brow", StringComparison.OrdinalIgnoreCase)
-            || n.Contains("Hair", StringComparison.OrdinalIgnoreCase) || n.Contains("Beard", StringComparison.OrdinalIgnoreCase);
+            n.Contains("Hand", StringComparison.OrdinalIgnoreCase) || n.Contains("Foot", StringComparison.OrdinalIgnoreCase) || n.Contains("Feet", StringComparison.OrdinalIgnoreCase)
+            || n.Contains("Eye", StringComparison.OrdinalIgnoreCase) || n.Contains("Teeth", StringComparison.OrdinalIgnoreCase) || n.Contains("Tongue", StringComparison.OrdinalIgnoreCase)
+            || n.Contains("Lash", StringComparison.OrdinalIgnoreCase) || n.Contains("Brow", StringComparison.OrdinalIgnoreCase) || n.Contains("Hair", StringComparison.OrdinalIgnoreCase) || n.Contains("Beard", StringComparison.OrdinalIgnoreCase);
 
         private void ApplyTier0RoleOutfit(SkinnedSlot slot, int role, int key)
         {
             if (slot.Skeleton == null) return;
             var variant = role == RoleZombie ? (Math.Abs(key) & 3) : (Math.Abs(key) % HairTints.Length);
             if (slot.CurrentRole == role && slot.OutfitVariant == variant) return;
-
-            StripGarmentChildren(slot.Skeleton);
-            GodotCharacterHairBuilder.StripHairAttachment(slot.Skeleton);
-            slot.BackpackMesh = null;
-            slot.SecondaryGarments.Clear();
-
+            StripGarmentChildren(slot.Skeleton); GodotCharacterHairBuilder.StripHairAttachment(slot.Skeleton);
+            slot.BackpackMesh = null; slot.SecondaryGarments.Clear();
             if (role == RoleZombie)
             {
                 var table = slot.IsFemale ? Tier0FemaleZombieOutfits : Tier0MaleZombieOutfits;
@@ -298,8 +284,7 @@ namespace Zombera.GodotSpike
                 TintChestGarments(slot.SecondaryGarments, Tier0ZombieShirtTints[variant]);
                 var zHair = HairTints[variant % HairTints.Length].Darkened(0.22f);
                 GodotCharacterHairBuilder.AttachHairToSkeleton(slot.Skeleton, slot.IsFemale, zHair, out var zHairMat);
-                StyleNaturalHairMaterial(zHairMat, zHair);
-                ApplyZombieBodyMaterial(slot.Root, _zombieBodyMat);
+                StyleNaturalHairMaterial(zHairMat, zHair); ApplyZombieBodyMaterial(slot.Root, _zombieBodyMat);
             }
             else
             {
@@ -314,12 +299,12 @@ namespace Zombera.GodotSpike
                     if (slot.SecondaryGarments[i].Name.ToString().Contains("Backpack", StringComparison.OrdinalIgnoreCase))
                     { slot.BackpackMesh = slot.SecondaryGarments[i]; slot.BackpackMesh.Visible = role == RoleSquad; }
             }
-            ApplyRigShadowPolicy(slot.Root, castPrimaryShadow: true);
-            slot.SecondaryShadowsOn = false;
-            slot.OutfitVariant = variant;
+            ApplyRigShadowPolicy(slot.Root, castPrimaryShadow: true); slot.SecondaryShadowsOn = false; slot.OutfitVariant = variant;
         }
 
-        // ---- R2-2 Locomotion: real visual velocity + guaranteed Linear looping + foot-speed scaling ----
+        // ---- R2-2 / W4-A6 Locomotion: ground-velocity-matched SpeedScale + Linear looping + smooth crossfades ----
+        private const float RefZombieWalkStrideMps = 1.45f, RefZombieRunStrideMps = 2.80f;
+        private const float MinZombieSpeedScale = 0.35f, MaxZombieSpeedScale = 1.50f, ZombieCrossfadeSec = 0.24f;
         private float _prevPlayerX, _prevPlayerZ, _playerSmoothSpeed, _playerMoveHoldSec;
         private bool _hasPrevPlayerPos;
 
@@ -372,26 +357,38 @@ namespace Zombera.GodotSpike
         private void UpdateTier0SlotAnimation(SkinnedSlot slot, in Tier0Candidate cand, float cx, float cz, bool switched, float dt)
         {
             var cdt = Math.Clamp(dt, 0.001f, 0.1f);
-            var dispSpeed = 0f;
-            if (switched || !slot.HasPrevPos) { slot.SmoothSpeed = cand.Speed; slot.MoveHoldSec = cand.Speed > 0.2f ? 0.20f : 0f; }
-            else
-            {
-                var d = MathF.Sqrt((cx - slot.PrevX) * (cx - slot.PrevX) + (cz - slot.PrevZ) * (cz - slot.PrevZ));
-                dispSpeed = d <= 4.0f ? d / cdt : 0f;
-                var raw = MathF.Max(cand.Speed, dispSpeed);
-                if (raw > 0.15f) { slot.MoveHoldSec = 0.22f; slot.SmoothSpeed = Mathf.Lerp(slot.SmoothSpeed, raw, 1f - MathF.Exp(-12f * cdt)); }
-                else if (slot.MoveHoldSec > 0f) slot.MoveHoldSec -= cdt;
-                else slot.SmoothSpeed = Mathf.Lerp(slot.SmoothSpeed, 0f, 1f - MathF.Exp(-14f * cdt));
-            }
+            UpdateSlotSmoothSpeed(slot, in cand, cx, cz, switched, cdt);
             slot.PrevX = cx; slot.PrevZ = cz; slot.HasPrevPos = true;
             if (slot.Anim == null) return;
 
+            var prevClip = slot.ActiveClip;
             var desired = SelectAnimationClip(cand.Role, slot.SmoothSpeed, cand.FastFlag, cand.CombatState, cand.Key);
-            var speedScale = ComputeLocomotionSpeedScale(desired, slot.SmoothSpeed);
-            PlayLocomotionClip(slot.Anim, desired, ref slot.ActiveClip, ref slot.LastDesiredClip, 0.16f, speedScale);
-            if (!switched || string.IsNullOrEmpty(slot.ActiveClip) || !slot.Anim.HasAnimation(slot.ActiveClip)) return;
+            var speedScale = ComputeLocomotionSpeedScale(desired, slot.SmoothSpeed, cand.Role);
+            var blendSec = cand.Role == RoleZombie ? ZombieCrossfadeSec : 0.16f;
+            PlayLocomotionClip(slot.Anim, desired, ref slot.ActiveClip, ref slot.LastDesiredClip, blendSec, speedScale);
+
+            var seedPhase = switched || (cand.Role == RoleZombie && IsZombieLocomotionClip(slot.ActiveClip) && (string.IsNullOrEmpty(prevClip) || prevClip == "ZombieIdle"));
+            if (!seedPhase || string.IsNullOrEmpty(slot.ActiveClip) || !slot.Anim.HasAnimation(slot.ActiveClip)) return;
             var clipLen = slot.Anim.GetAnimation(slot.ActiveClip)?.Length ?? 0f;
-            if (clipLen > 0.15f) slot.Anim.Seek(Math.Clamp(((Math.Abs(cand.Key * 37) % 100) * 0.01f) * clipLen, 0.02f, clipLen - 0.05f), true);
+            if (clipLen > 0.15f) slot.Anim.Seek(Math.Clamp((((Math.Abs(cand.Key * 73 + 19) % 97) + 1) / 99f) * clipLen, 0.02f, clipLen - 0.04f), true);
+        }
+
+        private static void UpdateSlotSmoothSpeed(SkinnedSlot slot, in Tier0Candidate cand, float cx, float cz, bool switched, float cdt)
+        {
+            if (switched || !slot.HasPrevPos) { slot.SmoothSpeed = cand.Speed; slot.MoveHoldSec = cand.Speed > 0.16f ? 0.18f : 0f; return; }
+            var d = MathF.Sqrt((cx - slot.PrevX) * (cx - slot.PrevX) + (cz - slot.PrevZ) * (cz - slot.PrevZ));
+            var dispSpeed = d <= 4.0f ? d / cdt : 0f;
+            if (cand.Role == RoleZombie)
+            {
+                if (dispSpeed > 0.02f) { var m = cand.Speed > 0.05f ? MathF.Min(dispSpeed, cand.Speed * 1.45f) : dispSpeed; slot.MoveHoldSec = 0.14f; slot.SmoothSpeed = Mathf.Lerp(slot.SmoothSpeed, m, 1f - MathF.Exp(-10f * cdt)); }
+                else if (slot.MoveHoldSec > 0f) slot.MoveHoldSec -= cdt;
+                else slot.SmoothSpeed = Mathf.Lerp(slot.SmoothSpeed, 0f, 1f - MathF.Exp(-12f * cdt));
+                return;
+            }
+            var raw = MathF.Max(cand.Speed, dispSpeed);
+            if (raw > 0.15f) { slot.MoveHoldSec = 0.22f; slot.SmoothSpeed = Mathf.Lerp(slot.SmoothSpeed, raw, 1f - MathF.Exp(-12f * cdt)); }
+            else if (slot.MoveHoldSec > 0f) slot.MoveHoldSec -= cdt;
+            else slot.SmoothSpeed = Mathf.Lerp(slot.SmoothSpeed, 0f, 1f - MathF.Exp(-14f * cdt));
         }
 
         private static byte ClassifyZombieCombatState(string state, float zx, float zz, float px, float pz)
@@ -410,34 +407,42 @@ namespace Zombera.GodotSpike
                 if (combatState == 3) return (key & 1) == 0 ? "zcombat/ZF_Death_1" : "zcombat/ZF_Death_2";
                 if (combatState == 2) return "zcombat/ZF_Hit_Head";
                 if (combatState == 1) return (key & 1) == 0 ? "zcombat/ZF_Attack_Lunge_1" : "zcombat/ZF_Attack_Combo_1";
-                return fastFlag || speed > 2.2f ? "ZombieRun" : (speed > 0.20f ? "ZombieWalk" : "ZombieIdle");
+                if (speed < 0.16f) return "ZombieIdle";
+                return (fastFlag && speed >= 1.95f) || speed >= 2.35f ? "ZombieRun" : "ZombieWalk";
             }
             if (speed < 0.25f) return "Idle";
             if (role == RolePed) return fastFlag || speed > 4.6f ? "Sprint" : (speed > 2.6f ? "Jog" : "Walk");
             return fastFlag || speed > 5.4f ? "Sprint" : (speed > 2.8f ? "Jog" : "Walk");
         }
 
-        private static float ComputeLocomotionSpeedScale(string clip, float speed) => clip switch
+        private static float ComputeLocomotionSpeedScale(string clip, float speed, int role = 0)
         {
-            "Walk" or "ZombieWalk" => Math.Clamp(speed / 1.75f, 0.72f, 1.48f),
-            "Jog" or "Run" or "ZombieRun" => Math.Clamp(speed / 4.2f, 0.84f, 1.38f),
-            "Sprint" => Math.Clamp(speed / 6.8f, 0.88f, 1.35f),
-            _ => 1.0f
-        };
+            if (role == RoleZombie || clip == "ZombieWalk" || clip == "ZombieRun" || clip == "Shamble")
+                return clip == "ZombieRun" || clip == "Run" || clip == "Jog" || clip == "Sprint"
+                    ? Mathf.Clamp(speed / RefZombieRunStrideMps, MinZombieSpeedScale, MaxZombieSpeedScale)
+                    : (clip == "ZombieWalk" || clip == "Shamble" || clip == "Walk"
+                        ? Mathf.Clamp(speed / RefZombieWalkStrideMps, MinZombieSpeedScale, MaxZombieSpeedScale) : 1.0f);
+            return clip switch
+            {
+                "Walk" => Math.Clamp(speed / 1.75f, 0.55f, 1.48f),
+                "Jog" or "Run" => Math.Clamp(speed / 3.80f, 0.65f, 1.40f),
+                "Sprint" => Math.Clamp(speed / 6.40f, 0.75f, 1.38f),
+                _ => 1.0f
+            };
+        }
+
+        private static bool IsZombieLocomotionClip(string n) => n == "ZombieWalk" || n == "ZombieRun" || n == "Walk" || n == "Shamble" || n == "Run";
 
         private static bool IsLoopingLocomotionClip(string n)
         {
             if (string.IsNullOrEmpty(n)) return false;
-            if (n.Contains("Attack", StringComparison.OrdinalIgnoreCase) || n.Contains("Hit", StringComparison.OrdinalIgnoreCase)
-                || n.Contains("Dead", StringComparison.OrdinalIgnoreCase) || n.Contains("Death", StringComparison.OrdinalIgnoreCase)
-                || n.Contains("Shoot", StringComparison.OrdinalIgnoreCase) || n.Contains("Reload", StringComparison.OrdinalIgnoreCase)
-                || n.Contains("Swing", StringComparison.OrdinalIgnoreCase) || n.Contains("Slash", StringComparison.OrdinalIgnoreCase)
-                || n.Contains("Dodge", StringComparison.OrdinalIgnoreCase) || n.Contains("Bite", StringComparison.OrdinalIgnoreCase)
-                || n.Contains("Damage", StringComparison.OrdinalIgnoreCase) || n.Contains("Grab", StringComparison.OrdinalIgnoreCase)) return false;
-            return n.Contains("Idle", StringComparison.OrdinalIgnoreCase) || n.Contains("Walk", StringComparison.OrdinalIgnoreCase)
-                || n.Contains("Jog", StringComparison.OrdinalIgnoreCase) || n.Contains("Run", StringComparison.OrdinalIgnoreCase)
-                || n.Contains("Sprint", StringComparison.OrdinalIgnoreCase) || n.Contains("Crouch", StringComparison.OrdinalIgnoreCase)
-                || n.Contains("Aim", StringComparison.OrdinalIgnoreCase) || n.Contains("Hold", StringComparison.OrdinalIgnoreCase)
+            if (n.Contains("Attack", StringComparison.OrdinalIgnoreCase) || n.Contains("Hit", StringComparison.OrdinalIgnoreCase) || n.Contains("Dead", StringComparison.OrdinalIgnoreCase)
+                || n.Contains("Death", StringComparison.OrdinalIgnoreCase) || n.Contains("Shoot", StringComparison.OrdinalIgnoreCase) || n.Contains("Reload", StringComparison.OrdinalIgnoreCase)
+                || n.Contains("Swing", StringComparison.OrdinalIgnoreCase) || n.Contains("Slash", StringComparison.OrdinalIgnoreCase) || n.Contains("Dodge", StringComparison.OrdinalIgnoreCase)
+                || n.Contains("Bite", StringComparison.OrdinalIgnoreCase) || n.Contains("Damage", StringComparison.OrdinalIgnoreCase) || n.Contains("Grab", StringComparison.OrdinalIgnoreCase)) return false;
+            return n.Contains("Idle", StringComparison.OrdinalIgnoreCase) || n.Contains("Walk", StringComparison.OrdinalIgnoreCase) || n.Contains("Shamble", StringComparison.OrdinalIgnoreCase)
+                || n.Contains("Jog", StringComparison.OrdinalIgnoreCase) || n.Contains("Run", StringComparison.OrdinalIgnoreCase) || n.Contains("Sprint", StringComparison.OrdinalIgnoreCase)
+                || n.Contains("Crouch", StringComparison.OrdinalIgnoreCase) || n.Contains("Aim", StringComparison.OrdinalIgnoreCase) || n.Contains("Hold", StringComparison.OrdinalIgnoreCase)
                 || n.Contains("Loop", StringComparison.OrdinalIgnoreCase) || n.Contains("Zombie", StringComparison.OrdinalIgnoreCase);
         }
 
