@@ -143,7 +143,7 @@ namespace Zombera.GodotSpike
                 // Travel from camera-left/street sky toward the upper-right building face + its front corner at ~40 deg incidence.
                 _skyFill.RotationDegrees = new Vector3(-40f, 212f, 0f);
             }
-            ApplyFog(sunset, weather);
+            ApplyFog(h, sunset, weather);
             _env.Sky.SkyMaterial = weather == WeatherPreset.Storm ? _stormSky : _sky;
             _sky.GroundColor = weather == WeatherPreset.Storm
                 ? StormFog * 0.85f
@@ -249,17 +249,19 @@ namespace Zombera.GodotSpike
             _sun.LightEnergy = _sunEnergy;
         }
 
-        private void ApplyFog(float sunset, WeatherPreset weather)
+        private void ApplyFog(float h, float sunset, WeatherPreset weather)
         {
             var storm = weather == WeatherPreset.Storm;
             var overcast = weather == WeatherPreset.Overcast;
             // Thin base fog so distant ridges stay crisp; warm valley haze is carried by the height layer below.
             var clearDayFog = Mathf.Lerp(0.00014f, 0.00010f, sunset);
+            // R45-C3 #11: ease distant ridge/sky wash-out across evening golden hour (16.5..18.5h), peak ~17.5h
+            var goldenClarity = 1f - 0.30f * Mathf.Clamp(IsDay ? 1f - Mathf.Abs(h - 17.5f) : 0f, 0f, 1f);
             _env.FogDensity = storm ? 0.00066f : overcast ? 0.0018f : (IsDay ? clearDayFog : 0.0022f);
             _env.VolumetricFogDensity = storm ? 0.0025f : overcast ? 0.005f : (IsDay ? Mathf.Lerp(0.0006f, 0.00032f, sunset) : 0.0022f);
             var col = IsDay ? DayFog.Lerp(LowSunFog, sunset * 0.72f) : NightFog;
             _env.FogLightColor = storm ? StormFog : col;
-            _env.FogSkyAffect = storm ? 0.12f : overcast ? 0.70f : 0.35f;
+            _env.FogSkyAffect = storm ? 0.12f : overcast ? 0.70f : 0.35f * goldenClarity;
             // Height-stratified mist: luscious warm amber on the valley floor, upper ridges (y>140m) stand clear above it.
             // Golden hour drops the mist base to the foothills (~88m) and inverts it (negative density) so haze stays rich
             // at the valley floor & mountain base yet thins above ~110m, keeping sunlit-gold vs shadowed-slate slope contrast.
@@ -269,7 +271,7 @@ namespace Zombera.GodotSpike
             _env.VolumetricFogEnabled = IsDay || storm;
             if (!storm && !overcast)
             {
-                _env.FogAerialPerspective = IsDay ? Mathf.Lerp(0.28f, 0.24f, sunset) : 0.22f;
+                _env.FogAerialPerspective = IsDay ? Mathf.Lerp(0.28f, 0.24f, sunset) * goldenClarity : 0.22f;
                 _env.FogSunScatter = IsDay ? Mathf.Lerp(0.25f, 0.32f, sunset) : 0.10f;
             }
         }
