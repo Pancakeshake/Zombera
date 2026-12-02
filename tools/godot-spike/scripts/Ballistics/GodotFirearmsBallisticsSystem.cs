@@ -221,12 +221,47 @@ namespace Zombera.GodotSpike
             if (_slots == null) return;
             var p = _slots[_equippedIdx].Profile;
             var dirNorm = aimDir.LengthSquared() > 1e-6f ? aimDir.Normalized() : Vector3.Forward;
-            var endPos = muzzlePos + dirNorm * Math.Clamp(rangeM, 2f, 64f);
+            var maxRange = Math.Clamp(rangeM, 2f, 64f);
+            var endPos = muzzlePos + dirNorm * maxRange;
+            if (TryResolveVisualZombieHit(muzzlePos, ref dirNorm, maxRange, out var hitPos, out var zombieId))
+            {
+                endPos = hitPos; TotalZombieHits++; LastHitDamage = p.BaseDamage; LastHitZone = HitZoneKind.Torso;
+                var lethal = (TotalZombieHits % 3) == 0;
+                _vfx.SpawnHitmarker();
+                _vfx.SpawnImpactBurst(hitPos, -dirNorm, CoverMaterialKind.None);
+                _host?.GoreSystem?.ApplyHitGore(zombieId, hitPos, dirNorm, p.BaseDamage, lethal ? GoreZone.Head : GoreZone.LeftArm, false, lethal);
+            }
             var right = dirNorm.Cross(Vector3.Up);
             var ejectDir = (right.LengthSquared() > 1e-4f ? right.Normalized() : Vector3.Right) - dirNorm * 0.25f;
             _vfx.TriggerMuzzleFlash(muzzlePos, p.IsSuppressed);
             _vfx.SpawnTracer(muzzlePos, endPos, p.IsSuppressed);
             _vfx.SpawnShellCasing(muzzlePos, ejectDir, p.Caliber, SampleGroundY(muzzlePos.X, muzzlePos.Z));
+        }
+
+        private bool TryResolveVisualZombieHit(Vector3 muzzlePos, ref Vector3 dirNorm, float maxRange, out Vector3 hitPos, out int zombieId)
+        {
+            hitPos = Vector3.Zero; zombieId = -1;
+            var zombies = _host?.LastFrame?.Zombies;
+            var aimXZ = new Vector2(dirNorm.X, dirNorm.Z);
+            if (zombies == null || zombies.Count == 0 || aimXZ.LengthSquared() < 1e-6f) return false;
+            aimXZ = aimXZ.Normalized();
+            float bestScore = float.MaxValue, capRange = MathF.Min(maxRange, 24f);
+            for (var i = 0; i < zombies.Count; i++)
+            {
+                var z = zombies[i];
+                var toXZ = new Vector2(z.X - muzzlePos.X, z.Z - muzzlePos.Z);
+                var dist = toXZ.Length();
+                if (dist < 0.4f || dist > capRange) continue;
+                var dot = aimXZ.Dot(toXZ / dist);
+                if (dot < 0.65f) continue;
+                var score = dist * (1.35f - dot);
+                if (score >= bestScore) continue;
+                bestScore = score; zombieId = z.Id; hitPos = new Vector3(z.X, SampleGroundY(z.X, z.Z) + 1.32f, z.Z);
+            }
+            if (zombieId < 0) return false;
+            var delta = hitPos - muzzlePos;
+            if (delta.LengthSquared() > 1e-6f) dirNorm = delta.Normalized();
+            return true;
         }
 
         private BallisticsFireResult HandleEmptyTrigger(WeaponSlot slot, float coneDeg)
@@ -425,11 +460,7 @@ namespace Zombera.GodotSpike
         private static int CountInRadius(List<Vector3> pts, Vector3 origin, float rSq)
         {
             var n = 0;
-            for (var i = 0; i < pts.Count; i++)
-            {
-                var dx = pts[i].X - origin.X; var dz = pts[i].Z - origin.Z;
-                if (dx * dx + dz * dz <= rSq) n++;
-            }
+            for (var i = 0; i < pts.Count; i++) { float dx = pts[i].X - origin.X, dz = pts[i].Z - origin.Z; if (dx * dx + dz * dz <= rSq) n++; }
             return n;
         }
 

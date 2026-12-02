@@ -233,8 +233,8 @@ namespace Zombera.GodotSpike
             root.AddChild(new MeshInstance3D { Name = "StudioPedestal", Position = new Vector3(0f, 0.01f, 0f),
                 Mesh = new CylinderMesh { TopRadius = 0.78f, BottomRadius = 0.86f, Height = 0.14f, RadialSegments = 40 },
                 MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(0.11f, 0.12f, 0.15f), Roughness = 0.52f, Metallic = 0.32f } });
-            var camEye = new Vector3(0f, 1.12f, 2.85f);
-            root.AddChild(new Camera3D { Fov = 34f, Current = true, Transform = new Transform3D(Basis.LookingAt((new Vector3(0f, 0.96f, 0f) - camEye).Normalized(), Vector3.Up), camEye) });
+            var camEye = new Vector3(0f, 1.15f, 2.95f);
+            root.AddChild(new Camera3D { Fov = 34f, Current = true, Transform = new Transform3D(Basis.LookingAt((new Vector3(0f, 1.00f, 0f) - camEye).Normalized(), Vector3.Up), camEye) });
             _turntablePivot = new Node3D { Name = "SurvivorTurntable" }; root.AddChild(_turntablePivot);
         }
 

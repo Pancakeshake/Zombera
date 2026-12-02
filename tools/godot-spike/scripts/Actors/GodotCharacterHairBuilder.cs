@@ -78,7 +78,7 @@ namespace Zombera.GodotSpike
 
         public static ShaderMaterial TryMakeSkinMaterial(Color skin) { if (!ResourceLoader.Exists("res://shaders/character_skin_aaa.gdshader")) return null; var sh = GD.Load<Shader>("res://shaders/character_skin_aaa.gdshader"); if (sh == null) return null; var m = new ShaderMaterial { Shader = sh }; m.SetShaderParameter("skin_color", skin); return m; }
 
-        // Bitmask of body regions hidden by equipped clothing: 1=Torso 2=Arms 4=Hands 8=Legs 16=Feet.
+        // Bitmask of body regions hidden by equipped clothing: 1=Torso 2=Arms 4=Hands 8=FullLegs 16=Feet 32=Shorts.
         public static int ComputeBodyHideMask(Node actor)
         {
             var mask = 0;
@@ -96,7 +96,8 @@ namespace Zombera.GodotSpike
                 {
                     if (n.Contains("Jacket", StringComparison.OrdinalIgnoreCase)) mask |= 1 | 2;
                     else if (Has(n, "Chest") || Has(n, "Torso") || Has(n, "Shirt") || Has(n, "Singlet")) mask |= 1;
-                    if (Has(n, "Legs") || Has(n, "Pants")) mask |= 8;
+                    if (Has(n, "Shorts")) mask |= 32;
+                    else if (Has(n, "Legs") || Has(n, "Pants")) mask |= 8;
                     if (Has(n, "Hands") || Has(n, "Glove")) mask |= 4;
                     if (Has(n, "Feet") || Has(n, "Shoe") || Has(n, "Boot")) mask |= 16;
                 }
@@ -108,32 +109,67 @@ namespace Zombera.GodotSpike
         private static bool Has(string s, string sub) => s.Contains(sub, StringComparison.OrdinalIgnoreCase);
 
         // Apply the AAA skin shader per surface, preserving the GLB's painted eyes/brows/lips
-        // (original AlbedoTexture) and feeding the body AABB + hide mask so covered skin discards.
+        // (original AlbedoTexture), hiding default UMA garment surfaces under equipped outfits,
+        // and passing mesh_to_actor so skinned Skeleton3D vertices map cleanly into upright actor meters.
         public static void ApplyBodySkin(MeshInstance3D mi, Color skin, int hideMask)
         {
             if (mi?.Mesh == null) return;
             var aabb = mi.Mesh.GetAabb();
             var halfW = MathF.Max(MathF.Abs(aabb.Position.X), MathF.Abs(aabb.End.X));
+            var meshToActor = ComputeMeshToActorTransform(mi, out var verifiedUpright);
+            var skinMask = verifiedUpright ? hideMask : 0;
+
             for (var s = 0; s < mi.Mesh.GetSurfaceCount(); s++)
             {
+                var baseMat = (mi.Mesh.SurfaceGetMaterial(s) as BaseMaterial3D) ?? (mi.GetActiveMaterial(s) as BaseMaterial3D);
+                var surfName = !string.IsNullOrEmpty(baseMat?.ResourceName) ? baseMat.ResourceName : (mi.Mesh is ArrayMesh am ? am.SurfaceGetName(s) ?? "" : "");
+                var surfaceMask = ResolveSurfaceHideMask(surfName, hideMask, skinMask, out var keepOriginalCloth);
+                if (keepOriginalCloth) continue;
+
                 var sm = TryMakeSkinMaterial(skin);
                 if (sm == null)
                 {
                     mi.SetSurfaceOverrideMaterial(s, new StandardMaterial3D { AlbedoColor = skin, Roughness = 0.72f });
                     continue;
                 }
-                var baseMat = (mi.GetActiveMaterial(s) as BaseMaterial3D) ?? (mi.Mesh.SurfaceGetMaterial(s) as BaseMaterial3D);
                 if (baseMat?.AlbedoTexture is Texture2D tex)
                 {
                     sm.SetShaderParameter("albedo_tex", tex);
                     sm.SetShaderParameter("has_albedo_tex", true);
                 }
-                sm.SetShaderParameter("body_hide_mask", hideMask);
+                sm.SetShaderParameter("mesh_to_actor", meshToActor);
+                sm.SetShaderParameter("body_hide_mask", surfaceMask);
                 sm.SetShaderParameter("body_min_y", aabb.Position.Y);
                 sm.SetShaderParameter("body_height", aabb.Size.Y);
                 sm.SetShaderParameter("body_half_w", halfW);
                 mi.SetSurfaceOverrideMaterial(s, sm);
             }
+        }
+
+        private static int ResolveSurfaceHideMask(string surfName, int hideMask, int skinMask, out bool keepOriginalCloth)
+        {
+            keepOriginalCloth = false;
+            if (Has(surfName, "Top")) { if ((hideMask & 1) != 0) return -1; keepOriginalCloth = true; return 0; }
+            if (Has(surfName, "Bottom")) { if ((hideMask & 8) != 0) return -1; if ((hideMask & 32) != 0) return skinMask & 32; keepOriginalCloth = true; return 0; }
+            if (Has(surfName, "Shoes")) { if ((hideMask & 16) != 0) return -1; keepOriginalCloth = true; return 0; }
+            return skinMask;
+        }
+
+        private static Transform3D ComputeMeshToActorTransform(MeshInstance3D mi, out bool verifiedUpright)
+        {
+            var acc = mi.Transform;
+            if (mi.GetParent() is not Skeleton3D skel) { verifiedUpright = true; return acc; }
+            acc = skel.Transform * acc;
+            if (skel.GetParent() is Node3D rig
+                && (rig.Basis.Column0.Length() < 0.25f || Has(rig.Name.ToString(), "Rig") || Has(rig.Name.ToString(), "Armature")))
+                acc = rig.Transform * acc;
+
+            var headIdx = skel.FindBone("Head");
+            if (headIdx < 0) headIdx = skel.FindBone("HeadAdjust");
+            if (headIdx < 0) { verifiedUpright = false; return acc; }
+            var headPos = acc * skel.GetBoneGlobalRest(headIdx).Origin;
+            verifiedUpright = headPos.Y >= 1.10f && headPos.Y <= 1.95f && MathF.Abs(headPos.X) < 0.30f;
+            return acc;
         }
 
         public static void ApplyHairMaterialTint(ShaderMaterial mat, Color hair)
