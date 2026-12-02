@@ -18,6 +18,7 @@ varying float v_var;       // per-instance 0..1, breaks up repeated canopy colou
 varying float v_ao;        // 0 at crown base .. 1 at crown top, subtle vertical ambient occlusion
 varying float v_stand;     // 0..1 stand-coherent macro field, shifts woodland patches by grove
 varying vec3 v_wpos;       // wrapped world position for close-up organic leaf/bark dapple
+varying float v_cam_dist;  // camera->fragment distance, gates fine close-up leaf/bark detail (S1-PASS22)
 
 float hash12(vec2 p) {
 	return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453);
@@ -34,7 +35,9 @@ void vertex() {
 	vec3 origin = MODEL_MATRIX[3].xyz;
 	vec2 owrap = mod(origin.xz, 256.0); // wrap to keep the per-tree hash stable in float32 far from world origin
 	float phase = dot(owrap, vec2(0.071, 0.113));
-	v_wpos = mod((MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz, 256.0);
+	vec3 wpos_raw = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	v_wpos = mod(wpos_raw, 256.0);
+	v_cam_dist = length(CAMERA_POSITION_WORLD - wpos_raw);
 	v_var = hash12(owrap);
 	v_stand = hash12(floor(owrap / 36.0)); // ~36 m stands share a tone, so groves cohere
 	float h = max(VERTEX.y, 0.0);
@@ -51,7 +54,17 @@ void fragment() {
 	vec3 wp = v_wpos;
 	// S1-PASS9: smooth continuous organic dapple — ~0.65 m leaf clumps over ~0.22 m fine blades (no floor/hash/dFdx).
 	float clump = dapple(wp * 1.5);
-	float blade = dapple(wp * 4.5);
+	// S1-PASS22: gate fine blade dapple + bark furrow behind a near-camera LOD; smoothstep fades them into the
+	// coarse clump so distant canopies skip the high-freq math with zero pop-in. Declared outside the if for parse.
+	float blade = 0.5;
+	float furrow = 0.5;
+	float near = smoothstep(65.0, 42.0, v_cam_dist);
+	if (v_cam_dist < 65.0) {
+		blade = dapple(wp * 4.5);
+		furrow = sin(wp.x * 18.0 + wp.z * 14.0) * 0.5 + 0.5;
+	}
+	blade = mix(clump, blade, near);
+	furrow = mix(0.5, furrow, near);
 	float dap = clamp(clump * 0.65 + blade * 0.35, 0.0, 1.0);
 	// Blend the woodland palette by a stand-coherent macro field, broken up per-tree so no grove repeats.
 	float m = clamp(0.65 * v_stand + 0.35 * v_var, 0.0, 1.0);
@@ -61,7 +74,6 @@ void fragment() {
 	// Dappled canopy: dark inner leaf cavities deepen, sunlit leaf tips lift, so crowns read layered not plastic.
 	vec3 leaf_c = tint * mix(0.52, 1.18, dap);
 	// Bark: vertical fibrous furrowing + smooth grain; mossy damp darkening near the ground base (v_ao < 0.25).
-	float furrow = sin(wp.x * 18.0 + wp.z * 14.0) * 0.5 + 0.5;
 	float bark_grain = mix(furrow, blade, 0.5);
 	vec3 bark = albedo.rgb * 0.55 * mix(0.7, 1.08, bark_grain); // exposed trunks stay warm and dark, never chalk-white
 	bark = mix(bark * 0.60, bark, smoothstep(0.0, 0.22, v_ao));
@@ -79,6 +91,8 @@ void fragment() {
 	ROUGHNESS = mix(mix(0.86, 0.96, bark_grain), mix(0.68, 0.92, dap), leaf);
 	// S1-PASS13: gentle grazing-angle waxy/dew sheen on eucalyptus leaves — smooth roughness dip at glancing edges.
 	ROUGHNESS = clamp(mix(ROUGHNESS, ROUGHNESS - 0.18, rim * leaf * 0.6), 0.04, 0.98);
-	// Thin leaf volumes: warm olive/emerald edge transmission, lifted on sunlit dappled tips, never pale mint.
-	BACKLIGHT = mix(ALBEDO, vec3(0.45, 0.50, 0.14), 0.45) * (0.08 + 0.10 * dap) * sway;
+	// S1-PASS22: thin-leaf transmission — warmer amber-olive glow through the sunlit upper crown (high v_ao) vs a
+	// cooler deeper tint in the shaded understory, scaled by dapple so only lit tips scatter; stays deep, never mint.
+	vec3 trans = mix(vec3(0.30, 0.42, 0.16), vec3(0.50, 0.52, 0.14), v_ao);
+	BACKLIGHT = mix(ALBEDO, trans, 0.45) * (0.07 + 0.11 * dap) * sway;
 }

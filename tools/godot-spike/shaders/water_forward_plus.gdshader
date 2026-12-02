@@ -52,8 +52,14 @@ void fragment() {
 	// Rain dimples + flow-aligned river ripple perturb the crest normal.
 	float r = rain * (noise2(wp * 6.0 + t * 3.0) - 0.5) * 0.35;
 	vec3 n_world = normalize(vec3((-(hx - h) * 1.6 + r) * distFade, 1.0, (-(hz - h) * 1.6 + r) * distFade));
-	// Dual-direction wind capillary ripple: two fine cross-scrolls add micro crest chop to the normal.
-	vec2 cap = vec2(noise2(wp * 9.0 + vec2(t * 1.1, 0.0)) - 0.5, noise2(wp * 11.0 + vec2(0.0, -t * 0.9)) - 0.5);
+	// S1-PASS22: gate the two fine capillary noise octaves behind a near-camera LOD so distant bay/ocean water
+	// skips the micro-chop ALU; smoothstep fades them to 0 before the cutoff (zero pop-in). Declared outside the if.
+	float camDist = length(VERTEX);
+	vec2 cap = vec2(0.0);
+	if (camDist < 85.0) {
+		cap = vec2(noise2(wp * 9.0 + vec2(t * 1.1, 0.0)) - 0.5, noise2(wp * 11.0 + vec2(0.0, -t * 0.9)) - 0.5);
+		cap *= smoothstep(85.0, 55.0, camDist);
+	}
 	n_world.xz += cap * 0.12 * distFade;
 	// S1-PASS11: analytic dual-directional Gerstner slope — exact d/dx,d/dz of the cross-wave sins for razor-sharp, speckle-free sun/moon sparkle (never dFdx/dFdy).
 	vec2 gslope = vec2(1.0, 0.0) * cos(dot(wp, vec2(1.0, 0.0)) * 0.14 + t * 0.55) * (0.16 * 0.14);
@@ -92,7 +98,8 @@ void fragment() {
 	col = mix(col, mix(col, deep_color * vec3(0.70, 0.80, 1.25), fres * 0.45), nightSky);
 	// Crisp sun sparkle off near-vertical crest facets.
 	float sparkle = pow(max(0.0, n_world.y), 40.0) * smoothstep(0.6, 1.0, h);
-	col += vec3(1.0, 0.97, 0.9) * sparkle * 0.22 * distFade;
+	// S1-PASS22: crisper sunlit crest sparkle up close (reuses the capillary cam distance), easing off with range.
+	col += vec3(1.0, 0.97, 0.9) * sparkle * (0.22 + 0.10 * smoothstep(70.0, 20.0, camDist)) * distFade;
 	// Animated foam: shoreline band + wave-crest lace + rain stipple.
 	float foam_n = noise2(wp * 1.7 + vec2(t * 0.4, -t * 0.3));
 	float shore_foam = step(0.001, thickness) * (1.0 - smoothstep(0.0, foam_width, thickness)) * (0.6 + 0.4 * foam_n);
