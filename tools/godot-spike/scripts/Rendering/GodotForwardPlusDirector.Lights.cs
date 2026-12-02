@@ -92,7 +92,7 @@ namespace Zombera.GodotSpike
             if (_rearPool == null && _lamps.Length > 0 && _lamps[0] != null) {
                 _rearPool = new OmniLight3D { OmniRange = 38f, OmniAttenuation = 1.45f, LightEnergy = 4.6f, LightColor = new Color(1.0f, 0.80f, 0.52f), LightVolumetricFogEnergy = 0f, ShadowEnabled = false, Visible = false };
                 _lamps[0].GetParent().AddChild(_rearPool);
-                _frontPool = new OmniLight3D { OmniRange = 38f, OmniAttenuation = 1.45f, LightEnergy = 4.2f, LightColor = new Color(0.98f, 0.88f, 0.70f), LightVolumetricFogEnergy = 0f, ShadowEnabled = false, Visible = false };
+                _frontPool = new OmniLight3D { OmniRange = 24f, OmniAttenuation = 1.45f, LightEnergy = 3.2f, LightColor = new Color(1.0f, 0.72f, 0.42f), LightVolumetricFogEnergy = 0f, ShadowEnabled = false, Visible = false };
                 _lamps[0].GetParent().AddChild(_frontPool);
             }
             if (_rearPool != null) {
@@ -105,8 +105,11 @@ namespace Zombera.GodotSpike
                     var rp = focus - toCam * 16f;
                     var ry = (_ground?.Sample(rp.X, rp.Y) ?? 0f) + 4.4f;
                     _rearPool.Position = new Vector3(rp.X, ry, rp.Y);
-                    var fp = focus - toCam * 28f;
-                    var fy = (_ground?.Sample(fp.X, fp.Y) ?? 0f) + 4.4f;
+                    // R46-C3 #14: right-hand upper storefront curb (~32 m up-avenue, offset to the right lane edge)
+                    // warmly side-rims the nearest right-lane zombie rows so they separate from the darker rows behind.
+                    var fwd = -toCam;
+                    var fp = focus + fwd * 32f + new Vector2(-fwd.Y, fwd.X) * 7f;
+                    var fy = (_ground?.Sample(fp.X, fp.Y) ?? 0f) + 3.6f;
                     if (_frontPool != null) _frontPool.Position = new Vector3(fp.X, fy, fp.Y);
                 }
             }
