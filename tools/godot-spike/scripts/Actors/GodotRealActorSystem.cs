@@ -16,7 +16,11 @@ namespace Zombera.GodotSpike
         private readonly GodotVehiclePool _vehicles = new();
         private readonly GodotCharacterRigPool _characters = new();
         private readonly GodotWalkableSurfaceSampler _walkableSurface = new();
-        private readonly List<WorldSimBuildingMeta> _nearbyBuildingsScratch = new(8);
+        private readonly List<WorldSimBuildingMeta> _nearbyBuildingsScratch = new(32);
+        private readonly List<(float Cx, float Cz, float Hx, float Hz)> _sidewalkPropBoxes = new(128);
+        private MultiMeshInstance3D _sidewalkPropsNode;
+        private int _sidewalkPropScanTick;
+        private ulong _sidewalkPropSig;
         private Node3D _root;
         private ZomberaMain _host;
 
@@ -59,14 +63,17 @@ namespace Zombera.GodotSpike
                 frame.FocusZ = camXZ.Y;
             }
             _walkableSurface.SyncFromRoot(_host);
-            PushFrameActorsOutsideParkedVehicles(frame);
+            SyncSidewalkPropBoxes();
+            PushFrameActorsOutsideObstacles(frame);
             StageMarketCloseupSurvivor(frame);
             _characters.SyncAll(frame, terrain, _walkableSurface, _host?.WorldScene?.Buildings, timeSec, ExtraStressZombies);
             _vehicles.SyncCars(frame.Cars, terrain, _walkableSurface);
         }
 
-        private void PushFrameActorsOutsideParkedVehicles(GameSimFrame frame)
+        private void PushFrameActorsOutsideObstacles(GameSimFrame frame)
         {
+            var buildings = _host?.WorldScene?.Buildings;
+            GodotTier1CrowdPool.CollectNearbyBuildings(buildings, frame.FocusX, frame.FocusZ, 75f, _nearbyBuildingsScratch);
             if (frame.Player != null)
             {
                 var px = frame.Player.X; var pz = frame.Player.Z;
@@ -76,7 +83,15 @@ namespace Zombera.GodotSpike
                 for (var i = 0; i < frame.Pedestrians.Count; i++)
                 {
                     var p = frame.Pedestrians[i]; var wx = p.X; var wz = p.Z;
-                    if (_walkableSurface.ResolveParkedVehiclePushout(ref wx, ref wz)) { p.X = wx; p.Z = wz; }
+                    var moved = GodotTier1CrowdPool.TryPushOutsideBuildings(_nearbyBuildingsScratch, ref wx, ref wz, 2.05f, p.Id);
+                    if (ResolveSidewalkPropPushout(ref wx, ref wz))
+                    {
+                        moved = true;
+                        if (GodotTier1CrowdPool.TryPushOutsideBuildings(_nearbyBuildingsScratch, ref wx, ref wz, 2.00f, p.Id, 0.8f))
+                            ResolveSidewalkPropPushout(ref wx, ref wz);
+                    }
+                    if (_walkableSurface.ResolveParkedVehiclePushout(ref wx, ref wz)) moved = true;
+                    if (moved) { p.X = wx; p.Z = wz; }
                 }
             if (frame.Zombies != null)
                 for (var i = 0; i < frame.Zombies.Count; i++)
@@ -90,6 +105,65 @@ namespace Zombera.GodotSpike
                     var s = frame.Squad[i]; var wx = s.X; var wz = s.Z;
                     if (_walkableSurface.ResolveParkedVehiclePushout(ref wx, ref wz)) { s.X = wx; s.Z = wz; }
                 }
+        }
+
+        // Caches ShopSidewalkProps crate/cart/display footprints once per streetscape update so pedestrians never stand
+        // on MARKET's red-and-white produce crate/cart display in 05-combat-action (05 #10) or 02-street-closeup.
+        private void SyncSidewalkPropBoxes()
+        {
+            if (_host == null) return;
+            if (_sidewalkPropsNode == null || !GodotObject.IsInstanceValid(_sidewalkPropsNode) || _sidewalkPropsNode.Multimesh == null)
+            {
+                if (_sidewalkPropScanTick++ % 8 != 0 && _sidewalkPropScanTick > 2) return;
+                _sidewalkPropsNode = FindNamedMultiMesh(_host, "ShopSidewalkProps");
+                if (_sidewalkPropsNode?.Multimesh == null) return;
+            }
+            var mm = _sidewalkPropsNode.Multimesh;
+            var cnt = mm.VisibleInstanceCount >= 0 ? Math.Min(mm.VisibleInstanceCount, mm.InstanceCount) : mm.InstanceCount;
+            var sig = mm.GetRid().Id ^ ((ulong)(uint)cnt << 32);
+            if (sig == _sidewalkPropSig) return;
+            _sidewalkPropSig = sig;
+            _sidewalkPropBoxes.Clear();
+            var nXf = _sidewalkPropsNode.GlobalTransform;
+            var isId = nXf == Transform3D.Identity;
+            for (var i = 0; i < cnt; i++)
+            {
+                var xf = isId ? mm.GetInstanceTransform(i) : nXf * mm.GetInstanceTransform(i);
+                var hy = xf.Basis.Y.Length();
+                if (hy < 0.16f) continue;
+                var hx = (MathF.Abs(xf.Basis.X.X) + MathF.Abs(xf.Basis.Z.X)) * 0.5f + 0.55f;
+                var hz = (MathF.Abs(xf.Basis.X.Z) + MathF.Abs(xf.Basis.Z.Z)) * 0.5f + 0.55f;
+                _sidewalkPropBoxes.Add((xf.Origin.X, xf.Origin.Z, hx, hz));
+            }
+        }
+
+        private bool ResolveSidewalkPropPushout(ref float wx, ref float wz)
+        {
+            if (_sidewalkPropBoxes.Count == 0) return false;
+            var moved = false;
+            for (var pass = 0; pass < 3; pass++)
+            {
+                var hitAny = false;
+                for (var i = 0; i < _sidewalkPropBoxes.Count; i++)
+                {
+                    var b = _sidewalkPropBoxes[i];
+                    var dx = wx - b.Cx; var dz = wz - b.Cz;
+                    if (MathF.Abs(dx) >= b.Hx || MathF.Abs(dz) >= b.Hz) continue;
+                    var penX = b.Hx - MathF.Abs(dx); var penZ = b.Hz - MathF.Abs(dz);
+                    if (penX <= penZ) wx += (dx >= 0f ? 1f : -1f) * (penX + 0.45f);
+                    else wz += (dz >= 0f ? 1f : -1f) * (penZ + 0.45f);
+                    hitAny = true; moved = true;
+                }
+                if (!hitAny) break;
+            }
+            return moved;
+        }
+
+        private static MultiMeshInstance3D FindNamedMultiMesh(Node node, string name)
+        {
+            if (node is MultiMeshInstance3D mmi && mmi.Name.ToString().Equals(name, StringComparison.OrdinalIgnoreCase)) return mmi;
+            for (var i = 0; i < node.GetChildCount(); i++) { var f = FindNamedMultiMesh(node.GetChild(i), name); if (f != null) return f; }
+            return null;
         }
 
         // Ensures calm close-up storefront framing (02-street-closeup) always shows a grounded survivor beside
@@ -121,6 +195,7 @@ namespace Zombera.GodotSpike
                 GodotTier1CrowdPool.CollectNearbyBuildings(nearby, px, pz, 24f, _nearbyBuildingsScratch);
                 GodotTier1CrowdPool.TryPushOutsideBuildings(_nearbyBuildingsScratch, ref px, ref pz, 0.75f, 1);
             }
+            ResolveSidewalkPropPushout(ref px, ref pz);
             _walkableSurface.ResolveParkedVehiclePushout(ref px, ref pz);
             var lookX = -fx * 0.55f - sx * 0.83f; var lookZ = -fz * 0.55f - sz * 0.83f;
             frame.Player.X = px;

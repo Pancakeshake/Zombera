@@ -17,8 +17,8 @@ namespace Zombera.GodotSpike
         private static readonly Color CounterSlate = new(0.24f, 0.27f, 0.31f), GondolaSteel = new(0.29f, 0.314f, 0.345f), MetalDark = new(0.20f, 0.22f, 0.25f), SteelTrim = new(0.38f, 0.42f, 0.46f);
         private static readonly Color EntryMatCharcoal = new(0.14f, 0.14f, 0.15f), TerrazzoBase = new(0.32f, 0.31f, 0.29f);
         private static readonly Color TerrazzoLight = new(0.52f, 0.51f, 0.48f), TerrazzoMid = new(0.46f, 0.45f, 0.43f);
-        private static readonly Color CorridorSlate = new(0.29f, 0.31f, 0.35f), BaseboardDark = new(0.17f, 0.18f, 0.20f);
-        private static readonly Color OfficeCarpetBlue = new(0.24f, 0.30f, 0.38f), StorageConcrete = new(0.32f, 0.33f, 0.32f), RestroomTileBlue = new(0.30f, 0.39f, 0.43f);
+        private static readonly Color CorridorSlate = new(0.32f, 0.34f, 0.38f), BaseboardDark = new(0.36f, 0.35f, 0.33f);
+        private static readonly Color OfficeCarpetBlue = new(0.24f, 0.30f, 0.38f), StorageConcrete = new(0.46f, 0.45f, 0.42f), RestroomTileBlue = new(0.30f, 0.39f, 0.43f);
         private static readonly Color SofaCharcoal = new(0.20f, 0.24f, 0.30f), CushionLinen = new(0.64f, 0.59f, 0.52f), LinenWhite = new(0.62f, 0.54f, 0.44f);
         private static readonly Color DuvetNavy = new(0.18f, 0.27f, 0.39f), CoolerGlass = new(0.18f, 0.28f, 0.36f);
         private static readonly Color ScreenDark = new(0.10f, 0.13f, 0.18f), StockOlive = new(0.28f, 0.32f, 0.24f), CardboardTan = new(0.45f, 0.36f, 0.25f);

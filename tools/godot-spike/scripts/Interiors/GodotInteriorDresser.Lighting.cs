@@ -39,16 +39,17 @@ namespace Zombera.GodotSpike
             };
             _interiorsRoot.AddChild(_roofShadowProxy);
 
-            // 6 shadowless warm indirect-daylight bounce lights: 0..2 lift the neighbor-shadowed front row (04 #8),
-            // 3..4 fill shaded central/rear rooms, and 5 keeps the sunlit side at low fill so tiles never blow out.
+            // 6 shadowless warm indirect-daylight bounce lights: 0..2 sit low (y=1.05m) right along the neighbor-shadowed
+            // front row (04 #8) to lift deep cast shadow without spilling onto sunlit tiles, 3..4 fill shaded interior rooms,
+            // and 5 keeps the sunlit side at low 0.22 fill so sunlit tiles never clip or blow out.
             var lightSpecs = new (string Name, Color Col, float Energy, float Range, float Atten)[]
             {
-                ("CutawayShadowBounceLeft",  new Color(1.00f, 0.96f, 0.90f), 1.85f, 6.8f, 1.12f),
-                ("CutawayShadowBounceMid",   new Color(1.00f, 0.96f, 0.90f), 1.75f, 6.6f, 1.12f),
-                ("CutawayShadowBounceRight", new Color(1.00f, 0.96f, 0.90f), 1.85f, 6.8f, 1.12f),
+                ("CutawayShadowBounceLeft",  new Color(1.00f, 0.96f, 0.90f), 3.60f, 7.2f, 0.85f),
+                ("CutawayShadowBounceMid",   new Color(1.00f, 0.96f, 0.90f), 3.40f, 7.0f, 0.85f),
+                ("CutawayShadowBounceRight", new Color(1.00f, 0.96f, 0.90f), 3.70f, 7.4f, 0.85f),
                 ("CutawayRearOfficeBounce",  new Color(1.00f, 0.95f, 0.88f), 1.35f, 6.4f, 1.35f),
-                ("CutawayRetailAisleBounce", new Color(1.00f, 0.95f, 0.88f), 1.25f, 6.4f, 1.35f),
-                ("CutawaySunlitSoftFill",    new Color(1.00f, 0.95f, 0.88f), 0.35f, 5.8f, 1.50f)
+                ("CutawayRetailAisleBounce", new Color(1.00f, 0.95f, 0.88f), 1.15f, 6.2f, 1.38f),
+                ("CutawaySunlitSoftFill",    new Color(1.00f, 0.95f, 0.88f), 0.22f, 5.4f, 1.55f)
             };
 
             for (var i = 0; i < _indoorLights.Length; i++)
@@ -172,22 +173,23 @@ namespace Zombera.GodotSpike
             _roofShadowProxy.Visible = true;
 
             var ceilY = _activeFloorDeckRelY + CutawayCeilingLightHeightM;
+            var bounceY = _activeFloorDeckRelY + 1.05f;
             // Align indirect bounce lights to the real up-sun neighbor-shadowed row (+sun.Basis.Z horizontally)
-            // so deep neighbor shadows on front-row rooms lift cleanly while sunlit tiles stay crisp (04 #8).
+            // positioned low (1.05m) right inside the shadowed perimeter wall so floor-to-wall corners read clearly (04 #8).
             var upSunLocal = ResolveUpSunLocalXZ(bRot);
             var alongLocal = new Vector3(-upSunLocal.Z, 0f, upSunLocal.X);
             var spanU = MathF.Abs(upSunLocal.X) * w + MathF.Abs(upSunLocal.Z) * d;
             var spanV = MathF.Abs(alongLocal.X) * w + MathF.Abs(alongLocal.Z) * d;
-            var limX = w * 0.44f; var limZ = d * 0.44f;
-            Vector3 PlaceLight(Vector3 xz) => new(Math.Clamp(xz.X, -limX, limX), ceilY, Math.Clamp(xz.Z, -limZ, limZ));
+            var limX = w * 0.45f; var limZ = d * 0.45f;
+            Vector3 PlaceLight(Vector3 xz, float y) => new(Math.Clamp(xz.X, -limX, limX), y, Math.Clamp(xz.Z, -limZ, limZ));
             var offsets = new[]
             {
-                PlaceLight(upSunLocal * (spanU * 0.39f) - alongLocal * (spanV * 0.28f)),
-                PlaceLight(upSunLocal * (spanU * 0.40f)),
-                PlaceLight(upSunLocal * (spanU * 0.39f) + alongLocal * (spanV * 0.28f)),
-                PlaceLight(-upSunLocal * (spanU * 0.14f) - alongLocal * (spanV * 0.22f)),
-                PlaceLight(-upSunLocal * (spanU * 0.08f) + alongLocal * (spanV * 0.22f)),
-                PlaceLight(-upSunLocal * (spanU * 0.30f))
+                PlaceLight(upSunLocal * (spanU * 0.43f) - alongLocal * (spanV * 0.33f), bounceY),
+                PlaceLight(upSunLocal * (spanU * 0.43f), bounceY),
+                PlaceLight(upSunLocal * (spanU * 0.43f) + alongLocal * (spanV * 0.33f), bounceY),
+                PlaceLight(-upSunLocal * (spanU * 0.14f) - alongLocal * (spanV * 0.22f), ceilY),
+                PlaceLight(-upSunLocal * (spanU * 0.08f) + alongLocal * (spanV * 0.22f), ceilY),
+                PlaceLight(-upSunLocal * (spanU * 0.32f), ceilY)
             };
             for (var i = 0; i < _indoorLights.Length; i++)
             {

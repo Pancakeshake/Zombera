@@ -54,17 +54,18 @@ namespace Zombera.GodotSpike
             new(4.8f, 11.2f)
         };
 
-        // 8 staggered alternating-lane wave pockets spanning the FULL 66 m visible avenue (-22..+44 m along=(0.34,0.94))
-        // doubling corridor area to ~950 m^2 (~3.65 m^2/zombie) so all 260 zombies keep unmistakable individual silhouettes (08 #14).
+        // 10 staggered alternating-lane wave pockets spanning the FULL 72 m true boulevard centerline (-18..+54 m)
+        // evenly across BOTH travel lanes (across=-4.8..+4.8 m) so upper-avenue zombies below the yellow van never knot (08 #14).
         private static readonly Vector2[] AvenueHordePockets =
         {
-            new(-20.0f, -3.8f), new(-12.5f,  3.4f),
-            new( -4.5f, -4.4f), new(  4.0f,  3.0f),
-            new( 13.0f, -4.0f), new( 22.0f,  3.2f),
-            new( 31.5f, -3.6f), new( 41.0f,  3.0f)
+            new(-16.5f, -3.6f), new(-10.5f,  3.6f),
+            new( -3.5f, -4.4f), new(  3.5f,  4.0f),
+            new( 11.5f, -4.2f), new( 16.5f,  4.4f),
+            new( 24.5f, -4.0f), new( 30.5f,  4.6f),
+            new( 39.5f, -3.4f), new( 49.0f,  3.8f)
         };
 
-        // Compact non-piercing poses (no wide forward/lateral arm reach) preferred when any neighbor is within 1.85 m.
+        // Compact non-piercing poses (no wide forward/lateral arm reach) preferred when any neighbor is close.
         private static readonly int[] CompactZombieVariants = { 1, 2, 3, 4, 7, 8 };
         private readonly float[] _hordeX = new float[MaxTier1Zombies];
         private readonly float[] _hordeZ = new float[MaxTier1Zombies];
@@ -147,13 +148,15 @@ namespace Zombera.GodotSpike
 
         private static void ComputeOrganicHordeSlot(
             int k, int total, float focusX, float focusZ, float timeSec,
-            List<WorldSimBuildingMeta> nearbyBuildings, out float wx, out float wz, out float yaw)
+            List<WorldSimBuildingMeta> nearbyBuildings, out float wx, out float wz, out float yaw,
+            float alongX = 0.07f, float alongZ = 0.997f)
         {
             // Re-hash up to 5 times if a candidate lands inside a building footprint so zombies
             // scatter naturally into the open street center instead of lining up along a wall edge!
             wx = focusX; wz = focusZ;
             var hasBldgs = nearbyBuildings != null && nearbyBuildings.Count > 0;
             var useAvenueWave = total >= 100;
+            var acrossX = -alongZ; var acrossZ = alongX;
             for (var attempt = 0; attempt < 5; attempt++)
             {
                 var seed = k * 37 + attempt * 1013 + 11;
@@ -165,12 +168,12 @@ namespace Zombera.GodotSpike
 
                 if (useAvenueWave)
                 {
-                    var pocket = AvenueHordePockets[(int)(HashU(seed + 3) % (uint)AvenueHordePockets.Length)];
-                    var r = MathF.Sqrt(0.20f + u1 * 0.80f);
-                    var along = pocket.X * shrink + MathF.Cos(ang) * (r * 6.8f * shrink + drift);
-                    var across = pocket.Y * shrink + MathF.Sin(ang) * (r * 5.2f * shrink + drift * 0.5f);
-                    wx = focusX + 0.34f * along + 0.94f * across;
-                    wz = focusZ + 0.94f * along - 0.34f * across;
+                    var pocket = AvenueHordePockets[k % AvenueHordePockets.Length];
+                    var r = MathF.Sqrt(0.22f + u1 * 0.78f);
+                    var along = pocket.X * shrink + MathF.Cos(ang) * (r * 6.2f * shrink + drift);
+                    var across = pocket.Y * shrink + MathF.Sin(ang) * (r * 4.4f * shrink + drift * 0.4f);
+                    wx = focusX + alongX * along + acrossX * across;
+                    wz = focusZ + alongZ * along + acrossZ * across;
                 }
                 else
                 {
@@ -279,13 +282,28 @@ namespace Zombera.GodotSpike
             return moved;
         }
 
+        private static void ResolveBoulevardAlongAxis(GodotWalkableSurfaceSampler surface, float focusX, float focusZ, out float alongX, out float alongZ)
+        {
+            // True boulevard axis from nearest straight curb-parked vehicle (ignoring ~25 deg angled delivery vans), oriented upstreet.
+            alongX = 0.10f; alongZ = 0.995f;
+            if (surface == null || !surface.TryFindNearestParkedVehicle(focusX, focusZ, 34f, preferVan: false, out var car)) return;
+            var len = MathF.Sqrt(car.FwdX * car.FwdX + car.FwdZ * car.FwdZ);
+            if (len < 1e-4f) return;
+            var fx = car.FwdX / len; var fz = car.FwdZ / len;
+            var align = fx * 0.10f + fz * 0.995f;
+            if (MathF.Abs(align) < 0.95f) return;
+            var sign = align >= 0f ? 1f : -1f;
+            alongX = fx * sign; alongZ = fz * sign;
+        }
+
         private void PrepareSeparatedHordeSlots(
             int count, float focusX, float focusZ, WorldTerrainSampler terrain, GodotWalkableSurfaceSampler surface, float timeSec)
         {
+            ResolveBoulevardAlongAxis(surface, focusX, focusZ, out var alongX, out var alongZ);
             for (var k = 0; k < count; k++)
             {
                 var id = 20000 + k;
-                ComputeOrganicHordeSlot(k, count, focusX, focusZ, timeSec, _nearbyBuildings, out var wx, out var wz, out var yaw);
+                ComputeOrganicHordeSlot(k, count, focusX, focusZ, timeSec, _nearbyBuildings, out var wx, out var wz, out var yaw, alongX, alongZ);
                 yaw += (Hash01(id * 23 + 7) - 0.5f) * 0.90f;
                 surface?.TryNudgeOffElevatedPaint(terrain, _nearbyBuildings, null, 0, ref wx, ref wz, focusX, focusZ, 0f, 0.055f);
                 if (surface != null && surface.ResolveParkedVehiclePushout(ref wx, ref wz))
@@ -297,43 +315,48 @@ namespace Zombera.GodotSpike
                 _hordeX[k] = wx; _hordeZ[k] = wz; _hordeYaw[k] = yaw;
             }
 
-            // 6 symmetric pairwise relaxation passes (1.58 -> 1.42 m) interleaved with parked-vehicle/building clearance
-            // so all 260 zombies keep unmistakable individual silhouettes across the entire 66 m avenue (08 #14).
-            ReadOnlySpan<float> passSeps = stackalloc float[] { 1.58f, 1.54f, 1.50f, 1.48f, 1.45f, 1.42f };
-            for (var pass = 0; pass < passSeps.Length; pass++)
+            // 8 zero-GC pairwise relaxation passes with distance-aware upper-avenue separation boost (1.85..2.05 m for
+            // along > +10 m below the yellow van; 1.44..1.58 m near/mid) interleaved with vehicle/building clearance (08 #14).
+            ReadOnlySpan<float> nearSeps = stackalloc float[] { 1.58f, 1.54f, 1.52f, 1.50f, 1.48f, 1.46f, 1.44f, 1.42f };
+            ReadOnlySpan<float> upperSeps = stackalloc float[] { 2.05f, 2.02f, 1.98f, 1.95f, 1.92f, 1.90f, 1.88f, 1.85f };
+            for (var pass = 0; pass < nearSeps.Length; pass++)
             {
-                RelaxPairwiseZombieSeparation(count, passSeps[pass]);
+                RelaxPairwiseZombieSeparation(count, focusX, focusZ, alongX, alongZ, nearSeps[pass], upperSeps[pass]);
                 EnforceHordeObstacles(count, surface);
             }
-            RelaxPairwiseZombieSeparation(count, 1.38f);
+            RelaxPairwiseZombieSeparation(count, focusX, focusZ, alongX, alongZ, 1.38f, 1.82f);
             EnforceHordeObstacles(count, surface);
 
             var fgCount = 0;
             for (var k = 0; k < count; k++)
             {
                 var wx = _hordeX[k]; var wz = _hordeZ[k];
+                var along = (wx - focusX) * alongX + (wz - focusZ) * alongZ;
                 var preferred = PickVariantIndex(20000 + k, wx, wz);
-                var compactOnly = HasCloseNeighbor(k, count, 1.85f);
+                var compactOnly = HasCloseNeighbor(k, count, along > 10f ? 2.10f : 1.85f);
                 var variant = PickHordeCrowdVariant(preferred, wx, wz, fgCount, compactOnly);
                 _hordeVar[k] = variant;
                 if (fgCount < MaxForegroundTracked) { _fgPos[fgCount] = new Vector2(wx, wz); _fgVar[fgCount] = variant; fgCount++; }
             }
         }
 
-        private void RelaxPairwiseZombieSeparation(int count, float minSep)
+        private void RelaxPairwiseZombieSeparation(
+            int count, float focusX, float focusZ, float alongX, float alongZ, float nearSep, float upperSep)
         {
-            var minSepSq = minSep * minSep;
+            var maxSep = MathF.Max(nearSep, upperSep);
             for (var i = 0; i < count; i++)
             {
                 var xi = _hordeX[i]; var zi = _hordeZ[i];
+                var upperI = ((xi - focusX) * alongX + (zi - focusZ) * alongZ) > 10f;
                 for (var j = i + 1; j < count; j++)
                 {
                     var dx = xi - _hordeX[j];
-                    if (MathF.Abs(dx) >= minSep) continue;
+                    if (MathF.Abs(dx) >= maxSep) continue;
                     var dz = zi - _hordeZ[j];
-                    if (MathF.Abs(dz) >= minSep) continue;
+                    if (MathF.Abs(dz) >= maxSep) continue;
+                    var minSep = (upperI || ((_hordeX[j] - focusX) * alongX + (_hordeZ[j] - focusZ) * alongZ) > 10f) ? upperSep : nearSep;
                     var dSq = dx * dx + dz * dz;
-                    if (dSq >= minSepSq) continue;
+                    if (dSq >= minSep * minSep) continue;
 
                     float nx, nz, dist;
                     if (dSq > 1e-4f) { dist = MathF.Sqrt(dSq); nx = dx / dist; nz = dz / dist; }
