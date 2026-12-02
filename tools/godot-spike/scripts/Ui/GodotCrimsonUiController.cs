@@ -99,6 +99,7 @@ namespace Zombera.GodotSpike
             _root.SetAnchorsPreset(Control.LayoutPreset.FullRect); _layer.AddChild(_root);
 
             BuildFlushTopBar(_root);
+            BuildWeaponDock(_root);
             BuildPanelsHost(_root);
             BuildBottomDeck(_root);
             InitFieldManualOverlay(parent);
@@ -223,8 +224,6 @@ namespace Zombera.GodotSpike
         private void BuildTopCenterCluster(HBoxContainer row)
         {
             row.AddChild(MakeExpandSpacer());
-            var hot = new HBoxContainer(); hot.AddThemeConstantOverride("separation", 3);
-            FillHotbar(hot, _hotbarBtns, 26); row.AddChild(hot);
 
             _statusLbl = CT.MakeLabel("HP 100% · Healthy", 11, CT.Bone);
             _statusLbl.ClipText = true; _statusLbl.CustomMinimumSize = new Vector2(210f, 0f);
@@ -320,7 +319,7 @@ namespace Zombera.GodotSpike
         private void RefreshPortraitCardsStatic()
         {
             var count = Math.Clamp(_config?.Household?.Count ?? 1, 1, MaxRosterCards);
-            for (var i = 0; i < 4; i++)
+            for (var i = 0; i < MaxRosterCards; i++)
             {
                 var c = _cards[i]; if (c == null) continue;
                 c.Card.Visible = i < count; if (i >= count) continue;
@@ -448,13 +447,30 @@ namespace Zombera.GodotSpike
             for (var i = 0; i < 5; i++)
             {
                 var txt = items != null && i < items.Count ? $"[{i + 1}] {items[i].DisplayName}" : DefaultHotbar[i];
-                if (_hotbarBtns[i] != null && _hotbarBtns[i].Text != txt) _hotbarBtns[i].Text = txt;
+                if (_hotbarBtns[i] != null && _hotbarBtns[i].Text != txt) { _hotbarBtns[i].Text = txt; _hotbarBtns[i].Icon = ResolveSlotIcon(txt); }
             }
         }
 
-        private void FillHotbar(HBoxContainer strip, Button[] dst, int minH)
+        private void BuildWeaponDock(Control root)
         {
-            for (var i = 0; i < 5; i++) { var idx = i; var b = CT.MakeCompactButton(DefaultHotbar[i], i == 0, 11, minH); b.Pressed += () => HotbarSlotSelected?.Invoke(idx); strip.AddChild(b); dst[i] = b; }
+            var dock = new VBoxContainer { Name = "WeaponDock", Position = new Vector2(8f, 56f) };
+            dock.AddThemeConstantOverride("separation", 4);
+            root.AddChild(dock);
+            for (var i = 0; i < 5; i++) { var idx = i; var b = MakeWeaponSlot(DefaultHotbar[i], i == _selectedSlot); b.Pressed += () => HotbarSlotSelected?.Invoke(idx); dock.AddChild(b); _hotbarBtns[i] = b; }
+        }
+
+        private Button MakeWeaponSlot(string label, bool selected)
+        {
+            var b = new Button { Text = label, ClipText = true, CustomMinimumSize = new Vector2(52f, 48f), ExpandIcon = true, Icon = ResolveSlotIcon(label) };
+            b.AddThemeFontSizeOverride("font_size", 10);
+            b.AddThemeStyleboxOverride("normal", CT.MakeBox(CT.PanelDeep, selected ? CT.CrimsonBright : CT.Hairline, selected ? 2 : 1, 4, 4, 4));
+            return b;
+        }
+
+        private Texture2D ResolveSlotIcon(string label)
+        {
+            var name = label.Length > 4 ? label.Substring(4) : label;
+            return _liveHost?.ArtAndPortraits?.ItemPreviews.GetItemIcon(name, 40);
         }
 
         private static HBoxContainer MakeFullRow(Control p, int sep) { var r = new HBoxContainer(); r.SetAnchorsPreset(Control.LayoutPreset.FullRect); r.AddThemeConstantOverride("separation", sep); p.AddChild(r); return r; }

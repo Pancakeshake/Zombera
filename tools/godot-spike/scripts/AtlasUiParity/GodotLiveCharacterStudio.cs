@@ -61,7 +61,7 @@ namespace Zombera.GodotSpike.AtlasUiParity
         }
 
         public static Color ResolveSkinColor(GodotSurvivorDraft d) =>
-            SkinPalette[Math.Abs(d?.SkinTintIdx ?? 1) % SkinPalette.Length];
+            SkinPalette[Math.Abs(d?.SkinTintIdx ?? 1) % SkinPalette.Length].Darkened(0.16f);
 
         public static Color ResolveHairColor(GodotSurvivorDraft d) =>
             GodotCharacterCreatorBridge.ParseHexOrDefault(d?.HairColorHex, HairPalette[Math.Abs(d?.HairTintIdx ?? 0) % HairPalette.Length]);
@@ -139,7 +139,7 @@ namespace Zombera.GodotSpike.AtlasUiParity
 
         internal static void FrameHeadshotCamera(Camera3D cam, float headY)
         {
-            var eye = new Vector3(0.09f, headY + 0.01f, 0.60f);
+            var eye = new Vector3(0.09f, headY + 0.01f, 0.66f);
             cam.Transform = new Transform3D(Basis.LookingAt((new Vector3(0f, headY - 0.03f, 0f) - eye).Normalized(), Vector3.Up), eye);
         }
 
@@ -149,9 +149,9 @@ namespace Zombera.GodotSpike.AtlasUiParity
             {
                 BackgroundMode = Godot.Environment.BGMode.Color, BackgroundColor = bgColor,
                 AmbientLightSource = Godot.Environment.AmbientSource.Color, AmbientLightColor = new Color(0.36f, 0.38f, 0.44f),
-                AmbientLightEnergy = 0.72f, TonemapMode = Godot.Environment.ToneMapper.Aces
+                AmbientLightEnergy = 0.42f, TonemapMode = Godot.Environment.ToneMapper.Aces
             }});
-            AddDirLight(root, new(1.0f, 0.94f, 0.86f), 1.65f, new(-0.52f, -0.45f, -0.72f));
+            AddDirLight(root, new(1.0f, 0.94f, 0.86f), 0.88f, new(-0.52f, -0.45f, -0.72f));
             AddDirLight(root, new(0.68f, 0.78f, 0.96f), 0.62f, new(0.65f, -0.18f, -0.74f));
             AddDirLight(root, new(0.92f, 0.24f, 0.28f), 0.98f, new(0.68f, 0.14f, 0.72f));
         }
@@ -197,7 +197,7 @@ namespace Zombera.GodotSpike.AtlasUiParity
         {
             if (node is MeshInstance3D mi && mi.Mesh != null && !mi.Name.ToString().StartsWith("G_", StringComparison.OrdinalIgnoreCase))
             {
-                var mat = Mat(skin, 0.70f);
+                var mat = Mat(skin, 0.72f);
                 for (var s = 0; s < mi.Mesh.GetSurfaceCount(); s++) mi.SetSurfaceOverrideMaterial(s, mat);
             }
             for (var i = 0; i < node.GetChildCount(); i++) ApplySkinTone(node.GetChild(i), skin);
