@@ -118,6 +118,7 @@ namespace Zombera.GodotSpike
             EmitApronJointBand(joints, uMin, uMax, rU0, rU1, vLand, vRamp, lift0, lift0, rotU, rotV);
             EmitApronJointBand(joints, uMin, uMax, rU0, rU1, vRamp, vEnd, lift0, lift1, rotU, rotV);
             AddBoxMultiMesh("CornerShopWalkJoints", joints, jointMat, false);
+            EmitRoadFacingCornerStrip(uMin, uMax, vRamp, vEnd, lift1, rotU, rotV);
             // R42-C4 #6: the outermost slab column bordering the grass read faint — carry both
             // longitudinal and transverse grooves right out to the grass edge in a bolder slate band.
             var edgeJoints = new List<Transform3D>(24);
@@ -125,6 +126,23 @@ namespace Zombera.GodotSpike
             EmitOuterApronEdge(edgeJoints, uMax, vRamp, vEnd, lift0, lift1, rotU, rotV);
             var edgeMat = new StandardMaterial3D { AlbedoColor = new Color(0.36f, 0.35f, 0.33f).SrgbToLinear(), Roughness = 0.96f };
             AddBoxMultiMesh("CornerShopWalkEdgeJoints", edgeJoints, edgeMat, false);
+        }
+
+        // R43-C4 #7: the road-facing corner slab strip (far lower-right, beside the curb & grass) read pale —
+        // carry a bolder dark-slate groove grid right out to BOTH the curb (vEnd) and grass (uMax) edges so the
+        // square paving grid stays crisp and uniform across the whole perimeter strip, not only mid-forecourt.
+        private void EmitRoadFacingCornerStrip(
+            float uMin, float uMax, float vRamp, float vEnd, float lift1, float rotU, float rotV)
+        {
+            var joints = new List<Transform3D>(24);
+            float v0 = MathF.Max(vRamp, vEnd - 1.8f);
+            float spanV = MathF.Max(0.5f, vEnd - v0);
+            for (float u = uMin + 0.5f; u < uMax; u += 2.4f)
+                AppendSlopedJointLine(joints, u, v0 + 0.08f, vEnd - 0.04f, lift1, lift1, v0, spanV, rotV, 0.024f, 0.09f);
+            AppendSlopedJointLine(joints, uMax, v0 + 0.08f, vEnd - 0.04f, lift1, lift1, v0, spanV, rotV, 0.024f, 0.09f);
+            AppendTransverseJointLine(joints, uMin + 0.05f, uMax, vEnd - 0.12f, lift1 + 0.024f, rotU, 0.09f);
+            var mat = new StandardMaterial3D { AlbedoColor = new Color(0.32f, 0.31f, 0.29f).SrgbToLinear(), Roughness = 0.96f };
+            AddBoxMultiMesh("CornerShopRoadEdgeJoints", joints, mat, false);
         }
 
         // Outermost paving-slab strip bordering the grass: a longitudinal groove right at the grass
@@ -227,7 +245,7 @@ namespace Zombera.GodotSpike
         }
 
         private void AppendSlopedJointLine(
-            List<Transform3D> dst, float u, float vStart, float vEnd, float lift0, float lift1, float vOrigin, float spanV, float rotV, float extraLift = 0.012f)
+            List<Transform3D> dst, float u, float vStart, float vEnd, float lift0, float lift1, float vOrigin, float spanV, float rotV, float extraLift = 0.012f, float width = 0.13f)
         {
             // >=4 terrain-following ~0.35 m segments so flat joint boxes hug the conformed slab edge-to-edge (no mid-slab clip/break).
             int segs = Math.Max(4, (int)MathF.Ceiling((vEnd - vStart) / 0.35f));
@@ -243,7 +261,7 @@ namespace Zombera.GodotSpike
                 // Sample the slab at both endpoints and sit on the higher one so no flat segment dips under the sloped apron.
                 float yTop = MathF.Max(_ground.Sample(pa.X, pa.Y), _ground.Sample(pb.X, pb.Y)) + lift;
                 dst.Add(new Transform3D(
-                    new Basis(Vector3.Up, rotV) * Basis.FromScale(new Vector3(0.13f, 0.016f, segLen + 0.04f)),
+                    new Basis(Vector3.Up, rotV) * Basis.FromScale(new Vector3(width, 0.016f, segLen + 0.04f)),
                     new Vector3(pm.X, yTop, pm.Y)));
             }
         }
@@ -251,7 +269,7 @@ namespace Zombera.GodotSpike
         // Transverse cross-joint subdivided into ~0.35 m terrain-following segments, each sitting on the higher
         // of its two endpoints (same +14 mm lift / 0.13 m width as the longitudinal joints) so a convex slab
         // crest never swallows the joint ends mid-slab — the joint runs crisp to both slab edges.
-        private void AppendTransverseJointLine(List<Transform3D> dst, float uA, float uB, float v, float lift, float rotU)
+        private void AppendTransverseJointLine(List<Transform3D> dst, float uA, float uB, float v, float lift, float rotU, float width = 0.13f)
         {
             int segs = Math.Max(3, (int)MathF.Ceiling((uB - uA) / 0.35f));
             float segLen = (uB - uA) / segs;
@@ -262,7 +280,7 @@ namespace Zombera.GodotSpike
                 var pm = _carparkOrigin + _carparkAxisU * (uA + (s + 0.5f) * segLen) + _carparkAxisV * v;
                 float yTop = MathF.Max(_ground.Sample(pa.X, pa.Y), _ground.Sample(pb.X, pb.Y)) + lift;
                 dst.Add(new Transform3D(
-                    new Basis(Vector3.Up, rotU) * Basis.FromScale(new Vector3(0.13f, 0.016f, segLen + 0.04f)),
+                    new Basis(Vector3.Up, rotU) * Basis.FromScale(new Vector3(width, 0.016f, segLen + 0.04f)),
                     new Vector3(pm.X, yTop, pm.Y)));
             }
         }
