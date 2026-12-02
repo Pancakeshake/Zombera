@@ -313,7 +313,7 @@ namespace Zombera.GodotSpike
             var id = family + (1 + (int)(Hash2(x, z) * 5f) % 5);
             if (_protoByKey.TryGetValue(id, out var cached)) return cached;
             var mesh = LoadMergedGlb(Path.Combine(_vehiclesDir ?? "", id + ".glb"));
-            return _protoByKey[id] = mesh == null ? -1 : AddProto(new ProtoMesh { Name = id, Mesh = mesh, VisibleM = 650f, BaseH = 1.5f });
+            return _protoByKey[id] = mesh == null ? -1 : AddProto(new ProtoMesh { Name = id, Mesh = mesh, VisibleM = 900f, BaseH = 1.5f });
         }
 
         private static ArrayMesh LoadMergedGlb(string path)
