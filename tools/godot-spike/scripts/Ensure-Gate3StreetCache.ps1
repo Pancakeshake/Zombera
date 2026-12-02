@@ -1,7 +1,7 @@
 ﻿<#
 .SYNOPSIS
   Idempotent Gate 3 integrated-branch ZSTR1 Streetscape + ZSHP1 Shopfront Binary Disk Cache + EXP-075/076/077 Fast-Miss
-  patcher. Applied ONLY on godot/integrated-gate3 right after Track A merge (Windows PowerShell 5.1 compatible).
+  patcher with balanced-brace normalized SHA256 body-hash drift detection (Windows PowerShell 5.1 compatible).
 #>
 [CmdletBinding()]
 param([Parameter(Mandatory = $true)][string]$WorktreeDir, [switch]$NoCommit)
@@ -10,31 +10,45 @@ $ErrorActionPreference = 'Stop'
 $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
 $changed = New-Object System.Collections.ArrayList
 
+function Get-MethodBodySha16([string]$txt, [string]$name) {
+    $m = [regex]::Match($txt, "private void $name\s*\("); if (-not $m.Success) { return '' }
+    $i = $txt.IndexOf('{', $m.Index + $m.Length); if ($i -lt 0) { return '' }
+    $d = 0; $end = $i
+    for ($p = $i; $p -lt $txt.Length; $p++) { if ($txt[$p] -eq '{') { $d++ } elseif ($txt[$p] -eq '}') { $d--; if ($d -eq 0) { $end = $p; break } } }
+    $body = [regex]::Replace([regex]::Replace($txt.Substring($m.Index, $end - $m.Index + 1), '/\*[\s\S]*?\*/', ''), '//[^\r\n]*', '')
+    $sha = [System.Security.Cryptography.SHA256]::Create()
+    try { return ([BitConverter]::ToString($sha.ComputeHash([System.Text.Encoding]::UTF8.GetBytes(([regex]::Replace($body, '\s+', ' ')).Trim()))).Replace('-','').ToLowerInvariant()).Substring(0, 16) } finally { $sha.Dispose() }
+}
+
 $dresserRel = 'tools/godot-spike/scripts/World/GodotStreetscapeDresser.cs'
 $partialRel = 'tools/godot-spike/scripts/World/GodotStreetscapeDresser.DiskCache.cs'
 $tmplFull = Join-Path $PSScriptRoot 'WorldCache\GodotStreetscapeDresser.DiskCache.cs.tmpl'
 $dresserFull = Join-Path $WorktreeDir ($dresserRel -replace '/', '\')
 $partialFull = Join-Path $WorktreeDir ($partialRel -replace '/', '\')
-$linesFull = Join-Path $WorktreeDir 'tools\godot-spike\scripts\World\GodotStreetscapeDresser.Lines.cs'
-$shopFull = Join-Path $WorktreeDir 'tools\godot-spike\scripts\World\GodotStreetscapeDresser.Shopfronts.cs'
+$worldDir = Join-Path $WorktreeDir 'tools\godot-spike\scripts\World'
+$linesFull = Join-Path $worldDir 'GodotStreetscapeDresser.Lines.cs'
+$shopFull = Join-Path $worldDir 'GodotStreetscapeDresser.Shopfronts.cs'
+$mktFull = Join-Path $worldDir 'GodotStreetscapeDresser.Shopfronts.MarketStock.cs'
+$loadFull = Join-Path $worldDir 'GodotStreetscapeDresser.Load.cs'
 $wildcardStreetHashPatched = $false; $scopedStreetHashPatched = $false; $streetFastMissPatched = $false
-$streetParallelVegFencePatched = $false; $shopfrontFastCachePatched = $false; $shopfrontFastColdMissEnabled = $false
+$streetParallelVegFencePatched = $false; $shopfrontFastCachePatched = $false
+$shopfrontFastColdMissEnabled = $false; $wildVegFastEnabled = $false; $roadStepBodyDrift = $false; $wildTreeBodyDrift = $false
 
 if ((Test-Path -LiteralPath $dresserFull) -and (Test-Path -LiteralPath $tmplFull)) {
-    $knownShopCalls = @('RenderUrbanRoadEdgeDetails','TryEmitCutawayNeighborUpperRow','TryEmitGroundedUpperWindowRow','EmitSlopedAwning','EmitSideServiceStoop','EmitBusinessEntrance','EmitBrightEntranceOverlay','EmitBusinessDisplayWindows','EmitShowcaseWarmBackingAndProduce','TryEmitCafeUpperFacade','EmitLowSidewalkAndStairs','TryStageAbandonedCurbsideVignette','AddRoofDetails','FlushShopfrontPools')
-    $knownRoadCalls = @('EmitRoadStepDetails','EmitBoulevardMedianAndLaneLines','EmitContinuousBoulevardBay','EmitCurbsideBayMarkings','EmitUrbanSidewalkApron','EmitStormDrainGrate','EmitCurbStreetFixture')
-    if ((Test-Path -LiteralPath $linesFull) -and (Test-Path -LiteralPath $shopFull)) {
-        $lTxt = ([System.IO.File]::ReadAllText($linesFull)).Replace("`r`n", "`n"); $sTxt = ([System.IO.File]::ReadAllText($shopFull)).Replace("`r`n", "`n")
-        $mShop = [regex]::Match($sTxt, '(?s)private void RenderShopfronts\(\).*?FlushShopfrontPools\([^\r\n]*\);')
-        $mRoad = [regex]::Match($lTxt, '(?s)private void EmitRoadStepDetails\(.*?grateCol\.Add\(new Color\(0\.28f, 0\.30f, 0\.33f\)\);')
-        $hasAll = $mShop.Success -and $mRoad.Success -and ($lTxt -match 'TryEmitCulDeSacEnd\(') -and ($lTxt -match 'EmitResidentialPathsAndDriveways\(') -and ($lTxt -match 'EmitStorefrontBoulevardCrossing\(') -and ($lTxt -match 'EmitCarparkDroppedKerbApron\(')
-        if ($hasAll) {
-            $sCalls = @([regex]::Matches($mShop.Value, '\b((?:Emit|TryEmit|TryStage|AddRoofDetails)[A-Za-z0-9_]*)\s*\(') | ForEach-Object { $_.Groups[1].Value } | Select-Object -Unique)
-            $rCalls = @([regex]::Matches($mRoad.Value, '\b((?:Emit|TryEmit|TryStage)[A-Za-z0-9_]*)\s*\(') | ForEach-Object { $_.Groups[1].Value } | Select-Object -Unique)
-            if (@($sCalls | Where-Object { $knownShopCalls -notcontains $_ }).Count -eq 0 -and @($rCalls | Where-Object { $knownRoadCalls -notcontains $_ }).Count -eq 0 -and ($sCalls -contains 'EmitSideServiceStoop') -and ($rCalls -contains 'EmitContinuousBoulevardBay')) {
-                $shopfrontFastColdMissEnabled = $true
-            }
-        }
+    # Guard #52: Exact balanced-brace normalized SHA256 body-hash verification prevents silent bypass of Track A edits!
+    if ((Test-Path -LiteralPath $linesFull) -and (Test-Path -LiteralPath $shopFull) -and (Test-Path -LiteralPath $mktFull)) {
+        $lTxt = ([System.IO.File]::ReadAllText($linesFull)).Replace("`r`n", "`n")
+        $sTxt = ([System.IO.File]::ReadAllText($shopFull)).Replace("`r`n", "`n")
+        $mTxt = ([System.IO.File]::ReadAllText($mktFull)).Replace("`r`n", "`n")
+        $roadMatch = ((Get-MethodBodySha16 $lTxt 'RenderUrbanRoadEdgeDetails') -eq '50bbaf92f4cbe102') -and ((Get-MethodBodySha16 $lTxt 'EmitRoadEdgeSegment') -eq 'f0a005fad68c439a') -and ((Get-MethodBodySha16 $lTxt 'EmitRoadStepDetails') -eq '68c12ecc1d9b2cc2')
+        $shopMatch = ((Get-MethodBodySha16 $sTxt 'RenderShopfronts') -eq 'c2bfb37119f71ef9') -and ((Get-MethodBodySha16 $sTxt 'FlushShopfrontPools') -eq '3b77aaab0c2445d7') -and ((Get-MethodBodySha16 $mTxt 'FlushMarketStockPools') -eq 'e285ae198f587da8')
+        $shopfrontFastColdMissEnabled = $roadMatch -and $shopMatch
+        $roadStepBodyDrift = -not $shopfrontFastColdMissEnabled
+    }
+    if (Test-Path -LiteralPath $loadFull) {
+        $ldTxt = ([System.IO.File]::ReadAllText($loadFull)).Replace("`r`n", "`n")
+        $wildVegFastEnabled = ((Get-MethodBodySha16 $ldTxt 'AddWildTree') -eq '5bf78c8c8948ce26') -and ((Get-MethodBodySha16 $ldTxt 'EmitGroveCompanions') -eq '77c82c25f5071b54')
+        $wildTreeBodyDrift = -not $wildVegFastEnabled
     }
 
     $tmplNorm = ([System.IO.File]::ReadAllText($tmplFull)).Replace("`r`n", "`n")
@@ -51,6 +65,7 @@ if ((Test-Path -LiteralPath $dresserFull) -and (Test-Path -LiteralPath $tmplFull
     ) -join "`n"
     $tmplNorm = [regex]::Replace($tmplNorm, '(?s)            var cells = new List<StreetCacheCell>\(_cells\.Count\);.*?            \};', $newSaveLoop, 1)
 
+    $wildVegCall = if ($wildVegFastEnabled) { 'AddWildVegetationFast(groups["placements-wilderness-nature-*.json"]);' } else { 'foreach (var f in Seat(MaterializeGroup(groups["placements-wilderness-nature-*.json"]))) AddVegetation(f.Items, residential: false);' }
     $coldMissCall = if ($shopfrontFastColdMissEnabled) { 'RenderShopfrontsColdFast(out shopLog, out subProf);' } else { 'RenderShopfronts();' }
     $shopColdMethods = if ($shopfrontFastColdMissEnabled) {
 @'
@@ -138,12 +153,14 @@ if ((Test-Path -LiteralPath $dresserFull) -and (Test-Path -LiteralPath $tmplFull
                         var r0 = rA.Lerp(rB, tA); var r1 = rA.Lerp(rB, tB); bool isBlvd = hw >= 7.5f, hasBay = hw >= 4.0f; float bayW = isBlvd ? 3.30f : 2.45f, travelHalf = hasBay ? hw - bayW : hw;
                         float dTown2 = (cx - townAnchor.X) * (cx - townAnchor.X) + (cz - townAnchor.Y) * (cz - townAnchor.Y);
                         bool isTownCore = hw >= 3.2f && dTown2 <= 420f * 420f, isLoad = isBlvd && dTown2 <= 75f * 75f, inCM = hasCrossing && IsInsideCrossingZone(cx, cz, in crossing, 4.4f, 4.0f), inCB = hasCrossing && IsInsideCrossingZone(cx, cz, in crossing, 4.2f, 12.0f);
+                        bool isRuralOuterRoad = hw < 6.5f && dTown2 > 140f * 140f && (_fields == null || _fields.NearestLowBuildingH(cx, cz, 36f, 40f) < 0f);
                         if (isBlvd && !inCM) EmitBoulevardMedianAndLaneLines(cx, cz, deckY, rx, rz, rightV, upV, fwd, len3D, travelHalf, k, fX, fC);
                         int drainS = (int)MathF.Floor(accumDist / 18f), prevD = (int)MathF.Floor((accumDist - stepLen) / 18f);
                         float tickS = isLoad ? 5.4f : isBlvd ? 6.4f : 6.2f; int bayT = (int)MathF.Floor(accumDist / tickS), prevBT = (int)MathF.Floor((accumDist - stepLen) / tickS);
                         for (int side = -1; side <= 1; side += 2) {
                             if (_hasCarpark && IsInCarparkDrivewayMouth(cx + rx * (side * hw), cz + rz * (side * hw), cpDriveU, stepLen * 0.52f + 0.08f, 3.5f)) continue;
                             float fogOff = hw - 0.36f, fx = cx + rx * (side * fogOff), fz = cz + rz * (side * fogOff); if (segGrid.IsInsideIntersectingRoad(rIdx, fx, fz)) continue;
+                            if (isRuralOuterRoad) { float sx = cx + rx * (side * (hw + 0.85f)), sz = cz + rz * (side * (hw + 0.85f)), sg = _ground.Sample(sx, sz), sTop = Mathf.Max(sg + 0.32f, deckY + 0.03f); cX.Add(RoadStrip(sx, (sTop + sg - 0.14f) * 0.5f, sz, rightV, upV, fwd, 1.92f, sTop - (sg - 0.14f), len3D + 0.08f)); cC.Add(new Color(0.32f, 0.34f, 0.23f)); continue; }
                             fX.Add(RoadStrip(fx, RoadPaintY(fx, fz, deckY, fogOff, hw), fz, rightV, upV, fwd, 0.14f, 0.012f, len3D + 0.06f)); fC.Add(colFog);
                             if (hasBay && !inCB) { if (isBlvd) EmitContinuousBoulevardBay(x0, z0, y0, x1, z1, y1, r0, r1, side, hw, bayW, isLoad, k, bayT != prevBT, colFog, colLoad, fX, fC); else EmitCurbsideBayMarkings(cx, cz, deckY, rx, rz, side, hw, bayW, false, false, k, bayT != prevBT, rightV, upV, fwd, len3D, colFog, colLoad, fX, fC); }
                             float gx = cx + rx * (side * (hw - 0.14f)), gz = cz + rz * (side * (hw - 0.14f)), gRaw = _ground.Sample(gx, gz), gTop = Mathf.Max(gRaw + 0.22f, deckY + 0.032f), gBot = gRaw - 0.08f;
@@ -228,7 +245,7 @@ if ((Test-Path -LiteralPath $dresserFull) -and (Test-Path -LiteralPath $tmplFull
             foreach (var f in MaterializeGroup(groups["placements-power-lines.json"])) AddPowerLinesFast(f); var powerMs = sw.ElapsedMilliseconds; sw.Restart();
             AddFencesFast(groups["placements-fences.json"]); var fencesMs = sw.ElapsedMilliseconds; sw.Restart();
             foreach (var pat in new[] { "placements-city-trees.json", "placements-city-garden-*.json", "placements-parks.json" }) foreach (var f in Seat(MaterializeGroup(groups[pat]))) { AddVegetation(f.Items, residential: true); AddHedges(f.Lines); }
-            AddWildVegetationFast(groups["placements-wilderness-nature-*.json"]); var vegMs = sw.ElapsedMilliseconds; sw.Restart();
+            __WILD_VEG_CALL__ var vegMs = sw.ElapsedMilliseconds; sw.Restart();
             foreach (var pat in new[] { "placements-street-lamps.json", "placements-traffic-lights.json", "placements-street-signs.json" }) foreach (var f in Seat(MaterializeGroup(groups[pat]))) AddPlain(f.Items);
             EmitDownhillRoadsideCanopy(); profile = $"parseMs={parseMs} carsMs={carsMs} powerMs={powerMs} fencesMs={fencesMs} vegMs={vegMs} plainMs={sw.ElapsedMilliseconds} ";
         }
@@ -246,7 +263,8 @@ if ((Test-Path -LiteralPath $dresserFull) -and (Test-Path -LiteralPath $tmplFull
         private void AddWildVegetationFast(CachedPlacementGroup wg)
         {
             if (wg == null || wg.FileItems.Length == 0) return;
-            EnsureWildPineProto(); EnsureWildBroadleafProto(); var pool = wg.Pool; var protoByPool = new int[pool.Length]; Array.Fill(protoByPool, -2);
+            EnsureWildPineProto(); EnsureWildBroadleafProto(); EnsureSlenderEucalyptProto();
+            var pool = wg.Pool; var protoByPool = new int[pool.Length]; Array.Fill(protoByPool, -2);
             for (var fi = 0; fi < wg.FileItems.Length; fi++) foreach (var it in wg.FileItems[fi]) if (protoByPool[it.PrefabId] == -2) protoByPool[it.PrefabId] = Resolve(pool[it.PrefabId]);
             var baseH = new float[_protos.Count]; var isTree = new bool[_protos.Count]; for (var i = 0; i < _protos.Count; i++) { baseH[i] = _protos[i].BaseH; isTree[i] = _protos[i].IsTree; }
             int nf = wg.FileItems.Length; var perFileProps = new List<Prop>[nf]; var perFileSkips = new Dictionary<string, int>[nf];
@@ -258,27 +276,33 @@ if ((Test-Path -LiteralPath $dresserFull) -and (Test-Path -LiteralPath $tmplFull
                     if (sy * baseH[proto] > OpenZoneMaxH) { float k = OpenZoneMaxH / (sy * baseH[proto]); sx *= k; sy *= k; sz *= k; }
                     outP.Add(new Prop { Proto = proto, X = jx, Y = _ground.Sample(jx, jz), Z = jz, Yaw = Hash2(jx * 1.1f, jz * 1.7f) * (2f * MathF.PI), Sx = sx, Sy = sy, Sz = sz });
                 }
+                void EmitGrove(float cx, float cz, int streetProto) {
+                    int n = 2 + (int)(Hash2(cx * 3.3f, cz * 2.7f) * 4f);
+                    for (var c = 0; c < n; c++) {
+                        float ang = Hash2(cx * (1.3f + c), cz * (2.1f - c)) * (2f * MathF.PI), rad = 3.0f + Hash2(cz * (0.9f + c), cx * (1.7f + c)) * 8.5f, gx = cx + MathF.Cos(ang) * rad, gz = cz + MathF.Sin(ang) * rad; if (!Clear(gx, gz)) continue;
+                        int cp = GroveSpecies(gx, gz, streetProto); float h = 0.55f + Hash2(gx * 0.5f, gz * 0.5f) * 1.10f, wx = 0.68f + Hash2(gx * 0.8f, gz * 0.6f) * 0.62f, wz = 0.68f + Hash2(gz * 0.7f, gx * 0.9f) * 0.62f;
+                        if (h * baseH[cp] > OpenZoneMaxH) { float k = OpenZoneMaxH / (h * baseH[cp]); wx *= k; wz *= k; h *= k; }
+                        outP.Add(new Prop { Proto = cp, X = gx, Y = _ground.Sample(gx, gz), Z = gz, Yaw = Hash2(gx, gz) * (2f * MathF.PI), Sx = wx, Sy = h, Sz = wz });
+                    }
+                }
                 for (var idx = 0; idx < items.Length; idx++) {
                     var it = items[idx]; float gy = _ground.Sample(it.X, it.Z); if (MathF.Abs(gy - it.Y) > 1f) Sk(gy < it.Y ? "seat-was-floating" : "seat-was-sunk");
                     int proto = protoByPool[it.PrefabId]; if (proto < 0) { Sk(pool[it.PrefabId]); continue; }
                     if (!isTree[proto]) { outP.Add(new Prop { Proto = proto, X = it.X, Y = gy, Z = it.Z, Yaw = it.Yaw * Deg, Sx = it.Sx, Sy = it.Sy, Sz = it.Sz }); continue; }
-                    bool open = _fields.RoadEdgeDist(it.X, it.Z) >= RoadSatM; float jx, jz;
+                    bool open = _fields.RoadEdgeDist(it.X, it.Z) >= RoadSatM; float dFocus2 = (it.X - _focus.X) * (it.X - _focus.X) + (it.Z - _focus.Y) * (it.Z - _focus.Y), jx, jz;
                     if (open) { if (!OpenHillSeat(it.X, it.Z, out jx, out jz)) { Sk("wild-jitter-road"); continue; } }
-                    else if (_fields.NearestLowBuildingH(it.X, it.Z, 40f, 12f) < 0) { if (!FeatheredKeep(WarpedClearingMask(it.X, it.Z), it.X * 2.9f + 5.1f, it.Z * 3.7f - 2.4f)) { Sk("wild-clearing-road"); continue; } jx = it.X + (Hash2(it.X * 1.7f, it.Z * 0.9f) - 0.5f) * 24f; jz = it.Z + (Hash2(it.Z * 1.3f, it.X * 2.1f) - 0.5f) * 24f; }
+                    else if (_fields.NearestLowBuildingH(it.X, it.Z, 40f, 12f) < 0) { jx = it.X + (Hash2(it.X * 1.7f, it.Z * 0.9f) - 0.5f) * 48f; jz = it.Z + (Hash2(it.Z * 1.3f, it.X * 2.1f) - 0.5f) * 48f; }
                     else RoadsideJitter(it.X, it.Z, out jx, out jz);
                     if (!SeatClear(ref jx, ref jz, it.X, it.Z)) { Sk("wild-jitter-blocked"); continue; }
                     bool openS = _fields.RoadEdgeDist(jx, jz) >= RoadSatM; float mask = WarpedClearingMask(jx, jz);
+                    if (dFocus2 > 220f * 220f && (openS || _fields.NearestLowBuildingH(jx, jz, 34f, 40f) < 0f)) {
+                        if (mask <= 0.55f) { Sk("wild-clearing"); continue; }
+                        if (Hash2(jx * 2.7f + 3.1f, jz * 1.9f - 4.3f) < 0.35f) { Sk("wild-slope-gap"); continue; }
+                        EmitW(jx, jz, WildSpeciesProto(jx, jz, proto), false); EmitGrove(jx, jz, proto); continue;
+                    }
                     if (openS && !FeatheredKeep(mask, jx * 3.1f - 4.2f, jz * 2.6f + 7.7f)) { Sk("wild-clearing"); continue; }
                     EmitW(jx, jz, WildSpeciesProto(jx, jz, proto), !openS);
-                    if (openS && mask > 0.52f) {
-                        int n = 3 + (int)(Hash2(jx * 3.3f, jz * 2.7f) * 3f);
-                        for (var c = 0; c < n; c++) {
-                            float ang = Hash2(jx * (1.3f + c), jz * (2.1f - c)) * (2f * MathF.PI), rad = 12f + Hash2(jz * (0.9f + c), jx * (1.7f + c)) * 22f, gx = jx + MathF.Cos(ang) * rad, gz = jz + MathF.Sin(ang) * rad; if (!Clear(gx, gz)) continue;
-                            int cp = GroveSpecies(gx, gz, proto); float h = 0.60f + Hash2(gx * 0.5f, gz * 0.5f) * 1.00f, w = 0.75f + Hash2(gx * 0.8f, gz * 0.6f) * 0.55f;
-                            if (h * baseH[cp] > OpenZoneMaxH) { float k = OpenZoneMaxH / (h * baseH[cp]); w *= k; h *= k; }
-                            outP.Add(new Prop { Proto = cp, X = gx, Y = _ground.Sample(gx, gz), Z = gz, Yaw = Hash2(gx, gz) * (2f * MathF.PI), Sx = w, Sy = h, Sz = w });
-                        }
-                    }
+                    if (openS && mask > 0.50f) EmitGrove(jx, jz, proto);
                 }
                 perFileProps[fi] = outP; perFileSkips[fi] = sk;
             });
@@ -398,7 +422,7 @@ if ((Test-Path -LiteralPath $dresserFull) -and (Test-Path -LiteralPath $tmplFull
         }
 __SHOP_COLD_METHODS__    }
 }
-'@.Replace("`r`n", "`n").Replace('__COLD_MISS_CALL__', $coldMissCall).Replace('__SHOP_COLD_METHODS__', $shopColdMethods)
+'@.Replace("`r`n", "`n").Replace('__WILD_VEG_CALL__', $wildVegCall).Replace('__COLD_MISS_CALL__', $coldMissCall).Replace('__SHOP_COLD_METHODS__', $shopColdMethods)
     $tmplTail = "            return Resolve(name);`n        }`n    }`n}"
     if (-not $tmplNorm.Contains($tmplTail)) { throw "Unexpected template tail in $tmplFull (cannot inject EXP-062/073/075/076/077 street helpers)" }
     $partialCs = ($tmplNorm.Replace($tmplTail, $wildcardHelper.TrimEnd("`n"))).Replace("`n", "`r`n")
@@ -443,7 +467,7 @@ __SHOP_COLD_METHODS__    }
 
 if ($changed.Count -gt 0 -and -not $NoCommit) {
     $prevEap = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
-    try { foreach ($rel in $changed) { $null = & git -C $WorktreeDir add -- $rel 2>&1 }; $null = & git -C $WorktreeDir commit -m 'chore(godot-qa): EXP-038/062/073/075/076/077 ZSTR1+ZSHP1 street/shopfront cache + parallel road-edge/veg/fences/sort' 2>&1 } finally { $ErrorActionPreference = $prevEap }
+    try { foreach ($rel in $changed) { $null = & git -C $WorktreeDir add -- $rel 2>&1 }; $null = & git -C $WorktreeDir commit -m 'chore(godot-qa): EXP-038/062/073/075/076/077 ZSTR1+ZSHP1 street/shopfront cache + body-hash drift guard' 2>&1 } finally { $ErrorActionPreference = $prevEap }
 }
 
 [ordered]@{
@@ -451,4 +475,5 @@ if ($changed.Count -gt 0 -and -not $NoCommit) {
     wildcardStreetHashPatched = $wildcardStreetHashPatched; scopedStreetHashPatched = $scopedStreetHashPatched
     streetFastMissPatched = $streetFastMissPatched; streetParallelVegFencePatched = $streetParallelVegFencePatched
     shopfrontFastCachePatched = $shopfrontFastCachePatched; shopfrontFastColdMissEnabled = $shopfrontFastColdMissEnabled
+    wildVegFastEnabled = $wildVegFastEnabled; roadStepBodyDrift = $roadStepBodyDrift; wildTreeBodyDrift = $wildTreeBodyDrift
 } | ConvertTo-Json -Compress
