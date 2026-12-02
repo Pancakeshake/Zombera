@@ -120,10 +120,7 @@ namespace Zombera.GodotSpike
             {
                 float tv = Math.Clamp((v - vStart) / spanV, 0f, 1f);
                 float lift = Mathf.Lerp(lift0, lift1, tv * tv) + 0.014f;
-                var p = _carparkOrigin + _carparkAxisU * ((uMin + uMax) * 0.5f) + _carparkAxisV * v;
-                joints.Add(new Transform3D(
-                    new Basis(Vector3.Up, rotU) * Basis.FromScale(new Vector3(0.10f, 0.016f, (uMax - uMin) - 0.2f)),
-                    new Vector3(p.X, _ground.Sample(p.X, p.Y) + lift, p.Y)));
+                AppendTransverseJointLine(joints, uMin + 0.1f, uMax - 0.1f, v, lift, rotU);
             }
             AddBoxMultiMesh("CornerShopWalkJoints", joints, jointMat, false);
         }
@@ -169,10 +166,7 @@ namespace Zombera.GodotSpike
             {
                 float tv = Math.Clamp((v - v0) / spanV, 0f, 1f);
                 float lift = Mathf.Lerp(lift0, lift1, tv * tv) + 0.014f;
-                var p = _carparkOrigin + _carparkAxisU * ((u0 + u1) * 0.5f) + _carparkAxisV * v;
-                joints.Add(new Transform3D(
-                    new Basis(Vector3.Up, rotU) * Basis.FromScale(new Vector3(0.10f, 0.016f, (u1 - u0) - 0.2f)),
-                    new Vector3(p.X, _ground.Sample(p.X, p.Y) + lift, p.Y)));
+                AppendTransverseJointLine(joints, u0 + 0.1f, u1 - 0.1f, v, lift, rotU);
             }
 
             // Carry a continuous joint line from the carpark link across the plaza directly toward the covered entrance.
@@ -215,6 +209,25 @@ namespace Zombera.GodotSpike
                 float yTop = MathF.Max(_ground.Sample(pa.X, pa.Y), _ground.Sample(pb.X, pb.Y)) + lift;
                 dst.Add(new Transform3D(
                     new Basis(Vector3.Up, rotV) * Basis.FromScale(new Vector3(0.13f, 0.016f, segLen + 0.04f)),
+                    new Vector3(pm.X, yTop, pm.Y)));
+            }
+        }
+
+        // Transverse cross-joint subdivided into ~0.35 m terrain-following segments, each sitting on the higher
+        // of its two endpoints (same +14 mm lift / 0.13 m width as the longitudinal joints) so a convex slab
+        // crest never swallows the joint ends mid-slab — the joint runs crisp to both slab edges.
+        private void AppendTransverseJointLine(List<Transform3D> dst, float uA, float uB, float v, float lift, float rotU)
+        {
+            int segs = Math.Max(3, (int)MathF.Ceiling((uB - uA) / 0.35f));
+            float segLen = (uB - uA) / segs;
+            for (var s = 0; s < segs; s++)
+            {
+                var pa = _carparkOrigin + _carparkAxisU * (uA + s * segLen) + _carparkAxisV * v;
+                var pb = _carparkOrigin + _carparkAxisU * (uA + (s + 1) * segLen) + _carparkAxisV * v;
+                var pm = _carparkOrigin + _carparkAxisU * (uA + (s + 0.5f) * segLen) + _carparkAxisV * v;
+                float yTop = MathF.Max(_ground.Sample(pa.X, pa.Y), _ground.Sample(pb.X, pb.Y)) + lift;
+                dst.Add(new Transform3D(
+                    new Basis(Vector3.Up, rotU) * Basis.FromScale(new Vector3(0.13f, 0.016f, segLen + 0.04f)),
                     new Vector3(pm.X, yTop, pm.Y)));
             }
         }
