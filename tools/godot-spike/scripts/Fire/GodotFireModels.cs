@@ -51,6 +51,9 @@ namespace Zombera.GodotSpike.Fire
         public float Radius;
         public float YawRad;
         public float Alpha01;
+        public float CoreGlow01;
+        public float SmolderSec;
+        public FireSurfaceType Surface;
         public bool Active;
     }
 
@@ -79,11 +82,13 @@ namespace Zombera.GodotSpike.Fire
 
     public sealed record FireSelfTestResult(
         bool Ok, int IgnitedCells, int SpreadCells,
-        bool BldgFireHitOk, bool RainDampenOk, bool ExtinguishOk, int CharDecals)
+        bool BldgFireHitOk, bool RainDampenOk, bool ExtinguishOk, int CharDecals,
+        bool FireSpreadExtinguishOk = true)
     {
         public string FormatSmokeLine() =>
             $"[FireVfx] SelfTest={(Ok ? "PASS" : "FAIL")} IgnitedCells={IgnitedCells} SpreadCells={SpreadCells} " +
-            $"BldgFireHitOk={BldgFireHitOk} RainDampenOk={RainDampenOk} ExtinguishOk={ExtinguishOk} CharDecals={CharDecals}";
+            $"BldgFireHitOk={BldgFireHitOk} RainDampenOk={RainDampenOk} ExtinguishOk={ExtinguishOk} " +
+            $"CharDecals={CharDecals} FireSpreadExtinguishOk={FireSpreadExtinguishOk}";
     }
 
     public static class FireSurfaceRules

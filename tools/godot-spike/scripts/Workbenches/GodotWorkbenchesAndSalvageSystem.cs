@@ -7,49 +7,47 @@ using Godot;
 
 namespace Zombera.GodotSpike
 {
-    public sealed record WorkbenchSelfTestResult(bool Ok, bool BillBookOk, bool QualityTiersOk, bool SalvageOk, bool BaseClaimStorageOk)
+    public sealed record WorkbenchSelfTestResult(
+        bool Ok, bool BillBookOk, bool QualityTiersOk, bool SalvageOk, bool BaseClaimStorageOk,
+        bool WorkbenchVisualsOk = true)
     {
         public int Stations => System.Enum.GetValues(typeof(WorkbenchStation)).Length;
         public string FormatSmokeLine() =>
             $"[Workbenches] SelfTest={(Ok ? "PASS" : "FAIL")} Stations={Stations} " +
-            $"BillBookOk={BillBookOk} QualityTiersOk={QualityTiersOk} SalvageOk={SalvageOk} BaseClaimStorageOk={BaseClaimStorageOk}";
+            $"BillBookOk={BillBookOk} QualityTiersOk={QualityTiersOk} SalvageOk={SalvageOk} " +
+            $"BaseClaimStorageOk={BaseClaimStorageOk} WorkbenchVisualsOk={WorkbenchVisualsOk}";
     }
 
     public sealed class GodotWorkbenchesAndSalvageSystem
     {
         private readonly List<CraftBill> _bills = new();
         private readonly List<ConstructionSite> _sites = new();
+        private readonly GodotWorkbenchVisuals _visuals = new();
         public BaseClaim Claim { get; } = new() { Radius = 24f, Storage = new BaseStorageNetwork() };
         public BaseStorageNetwork Storage => Claim.Storage;
         public int ItemsCrafted { get; private set; }
         public QualityTier LastQuality { get; private set; } = QualityTier.Normal;
-
-        private static readonly string[] WorkbenchGlbCandidates =
-            { "HandToolsPack/Vice_GameReady_LODs.glb", "WorkbenchPack/SM_Vice.glb", "WorkbenchPack/SM_Chair.glb" };
-        private static readonly string[] CrateGlbCandidates =
-            { "HandToolsPack/Crate_GameReady_LODs.glb", "WorkbenchPack/SM_Can01.glb" };
-        private static readonly string[] LockerGlbCandidates =
-            { "LockersPack/SM_Bag.glb", "FuseBoxPack/SM_FuseBox01.glb" };
+        public GodotWorkbenchVisuals Visuals => _visuals;
+        public bool RealPackPropsLoaded => _visuals.RealPackPropsLoaded;
 
         private ZomberaMain _host;
-        private Node3D _visRoot;
-        private MultiMeshInstance3D _benchVis;
-        private MultiMeshInstance3D _crateVis;
-        private MultiMeshInstance3D _lockerVis;
-        public bool RealPackPropsLoaded { get; private set; }
+        private uint _activeStationMask;
+        private uint _completedStationMask;
 
         public void Initialize(ZomberaMain host)
         {
             _host = host;
             Claim.Storage.ContainerIds.Add(1);
             Claim.Storage.ContainerIds.Add(2);
-            // Seed the base with raw materials so live ticks have something to pull.
             Storage.Add("scrap", 40);
             Storage.Add("wood", 20);
             Storage.Add("fuel", 8);
             _sites.Add(new ConstructionSite());
-            BuildVisuals();
+            if (_host != null)
+                _visuals.Initialize(_host, _host.CityCenter, SampleHostGround, _host.AssetPaths);
         }
+
+        public void SetGeneratorPowered(bool powered) => _visuals.SetGeneratorPowered(powered);
 
         // CraftBillBook: queue a bill on a station. Returns false for an unknown recipe/station mismatch.
         public bool AddCraftBill(WorkbenchStation station, string recipeId, int targetCount, BillMode mode)
@@ -62,19 +60,24 @@ namespace Zombera.GodotSpike
         // Advance every active bill: pull inputs from base storage, roll quality by crafter skill, push the item.
         public void TickWorkbenchCrafting(float dt, float crafterSkill)
         {
-            foreach (var b in _bills)
+            _activeStationMask = 0u;
+            _completedStationMask = 0u;
+            for (var i = 0; i < _bills.Count; i++)
             {
+                var b = _bills[i];
                 if (b.Done || !WorkbenchCatalog.Recipes.TryGetValue(b.RecipeId, out var r)) continue;
                 if (BillSatisfied(b)) { b.Done = b.Mode != BillMode.DoForever; continue; }
-                // Faster workers finish sooner; floor keeps low skill productive.
+                var sBit = 1u << (int)b.Station;
+                if (Storage.CanPull(r.Inputs)) _activeStationMask |= sBit;
                 b.Work += dt * (0.5f + crafterSkill / 100f);
                 if (b.Work < r.WorkCost) continue;
-                if (!Storage.TryPull(r.Inputs)) { b.Work = r.WorkCost; continue; } // stall until inputs arrive
+                if (!Storage.TryPull(r.Inputs)) { b.Work = r.WorkCost; continue; }
                 b.Work -= r.WorkCost;
                 LastQuality = QualityEffects.Roll(crafterSkill);
                 Storage.Add(r.OutputId, 1);
                 b.Made++;
                 ItemsCrafted++;
+                _completedStationMask |= sBit;
             }
         }
 
@@ -134,96 +137,30 @@ namespace Zombera.GodotSpike
 
         public void Tick(float dt)
         {
-            // Idle live crafting at a modest default crafter skill so bills progress in play.
             if (_bills.Count > 0) TickWorkbenchCrafting(dt, 45f);
+            else { _activeStationMask = 0u; _completedStationMask = 0u; }
+            _visuals.Tick(dt, _activeStationMask, _completedStationMask);
         }
 
-        private void BuildVisuals()
-        {
-            if (_host == null) return;
-            _visRoot = new Node3D { Name = "G52_WorkbenchesRoot" };
-            _host.AddChild(_visRoot);
+        private float SampleHostGround(float x, float z) => _host?.WorldScene?.Terrain?.Sample(x, z) ?? 0f;
 
-            var center = _host.CityCenter;
-            var paths = _host.AssetPaths;
-            var loadedAny = false;
-
-            var benchGlb = GodotPackGlbCache.TryLoadFirstExisting("prop-packs", WorkbenchGlbCandidates, paths);
-            if (benchGlb.HasValue)
-            {
-                var mm = GodotPackGlbCache.CreateGroundedBatch(_visRoot, "G52_BenchesGlb", benchGlb.Value, 5, out _benchVis);
-                var sc = GodotPackGlbCache.ComputeUniformHeightScale(benchGlb.Value.Bounds, 0.92f);
-                for (var i = 0; i < 5; i++)
-                {
-                    var x = center.X + 8.0f + i * 2.4f; var z = center.Y + 6.0f;
-                    var y = _host.WorldScene?.Terrain?.Sample(x, z) ?? 0f;
-                    mm.SetInstanceTransform(i, new Transform3D(Basis.FromScale(sc), new Vector3(x, y, z)));
-                }
-                mm.VisibleInstanceCount = 5;
-                loadedAny = true;
-            }
-            else
-            {
-                GodotCompanionVisuals.CreateColoredPipMultiMesh(_visRoot, "G52_Benches", 5, 0.5f, new Color(0.35f, 0.25f, 0.15f), true, out _benchVis);
-                if (_benchVis != null) _benchVis.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
-            }
-
-            var crateGlb = GodotPackGlbCache.TryLoadFirstExisting("prop-packs", CrateGlbCandidates, paths);
-            if (crateGlb.HasValue)
-            {
-                var mm = GodotPackGlbCache.CreateGroundedBatch(_visRoot, "G52_CratesGlb", crateGlb.Value, 4, out _crateVis);
-                var sc = GodotPackGlbCache.ComputeUniformHeightScale(crateGlb.Value.Bounds, 0.78f);
-                for (var i = 0; i < 4; i++)
-                {
-                    var x = center.X + 8.0f + i * 2.0f; var z = center.Y + 9.0f;
-                    var y = _host.WorldScene?.Terrain?.Sample(x, z) ?? 0f;
-                    mm.SetInstanceTransform(i, new Transform3D(Basis.FromScale(sc), new Vector3(x, y, z)));
-                }
-                mm.VisibleInstanceCount = 4;
-                loadedAny = true;
-            }
-            else
-            {
-                GodotCompanionVisuals.CreateColoredPipMultiMesh(_visRoot, "G52_Crates", 4, 0.4f, new Color(0.45f, 0.40f, 0.30f), true, out _crateVis);
-                if (_crateVis != null) _crateVis.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
-            }
-
-            var lockerGlb = GodotPackGlbCache.TryLoadFirstExisting("prop-packs", LockerGlbCandidates, paths);
-            if (lockerGlb.HasValue)
-            {
-                var mm = GodotPackGlbCache.CreateGroundedBatch(_visRoot, "G52_LockersGlb", lockerGlb.Value, 3, out _lockerVis);
-                var sc = GodotPackGlbCache.ComputeUniformHeightScale(lockerGlb.Value.Bounds, 0.85f);
-                for (var i = 0; i < 3; i++)
-                {
-                    var x = center.X + 6.0f; var z = center.Y + 6.0f + i * 1.8f;
-                    var y = _host.WorldScene?.Terrain?.Sample(x, z) ?? 0f;
-                    mm.SetInstanceTransform(i, new Transform3D(Basis.FromScale(sc), new Vector3(x, y, z)));
-                }
-                mm.VisibleInstanceCount = 3;
-                loadedAny = true;
-            }
-
-            RealPackPropsLoaded = loadedAny;
-        }
-
-        public void Dispose()
-        {
-            if (_visRoot != null && GodotObject.IsInstanceValid(_visRoot))
-            {
-                _visRoot.GetParent()?.RemoveChild(_visRoot);
-                _visRoot.QueueFree();
-            }
-            _visRoot = null; _benchVis = null; _crateVis = null; _lockerVis = null;
-        }
+        public void Dispose() => _visuals.Dispose();
 
         public WorkbenchSelfTestResult RunHeadlessSelfTest()
         {
             var sim = new GodotWorkbenchesAndSalvageSystem();
             sim.Initialize(null);
+            sim._visuals.Initialize(_host, _host?.CityCenter ?? Vector2.Zero, SampleHostGround, null);
 
-            // 1) DoUntilYouHave pulls from base storage and stops exactly at the target count.
+            // 1) DoUntilYouHave pulls from base storage and stops exactly at the target count + drives hammer/spark visuals.
             sim.AddCraftBill(WorkbenchStation.AmmoPress, "9mm_ammo", 3, BillMode.DoUntilYouHave);
-            for (var i = 0; i < 400; i++) sim.TickWorkbenchCrafting(0.1f, 90f);
+            var sparksSeen = false;
+            for (var i = 0; i < 400; i++)
+            {
+                sim.TickWorkbenchCrafting(0.1f, 90f);
+                sim._visuals.Tick(0.1f, sim._activeStationMask, sim._completedStationMask);
+                if (sim._visuals.ActiveSparkCount > 0) sparksSeen = true;
+            }
             var count = sim.Storage.Count("9mm_ammo");
             var billBookOk = count == 3 && sim.Storage.Count("scrap") == 40 - 3 * 2;
 
@@ -243,8 +180,23 @@ namespace Zombera.GodotSpike
             var claimOk = upgraded && refund == (int)(10 * 0.6f) && sim.Storage.Count("scrap") == scrapBefore - 10 + refund
                           && sim.Claim.Storage.ContainerIds.Count == 2;
 
-            var ok = billBookOk && qualityOk && salvageOk && claimOk;
-            return new WorkbenchSelfTestResult(ok, billBookOk, qualityOk, salvageOk, claimOk);
+            // 5) Workbench station visual props, active crafting spark/hammer feedback, power cables & floodlight/OmniLight budget.
+            var vis = sim._visuals;
+            var propsAndCablesOk = vis.StationPropCount == GodotWorkbenchVisuals.StationCount
+                && vis.StationPartInstances >= 40 && vis.CableSegmentCount >= 42 && vis.FloodlightCount == 2;
+            var craftFeedbackOk = sparksSeen && vis.SparksEmittedTotal >= 36 && vis.HammerStrikesTotal >= 2;
+            var budgetOnOk = vis.ActiveOmniLightCount <= GodotWorkbenchVisuals.MaxWorkbenchOmniLights
+                && vis.ActiveFloodCones == 2 && vis.AllLightsShadowless;
+            vis.SetGeneratorPowered(false);
+            var powerOffOk = !vis.IsGeneratorPowered && vis.ActiveFloodCones == 0 && vis.ActiveOmniLightCount == 0;
+            vis.SetGeneratorPowered(true);
+            var powerRestoreOk = vis.IsGeneratorPowered && vis.ActiveFloodCones == 2
+                && vis.ActiveOmniLightCount <= GodotWorkbenchVisuals.MaxWorkbenchOmniLights;
+            var visualsOk = propsAndCablesOk && craftFeedbackOk && budgetOnOk && powerOffOk && powerRestoreOk;
+
+            sim.Dispose();
+            var ok = billBookOk && qualityOk && salvageOk && claimOk && visualsOk;
+            return new WorkbenchSelfTestResult(ok, billBookOk, qualityOk, salvageOk, claimOk, visualsOk);
         }
     }
 }

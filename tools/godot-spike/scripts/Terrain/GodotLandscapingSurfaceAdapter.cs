@@ -80,6 +80,9 @@ namespace Zombera.GodotSpike
                 ((int)MathF.Floor(worldX / GodotEditableTerrainChunk.ChunkSpanMeters),
                  (int)MathF.Floor(worldZ / GodotEditableTerrainChunk.ChunkSpanMeters)), out chunk);
 
+        public bool TryGetChunkByIndex(int chunkX, int chunkZ, out GodotEditableTerrainChunk chunk) =>
+            _chunks.TryGetValue((chunkX, chunkZ), out chunk);
+
         public TerrainEditOutcome ApplyEdit(string rawOp, float x, float z, float radius, float depth, float yawDeg = 0f)
         {
             var opKey = (rawOp ?? "dig").Trim().ToLowerInvariant();
@@ -167,8 +170,23 @@ namespace Zombera.GodotSpike
                 _fortifier.RestoreZones(dto.FortifyZones, SampleSurface, SampleModifiedHeight);
 
             RecomputeGlobalDeltaBounds();
-            if (_chunks.Count > 0) RequestRegionRebake(new WorldAabb(-32f, -10f, -32f, 32f, 40f, 32f));
+            if (_chunks.Count > 0) RequestRegionRebake(ComputeLoadedWorldBounds());
             return true;
+        }
+
+        private WorldAabb ComputeLoadedWorldBounds()
+        {
+            float minX = float.MaxValue, minZ = float.MaxValue, maxX = float.MinValue, maxZ = float.MinValue;
+            foreach (var kv in _chunks)
+            {
+                var c = kv.Value;
+                if (c.OriginX < minX) minX = c.OriginX;
+                if (c.OriginZ < minZ) minZ = c.OriginZ;
+                if (c.OriginX + GodotEditableTerrainChunk.ChunkSpanMeters > maxX) maxX = c.OriginX + GodotEditableTerrainChunk.ChunkSpanMeters;
+                if (c.OriginZ + GodotEditableTerrainChunk.ChunkSpanMeters > maxZ) maxZ = c.OriginZ + GodotEditableTerrainChunk.ChunkSpanMeters;
+            }
+            if (minX > maxX) return new WorldAabb(-32f, -10f, -32f, 32f, 40f, 32f);
+            return new WorldAabb(minX, MinDeltaY - 6f, minZ, maxX, MaxDeltaY + 12f, maxZ);
         }
 
         private TerrainEditOutcome ExecuteHeightEdit(string opKey, LandscapeOp op, BrushShape brush, in OpParams opParams)
@@ -251,8 +269,11 @@ namespace Zombera.GodotSpike
         {
             if (_chunksRoot == null) return;
             var span = GodotEditableTerrainChunk.ChunkSpanMeters;
-            var minCx = (int)MathF.Floor(minWX / span); var maxCx = (int)MathF.Floor(maxWX / span);
-            var minCz = (int)MathF.Floor(minWZ / span); var maxCz = (int)MathF.Floor(maxWZ / span);
+            var pad = GodotEditableTerrainChunk.CellStepMeters;
+            var pMinX = minWX - pad; var pMinZ = minWZ - pad;
+            var pMaxX = maxWX + pad; var pMaxZ = maxWZ + pad;
+            var minCx = (int)MathF.Floor(pMinX / span); var maxCx = (int)MathF.Floor(pMaxX / span);
+            var minCz = (int)MathF.Floor(pMinZ / span); var maxCz = (int)MathF.Floor(pMaxZ / span);
             for (var cz = minCz; cz <= maxCz; cz++)
                 for (var cx = minCx; cx <= maxCx; cx++)
                 {
@@ -263,7 +284,7 @@ namespace Zombera.GodotSpike
                         _chunks[(cx, cz)] = chunk;
                         LastRebuildMs += chunk.LastRebuildMs;
                     }
-                    else LastRebuildMs += chunk.RebuildDirtyWorldRect(minWX, minWZ, maxWX, maxWZ, SampleSurface);
+                    else LastRebuildMs += chunk.RebuildDirtyWorldRect(pMinX, pMinZ, pMaxX, pMaxZ, SampleSurface);
                 }
             GodotEditableTerrainChunk.SyncBaseTerrainCutouts(_hostRoot, _chunks.Values);
         }

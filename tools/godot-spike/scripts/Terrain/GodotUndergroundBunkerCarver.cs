@@ -28,12 +28,14 @@ namespace Zombera.GodotSpike
 
         private readonly List<CarvedBunker> _bunkers = new(MaxBunkers);
         private readonly List<Vector4> _holeRects = new(MaxBunkers);
+        private readonly List<float> _holeDepths = new(MaxBunkers);
         private Node3D _root;
         private StandardMaterial3D _matConcrete, _matFloor, _matTimber, _matSteel, _matCrate, _matLampGlow, _matMed, _matWater, _matHazard;
         private bool? _manualRoofOpenOverride;
 
         public int BunkerCount => _bunkers.Count;
         public int TotalJoltColliders { get; private set; }
+        public int RimCollarCount { get; private set; }
         public IReadOnlyList<Vector4> HoleRects => _holeRects;
         public bool IsRoofOpen => _bunkers.Count > 0 && _bunkers[_bunkers.Count - 1].RoofOpen;
 
@@ -95,7 +97,9 @@ namespace Zombera.GodotSpike
                     _bunkers[i].Root.QueueFree();
             _bunkers.Clear();
             _holeRects.Clear();
+            _holeDepths.Clear();
             TotalJoltColliders = 0;
+            RimCollarCount = 0;
             SyncShaderHoles();
         }
 
@@ -146,6 +150,7 @@ namespace Zombera.GodotSpike
             var southW = s.Width - 2.4f;
             AddSolidBox(root, "WallSouth", new Vector3(-hw + southW * 0.5f, wallY, hl), new Vector3(southW, wallH, 0.30f), _matConcrete, ref colliders);
 
+            BuildPerimeterRimCollar(root, s, hw, hl);
             BuildStairRamp(root, s, hw, hl, ref colliders);
             BuildTimberFramingAndProps(root, s, hw, hl, ref colliders);
             AddWorklamp(root, s);
@@ -159,7 +164,27 @@ namespace Zombera.GodotSpike
             ApplyRoofState(carved, _manualRoofOpenOverride ?? true);
             _bunkers.Add(carved);
             _holeRects.Add(hole);
+            _holeDepths.Add(s.Depth);
             TotalJoltColliders += colliders;
+        }
+
+        private void BuildPerimeterRimCollar(Node3D root, SavedBunkerDto s, float hw, float hl)
+        {
+            // Overlapping concrete apron skirt seals the terrain cutout rim against slope/grid seam gaps.
+            const float collarW = 0.56f;
+            const float collarH = 0.42f;
+            var cy = s.Depth - 0.04f;
+            var outW = s.Width + collarW * 2f;
+            var outL = s.Length + collarW * 2f;
+            var southCollarW = MathF.Max(1.0f, s.Width - 2.35f + collarW);
+
+            AddVisualBox(root, new Vector3(0f, cy, -hl - collarW * 0.35f), new Vector3(outW, collarH, collarW), _matConcrete);
+            AddVisualBox(root, new Vector3(-hw - collarW * 0.35f, cy, 0f), new Vector3(collarW, collarH, outL), _matConcrete);
+            AddVisualBox(root, new Vector3(hw + collarW * 0.35f, cy, 0f), new Vector3(collarW, collarH, outL), _matConcrete);
+            AddVisualBox(root, new Vector3(-hw - collarW * 0.5f + southCollarW * 0.5f, cy, hl + collarW * 0.35f), new Vector3(southCollarW, collarH, collarW), _matConcrete);
+            // Flush stair-portal threshold sill across the South-East entry lip.
+            AddVisualBox(root, new Vector3(hw - 1.24f, s.Depth - 0.14f, hl + collarW * 0.25f), new Vector3(2.44f, 0.24f, collarW * 0.85f), _matFloor);
+            RimCollarCount += 5;
         }
 
         private (Node3D Group, CollisionShape3D Col) BuildSurfaceRoofAndHatch(Node3D root, SavedBunkerDto s, float hw, float hl, ref int colliders)
@@ -263,7 +288,7 @@ namespace Zombera.GodotSpike
             {
                 Name = "EmergencyWorklamp", Position = lampPos - new Vector3(0f, 0.16f, 0f),
                 LightColor = new Color(1.0f, 0.74f, 0.36f), LightEnergy = 4.6f,
-                OmniRange = 13.5f, OmniAttenuation = 1.25f, ShadowEnabled = false
+                OmniRange = 13.5f, OmniAttenuation = 1.25f, LightVolumetricFogEnergy = 0f, ShadowEnabled = false
             });
         }
 
@@ -289,9 +314,11 @@ namespace Zombera.GodotSpike
             TotalJoltColliders = Math.Max(0, TotalJoltColliders - b.ColliderCount);
             _bunkers.RemoveAt(idx);
             _holeRects.RemoveAt(idx);
+            if (idx < _holeDepths.Count) _holeDepths.RemoveAt(idx);
+            RimCollarCount = Math.Max(0, RimCollarCount - 5);
         }
 
-        private void SyncShaderHoles() => GodotEditableTerrainChunk.SetHoleCutouts(_holeRects);
+        private void SyncShaderHoles() => GodotEditableTerrainChunk.SetHoleCutouts(_holeRects, _holeDepths);
 
         private void EnsureMaterials()
         {

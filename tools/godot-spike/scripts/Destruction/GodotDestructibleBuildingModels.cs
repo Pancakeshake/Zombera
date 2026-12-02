@@ -91,13 +91,15 @@ namespace Zombera.GodotSpike
 
     public sealed record DestructionSelfTestResult(
         bool Ok, int WorldBuildings, int BootProxies, bool ZombieBreachedOk, bool ColliderDisabledOk,
-        bool StructuralCollapseOk, bool EvictedToRubbleOk, int RubbleCount, bool SaveRoundTripOk, bool DustAndRubbleOk = true)
+        bool StructuralCollapseOk, bool EvictedToRubbleOk, int RubbleCount, bool SaveRoundTripOk,
+        bool DustAndRubbleOk = true, bool BarricadeTiersOk = true)
     {
         public string FormatSmokeLine() =>
             $"[Destruction] SelfTest={(Ok ? "PASS" : "FAIL")} Buildings={WorldBuildings} BootProxies={BootProxies} " +
             $"ZombieBreachedOk={ZombieBreachedOk} ColliderDisabledOk={ColliderDisabledOk} " +
             $"StructuralCollapseOk={StructuralCollapseOk} EvictedToRubbleOk={EvictedToRubbleOk} " +
-            $"RubbleCount={RubbleCount} SaveRoundTripOk={SaveRoundTripOk} DustAndRubbleOk={DustAndRubbleOk}";
+            $"RubbleCount={RubbleCount} SaveRoundTripOk={SaveRoundTripOk} DustAndRubbleOk={DustAndRubbleOk} " +
+            $"BarricadeTiersOk={BarricadeTiersOk}";
     }
 
     public static class BuildingMaterialRules
