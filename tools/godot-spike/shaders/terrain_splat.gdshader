@@ -101,7 +101,9 @@ void fragment() {
 		SPECULAR = 0.20;
 	} else {
 		vec2 u = mod(v_world_pos.xz, 256.0) / 256.0;
-		float macro = fbm_tile(u * 5.0 + 3.0, vec2(5.0));
+		// Stochastic dual-scale anti-tiling: a 90-degree axis-swapped second octave (period stays integer -> seamless)
+		// decorrelates the primary field so no visible grid repeat reads across meadow, dry grass or forest floor.
+		float macro = 0.6 * fbm_tile(u * 5.0 + 3.0, vec2(5.0)) + 0.4 * fbm_tile(vec2(u.y, -u.x) * 7.0 + 1.0, vec2(7.0));
 		float biome = fbm_tile(u * 2.0, vec2(2.0));
 		float mid = fbm_tile(u * 28.0, vec2(28.0));
 		float micro = noise2_tile(u * 320.0, vec2(320.0));
@@ -114,6 +116,7 @@ void fragment() {
 		// Grass: lush meadow in sheltered low-frequency pockets, dry golden pasture on exposed ones, earthy verge on slope.
 		vec3 grass = mix(grass_color_a, grass_color_b, macro);
 		grass = mix(grass, grass_lush, smoothstep(0.55, 0.86, biome) * 0.85);
+		grass = mix(grass, grass_lush, smoothstep(0.12, 0.6, shore) * 0.25); // moist lush verge near the waterline
 		grass = mix(grass, grass_dry, smoothstep(0.52, 0.16, biome) * 0.70);
 		grass *= 0.86 + 0.26 * mid + 0.06 * micro;
 		grass = mix(grass, dirt_color * (0.9 + 0.2 * macro), smoothstep(0.04, 0.14, slope) * 0.40);
@@ -131,6 +134,9 @@ void fragment() {
 		col = mix(col, mix(treeline, peak_rock, crag_mask), alpine * 0.88);
 		col = mix(col, sand_color * (0.9 + 0.2 * micro), sand_mask * (1.0 - rock_mask));
 		col *= 0.92 + 0.16 * micro;
+		// Crevice AO: steep rock faces and valley gullies sink their strata creases into soft contact shadow.
+		float crevice = smoothstep(0.34, 0.62, slope) * (1.0 - smoothstep(0.34, 0.52, strata));
+		col *= 1.0 - crevice * 0.34;
 		// Wet sand: darker and glossier at the waterline, always; rain wets everything.
 		float wet_sand = sand_mask * smoothstep(0.2, 1.0, shore);
 		float wet = max(wetness * 0.65, wet_sand * 0.45);
@@ -140,9 +146,20 @@ void fragment() {
 		col *= mix(1.0, 0.62, wet);
 		col = mix(col, col * 0.45 + vec3(0.02, 0.025, 0.03), puddle);
 		ALBEDO = col;
-		ROUGHNESS = mix(mix(0.88, 0.72, max(rock_mask, alpine * 0.65)), 0.18, max(wet * 0.8, puddle));
+		ROUGHNESS = mix(mix(0.96, 0.80, max(rock_mask, alpine * 0.65)), 0.18, max(wet * 0.8, puddle));
 		ROUGHNESS = mix(ROUGHNESS, 0.04, puddle);
 		SPECULAR = mix(0.25, 0.65, max(wet, puddle));
-		if (puddle > 0.5) NORMAL = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
+		// Tactile tangent-free micro-relief: perturb the shading normal from the aggregate heightfield via screen-space
+		// derivatives (no tangent/UV needed) so grass tufts, gravel grain and cliff ledges catch raking sunlight.
+		float hgt = mid * 0.55 + micro * 0.30 + strata * 0.15;
+		vec3 dpx = dFdx(v_world_pos);
+		vec3 dpy = dFdy(v_world_pos);
+		float det = dot(dpx, cross(dpy, v_world_norm));
+		vec3 surfGrad = abs(det) > 1e-6
+			? (dFdx(hgt) * cross(dpy, v_world_norm) + dFdy(hgt) * cross(v_world_norm, dpx)) / det : vec3(0.0);
+		float bumpAmt = mix(0.6, 1.5, max(rock_mask, alpine * 0.6)) * (1.0 - puddle);
+		vec3 pn = normalize(v_world_norm - bumpAmt * surfGrad);
+		pn = normalize(mix(pn, vec3(0.0, 1.0, 0.0), puddle * 0.9));
+		NORMAL = normalize((VIEW_MATRIX * vec4(pn, 0.0)).xyz);
 	}
 }

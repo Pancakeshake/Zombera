@@ -15,6 +15,7 @@ varying float v_roof_style;
 varying float v_world_y;
 varying float v_up;
 varying vec3 v_wpos;
+varying float v_localY; // object-local height; wall base sits near 0 for merged kit meshes
 
 void vertex() {
 	vec3 tint = tint_override.r >= 0.0 ? tint_override : INSTANCE_CUSTOM.rgb;
@@ -25,6 +26,7 @@ void vertex() {
 	v_roof_style = (tint_override.r >= 0.0 || rs < 0.02 || rs > 0.97) ? 0.0 : rs;
 	v_wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; v_world_y = v_wpos.y;
 	v_up = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz).y;
+	v_localY = VERTEX.y;
 }
 
 float hash31(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
@@ -57,6 +59,21 @@ void fragment() {
 	albedo = mix(albedo, g_albedo, glass);
 	rough = mix(rough, 0.06, glass);
 	metal = mix(metal, 0.18, glass);
+	// Opaque wall craft (walls carry COLOR.a==1): multi-scale plaster/brick/siding micro-roughness grain, capillary
+	// ground-contact damp/dirt darkening at the base, and faint eave rain-streak weathering near the top.
+	float wall = step(0.5, COLOR.a) * (1.0 - glass);
+	if (wall > 0.5) {
+		float brick = hash31(vec3(floor(mod(v_wpos.xz, 256.0) * 3.0), floor(mod(v_wpos.y, 256.0) * 2.0)));
+		float fine = hash31(vec3(floor(mod(v_wpos.xz, 256.0) * 11.0), floor(mod(v_wpos.y, 256.0) * 9.0)));
+		float micro = brick * 0.6 + fine * 0.4;
+		albedo *= 0.94 + 0.12 * micro;
+		rough = clamp(rough + (micro - 0.5) * 0.18, 0.2, 1.0);
+		float damp = 1.0 - smoothstep(0.0, 1.4, v_localY); // capillary rise from the ground contact line
+		albedo *= 1.0 - damp * 0.22;
+		rough = mix(rough, min(rough + 0.08, 1.0), damp);
+		float streak = smoothstep(0.55, 1.0, hash31(vec3(floor(mod(v_wpos.xz, 256.0) * 6.0), 2.0)));
+		albedo *= 1.0 - smoothstep(2.6, 4.2, v_localY) * streak * 0.10; // eave weathering streaks
+	}
 	// Calibrated linear-PBR commercial flat-roof finishes (float32-safe mod 256 m coordinates).
 	float flat_roof = smoothstep(0.70, 0.90, v_up) * (1.0 - glass) * (1.0 - COLOR.a) * step(0.02, v_roof_style);
 	if (flat_roof > 0.01) {

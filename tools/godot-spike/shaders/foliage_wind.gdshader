@@ -31,7 +31,8 @@ void vertex() {
 	float h = max(VERTEX.y, 0.0);
 	v_ao = clamp(h * 0.22, 0.0, 1.0);
 	float bend = h * h * 0.004 * sway * (0.25 + wind * 1.6);
-	float gust = sin(TIME * (1.1 + wind * 1.4) + phase) + 0.35 * sin(TIME * 3.7 + phase * 2.3);
+	// Dual-harmonic sway + a fast low-amplitude leaf flutter (sway ~1 leaves only, ~0 trunks stay stiff).
+	float gust = sin(TIME * (1.1 + wind * 1.4) + phase) + 0.35 * sin(TIME * 3.7 + phase * 2.3) + 0.18 * sway * sin(TIME * 6.3 + phase * 4.1);
 	VERTEX.x += gust * bend;
 	VERTEX.z += 0.6 * cos(TIME * 1.3 + phase) * bend;
 }
@@ -46,8 +47,9 @@ void fragment() {
 	vec3 bark = albedo.rgb * 0.55; // exposed trunks stay warm and dark, never chalk-white
 	vec3 c = mix(bark, tint, leaf);
 	c *= mix(0.55, 1.0, v_ao); // deepen crown undersides so canopies read as volume, not a flat silhouette
+	c = mix(c, c * vec3(1.14, 1.08, 0.86), v_ao * leaf * 0.35); // warm sunlit upper crown vs cooler shaded underside
 	ALBEDO = c;
 	ROUGHNESS = roughness;
-	// Thin leaf volumes: a sliver of back light keeps crowns off pure black without lifting them to pale mint.
-	BACKLIGHT = ALBEDO * 0.07 * sway;
+	// Thin leaf volumes: warm golden-green transmission keeps backlit crowns lush and volumetric, never pale mint.
+	BACKLIGHT = mix(ALBEDO, vec3(0.45, 0.50, 0.14), 0.45) * 0.12 * sway;
 }

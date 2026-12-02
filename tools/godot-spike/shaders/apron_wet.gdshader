@@ -75,6 +75,11 @@ void fragment() {
 	col *= 1.0 + grain * 0.08;
 	col *= 1.0 - joint * 0.10;
 	rough = clamp(base_roughness + grain * 0.045, 0.86, 0.95);
+	// Brushed-concrete broom finish: fine anisotropic striations across up-facing paving (period stays integer -> seamless).
+	float up = smoothstep(0.7, 0.85, v_wnorm.y);
+	float broom = pnoise(vec2(w.x, w.y * 0.12) * 8.0, 2048.0);
+	col *= 1.0 - up * broom * 0.05;
+	rough = mix(rough, clamp(rough + (broom - 0.5) * 0.06, 0.80, 0.96), up);
 	// R43-C3 (02 #4): vertical cast-concrete formwork on plinth side faces (abs(v_wnorm.y) < 0.5) so exposed
 	// faces read as architectural concrete, not blank. Grain uses height v_wpos.y to break the flat wall in 2D.
 	float faceV = 1.0 - smoothstep(0.42, 0.5, abs(v_wnorm.y));
@@ -95,7 +100,7 @@ void fragment() {
 	float storm = step(0.1, rain_wetness) * smoothstep(0.7, 0.85, v_wnorm.y);
 	if (storm > 0.0) {
 		float field = pfbm(w * 0.6 + vec2(11.0, 7.0), 64.0);
-		float puddle = smoothstep(0.54, 0.68, field); // irregular standing-water patches (~25-35% of paving)
+		float puddle = smoothstep(0.56, 0.63, field); // irregular standing-water patches, crisp edges (~25-35% of paving)
 		float damp = clamp(rain_wetness, 0.0, 1.0);
 		float fres = pow(1.0 - max(dot(NORMAL, VIEW), 0.0), 3.0);
 

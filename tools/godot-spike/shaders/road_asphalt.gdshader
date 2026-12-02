@@ -124,6 +124,11 @@ void fragment() {
 		// values never reach rain_wetness >= 0.65 (bit-identical Storm preserved).
 		float r = clamp(0.84 + 0.10 * mottle, 0.84, 0.94);
 		float s = 0.025;
+		// Burnished tire-wear tracks: anisotropic bands run with the lane, slightly darker and smoother than the
+		// surrounding grit (dry read — the wet branch below reassigns r/s so Storm stays bit-identical).
+		float tire = smoothstep(0.52, 0.74, pfbm(w * vec2(0.6, 0.06) + vec2(21.0, 4.0), 128.0));
+		asph *= 1.0 - tire * 0.14;
+		r = mix(r, clamp(r - 0.10, 0.70, 0.94), tire);
 
 
 		// Wet puddle/normal reflections only above Storm threshold; Overcast (0.28) & dry stay matte (05 #9).
