@@ -1,9 +1,9 @@
 <#
 .SYNOPSIS
-  Video QA Probe Catalog (Probes 01..09) + Landmarks Anchor Resolver + Core Drivers (AF-2).
-  Uses live GET /qa/landmarks (house78, fencedYard, boulevard, commercial, shoreline),
-  POST /qa/ui-screen (creator/hud/build/f5..f8), and POST /qa/camera-mode (3rd/1st/rts)
-  with graceful static fallbacks. Strictly PowerShell 5.1 compatible (< 450L).
+  Video QA Probe Catalog (Probes 01..09) + Landmarks Anchor Resolver + Core Drivers (W2-4).
+  Uses live GET /qa/landmarks (house78, fencedYard, boulevard, commercial, shoreline, buildSpot),
+  POST /qa/camera-mode (3rd/1st/rts with close follow-cam), POST /qa/stage-player,
+  POST /qa/spawn-target, and POST /qa/ui-screen. Strictly PowerShell 5.1 compatible (< 450L).
 #>
 
 function Resolve-VideoQaAnchorBundle {
@@ -27,10 +27,11 @@ function Resolve-VideoQaAnchorBundle {
     }
 
     $house78 = @{ x = 10088.76; z = 667.99; camX = 10098.5; camZ = 674.5; yaw = 34.0; building = $nearBIdx }
-    $fencedYard = @{ x = 10115.0; z = 639.0; yaw = 52.0 }
+    $fencedYard = @{ x = 10098.5; z = 674.5; camX = 10098.5; camZ = 674.5; yaw = 34.0; targetX = 10088.76; targetZ = 667.99 }
     $boulevard = @{ x = $streetX; z = $streetZ; yaw = 14.0 }
     $commercial = @{ x = $streetX + 12.0; z = $streetZ - 8.0; building = $commBIdx }
     $shoreline = @{ x = $streetX; z = $streetZ; yaw = 235.0 }
+    $buildSpot = @{ x = 10112.0; z = 682.0; yaw = 38.0 }
     $landmarksUsed = $false
 
     if ($null -ne $Landmarks -and [bool]$Landmarks.ok) {
@@ -46,7 +47,14 @@ function Resolve-VideoQaAnchorBundle {
         }
         if ($null -ne $Landmarks.fencedYard) {
             $fy = $Landmarks.fencedYard
-            $fencedYard = @{ x = [double]$fy.x; z = [double]$fy.z; yaw = if ($null -ne $fy.yaw) { [double]$fy.yaw } else { 52.0 } }
+            $fx = if ($null -ne $fy.camX) { [double]$fy.camX } else { [double]$fy.x }
+            $fz = if ($null -ne $fy.camZ) { [double]$fy.camZ } else { [double]$fy.z }
+            $fencedYard = @{
+                x = $fx; z = $fz; camX = $fx; camZ = $fz
+                yaw = if ($null -ne $fy.yaw) { [double]$fy.yaw } else { $house78.yaw }
+                targetX = if ($null -ne $fy.targetX) { [double]$fy.targetX } else { $house78.x }
+                targetZ = if ($null -ne $fy.targetZ) { [double]$fy.targetZ } else { $house78.z }
+            }
         }
         if ($null -ne $Landmarks.boulevard) {
             $bv = $Landmarks.boulevard
@@ -60,23 +68,55 @@ function Resolve-VideoQaAnchorBundle {
             $sh = $Landmarks.shoreline
             $shoreline = @{ x = [double]$sh.x; z = [double]$sh.z; yaw = if ($null -ne $sh.yaw) { [double]$sh.yaw } else { 235.0 } }
         }
+        if ($null -ne $Landmarks.buildSpot) {
+            $bs = $Landmarks.buildSpot
+            $buildSpot = @{ x = [double]$bs.x; z = [double]$bs.z; yaw = if ($null -ne $bs.yaw) { [double]$bs.yaw } else { 38.0 } }
+        }
     } elseif ($playerX -lt 9000.0 -and $null -ne $Plan -and $null -ne $Plan.shots) {
         $s04 = @($Plan.shots) | Where-Object { $_.id -eq '04' } | Select-Object -First 1
         if ($null -ne $s04) {
-            $house78 = @{ x = [double]$s04.x; z = [double]$s04.z; camX = [double]$s04.x + 8.0; camZ = [double]$s04.z + 6.0; yaw = 34.0; building = $nearBIdx }
+            $house78 = @{ x = [double]$s04.x; z = [double]$s04.z; camX = [double]$s04.x + 10.0; camZ = [double]$s04.z + 7.0; yaw = 34.0; building = $nearBIdx }
+            $fencedYard = @{ x = $house78.camX; z = $house78.camZ; camX = $house78.camX; camZ = $house78.camZ; yaw = 34.0; targetX = $house78.x; targetZ = $house78.z }
         }
-        $fencedYard = @{ x = $streetX + 6.0; z = $streetZ + 4.0; yaw = 52.0 }
+        $buildSpot = @{ x = $streetX + 14.0; z = $streetZ + 12.0; yaw = 38.0 }
     }
 
     return [PSCustomObject]@{
-        LandmarksUsed = $landmarksUsed
-        Player        = @{ x = $playerX; z = $playerZ }
-        House78       = $house78
-        FencedYard    = $fencedYard
-        Boulevard     = $boulevard
-        Commercial    = $commercial
-        Shoreline     = $shoreline
+        LandmarksUsed = $landmarksUsed; Player = @{ x = $playerX; z = $playerZ }
+        House78 = $house78; FencedYard = $fencedYard; Boulevard = $boulevard
+        Commercial = $commercial; Shoreline = $shoreline; BuildSpot = $buildSpot
     }
+}
+
+function Invoke-GodotStagePlayer {
+    [CmdletBinding()]
+    param([int]$Port, [double]$X, [double]$Z, [double]$YawDeg = 0.0, [string]$Mode = '3rd', [double]$Dist = 7.5, [double]$Pitch = 20.0)
+    $res = Invoke-GodotBridgeJson -Port $Port -Route '/qa/stage-player' -Method Post -Body @{
+        x = [math]::Round($X, 2); z = [math]::Round($Z, 2); yawDeg = [math]::Round($YawDeg, 1)
+        mode = $Mode; dist = [math]::Round($Dist, 2); pitch = [math]::Round($Pitch, 1)
+    } -TimeoutSec 3 -Retries 1
+    if ($null -eq $res -or -not [bool]$res.ok) {
+        [void](Invoke-GodotQaCameraMode -Port $Port -Mode $Mode)
+        Sync-CloseFollowCamera -Port $Port -X $X -Z $Z -Yaw $YawDeg -Pitch $Pitch -Dist $Dist
+    }
+    return $res
+}
+
+function Invoke-GodotSpawnTarget {
+    [CmdletBinding()]
+    param([int]$Port, [double]$DistM = 6.0, [double]$FallbackX = 0.0, [double]$FallbackZ = 0.0)
+    $res = Invoke-GodotBridgeJson -Port $Port -Route '/qa/spawn-target' -Method Post -Body @{ distM = [math]::Round($DistM, 2) } -TimeoutSec 3 -Retries 1
+    if ($null -ne $res -and [bool]$res.ok) { return $res }
+    [void](Invoke-GodotBridgeJson -Port $Port -Route '/atmosphere' -Method Post -Body @{ hour = 14.0; weather = 'overcast'; horde = 1; hud = $true } -Retries 1)
+    return [PSCustomObject]@{ ok = $true; x = ($FallbackX + $DistM); z = $FallbackZ; aimYaw = 1.57; distM = $DistM }
+}
+
+function Invoke-GodotSetThirdPersonFollow {
+    [CmdletBinding()]
+    param([int]$Port, [double]$Dist = 7.5, [double]$Pitch = 20.0)
+    [void](Invoke-GodotBridgeJson -Port $Port -Route '/qa/camera-mode' -Method Post -Body @{
+        mode = '3rd'; dist = [math]::Round($Dist, 2); pitch = [math]::Round($Pitch, 1)
+    } -TimeoutSec 3 -Retries 1)
 }
 
 function Get-VideoQaProbeCatalog {
@@ -84,60 +124,60 @@ function Get-VideoQaProbeCatalog {
     param($Plan = $null, $LiveAnchor = $null, $Landmarks = $null)
 
     $a = Resolve-VideoQaAnchorBundle -Plan $Plan -LiveAnchor $LiveAnchor -Landmarks $Landmarks
-    $p = $a.Player; $fy = $a.FencedYard
+    $p = $a.Player; $fy = $a.FencedYard; $bs = $a.BuildSpot
     $catalog = [ordered]@{
         'char_creator_turntable' = @{
             Index = 1; Folder = '01-char-creator-turntable'; Group = 'character'
-            Day1 = $true; Move = $false; Cutaway = $false; FollowPlayer = $true
+            Day1 = $true; Move = $false; Cutaway = $false; FollowPlayer = $true; UseThirdPerson = $false; StepCount = 4
             Anchor = $p; Cam = @{ x = $p.x; z = $p.z; yaw = 0; pitch = 10; dist = 3.2 }
             Atm = @{ hour = 11.5; weather = 'clear'; horde = 0; hud = $true }
         }
         'walk_sprint_turn_loop' = @{
             Index = 2; Folder = '02-walk-sprint-turn-loop'; Group = 'character'
-            Day1 = $true; Move = $true; Cutaway = $false; FollowPlayer = $true
-            Anchor = $p; Cam = @{ x = $p.x; z = $p.z; yaw = 38; pitch = 19; dist = 7.5 }
+            Day1 = $true; Move = $true; Cutaway = $false; FollowPlayer = $true; UseThirdPerson = $true; StepCount = 4
+            Anchor = $p; Cam = @{ x = $p.x; z = $p.z; yaw = 38; pitch = 20; dist = 7.5 }
             Atm = @{ hour = 10.5; weather = 'clear'; horde = 0; hud = $true }
         }
         'stealth_crouch_scaling' = @{
             Index = 3; Folder = '03-stealth-crouch-scaling'; Group = 'character'
-            Day1 = $true; Move = $true; Cutaway = $false; FollowPlayer = $true
+            Day1 = $true; Move = $true; Cutaway = $false; FollowPlayer = $true; UseThirdPerson = $true; StepCount = 4
             Anchor = $p; Cam = @{ x = $p.x; z = $p.z; yaw = 45; pitch = 18; dist = 6.5 }
             Atm = @{ hour = 11.0; weather = 'clear'; horde = 0; hud = $true }
         }
         'fence_vault_jump' = @{
             Index = 4; Folder = '04-fence-vault-jump'; Group = 'character'
-            Day1 = $true; Move = $true; Cutaway = $false; FollowPlayer = $false
-            Anchor = $fy; Cam = @{ x = $fy.x; z = $fy.z; yaw = $fy.yaw; pitch = 19; dist = 7.5 }
+            Day1 = $true; Move = $true; Cutaway = $false; FollowPlayer = $false; UseThirdPerson = $true; StepCount = 4
+            Anchor = $fy; Cam = @{ x = $fy.camX; z = $fy.camZ; yaw = $fy.yaw; pitch = 19; dist = 7.5 }
             Atm = @{ hour = 11.0; weather = 'clear'; horde = 0; hud = $true }
         }
         'camera_mode_switch' = @{
             Index = 5; Folder = '05-camera-mode-switch'; Group = 'character'
-            Day1 = $true; Move = $false; Cutaway = $false; FollowPlayer = $true
-            Anchor = $p; Cam = @{ x = $p.x; z = $p.z; yaw = 36; pitch = 22; dist = 9.5 }
+            Day1 = $true; Move = $false; Cutaway = $false; FollowPlayer = $false; UseThirdPerson = $true; StepCount = 4
+            Anchor = $bs; Cam = @{ x = $bs.x; z = $bs.z; yaw = $bs.yaw; pitch = 22; dist = 9.5 }
             Atm = @{ hour = 11.5; weather = 'clear'; horde = 0; hud = $true }
         }
         'melee_swing_and_grip' = @{
             Index = 6; Folder = '06-melee-swing-and-grip'; Group = 'combat'
-            Day1 = $true; Move = $false; Cutaway = $false; FollowPlayer = $true
-            Anchor = $p; Cam = @{ x = $p.x; z = $p.z; yaw = 65; pitch = 16; dist = 5.5 }
+            Day1 = $true; Move = $false; Cutaway = $false; FollowPlayer = $true; UseThirdPerson = $true; StepCount = 4
+            Anchor = $bs; Cam = @{ x = $bs.x; z = $bs.z; yaw = 65; pitch = 16; dist = 5.5 }
             Atm = @{ hour = 12.0; weather = 'clear'; horde = 0; hud = $true }
         }
         'firearm_aim_tracer_reload' = @{
             Index = 7; Folder = '07-firearm-aim-tracer-reload'; Group = 'combat'
-            Day1 = $true; Move = $false; Cutaway = $false; FollowPlayer = $true
-            Anchor = $p; Cam = @{ x = $p.x; z = $p.z; yaw = 72; pitch = 17; dist = 6.5 }
+            Day1 = $true; Move = $false; Cutaway = $false; FollowPlayer = $true; UseThirdPerson = $true; StepCount = 6
+            Anchor = $bs; Cam = @{ x = $bs.x; z = $bs.z; yaw = 72; pitch = 17; dist = 6.5 }
             Atm = @{ hour = 12.5; weather = 'clear'; horde = 0; hud = $true }
         }
         'combat_hit_ragdoll_gore' = @{
             Index = 8; Folder = '08-combat-hit-ragdoll-gore'; Group = 'combat'
-            Day1 = $false; Move = $false; Cutaway = $false; FollowPlayer = $true
-            Anchor = $p; Cam = @{ x = $p.x; z = $p.z; yaw = 80; pitch = 20; dist = 7.5 }
+            Day1 = $false; Move = $false; Cutaway = $false; FollowPlayer = $true; UseThirdPerson = $true; StepCount = 6
+            Anchor = $bs; Cam = @{ x = $bs.x; z = $bs.z; yaw = 80; pitch = 20; dist = 7.5 }
             Atm = @{ hour = 14.0; weather = 'overcast'; horde = 1; hud = $true }
         }
         'vehicle_enter_drive_exit' = @{
             Index = 9; Folder = '09-vehicle-enter-drive-exit'; Group = 'world'
-            Day1 = $true; Move = $true; Cutaway = $false; FollowPlayer = $true
-            Anchor = $p; Cam = @{ x = $p.x; z = $p.z; yaw = 32; pitch = 20; dist = 11.0 }
+            Day1 = $true; Move = $true; Cutaway = $false; FollowPlayer = $true; UseThirdPerson = $true; StepCount = 4
+            Anchor = $a.Boulevard; Cam = @{ x = $a.Boulevard.x; z = $a.Boulevard.z; yaw = $a.Boulevard.yaw; pitch = 20; dist = 11.0 }
             Atm = @{ hour = 11.5; weather = 'clear'; horde = 0; hud = $true }
         }
     }
@@ -150,7 +190,6 @@ function Get-VideoQaProbeCatalog {
 function Resolve-VideoQaSuiteProbes {
     [CmdletBinding()]
     param([string]$Suite = 'all', [string[]]$ExplicitProbes = @(), [Parameter(Mandatory = $true)]$Catalog)
-
     $aliases = @{
         'run_stealth' = 'walk_sprint_turn_loop'; 'fence_vault' = 'fence_vault_jump'
         'weapons_combat' = 'melee_swing_and_grip'; 'vehicle_drive' = 'vehicle_enter_drive_exit'
@@ -185,30 +224,74 @@ function Sync-CloseFollowCamera {
     } -TimeoutSec 3 -Retries 1)
 }
 
+function Invoke-VideoQaProbeSetup {
+    [CmdletBinding()]
+    param([int]$Port, [string]$ProbeId, [hashtable]$Spec, [double]$LiveX, [double]$LiveZ, [hashtable]$ProbeState)
+
+    [void](Invoke-GodotBridgeJson -Port $Port -Route '/atmosphere' -Method Post -Body $Spec.Atm -Retries 1)
+    switch ($ProbeId) {
+        'walk_sprint_turn_loop' {
+            Invoke-GodotSetThirdPersonFollow -Port $Port -Dist 7.5 -Pitch 20.0
+        }
+        'stealth_crouch_scaling' {
+            Invoke-GodotSetThirdPersonFollow -Port $Port -Dist 6.5 -Pitch 18.0
+        }
+        'fence_vault_jump' {
+            [void](Invoke-GodotStagePlayer -Port $Port -X ([double]$Spec.Anchor.camX) -Z ([double]$Spec.Anchor.camZ) -YawDeg ([double]$Spec.Anchor.yaw) -Mode '3rd' -Dist 7.5 -Pitch 19.0)
+        }
+        'camera_mode_switch' {
+            [void](Invoke-GodotStagePlayer -Port $Port -X ([double]$Spec.Anchor.x) -Z ([double]$Spec.Anchor.z) -YawDeg ([double]$Spec.Anchor.yaw) -Mode '3rd' -Dist 9.5 -Pitch 22.0)
+        }
+        'melee_swing_and_grip' {
+            [void](Invoke-GodotStagePlayer -Port $Port -X ([double]$Spec.Anchor.x) -Z ([double]$Spec.Anchor.z) -YawDeg 38.0 -Mode '3rd' -Dist 5.5 -Pitch 16.0)
+            [void](Invoke-GodotBridgeJson -Port $Port -Route '/playtest/action' -Method Post -Body @{ action = 'equip_weapon'; args = @{ itemId = 'weapon_fire_axe' } } -Retries 1)
+        }
+        'firearm_aim_tracer_reload' {
+            [void](Invoke-GodotStagePlayer -Port $Port -X ([double]$Spec.Anchor.x) -Z ([double]$Spec.Anchor.z) -YawDeg 38.0 -Mode '3rd' -Dist 6.5 -Pitch 17.0)
+            [void](Invoke-GodotBridgeJson -Port $Port -Route '/playtest/action' -Method Post -Body @{ action = 'equip_weapon'; args = @{ itemId = 'weapon_glock' } } -Retries 1)
+        }
+        'combat_hit_ragdoll_gore' {
+            [void](Invoke-GodotStagePlayer -Port $Port -X ([double]$Spec.Anchor.x) -Z ([double]$Spec.Anchor.z) -YawDeg 38.0 -Mode '3rd' -Dist 7.5 -Pitch 20.0)
+            [void](Invoke-GodotBridgeJson -Port $Port -Route '/playtest/action' -Method Post -Body @{ action = 'equip_weapon'; args = @{ itemId = 'weapon_glock' } } -Retries 1)
+            $tgt = Invoke-GodotSpawnTarget -Port $Port -DistM 6.0 -FallbackX ([double]$Spec.Anchor.x) -FallbackZ ([double]$Spec.Anchor.z)
+            $ProbeState['targetX'] = [double]$tgt.x; $ProbeState['targetZ'] = [double]$tgt.z
+        }
+        'vehicle_enter_drive_exit' {
+            [void](Invoke-GodotStagePlayer -Port $Port -X ([double]$Spec.Anchor.x) -Z ([double]$Spec.Anchor.z) -YawDeg ([double]$Spec.Anchor.yaw) -Mode '3rd' -Dist 11.0 -Pitch 20.0)
+        }
+        'night_headlights_driving' {
+            [void](Invoke-GodotStagePlayer -Port $Port -X ([double]$Spec.Anchor.x) -Z ([double]$Spec.Anchor.z) -YawDeg ([double]$Spec.Anchor.yaw) -Mode '3rd' -Dist 12.0 -Pitch 20.0)
+        }
+        'build_mode_blueprint_craft' {
+            [void](Invoke-GodotStagePlayer -Port $Port -X ([double]$Spec.Anchor.x) -Z ([double]$Spec.Anchor.z) -YawDeg ([double]$Spec.Anchor.yaw) -Mode '3rd' -Dist 9.5 -Pitch 26.0)
+        }
+        default {
+            $cx = if ($Spec.FollowPlayer) { $LiveX } else { [double]$Spec.Cam.x }
+            $cz = if ($Spec.FollowPlayer) { $LiveZ } else { [double]$Spec.Cam.z }
+            Sync-CloseFollowCamera -Port $Port -X $cx -Z $cz -Yaw ([double]$Spec.Cam.yaw) -Pitch ([double]$Spec.Cam.pitch) -Dist ([double]$Spec.Cam.dist)
+        }
+    }
+}
+
 function Invoke-VideoQaProbeStepCore {
     [CmdletBinding()]
-    param([int]$Port, [string]$ProbeId, [hashtable]$Spec, [int]$StepIndex, [int]$TotalSteps, [double]$LiveX, [double]$LiveZ)
+    param([int]$Port, [string]$ProbeId, [hashtable]$Spec, [int]$StepIndex, [int]$TotalSteps, [double]$LiveX, [double]$LiveZ, [hashtable]$ProbeState)
 
     $frac = if ($TotalSteps -gt 1) { $StepIndex / [double]($TotalSteps - 1) } else { 0.0 }
     $midStep = [int][math]::Floor($TotalSteps / 2.0)
 
     switch ($ProbeId) {
         'char_creator_turntable' {
-            if ($StepIndex -eq 0) {
-                [void](Invoke-GodotQaUiScreen -Port $Port -Screen 'creator')
-            } elseif ($StepIndex -ge $midStep) {
+            if ($StepIndex -eq 0) { [void](Invoke-GodotQaUiScreen -Port $Port -Screen 'creator') }
+            elseif ($StepIndex -ge $midStep) {
                 if ($StepIndex -eq $midStep) { [void](Invoke-GodotQaUiScreen -Port $Port -Screen 'hud') }
                 $subFrac = if ($TotalSteps -gt $midStep) { ($StepIndex - $midStep) / [double]([math]::Max(1, $TotalSteps - 1 - $midStep)) } else { 0.0 }
                 Sync-CloseFollowCamera -Port $Port -X $LiveX -Z $LiveZ -Yaw ([math]::Round($subFrac * 300.0, 1)) -Pitch 10.0 -Dist 3.2
             }
         }
         'walk_sprint_turn_loop' {
-            if ($StepIndex -eq 0) {
-                [void](Invoke-GodotBridgeJson -Port $Port -Route '/playtest/action' -Method Post -Body @{ action = 'rts_move_order'; x = [math]::Round($LiveX + 7.5, 2); z = [math]::Round($LiveZ + 4.5, 2); order = 'MoveTo'; squadIdx = 0 } -Retries 1)
-            } elseif ($StepIndex -eq $midStep) {
-                [void](Invoke-GodotBridgeJson -Port $Port -Route '/playtest/action' -Method Post -Body @{ action = 'rts_move_order'; x = [math]::Round($LiveX + 12.0, 2); z = [math]::Round($LiveZ - 3.5, 2); order = 'MoveTo'; squadIdx = 0 } -Retries 1)
-            }
-            Sync-CloseFollowCamera -Port $Port -X $LiveX -Z $LiveZ -Yaw (38.0 + $frac * 28.0) -Pitch 19.0 -Dist 7.5
+            if ($StepIndex -eq 0) { [void](Invoke-GodotBridgeJson -Port $Port -Route '/playtest/action' -Method Post -Body @{ action = 'rts_move_order'; x = [math]::Round($LiveX + 7.5, 2); z = [math]::Round($LiveZ + 4.5, 2); order = 'MoveTo'; squadIdx = 0 } -Retries 1) }
+            elseif ($StepIndex -eq $midStep) { [void](Invoke-GodotBridgeJson -Port $Port -Route '/playtest/action' -Method Post -Body @{ action = 'rts_move_order'; x = [math]::Round($LiveX + 12.0, 2); z = [math]::Round($LiveZ - 3.5, 2); order = 'MoveTo'; squadIdx = 0 } -Retries 1) }
         }
         'stealth_crouch_scaling' {
             if ($StepIndex -eq 0) {
@@ -217,57 +300,51 @@ function Invoke-VideoQaProbeStepCore {
             } elseif ($StepIndex -eq ($TotalSteps - 1)) {
                 [void](Invoke-GodotBridgeJson -Port $Port -Route '/playtest/action' -Method Post -Body @{ action = 'stealth_toggle'; args = @{} } -Retries 1)
             }
-            Sync-CloseFollowCamera -Port $Port -X $LiveX -Z $LiveZ -Yaw (45.0 + $frac * 20.0) -Pitch 18.0 -Dist 6.5
         }
         'fence_vault_jump' {
-            $ax = [double]$Spec.Anchor.x; $az = [double]$Spec.Anchor.z; $ayaw = [double]$Spec.Anchor.yaw
-            if ($StepIndex -eq 0) {
-                [void](Invoke-GodotBridgeJson -Port $Port -Route '/playtest/action' -Method Post -Body @{ action = 'rts_move_order'; x = [math]::Round($ax + 4.0, 2); z = [math]::Round($az + 2.0, 2); order = 'MoveTo'; squadIdx = 0 } -Retries 1)
-            } elseif ($StepIndex -eq $midStep) {
-                [void](Invoke-GodotBridgeJson -Port $Port -Route '/playtest/action' -Method Post -Body @{ action = 'combat.dodge'; args = @{} } -Retries 1)
-            }
-            Sync-CloseFollowCamera -Port $Port -X $ax -Z $az -Yaw ($ayaw + $frac * 14.0) -Pitch 19.0 -Dist 7.5
+            $tx = [double]$Spec.Anchor.targetX; $tz = [double]$Spec.Anchor.targetZ
+            if ($StepIndex -eq 0) { [void](Invoke-GodotBridgeJson -Port $Port -Route '/playtest/action' -Method Post -Body @{ action = 'rts_move_order'; x = [math]::Round(($LiveX + $tx) * 0.5, 2); z = [math]::Round(($LiveZ + $tz) * 0.5, 2); order = 'MoveTo'; squadIdx = 0 } -Retries 1) }
+            elseif ($StepIndex -eq $midStep) { [void](Invoke-GodotBridgeJson -Port $Port -Route '/playtest/action' -Method Post -Body @{ action = 'combat.dodge'; args = @{} } -Retries 1) }
         }
         'camera_mode_switch' {
-            if ($StepIndex -eq 0) {
-                [void](Invoke-GodotQaCameraMode -Port $Port -Mode '3rd')
-                Sync-CloseFollowCamera -Port $Port -X $LiveX -Z $LiveZ -Yaw 36.0 -Pitch 22.0 -Dist 9.5
-            } elseif ($StepIndex -eq 1) {
-                [void](Invoke-GodotQaCameraMode -Port $Port -Mode '1st')
-            } elseif ($StepIndex -eq 2) {
-                [void](Invoke-GodotQaCameraMode -Port $Port -Mode 'rts')
-                Sync-CloseFollowCamera -Port $Port -X $LiveX -Z $LiveZ -Yaw 42.0 -Pitch 48.0 -Dist 34.0
-            } else {
-                [void](Invoke-GodotQaCameraMode -Port $Port -Mode '3rd')
-            }
+            if ($StepIndex -eq 0) { Invoke-GodotSetThirdPersonFollow -Port $Port -Dist 9.5 -Pitch 22.0 }
+            elseif ($StepIndex -eq 1) { [void](Invoke-GodotQaCameraMode -Port $Port -Mode '1st') }
+            elseif ($StepIndex -eq 2) { [void](Invoke-GodotQaCameraMode -Port $Port -Mode 'rts') }
+            else { Invoke-GodotSetThirdPersonFollow -Port $Port -Dist 9.5 -Pitch 22.0 }
         }
         'melee_swing_and_grip' {
-            if ($StepIndex -eq 0) { [void](Invoke-GodotBridgeJson -Port $Port -Route '/playtest/action' -Method Post -Body @{ action = 'equip_weapon'; args = @{ itemId = 'weapon_fire_axe' } } -Retries 1) }
-            elseif ($StepIndex -ge 1) { [void](Invoke-GodotBridgeJson -Port $Port -Route '/playtest/action' -Method Post -Body @{ action = 'combat.melee'; args = @{} } -Retries 1) }
-            Sync-CloseFollowCamera -Port $Port -X $LiveX -Z $LiveZ -Yaw (65.0 + $frac * 24.0) -Pitch 16.0 -Dist 5.5
+            # 3 crisp melee swings (steps 0, 1, 2 @ ~0.4s, 1.2s, 2.0s) dead-center in 3rd-person close follow-cam
+            if ($StepIndex -le 2) {
+                [void](Invoke-GodotBridgeJson -Port $Port -Route '/playtest/action' -Method Post -Body @{
+                    action = 'combat.melee'; args = @{ aimX = [math]::Round($LiveX + 2.2, 2); aimZ = [math]::Round($LiveZ + 2.6, 2) }
+                } -Retries 1)
+            }
         }
         'firearm_aim_tracer_reload' {
-            if ($StepIndex -eq 0) { [void](Invoke-GodotBridgeJson -Port $Port -Route '/playtest/action' -Method Post -Body @{ action = 'equip_weapon'; args = @{ itemId = 'weapon_glock' } } -Retries 1) }
-            elseif ($StepIndex -eq 1 -or $StepIndex -eq 2) { [void](Invoke-GodotBridgeJson -Port $Port -Route '/playtest/action' -Method Post -Body @{ action = 'combat.fire'; args = @{} } -Retries 1) }
-            elseif ($StepIndex -eq ($TotalSteps - 1)) { [void](Invoke-GodotBridgeJson -Port $Port -Route '/playtest/action' -Method Post -Body @{ action = 'combat.reload'; args = @{} } -Retries 1) }
-            Sync-CloseFollowCamera -Port $Port -X $LiveX -Z $LiveZ -Yaw (72.0 + $frac * 18.0) -Pitch 17.0 -Dist 6.5
+            # 4 real Glock shots (steps 0..3 @ ~0.3/0.8/1.3/1.8s) + reload (step 4 @ ~2.2s) standing in place
+            $aimX = [math]::Round($LiveX + 11.0, 2); $aimZ = [math]::Round($LiveZ + 14.0, 2)
+            if ($StepIndex -le 3) {
+                [void](Invoke-GodotBridgeJson -Port $Port -Route '/playtest/action' -Method Post -Body @{
+                    action = 'combat.fire'; args = @{ aimX = $aimX; aimZ = $aimZ }
+                } -Retries 1)
+            } elseif ($StepIndex -eq 4) {
+                [void](Invoke-GodotBridgeJson -Port $Port -Route '/playtest/action' -Method Post -Body @{ action = 'combat.reload'; args = @{} } -Retries 1)
+            }
         }
         'combat_hit_ragdoll_gore' {
-            if ($StepIndex -eq 0) {
-                [void](Invoke-GodotBridgeJson -Port $Port -Route '/atmosphere' -Method Post -Body @{ hour = 14.0; weather = 'overcast'; horde = 1; hud = $true } -Retries 1)
-                [void](Invoke-GodotBridgeJson -Port $Port -Route '/playtest/action' -Method Post -Body @{ action = 'equip_weapon'; args = @{ itemId = 'weapon_glock' } } -Retries 1)
-            } elseif ($StepIndex -lt ($TotalSteps - 1)) {
-                [void](Invoke-GodotBridgeJson -Port $Port -Route '/playtest/action' -Method Post -Body @{ action = 'combat_attack'; args = @{} } -Retries 1)
-            } else {
-                [void](Invoke-GodotBridgeJson -Port $Port -Route '/atmosphere' -Method Post -Body @{ hour = 11.5; weather = 'clear'; horde = 0; hud = $true } -Retries 1)
+            # 5 rapid aimed shots straight at the spawned zombie 6m ahead
+            $tx = if ($ProbeState.ContainsKey('targetX')) { [double]$ProbeState['targetX'] } else { $LiveX + 4.0 }
+            $tz = if ($ProbeState.ContainsKey('targetZ')) { [double]$ProbeState['targetZ'] } else { $LiveZ + 4.5 }
+            if ($StepIndex -le 4) {
+                [void](Invoke-GodotBridgeJson -Port $Port -Route '/playtest/action' -Method Post -Body @{
+                    action = 'combat.fire'; args = @{ aimX = [math]::Round($tx, 2); aimZ = [math]::Round($tz, 2) }
+                } -Retries 1)
             }
-            Sync-CloseFollowCamera -Port $Port -X $LiveX -Z $LiveZ -Yaw (80.0 + $frac * 20.0) -Pitch 20.0 -Dist 7.5
         }
         'vehicle_enter_drive_exit' {
             if ($StepIndex -eq 0) { [void](Invoke-GodotBridgeJson -Port $Port -Route '/playtest/action' -Method Post -Body @{ action = 'vehicle_toggle'; args = @{} } -Retries 1) }
-            elseif ($StepIndex -lt ($TotalSteps - 1)) { [void](Invoke-GodotBridgeJson -Port $Port -Route '/playtest/action' -Method Post -Body @{ action = 'drive_vehicle_step'; throttle = 0.85; steer = 0.16; seconds = 0.55 } -Retries 1) }
+            elseif ($StepIndex -lt ($TotalSteps - 1)) { [void](Invoke-GodotBridgeJson -Port $Port -Route '/playtest/action' -Method Post -Body @{ action = 'drive_vehicle_step'; throttle = 0.85; steer = 0.14; seconds = 0.55 } -Retries 1) }
             else { [void](Invoke-GodotBridgeJson -Port $Port -Route '/playtest/action' -Method Post -Body @{ action = 'vehicle_toggle'; args = @{} } -Retries 1) }
-            Sync-CloseFollowCamera -Port $Port -X $LiveX -Z $LiveZ -Yaw (32.0 + $frac * 16.0) -Pitch 20.0 -Dist 11.0
         }
     }
 }
