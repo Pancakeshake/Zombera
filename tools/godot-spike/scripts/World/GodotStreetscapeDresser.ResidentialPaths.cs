@@ -31,7 +31,7 @@ namespace Zombera.GodotSpike
             Vector2 townAnchor, List<Transform3D> curbXf, List<Color> curbCol)
         {
             if (_scene?.Buildings == null || _ground == null) return;
-            const float resMaxDist2 = 480f * 480f;
+            const float resMaxDist2 = 680f * 680f; // covers EVERY SE residential parcel in 01-day-overview!
             const float commMaxDist2 = 780f * 780f; // covers top-left secondary coastal commercial strip (01 #1)!
             int lots = 0, courts = 0;
 
@@ -40,7 +40,7 @@ namespace Zombera.GodotSpike
                 var b = _scene.Buildings[bi];
                 if (TryEmitCommercialLoadingCourt(b, townAnchor, commMaxDist2, curbXf, curbCol)) { courts++; continue; }
                 if (!IsDetachedResidentialHouse(b, townAnchor, resMaxDist2)) continue;
-                var near = FindNearestPavedRoad(b.X, b.Z, 35f);
+                var near = FindNearestPavedRoad(b.X, b.Z, 45f);
                 if (near == null) continue;
                 var road = near.Value;
 
@@ -48,7 +48,7 @@ namespace Zombera.GodotSpike
                 var walls = BuildWalls(b);
                 var w = walls[FindRoadFacingWall(walls, rdx, rdz)];
                 float wallToRoadEdge = (rdx * w.nx + rdz * w.nz) - road.HalfWidth - w.half;
-                if (wallToRoadEdge < 1.4f || wallToRoadEdge > 26f) continue;
+                if (wallToRoadEdge < 1.2f || wallToRoadEdge > 36f) continue;
 
                 float cx = b.X + w.nx * w.half, cz = b.Z + w.nz * w.half;
                 var wOut = new Vector3(w.nx, 0f, w.nz);
@@ -185,6 +185,8 @@ namespace Zombera.GodotSpike
             }
         }
 
+        // 3D hillside-hugging raised vegetable garden bed: tilts along BOTH terrain axes (wRight & wOut) with a deep
+        // timber retaining skirt so beds NEVER sink beneath sloped SE residential terrain grass!
         private bool EmitRaisedGardenBed(
             float originX, float originZ, Vector3 wRight, Vector3 wOut, float lat, float outDist,
             float bedW, float bedD, List<Transform3D> curbXf, List<Color> curbCol)
@@ -192,17 +194,25 @@ namespace Zombera.GodotSpike
             float mx = originX + wRight.X * lat + wOut.X * outDist;
             float mz = originZ + wRight.Z * lat + wOut.Z * outDist;
             if (_fields != null && (_fields.InsideBuilding(mx, mz, 0.25f) || _fields.RoadEdgeDist(mx, mz) < 1.15f)) return false;
-            float gy = _ground.Sample(mx, mz);
-            curbXf.Add(RoadStrip(mx, gy + 0.14f, mz, wRight, Vector3.Up, wOut, bedW + 0.36f, 0.38f, bedD + 0.36f));
+            float hw = bedW * 0.48f, hd = bedD * 0.48f;
+            float gL = _ground.Sample(mx - wRight.X * hw, mz - wRight.Z * hw), gR = _ground.Sample(mx + wRight.X * hw, mz + wRight.Z * hw);
+            float gB = _ground.Sample(mx - wOut.X * hd, mz - wOut.Z * hd), gF = _ground.Sample(mx + wOut.X * hd, mz + wOut.Z * hd);
+            var fwd3D = new Vector3(wOut.X * (hd * 2f), gF - gB, wOut.Z * (hd * 2f)).Normalized();
+            var right3D = new Vector3(wRight.X * (hw * 2f), gR - gL, wRight.Z * (hw * 2f)).Normalized();
+            var up3D = fwd3D.Cross(right3D).Normalized();
+            if (up3D.Y < 0f) up3D = -up3D;
+            right3D = up3D.Cross(fwd3D).Normalized();
+            float topBase = MathF.Max(_ground.Sample(mx, mz), MathF.Max((gL + gR) * 0.5f, (gB + gF) * 0.5f)) + 0.16f;
+            curbXf.Add(RoadStrip(mx, topBase - 0.30f, mz, right3D, up3D, fwd3D, bedW + 0.38f, 0.90f, bedD + 0.38f));
             curbCol.Add(GardenBorder);
-            curbXf.Add(RoadStrip(mx, gy + 0.25f, mz, wRight, Vector3.Up, wOut, bedW, 0.22f, bedD));
+            curbXf.Add(RoadStrip(mx, topBase + 0.18f, mz, right3D, up3D, fwd3D, bedW, 0.24f, bedD));
             curbCol.Add(GardenSoil);
             int halfRows = bedD >= 3.8f ? 2 : 1;
             float rowStep = bedD / (halfRows * 2 + 1.4f);
             for (int r = -halfRows; r <= halfRows; r++)
             {
-                float rx = mx + wOut.X * (r * rowStep), rz = mz + wOut.Z * (r * rowStep);
-                curbXf.Add(RoadStrip(rx, gy + 0.38f, rz, wRight, Vector3.Up, wOut, bedW * 0.88f, 0.24f, 0.44f));
+                var rc = new Vector3(mx, topBase + 0.34f, mz) + fwd3D * (r * rowStep);
+                curbXf.Add(RoadStrip(rc.X, rc.Y, rc.Z, right3D, up3D, fwd3D, bedW * 0.88f, 0.26f, 0.46f));
                 curbCol.Add(GardenCrop);
             }
             return true;
@@ -280,7 +290,7 @@ namespace Zombera.GodotSpike
 
         private static bool IsDetachedResidentialHouse(WorldSimBuildingMeta b, Vector2 townAnchor, float maxDist2)
         {
-            if (b == null || b.Width < 5.0f || b.Depth < 4.0f || b.Height >= BuildingKitMatcher.TowerMinH || b.Width * b.Depth > 300f) return false;
+            if (b == null || b.Width < 4.2f || b.Depth < 4.0f || b.Height >= BuildingKitMatcher.TowerMinH || b.Width * b.Depth > 300f) return false;
             float dx = b.X - townAnchor.X, dz = b.Z - townAnchor.Y;
             if (dx * dx + dz * dz > maxDist2) return false;
             var use = b.Use;
@@ -288,9 +298,12 @@ namespace Zombera.GodotSpike
             return use.Contains("house", StringComparison.OrdinalIgnoreCase)
                 || use.Contains("res", StringComparison.OrdinalIgnoreCase)
                 || use.Contains("home", StringComparison.OrdinalIgnoreCase)
-                || use.Contains("dwelling", StringComparison.OrdinalIgnoreCase);
+                || use.Contains("dwelling", StringComparison.OrdinalIgnoreCase)
+                || (use.Equals("other", StringComparison.OrdinalIgnoreCase) && b.Height < 10.5f);
         }
 
+        // 3D hillside-hugging strip: tilts along BOTH forward (wOut) AND lateral (wRight) slopes with deep 0.68m skirt
+        // so wide 6-7 m patios, cedar decks, and driveways NEVER sink beneath sloped residential terrain!
         private void EmitSlopedConcreteStrip(
             float cx, float cz, Vector3 wRight, Vector3 wOut, float lat,
             float startOut, float endOut, float widthM, Color colA, Color colB,
@@ -301,6 +314,7 @@ namespace Zombera.GodotSpike
             int steps = Math.Max(1, (int)MathF.Ceiling(runLen / 2.2f));
             float stepLen = runLen / steps;
             float baseX = cx + wRight.X * lat, baseZ = cz + wRight.Z * lat;
+            float hw = widthM * 0.48f;
 
             for (var k = 0; k < steps; k++)
             {
@@ -311,13 +325,18 @@ namespace Zombera.GodotSpike
                 if (!ignoreBuildingCheck && o0 > 0.35f && _fields != null && _fields.InsideBuilding(mx, mz, 0.15f)) break;
 
                 float g0 = _ground.Sample(x0, z0), g1 = _ground.Sample(x1, z1);
-                var fwd3D = new Vector3(x1 - x0, g1 - g0, z1 - z0);
-                float len3D = MathF.Max(0.1f, fwd3D.Length());
-                fwd3D /= len3D;
-                var upVec = fwd3D.Cross(wRight).Normalized();
-                float topY = (g0 + g1) * 0.5f + 0.08f;
-                const float slabH = 0.22f; // buried 14cm below lawn so sloped paths never float!
-                curbXf.Add(RoadStrip(mx, topY - slabH * 0.5f, mz, wRight, upVec, fwd3D, widthM, slabH, len3D + 0.04f));
+                float gL = _ground.Sample(mx - wRight.X * hw, mz - wRight.Z * hw);
+                float gR = _ground.Sample(mx + wRight.X * hw, mz + wRight.Z * hw);
+                var fwdRaw = new Vector3(x1 - x0, g1 - g0, z1 - z0);
+                float len3D = MathF.Max(0.1f, fwdRaw.Length());
+                var fwd3D = fwdRaw / len3D;
+                var right3D = new Vector3(wRight.X * (hw * 2f), gR - gL, wRight.Z * (hw * 2f)).Normalized();
+                var upVec = fwd3D.Cross(right3D).Normalized();
+                if (upVec.Y < 0f) upVec = -upVec;
+                right3D = upVec.Cross(fwd3D).Normalized();
+                float topY = MathF.Max((g0 + g1) * 0.5f, (gL + gR) * 0.5f) + 0.14f;
+                const float slabH = 0.68f;
+                curbXf.Add(RoadStrip(mx, topY - slabH * 0.5f, mz, right3D, upVec, fwd3D, widthM, slabH, len3D + 0.06f));
                 curbCol.Add((k & 1) == 0 ? colA : colB);
             }
         }
