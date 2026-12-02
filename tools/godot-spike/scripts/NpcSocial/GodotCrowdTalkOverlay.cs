@@ -1,10 +1,12 @@
-// GodotCrowdTalkOverlay.cs — Milestone G53 (Lane A9): Lightweight 1-draw MultiMesh 3D presence
-// for all 24 procedural survivors + clean screen-projected ambient CrowdTalk floating chat tags
-// (zero clutter <=4 simultaneous tags, smooth distance/TTL fade, vertical anti-overlap de-stacking).
+// GodotCrowdTalkOverlay.cs — Milestone G53 + Lane L6: 1-draw MultiMesh 3D presence for 24
+// procedural survivors + screen-projected CrowdTalk & Orch contextual ambient banter tags
+// (zero per-frame stylebox allocations, <=4 simultaneous tags, rate-limited cooldowns,
+// non-repetitive validated lines, distance/TTL fade, vertical anti-overlap de-stacking).
 
 using System;
 using System.Collections.Generic;
 using Godot;
+using ZomberaOrchHub.WorldSim;
 
 namespace Zombera.GodotSpike.NpcSocial
 {
@@ -14,6 +16,7 @@ namespace Zombera.GodotSpike.NpcSocial
         public const float MaxTagDistanceM = 68f;
         public const float FadeStartDistanceM = 40f;
         private const int MaxSurvivorParts = 128;
+        private const float AmbientMaxDistM = 56f;
         private static readonly Aabb WorldBoundsAabb = new(new Vector3(-20000f, -500f, -20000f), new Vector3(40000f, 3000f, 40000f));
 
         private sealed class TagSlot
@@ -32,24 +35,26 @@ namespace Zombera.GodotSpike.NpcSocial
 
             public ProjectedCandidate(CrowdTalkBubble bubble, Vector2 screenPos, float distM, float alpha)
             {
-                Bubble = bubble;
-                ScreenPos = screenPos;
-                DistM = distM;
-                Alpha = alpha;
+                Bubble = bubble; ScreenPos = screenPos; DistM = distM; Alpha = alpha;
             }
         }
 
         private ZomberaMain _host;
         private GodotNpcSocialAndRecruitSystem _system;
         private CanvasLayer _layer;
+        private StyleBoxFlat _tagBox;
         private readonly TagSlot[] _slots = new TagSlot[MaxVisibleTags];
-        private readonly List<CrowdTalkBubble> _activeBuf = new(12);
-        private readonly List<ProjectedCandidate> _projBuf = new(12);
+        private readonly CrowdTalkBubble[] _ambientBubbles = new CrowdTalkBubble[MaxVisibleTags];
+        private readonly string[] _recentSpeakerIds = new string[6];
+        private readonly List<CrowdTalkBubble> _activeBuf = new(16);
+        private readonly List<ProjectedCandidate> _projBuf = new(16);
         private readonly List<Rect2> _placedRects = new(MaxVisibleTags);
 
         private MultiMesh _survivorMm;
         private MultiMeshInstance3D _survivorNode;
-        private float _animClock;
+        private float _animClock, _ambientEmitCooldown = 1.2f;
+        private uint _banterSalt;
+        private int _recentSpeakerCursor;
 
         public int VisibleTagCount { get; private set; }
         public int RenderedSurvivorParts => _survivorMm?.VisibleInstanceCount ?? 0;
@@ -59,13 +64,18 @@ namespace Zombera.GodotSpike.NpcSocial
             if (host == null || system == null || _layer != null) return;
             _host = host;
             _system = system;
+            GodotOrchDialogueLibrary.EnsureLoaded();
 
             _layer = new CanvasLayer { Name = "CrimsonCrowdTalkLayer", Layer = 5 };
             _layer.TreeExiting += ClearUiRefs;
             host.AddChild(_layer);
 
+            _tagBox = GodotCrimsonTheme.MakeBox(GodotCrimsonTheme.PanelDeep, GodotCrimsonTheme.Hairline, 1, 2, 10, 6, leftSlashW: 3);
             for (var i = 0; i < MaxVisibleTags; i++)
-                _slots[i] = BuildTagSlot(_layer, i);
+            {
+                _slots[i] = BuildTagSlot(_layer, i, _tagBox);
+                _ambientBubbles[i] = new CrowdTalkBubble { Id = 9000 + i, MaxTtlSec = 4.6f };
+            }
 
             BuildSurvivorMultiMesh(host);
             SyncSurvivorMultiMesh();
@@ -82,28 +92,23 @@ namespace Zombera.GodotSpike.NpcSocial
 
         public void Update(float dt, bool isPlaying, bool hideHud)
         {
-            _animClock += MathF.Max(0f, dt);
+            var safeDt = MathF.Max(0f, dt);
+            _animClock += safeDt;
             SyncSurvivorMultiMesh();
 
             if (_layer == null || !GodotObject.IsInstanceValid(_layer) || _system == null) return;
-            if (!isPlaying || hideHud)
-            {
-                HideAllSlots();
-                return;
-            }
+            if (!isPlaying || hideHud) { HideAllSlots(); return; }
 
             var cam = _host?.CameraController?.Camera;
             var viewport = _host?.GetViewport();
-            if (cam == null || viewport == null || !GodotObject.IsInstanceValid(cam))
-            {
-                HideAllSlots();
-                return;
-            }
+            if (cam == null || viewport == null || !GodotObject.IsInstanceValid(cam)) { HideAllSlots(); return; }
 
             var vpSize = viewport.GetVisibleRect().Size;
             if (vpSize.X < 64f || vpSize.Y < 64f) { HideAllSlots(); return; }
 
+            TickAmbientOrchBanter(safeDt, cam.GlobalPosition);
             _system.CopyActiveBubbles(_activeBuf);
+            AppendActiveAmbientBubbles();
             if (_activeBuf.Count == 0) { HideAllSlots(); return; }
 
             CollectProjectedCandidates(cam, vpSize);
@@ -151,9 +156,7 @@ namespace Zombera.GodotSpike.NpcSocial
                 var c = _projBuf[i];
                 var slot = _slots[shown];
                 var accent = TopicAccentColor(c.Bubble.Topic);
-                slot.Panel.AddThemeStyleboxOverride("panel",
-                    GodotCrimsonTheme.MakeBox(GodotCrimsonTheme.PanelDeep, GodotCrimsonTheme.Hairline, 1, 2, 10, 6, leftSlashW: 3));
-                slot.Header.Text = $"{c.Bubble.SpeakerName.ToUpperInvariant()}  ·  {FormatTopicTag(c.Bubble.Topic)}";
+                slot.Header.Text = $"{c.Bubble.SpeakerName.ToUpperInvariant()}  ·  {FormatTopicTag(c.Bubble)}";
                 slot.Header.AddThemeColorOverride("font_color", accent);
                 slot.Quote.Text = $"\"{c.Bubble.Text}\"";
 
@@ -174,6 +177,136 @@ namespace Zombera.GodotSpike.NpcSocial
             for (var i = shown; i < MaxVisibleTags; i++)
                 if (_slots[i]?.Panel != null) _slots[i].Panel.Visible = false;
             VisibleTagCount = shown;
+        }
+
+        private void TickAmbientOrchBanter(float dt, Vector3 camPos)
+        {
+            var activeCount = 0;
+            for (var i = 0; i < _ambientBubbles.Length; i++)
+            {
+                var b = _ambientBubbles[i];
+                if (b == null || !b.Active) continue;
+                b.RemainingSec -= dt;
+                if (b.RemainingSec <= 0f) { b.Active = false; continue; }
+                activeCount++;
+            }
+
+            _ambientEmitCooldown -= dt;
+            if (_ambientEmitCooldown > 0f || activeCount >= 2) return;
+
+            if (TryEmitAmbientOrchBanter(camPos))
+                _ambientEmitCooldown = 3.2f + (_banterSalt % 3) * 0.6f;
+            else
+                _ambientEmitCooldown = 1.6f;
+        }
+
+        private void AppendActiveAmbientBubbles()
+        {
+            for (var i = 0; i < _ambientBubbles.Length; i++)
+            {
+                var b = _ambientBubbles[i];
+                if (b != null && b.Active) _activeBuf.Add(b);
+            }
+        }
+
+        private bool TryEmitAmbientOrchBanter(Vector3 camPos)
+        {
+            var slot = FindFreeAmbientSlot();
+            if (slot == null) return false;
+            var frame = _host?.LastFrame;
+            var simHours = frame?.SimHours ?? 12f;
+            var outbreak = frame?.Outbreak ?? 0f;
+            var wanted = _host?.FactionsWanted?.WantedState?.WantedLevel ?? 0;
+            var place = string.IsNullOrWhiteSpace(frame?.SettlementName) ? "Downtown" : frame.SettlementName;
+
+            if (TryEmitPatrolBanter(slot, camPos, simHours, outbreak, wanted, place)) return true;
+            return TryEmitPedestrianBanter(slot, camPos, frame, simHours, outbreak, wanted, place);
+        }
+
+        private bool TryEmitPatrolBanter(CrowdTalkBubble slot, Vector3 camPos, float simHours, float outbreak, int wanted, string place)
+        {
+            var patrols = _host?.FactionsWanted?.Patrols;
+            if (patrols == null || patrols.Count == 0) return false;
+            var terrain = _host?.WorldScene?.Terrain;
+            var maxDistSq = AmbientMaxDistM * AmbientMaxDistM;
+
+            for (var i = 0; i < patrols.Count; i++)
+            {
+                var p = patrols[i];
+                if (WasRecentSpeaker(p.PatrolId)) continue;
+                var y = terrain != null ? terrain.Sample(p.PositionXZ.X, p.PositionXZ.Y) : camPos.Y;
+                var pos = new Vector3(p.PositionXZ.X, y, p.PositionXZ.Y);
+                if (pos.DistanceSquaredTo(camPos) > maxDistSq) continue;
+
+                var lib = GodotOrchDialogueLibrary.EnsureLoaded();
+                var text = lib.PickForWorldContext(simHours, outbreak, wanted, p.FactionId, fleeing: false, ++_banterSalt, place, p.FactionId);
+                slot.NpcId = $"patrol:{p.FactionId}";
+                slot.SpeakerName = $"{p.FactionId} Patrol";
+                slot.SpeakerPos = pos;
+                slot.Text = text;
+                slot.Topic = wanted > 0 && p.FactionId == FactionRoster.Government ? CrowdTalkTopic.WantedBounty
+                    : (outbreak >= 0.45f ? CrowdTalkTopic.OutbreakSurge : CrowdTalkTopic.Ambient);
+                slot.MaxTtlSec = 4.6f;
+                slot.RemainingSec = 4.6f;
+                slot.Active = true;
+                RecordRecentSpeaker(p.PatrolId);
+                return true;
+            }
+            return false;
+        }
+
+        private bool TryEmitPedestrianBanter(CrowdTalkBubble slot, Vector3 camPos, GameSimFrame frame, float simHours, float outbreak, int wanted, string place)
+        {
+            var peds = frame?.Pedestrians;
+            if (peds == null || peds.Count == 0) return false;
+            var maxDistSq = AmbientMaxDistM * AmbientMaxDistM;
+            var start = (int)(++_banterSalt % (uint)peds.Count);
+
+            for (var step = 0; step < Math.Min(peds.Count, 12); step++)
+            {
+                var ped = peds[(start + step) % peds.Count];
+                var spkId = $"ped:{ped.Id}";
+                if (WasRecentSpeaker(spkId)) continue;
+                var pos = new Vector3(ped.X, ped.Y, ped.Z);
+                if (pos.DistanceSquaredTo(camPos) > maxDistSq) continue;
+
+                var name = string.IsNullOrWhiteSpace(ped.Name) ? $"Resident #{ped.Id % 99}" : ped.Name;
+                var lib = GodotOrchDialogueLibrary.EnsureLoaded();
+                var text = lib.PickForWorldContext(simHours, outbreak, wanted, factionId: "", ped.Fleeing, ++_banterSalt, place, name);
+                var isNight = simHours < 6.0f || simHours >= 21.0f;
+                slot.NpcId = isNight ? "ped:curfew" : "ped:street";
+                slot.SpeakerName = name;
+                slot.SpeakerPos = pos;
+                slot.Text = text;
+                slot.Topic = (ped.Fleeing || outbreak >= 0.45f) ? CrowdTalkTopic.OutbreakSurge
+                    : (wanted >= 2 ? CrowdTalkTopic.WantedBounty : CrowdTalkTopic.Ambient);
+                slot.MaxTtlSec = 4.6f;
+                slot.RemainingSec = 4.6f;
+                slot.Active = true;
+                RecordRecentSpeaker(spkId);
+                return true;
+            }
+            return false;
+        }
+
+        private CrowdTalkBubble FindFreeAmbientSlot()
+        {
+            for (var i = 0; i < _ambientBubbles.Length; i++)
+                if (_ambientBubbles[i] != null && !_ambientBubbles[i].Active) return _ambientBubbles[i];
+            return null;
+        }
+
+        private bool WasRecentSpeaker(string speakerId)
+        {
+            for (var i = 0; i < _recentSpeakerIds.Length; i++)
+                if (string.Equals(_recentSpeakerIds[i], speakerId, StringComparison.Ordinal)) return true;
+            return false;
+        }
+
+        private void RecordRecentSpeaker(string speakerId)
+        {
+            _recentSpeakerIds[_recentSpeakerCursor] = speakerId;
+            _recentSpeakerCursor = (_recentSpeakerCursor + 1) % _recentSpeakerIds.Length;
         }
 
         private Rect2 ResolveNonOverlappingRect(Rect2 candidate)
@@ -200,7 +333,7 @@ namespace Zombera.GodotSpike.NpcSocial
             VisibleTagCount = 0;
         }
 
-        private static TagSlot BuildTagSlot(CanvasLayer parent, int index)
+        private static TagSlot BuildTagSlot(CanvasLayer parent, int index, StyleBoxFlat tagBox)
         {
             var panel = new PanelContainer
             {
@@ -209,6 +342,7 @@ namespace Zombera.GodotSpike.NpcSocial
                 CustomMinimumSize = new Vector2(210, 0),
                 MouseFilter = Control.MouseFilterEnum.Ignore
             };
+            if (tagBox != null) panel.AddThemeStyleboxOverride("panel", tagBox);
             var vbox = new VBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
             vbox.AddThemeConstantOverride("separation", 2);
             panel.AddChild(vbox);
@@ -295,14 +429,24 @@ namespace Zombera.GodotSpike.NpcSocial
             _ => GodotCrimsonTheme.HpGood
         };
 
-        private static string FormatTopicTag(CrowdTalkTopic topic) => topic switch
+        private static string FormatTopicTag(CrowdTalkBubble b)
         {
-            CrowdTalkTopic.StormWeather => "WEATHER",
-            CrowdTalkTopic.OutbreakSurge => "OUTBREAK",
-            CrowdTalkTopic.WantedBounty => "WANTED",
-            CrowdTalkTopic.PowerShutoff => "POWER GRID",
-            _ => "LOCAL CHAT"
-        };
+            if (b.Topic != CrowdTalkTopic.Ambient)
+            {
+                return b.Topic switch
+                {
+                    CrowdTalkTopic.StormWeather => "WEATHER",
+                    CrowdTalkTopic.OutbreakSurge => "OUTBREAK",
+                    CrowdTalkTopic.WantedBounty => "WANTED",
+                    CrowdTalkTopic.PowerShutoff => "POWER GRID",
+                    _ => "LOCAL CHAT"
+                };
+            }
+            if (b.NpcId.StartsWith("patrol:", StringComparison.Ordinal)) return "PATROL";
+            if (b.NpcId == "ped:curfew") return "CURFEW";
+            if (b.NpcId == "ped:street") return "STREET";
+            return "LOCAL CHAT";
+        }
 
         private void ClearUiRefs()
         {
