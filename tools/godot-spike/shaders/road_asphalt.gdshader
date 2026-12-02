@@ -117,8 +117,8 @@ void fragment() {
 		// Per-grain roughness variation + worn tire polish + glossy tar seams -> tactile daylight surface read.
 		// Dry asphalt stays cleanly matte with a flat normal and low spec: ZERO blotchy grazing sky reflection.
 		// Dry asphalt locked clean & flat (05 #10): no roughness/spec mottle, flat normal, zero metallic.
-		float r = 0.96;
-		float s = 0.04;
+		float r = 0.97;
+		float s = 0.025;
 		// Grazing roughness AA (05 #9): lift roughness at grazing angles so no coarse blue-grey specular glint
 		// survives; Storm reassigns r below so this stays bit-identical when rain_wetness > 0.1.
 		float graze = pow(1.0 - max(dot(NORMAL, VIEW), 0.0), 2.0);

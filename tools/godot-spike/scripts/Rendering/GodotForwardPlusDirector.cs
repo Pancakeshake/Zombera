@@ -211,6 +211,7 @@ namespace Zombera.GodotSpike
             sm.SetShaderParameter("albedo_tint", src.AlbedoColor);
             sm.SetShaderParameter("base_roughness", src.Roughness);
             sm.SetShaderParameter("base_metallic", src.Metallic);
+            sm.SetShaderParameter("use_vertex_color", src.VertexColorUseAsAlbedo ? 1.0f : 0.0f);
             if (surf != null)
                 ((PrimitiveMesh)mi.Multimesh.Mesh).Material = sm;
             else
