@@ -109,13 +109,23 @@ namespace Zombera.GodotSpike
             return tile;
         }
 
+        private (float, float) TownCenter(float worldX, float worldZ)
+        {
+            var b = _data.Buildings;
+            if (b.Length == 0) return (worldX * 0.5f, worldZ * 0.5f);
+            double sx = 0, sz = 0;
+            foreach (var r in b) { sx += r.Cx; sz += r.Cz; }
+            return ((float)(sx / b.Length), (float)(sz / b.Length));
+        }
+
         private void BuildFarGround(float worldX, float worldZ)
         {
             var size = MathF.Max(worldX, worldZ);
+            var (townX, townZ) = TownCenter(worldX, worldZ);
             _root.AddChild(new MeshInstance3D
             {
                 Name = "FarGround",
-                Mesh = SculptFarPeaks(BuildTerrainGrid(_scene.Terrain, 0f, 0f, MathF.Ceiling(size / FarStepM) * FarStepM, FarStepM, -0.35f)),
+                Mesh = SculptFarPeaks(BuildTerrainGrid(_scene.Terrain, 0f, 0f, MathF.Ceiling(size / FarStepM) * FarStepM, FarStepM, -0.35f), townX, townZ),
                 MaterialOverride = _farMat,
                 CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
             });
@@ -162,7 +172,7 @@ namespace Zombera.GodotSpike
         // An asymmetric secondary shoulder/spur ridge plus broad eroded radial gullies break the smooth dome
         // silhouette. Displacement fades to 0 below 210 m via smoothstep(210,290) so lowland towns, roads and
         // valleys never shift; only moved verts get recomputed normals, leaving lowland shading untouched.
-        private static ArrayMesh SculptFarPeaks(ArrayMesh src)
+        private static ArrayMesh SculptFarPeaks(ArrayMesh src, float cx, float cz)
         {
             var arrays = src.SurfaceGetArrays(0);
             var verts = arrays[(int)Mesh.ArrayType.Vertex].AsVector3Array();
@@ -171,9 +181,10 @@ namespace Zombera.GodotSpike
             var moved = new bool[verts.Length];
             for (var i = 0; i < verts.Length; i++)
             {
-                float t = Math.Clamp((verts[i].Y - 210f) / 80f, 0f, 1f);
+                float t = Math.Clamp((verts[i].Y - 135f) / 70f, 0f, 1f);
                 float w = t * t * (3f - 2f * t);
-                if (w <= 0f) continue;
+                float ddx = verts[i].X - cx, ddz = verts[i].Z - cz;
+                if (w <= 0f || ddx * ddx + ddz * ddz < 810000f) continue; // 900 m guard: town, roads, near hills untouched
                 verts[i].Y += ShoulderGully(verts[i].X, verts[i].Z) * w;
                 moved[i] = true;
             }
@@ -204,11 +215,11 @@ namespace Zombera.GodotSpike
             float ca = -x * 0.866f + z * 0.50f;
             float crestB = 1f - MathF.Abs(Noise2(ca * (1f / 330f), (x + z) * (1f / 560f)) * 2f - 1f);
             float crest = MathF.Min(crestA, crestB);
-            float summitSaddle = (crest * crest * crest - 0.40f) * 120f; // col ~-48 m drop, horns ~+72 m
+            float summitSaddle = (crest * crest * crest - 0.45f) * 135f; // deep V-notch: col ~-61 m, horns ~+74 m
             // Stepped sunlit spur jutting camera-left: floor() gives crisp buttress steps, so the
             // low sun catches a bright ridge above the shaded gully face.
             float spurAxis = x * 0.866f + z * 0.50f;
-            float spur = MathF.Floor(MathF.Max(0f, Noise2(spurAxis * (1f / 360f), (x + z) * (1f / 900f)) - 0.46f) * 5f) * 15f;
+            float spur = MathF.Floor(MathF.Max(0f, Noise2(spurAxis * (1f / 360f), (x + z) * (1f / 900f)) - 0.46f) * 6f) * FarStepM; // 32 m descending ridge breaks
             return shoulder + gully + summitSaddle + spur;
         }
     }
