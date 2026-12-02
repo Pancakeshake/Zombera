@@ -121,27 +121,29 @@ namespace Zombera.GodotSpike
             PrimaryCutawayBuildingIndex = primaryCutIdx;
         }
 
-        // Exact 3-arg signature invoked by GodotPlaytestController.CollisionAndJump.cs for kit-aligned wall collision.
-        public void CollectNearbyWallSegments(Vector2 centerXZ, float radiusM, List<WorldCollisionSegment> outWalls)
+        // Both 4-arg (direct R3-6 caller) and 3-arg signatures supply kit-aligned exterior + interior wall segments.
+        public void CollectNearbyWallSegments(float px, float pz, float radiusM, List<WallCollisionSegment> outWalls)
         {
             if (outWalls == null) return;
             var buildings = _host?.WorldScene?.Buildings;
             if (buildings == null || buildings.Count == 0 || radiusM <= 0f) return;
-
-            _wallSegScratch.Clear();
             var cellSpan = Math.Max(1, (int)MathF.Ceiling((radiusM + 14f) / CellSizeM));
-            int cx = (int)MathF.Floor(centerXZ.X / CellSizeM), cz = (int)MathF.Floor(centerXZ.Y / CellSizeM);
+            int cx = (int)MathF.Floor(px / CellSizeM), cz = (int)MathF.Floor(pz / CellSizeM);
             var dresser = _host?.Subsystems?.InteriorSystem as GodotInteriorDresser;
             for (var dz = -cellSpan; dz <= cellSpan; dz++)
                 for (var dx = -cellSpan; dx <= cellSpan; dx++)
                     if (_spatialGrid.TryGetValue(PackCell(cx + dx, cz + dz), out var bucket))
-                        AppendBucketWallSegments(bucket, buildings, centerXZ.X, centerXZ.Y, radiusM, dresser, _wallSegScratch);
+                        AppendBucketWallSegments(bucket, buildings, px, pz, radiusM, dresser, outWalls);
+        }
 
+        public void CollectNearbyWallSegments(Vector2 centerXZ, float radiusM, List<WorldCollisionSegment> outWalls)
+        {
+            if (outWalls == null) return;
+            _wallSegScratch.Clear();
+            CollectNearbyWallSegments(centerXZ.X, centerXZ.Y, radiusM, _wallSegScratch);
             for (var i = 0; i < _wallSegScratch.Count; i++)
-            {
-                var s = _wallSegScratch[i];
-                if (!s.IsDoorwayOpen) outWalls.Add(new WorldCollisionSegment(s.Ax, s.Az, s.Bx, s.Bz, 3.2f, false));
-            }
+                if (!_wallSegScratch[i].IsDoorwayOpen)
+                    outWalls.Add(new WorldCollisionSegment(_wallSegScratch[i].Ax, _wallSegScratch[i].Az, _wallSegScratch[i].Bx, _wallSegScratch[i].Bz, 3.2f, false));
         }
 
         private void AppendBucketWallSegments(
