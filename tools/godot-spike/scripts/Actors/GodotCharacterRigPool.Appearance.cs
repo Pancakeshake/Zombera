@@ -15,7 +15,7 @@ namespace Zombera.GodotSpike
 
         private CharacterAppearanceProfile _activeProfile = new();
         private AnimationLibrary _femaleCombatLibrary;
-        private StandardMaterial3D _playerHairMat;
+        private ShaderMaterial _playerHairMat;
 
         public CharacterAppearanceProfile ActiveAppearanceProfile => _activeProfile;
         public bool PlayerIsFemale => _playerIsFemale;
@@ -99,7 +99,7 @@ namespace Zombera.GodotSpike
             var hairTint = GodotCharacterCreatorBridge.ParseHexOrDefault(profile.HairTintHex, new Color(0.12f, 0.10f, 0.09f));
 
             TintChestGarments(_playerGarments, clothTint);
-            if (_playerHairMat != null) _playerHairMat.AlbedoColor = hairTint;
+            if (_playerHairMat != null) { _playerHairMat.SetShaderParameter("hair_color", hairTint); _playerHairMat.SetShaderParameter("tip_color", hairTint.Lerp(Colors.White, 0.18f)); }
             TintNamedGarments(_playerGarments, "G_Hair", hairTint, 0.65f);
             TintBodySkinMeshes(_playerRoot, skinTint);
         }
@@ -124,7 +124,7 @@ namespace Zombera.GodotSpike
                 var name = mi.Name.ToString();
                 if (name.StartsWith("G_", StringComparison.OrdinalIgnoreCase)) continue;
                 if (name.Equals("FallbackPlayer", StringComparison.OrdinalIgnoreCase)) continue;
-                TintFirstSurface(mi, skinTint, 0.25f);
+                var skinMat = GodotCharacterHairBuilder.TryMakeSkinMaterial(skinTint); if (skinMat != null) mi.MaterialOverride = skinMat; else TintFirstSurface(mi, skinTint, 0.25f);
             }
         }
 

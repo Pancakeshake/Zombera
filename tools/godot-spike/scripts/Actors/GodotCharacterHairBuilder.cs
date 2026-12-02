@@ -76,11 +76,15 @@ namespace Zombera.GodotSpike
             }
         }
 
+        public static ShaderMaterial TryMakeSkinMaterial(Color skin) { if (!ResourceLoader.Exists("res://shaders/character_skin_aaa.gdshader")) return null; var sh = GD.Load<Shader>("res://shaders/character_skin_aaa.gdshader"); if (sh == null) return null; var m = new ShaderMaterial { Shader = sh }; m.SetShaderParameter("skin_color", skin); return m; }
+
+        public static ShaderMaterial TryMakeHairMaterial(Color hair) { if (!ResourceLoader.Exists("res://shaders/character_hair_aaa.gdshader")) return null; var sh = GD.Load<Shader>("res://shaders/character_hair_aaa.gdshader"); if (sh == null) return null; var m = new ShaderMaterial { Shader = sh }; m.SetShaderParameter("hair_color", hair); m.SetShaderParameter("tip_color", hair.Lerp(Colors.White, 0.18f)); return m; }
+
         public static MeshInstance3D AttachHairToSkeleton(
             Skeleton3D skeleton,
             bool isFemale,
             Color hairTint,
-            out StandardMaterial3D hairMaterial)
+            out ShaderMaterial hairMaterial)
         {
             hairMaterial = null;
             if (skeleton == null) return null;
@@ -96,21 +100,13 @@ namespace Zombera.GodotSpike
             };
             skeleton.AddChild(attach);
 
-            hairMaterial = new StandardMaterial3D
-            {
-                AlbedoColor = hairTint,
-                VertexColorUseAsAlbedo = true,
-                Roughness = 0.54f,
-                Metallic = 0.04f,
-                MetallicSpecular = 0.36f,
-                CullMode = BaseMaterial3D.CullModeEnum.Disabled
-            };
+            hairMaterial = TryMakeHairMaterial(hairTint); Material hairMat = hairMaterial != null ? (Material)hairMaterial : new StandardMaterial3D { AlbedoColor = hairTint, VertexColorUseAsAlbedo = true, Roughness = 0.54f, Metallic = 0.04f, MetallicSpecular = 0.36f, CullMode = BaseMaterial3D.CullModeEnum.Disabled };
 
             var meshInst = new MeshInstance3D
             {
                 Name = HairMeshName,
                 Mesh = isFemale ? BuildFemaleLayeredBobMesh() : BuildMaleShortCropMesh(),
-                MaterialOverride = hairMaterial,
+                MaterialOverride = hairMat,
                 CastShadow = GeometryInstance3D.ShadowCastingSetting.Off
             };
             attach.AddChild(meshInst);
