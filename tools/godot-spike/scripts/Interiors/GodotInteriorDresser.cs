@@ -39,7 +39,7 @@ namespace Zombera.GodotSpike
         private Node3D _interiorsRoot;
         private MultiMesh _propMesh, _slabMesh, _socketRingMesh, _occupantMesh;
         private bool _occupantIsRealGlb, _forceCutaway, _cutawaySuppressed;
-        private int _forcedMaxFloor, _hiddenBaselineIdx = -1;
+        private int _forcedMaxFloor, _hiddenBaselineIdx = -1, _lastSentCutIdx = -1, _lastSentCutFloor = int.MaxValue;
         private float _activeFloorDeckRelY = FloorTopY;
         private float _kitMinX, _kitMaxX, _kitMinZ, _kitMaxZ;
         private bool _hasKitBounds;
@@ -100,11 +100,19 @@ namespace Zombera.GodotSpike
             {
                 ClearCutawayIfActive();
                 ActiveCutawayBuildingIndex = closestIdx;
-                _world.SetBuildingRoofCutaway(closestIdx, _forcedMaxFloor);
+                SendWorldRoofCutaway(closestIdx, _forcedMaxFloor);
                 HideBaselineShellForCutaway(closestIdx);
                 RenderActiveBuildingCutaway(closestIdx);
             }
-            else if (_forceCutaway) _world.SetBuildingRoofCutaway(closestIdx, _forcedMaxFloor);
+            else if (_forceCutaway) SendWorldRoofCutaway(closestIdx, _forcedMaxFloor);
+        }
+
+        private void SendWorldRoofCutaway(int idx, int maxFloor)
+        {
+            if (_world == null || (idx == _lastSentCutIdx && maxFloor == _lastSentCutFloor)) return;
+            _lastSentCutIdx = idx;
+            _lastSentCutFloor = maxFloor;
+            _world.SetBuildingRoofCutaway(idx, maxFloor);
         }
 
         private void BuildBatchedPools()
@@ -161,18 +169,20 @@ namespace Zombera.GodotSpike
             var b = _scene.Buildings[buildingIdx];
             if (!_loader.TryResolveBlueprint(b.Use ?? b.Kind.ToString(), out var bp)) return;
 
-            var w = Math.Clamp(b.Width, 4.5f, 24f);
-            var d = Math.Clamp(b.Depth, 4.5f, 24f);
-            var groundY = SampleFootprintMaxTerrain(b.X, b.Z, w * 0.5f, d * 0.5f);
-            var groundOrigin = new Vector3(b.X, groundY, b.Z);
-            _activeFloorDeckRelY = ResolveActiveFloorDeckRelY(groundOrigin, b.YawRad);
+            ResolvedKitBounds kb = default;
+            var useKit = !_forceCutaway && _host?.EnterableBuildings != null && _host.EnterableBuildings.TryGetResolvedBuildingBounds(buildingIdx, out kb);
+            float bx = useKit ? kb.Origin.X : b.X, bz = useKit ? kb.Origin.Z : b.Z, yaw = useKit ? kb.YawRad : b.YawRad;
+            float w = Math.Clamp(useKit ? kb.WidthM : b.Width, 4.5f, 24f), d = Math.Clamp(useKit ? kb.DepthM : b.Depth, 4.5f, 24f);
+            var groundY = SampleFootprintMaxTerrain(bx, bz, w * 0.5f, d * 0.5f);
+            var groundOrigin = new Vector3(bx, groundY, bz);
+            _activeFloorDeckRelY = ResolveActiveFloorDeckRelY(groundOrigin, yaw);
             var floorOrigin = groundOrigin + new Vector3(0f, MathF.Max(FloorTopY, _activeFloorDeckRelY - 0.12f), 0f);
             var rects = BuildRoomRectsForBuilding(b, bp.BuildingId, out var centerXZ, out var storeyH);
-            _loader.ResolveBuilding(bp, buildingIdx, floorOrigin, b.YawRad, storeyH, rects, centerXZ, _activeProps, _activeSockets);
+            _loader.ResolveBuilding(bp, buildingIdx, floorOrigin, yaw, storeyH, rects, centerXZ, _activeProps, _activeSockets);
 
-            BuildCutawayArchitecture(groundOrigin, b.YawRad, w, d, rects, centerXZ, bp.BuildingId);
-            UploadActivePropsSocketsAndOccupants(groundOrigin, b.YawRad, w, d, rects, centerXZ, bp.BuildingId);
-            SyncCutawayLighting(groundOrigin, b.YawRad, w, d);
+            BuildCutawayArchitecture(groundOrigin, yaw, w, d, rects, centerXZ, bp.BuildingId);
+            UploadActivePropsSocketsAndOccupants(groundOrigin, yaw, w, d, rects, centerXZ, bp.BuildingId);
+            SyncCutawayLighting(groundOrigin, yaw, w, d);
         }
 
         private float ResolveActiveFloorDeckRelY(Vector3 groundOrigin, float yawRad)
@@ -323,18 +333,18 @@ namespace Zombera.GodotSpike
             _occupantMesh.VisibleInstanceCount = oCount;
         }
 
-        public void AppendInteriorPartitionWalls(WorldSimBuildingMeta b, List<WallCollisionSegment> outWalls)
+        public void AppendInteriorPartitionWalls(WorldSimBuildingMeta b, List<WallCollisionSegment> outWalls, ResolvedKitBounds? kitBounds = null)
         {
             if (b == null || outWalls == null) return;
-            var w = Math.Clamp(b.Width, 4.5f, 24f);
-            var d = Math.Clamp(b.Depth, 4.5f, 24f);
+            float bx = kitBounds.HasValue ? kitBounds.Value.Origin.X : b.X, bz = kitBounds.HasValue ? kitBounds.Value.Origin.Z : b.Z, yaw = kitBounds.HasValue ? kitBounds.Value.YawRad : b.YawRad;
+            float w = Math.Clamp(kitBounds.HasValue ? kitBounds.Value.WidthM : b.Width, 4.5f, 24f), d = Math.Clamp(kitBounds.HasValue ? kitBounds.Value.DepthM : b.Depth, 4.5f, 24f);
             var bpId = _loader != null && _loader.TryResolveBlueprint(b.Use ?? b.Kind.ToString(), out var bp) ? bp.BuildingId : "house-two-storey";
             var layout = _layouts?.MatchForBuilding(b);
             var preserveRaw = _hasKitBounds && ActiveCutawayBuildingIndex >= 0 && _scene?.Buildings != null
                 && ActiveCutawayBuildingIndex < _scene.Buildings.Count && ReferenceEquals(_scene.Buildings[ActiveCutawayBuildingIndex], b);
             BuildingWallSegmentBuilder.PopulateFloor0Rooms(layout, bpId, w, d, preserveRaw, _partRoomBuf, out var centerXZ);
             BuildingWallSegmentBuilder.ExtractSharedInteriorPartitions(_partRoomBuf, centerXZ, w, d, _partLineBuf);
-            BuildingWallSegmentBuilder.AppendInteriorPartitionWallSegments(b.X, b.Z, b.YawRad, _partLineBuf, outWalls);
+            BuildingWallSegmentBuilder.AppendInteriorPartitionWallSegments(bx, bz, yaw, _partLineBuf, outWalls);
         }
 
         private IReadOnlyDictionary<string, InteriorRectXZ[]> BuildRoomRectsForBuilding(
@@ -372,7 +382,8 @@ namespace Zombera.GodotSpike
         private void ClearCutawayIfActive()
         {
             if (ActiveCutawayBuildingIndex < 0) return;
-            _world.SetBuildingRoofCutaway(ActiveCutawayBuildingIndex, int.MaxValue);
+            SendWorldRoofCutaway(ActiveCutawayBuildingIndex, int.MaxValue);
+            _lastSentCutIdx = -1; _lastSentCutFloor = int.MaxValue;
             RestoreBaselineShellIfHidden(); ActiveCutawayBuildingIndex = -1;
             if (_propMesh != null) _propMesh.VisibleInstanceCount = 0;
             ClearRealPropsVisible();

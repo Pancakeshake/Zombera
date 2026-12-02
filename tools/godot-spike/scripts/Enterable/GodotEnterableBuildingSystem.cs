@@ -14,25 +14,29 @@ namespace Zombera.GodotSpike
 {
     public sealed partial class GodotEnterableBuildingSystem
     {
-        public const float ActivateRadiusM = 32f;
-        public const float EvictRadiusM = 42f;
+        public const float ActivateRadiusM = 65f;
+        public const float EvictRadiusM = 78f;
         public const float InteractRadiusM = 2.65f;
-        public const int MaxActiveProxies = 4;
+        public const int MaxActiveProxies = 24;
         private const float CellSizeM = 48f;
         private const float DoorSwingSpeedRad = 7.5f;
         private const float CutawayBlendSpeed = 6.5f;
+        private const float OpenDoorAngleRad = -Mathf.Pi * 0.5f;
+        private const float CutawaySwitchDebounceSec = 0.18f;
 
         private readonly Dictionary<long, List<int>> _spatialGrid = new(2048);
-        private readonly Dictionary<int, EnterableBuildingProxy> _activeByIdx = new(8);
-        private readonly List<EnterableBuildingProxy> _activeList = new(8);
+        private readonly Dictionary<int, EnterableBuildingProxy> _activeByIdx = new(32);
+        private readonly List<EnterableBuildingProxy> _activeList = new(32);
+        private readonly Dictionary<int, ResolvedKitBounds> _kitBoundsCache = new(128);
         private readonly Dictionary<int, EnterableBuildingSnapshot> _persisted = new(64);
-        private readonly List<(int Idx, float DistSq)> _candidateBuf = new(32);
-        private readonly List<int> _evictBuf = new(8);
+        private readonly List<(int Idx, float DistSq)> _candidateBuf = new(64);
+        private readonly List<int> _evictBuf = new(16);
+        private readonly List<WallCollisionSegment> _wallSegScratch = new(64);
         private readonly GodotEnterableBuildingVisuals _visuals = new();
 
         private ZomberaMain _host;
-        private float _scanAccum;
-        private int _noiseEventsEmitted;
+        private float _scanAccum, _cutawayDebounce;
+        private int _noiseEventsEmitted, _lastDirectCutIdx = -1;
 
         public int IndexedBuildingCount { get; private set; }
         public int ActiveProxyCount => _activeList.Count;
@@ -47,27 +51,36 @@ namespace Zombera.GodotSpike
             BuildSpatialIndex();
         }
 
+        public bool TryGetResolvedBuildingBounds(int buildingIndex, out ResolvedKitBounds bounds)
+        {
+            if (_activeByIdx.TryGetValue(buildingIndex, out var p))
+            { bounds = new ResolvedKitBounds(p.Origin, p.WidthM, p.DepthM, p.YawRad); return true; }
+            return _kitBoundsCache.TryGetValue(buildingIndex, out bounds);
+        }
+
         public void Tick(float dt)
         {
             if (_host == null || IndexedBuildingCount == 0) return;
+            _cutawayDebounce = MathF.Max(0f, _cutawayDebounce - dt);
             var playerPos = ResolvePlayerPos();
             var pXZ = new Vector2(playerPos.X, playerPos.Z);
             for (var i = 0; i < _activeList.Count; i++) AutoOpenUnlockedDoorAtThreshold(_activeList[i], pXZ);
             _scanAccum += dt;
-            if (_scanAccum >= 0.12f) { _scanAccum = 0f; RefreshProximity(playerPos); }
+            if (_scanAccum >= 0.12f) { _scanAccum = 0f; RefreshProximityInternal(playerPos, applyDebounce: true); }
             UpdateDoorAnimations(dt);
             _visuals.TickEffects(dt);
             _visuals.SyncProxies(_activeList, (_host?.Subsystems?.WorldBuilder?.LoadedKitCount ?? 0) > 0);
         }
 
-        public void RefreshProximity(Vector3 playerPos)
+        public void RefreshProximity(Vector3 playerPos) => RefreshProximityInternal(playerPos, applyDebounce: false);
+
+        private void RefreshProximityInternal(Vector3 playerPos, bool applyDebounce)
         {
             if (_host?.WorldScene?.Buildings == null) return;
             var buildings = _host.WorldScene.Buildings;
             var pXZ = new Vector2(playerPos.X, playerPos.Z);
             var evictSq = EvictRadiusM * EvictRadiusM;
 
-            // 1. Evict distant or collapsed proxies cleanly.
             _evictBuf.Clear();
             for (var i = 0; i < _activeList.Count; i++)
             {
@@ -78,7 +91,6 @@ namespace Zombera.GodotSpike
             }
             for (var i = 0; i < _evictBuf.Count; i++) EvictProxy(_evictBuf[i]);
 
-            // 2. Query spatial hash for <= 4 nearest non-collapsed buildings within ActivateRadiusM.
             CollectNearestCandidates(pXZ, buildings, ActivateRadiusM * ActivateRadiusM);
             for (var i = 0; i < _candidateBuf.Count && _activeList.Count < MaxActiveProxies; i++)
             {
@@ -86,16 +98,18 @@ namespace Zombera.GodotSpike
                 if (!_activeByIdx.ContainsKey(bIdx)) ActivateProxy(bIdx, buildings[bIdx]);
             }
 
-            // 3. Seamless roof cutaway ONLY when player enters footprint or steps into an open doorway (R2 #09).
-            var cutCount = 0;
-            var primaryCutIdx = -1;
+            // Roof cutaway activates STRICTLY once player steps inside footprint (never while standing in front yard!).
+            int cutCount = 0, primaryCutIdx = -1;
             for (var i = 0; i < _activeList.Count; i++)
             {
                 var proxy = _activeList[i];
                 AutoOpenUnlockedDoorAtThreshold(proxy, pXZ);
                 var shouldCut = ShouldActivateProxyCutaway(proxy, pXZ);
-                if (shouldCut != proxy.RoofCutawayActive)
+                if (shouldCut != proxy.RoofCutawayActive && (!applyDebounce || _cutawayDebounce <= 0f))
+                {
                     SetProxyRoofCutaway(proxy, shouldCut);
+                    _cutawayDebounce = CutawaySwitchDebounceSec;
+                }
                 if (proxy.RoofCutawayActive)
                 {
                     cutCount++;
@@ -107,23 +121,27 @@ namespace Zombera.GodotSpike
             PrimaryCutawayBuildingIndex = primaryCutIdx;
         }
 
-        public void CollectNearbyWallSegments(float px, float pz, float radiusM, List<WallCollisionSegment> outWalls)
+        // Exact 3-arg signature invoked by GodotPlaytestController.CollisionAndJump.cs for kit-aligned wall collision.
+        public void CollectNearbyWallSegments(Vector2 centerXZ, float radiusM, List<WorldCollisionSegment> outWalls)
         {
             if (outWalls == null) return;
-            outWalls.Clear();
             var buildings = _host?.WorldScene?.Buildings;
             if (buildings == null || buildings.Count == 0 || radiusM <= 0f) return;
 
+            _wallSegScratch.Clear();
             var cellSpan = Math.Max(1, (int)MathF.Ceiling((radiusM + 14f) / CellSizeM));
-            var cx = (int)MathF.Floor(px / CellSizeM);
-            var cz = (int)MathF.Floor(pz / CellSizeM);
+            int cx = (int)MathF.Floor(centerXZ.X / CellSizeM), cz = (int)MathF.Floor(centerXZ.Y / CellSizeM);
             var dresser = _host?.Subsystems?.InteriorSystem as GodotInteriorDresser;
             for (var dz = -cellSpan; dz <= cellSpan; dz++)
                 for (var dx = -cellSpan; dx <= cellSpan; dx++)
-                {
-                    if (!_spatialGrid.TryGetValue(PackCell(cx + dx, cz + dz), out var bucket)) continue;
-                    AppendBucketWallSegments(bucket, buildings, px, pz, radiusM, dresser, outWalls);
-                }
+                    if (_spatialGrid.TryGetValue(PackCell(cx + dx, cz + dz), out var bucket))
+                        AppendBucketWallSegments(bucket, buildings, centerXZ.X, centerXZ.Y, radiusM, dresser, _wallSegScratch);
+
+            for (var i = 0; i < _wallSegScratch.Count; i++)
+            {
+                var s = _wallSegScratch[i];
+                if (!s.IsDoorwayOpen) outWalls.Add(new WorldCollisionSegment(s.Ax, s.Az, s.Bx, s.Bz, 3.2f, false));
+            }
         }
 
         private void AppendBucketWallSegments(
@@ -135,37 +153,38 @@ namespace Zombera.GodotSpike
                 var bIdx = bucket[i];
                 if (_host.DestructibleBuildings?.IsBuildingCollapsed(bIdx) == true) continue;
                 var b = buildings[bIdx];
-                var w = Math.Clamp(b.Width, 4.5f, 24f); var d = Math.Clamp(b.Depth, 4.5f, 24f);
+                var hasProxy = _activeByIdx.TryGetValue(bIdx, out var proxy);
+                var hasBounds = TryGetResolvedBuildingBounds(bIdx, out var kb);
+                float bx = hasBounds ? kb.Origin.X : b.X, bz = hasBounds ? kb.Origin.Z : b.Z;
+                float w = Math.Clamp(hasBounds ? kb.WidthM : b.Width, 4.5f, 24f), d = Math.Clamp(hasBounds ? kb.DepthM : b.Depth, 4.5f, 24f);
                 var reach = radiusM + MathF.Max(w, d) * 0.65f;
-                var rdx = b.X - px; var rdz = b.Z - pz;
+                float rdx = bx - px, rdz = bz - pz;
                 if (rdx * rdx + rdz * rdz > reach * reach) continue;
 
-                var hasProxy = _activeByIdx.TryGetValue(bIdx, out var proxy);
                 BuildingWallSegmentBuilder.AppendExteriorWallsForBuilding(b, proxy, outWalls);
                 var innerReach = MathF.Max(w, d) * 0.65f + 3.0f;
                 if (dresser != null && ((hasProxy && proxy.RoofCutawayActive) || rdx * rdx + rdz * rdz <= innerReach * innerReach))
-                    dresser.AppendInteriorPartitionWalls(b, outWalls);
+                    dresser.AppendInteriorPartitionWalls(b, outWalls, hasBounds ? kb : null);
             }
         }
 
         private static void AutoOpenUnlockedDoorAtThreshold(EnterableBuildingProxy proxy, Vector2 pXZ)
         {
-            const float rSq = 1.15f * 1.15f;
+            const float openRSq = 1.05f * 1.05f, closeRSq = 2.60f * 2.60f;
+            var inside = proxy.ContainsXZ(pXZ, 0.15f);
             for (var i = 0; i < proxy.Doors.Count; i++)
             {
                 var d = proxy.Doors[i];
-                if (d.State != EnterableDoorState.Closed) continue;
-                var dx = d.WorldPos.X - pXZ.X; var dz = d.WorldPos.Z - pXZ.Y;
-                if (dx * dx + dz * dz > rSq) continue;
-                d.State = EnterableDoorState.Open;
-                d.TargetAngleRad = Mathf.Pi * 0.5f;
+                float dx = d.WorldPos.X - pXZ.X, dz = d.WorldPos.Z - pXZ.Y, d2 = dx * dx + dz * dz;
+                if (d.State == EnterableDoorState.Closed && d2 <= openRSq)
+                { d.State = EnterableDoorState.Open; d.TargetAngleRad = OpenDoorAngleRad; }
+                else if (d.State == EnterableDoorState.Open && !inside && d2 >= closeRSq)
+                { d.State = EnterableDoorState.Closed; d.TargetAngleRad = 0f; }
             }
         }
 
         private static bool ShouldActivateProxyCutaway(EnterableBuildingProxy proxy, Vector2 pXZ) =>
-            proxy.ContainsXZ(pXZ, -0.05f)
-            || proxy.IsNearOpenDoorXZ(pXZ, 1.75f)
-            || (proxy.RoofCutawayActive && proxy.ContainsXZ(pXZ, 0.45f));
+            proxy.ContainsXZ(pXZ, -0.05f) || (proxy.RoofCutawayActive && proxy.ContainsXZ(pXZ, 0.35f));
 
         public bool TryHandleInteractKey(bool shiftHeld, out string toast)
         {
@@ -194,7 +213,7 @@ namespace Zombera.GodotSpike
             switch (door.State)
             {
                 case EnterableDoorState.Closed:
-                    door.State = EnterableDoorState.Open; door.TargetAngleRad = Mathf.Pi * 0.5f;
+                    door.State = EnterableDoorState.Open; door.TargetAngleRad = OpenDoorAngleRad;
                     PlayCue("loot_open", door.WorldPos); toast = $"{door.Label} opened"; break;
                 case EnterableDoorState.Open:
                     door.State = EnterableDoorState.Closed; door.TargetAngleRad = 0f;
@@ -301,19 +320,14 @@ namespace Zombera.GodotSpike
             if (door.State == EnterableDoorState.Broken) { toast = $"{door.Label} frame is too broken to lock"; return true; }
             if (door.State is EnterableDoorState.Open or EnterableDoorState.Closed)
             {
-                door.State = EnterableDoorState.Locked;
-                door.TargetAngleRad = 0f;
-                PlayCue("ui_click", door.WorldPos);
-                toast = $"{door.Label} locked (Shift+F again to barricade)";
+                door.State = EnterableDoorState.Locked; door.TargetAngleRad = 0f;
+                PlayCue("ui_click", door.WorldPos); toast = $"{door.Label} locked (Shift+F again to barricade)";
             }
             else if (door.PlankCount < EnterableDoorRecord.MaxPlanks)
             {
-                door.PlankCount++;
-                door.State = EnterableDoorState.Barricaded;
-                door.TargetAngleRad = 0f;
+                door.PlankCount++; door.State = EnterableDoorState.Barricaded; door.TargetAngleRad = 0f;
                 door.Hp = door.PlankCount * EnterableDoorRecord.HpPerPlank;
-                PlayCue("build_place", door.WorldPos);
-                toast = $"Barricaded {door.Label} ({door.PlankCount}/{EnterableDoorRecord.MaxPlanks} planks)";
+                PlayCue("build_place", door.WorldPos); toast = $"Barricaded {door.Label} ({door.PlankCount}/{EnterableDoorRecord.MaxPlanks} planks)";
             }
             else toast = $"{door.Label} already at max barricade (4/4 planks)";
             SaveSnapshot(proxy);
@@ -337,10 +351,10 @@ namespace Zombera.GodotSpike
         private void CollectNearestCandidates(Vector2 pXZ, List<WorldSimBuildingMeta> buildings, float maxDistSq)
         {
             _candidateBuf.Clear();
-            var cx = (int)MathF.Floor(pXZ.X / CellSizeM);
-            var cz = (int)MathF.Floor(pXZ.Y / CellSizeM);
-            for (var dz = -1; dz <= 1; dz++)
-                for (var dx = -1; dx <= 1; dx++)
+            var span = Math.Max(1, (int)MathF.Ceiling(MathF.Sqrt(maxDistSq) / CellSizeM));
+            int cx = (int)MathF.Floor(pXZ.X / CellSizeM), cz = (int)MathF.Floor(pXZ.Y / CellSizeM);
+            for (var dz = -span; dz <= span; dz++)
+                for (var dx = -span; dx <= span; dx++)
                 {
                     if (!_spatialGrid.TryGetValue(PackCell(cx + dx, cz + dz), out var bucket)) continue;
                     for (var i = 0; i < bucket.Count; i++)
@@ -348,8 +362,7 @@ namespace Zombera.GodotSpike
                         var bIdx = bucket[i];
                         if (_host.DestructibleBuildings?.IsBuildingCollapsed(bIdx) == true) continue;
                         var b = buildings[bIdx];
-                        var rx = b.X - pXZ.X; var rz = b.Z - pXZ.Y;
-                        var d2 = rx * rx + rz * rz;
+                        float rx = b.X - pXZ.X, rz = b.Z - pXZ.Y, d2 = rx * rx + rz * rz;
                         if (d2 <= maxDistSq) _candidateBuf.Add((bIdx, d2));
                     }
                 }
@@ -358,45 +371,42 @@ namespace Zombera.GodotSpike
 
         private void ActivateProxy(int bIdx, WorldSimBuildingMeta b)
         {
-            var gy = _host?.WorldScene?.Terrain?.Sample(b.X, b.Z) ?? b.Y;
-            var w = Math.Clamp(b.Width, 4.5f, 24f); var d = Math.Clamp(b.Depth, 4.5f, 24f);
+            if (!_kitBoundsCache.TryGetValue(bIdx, out var kb)
+                && BuildingWallSegmentBuilder.TryResolveKitBounds(_host, _host?.Subsystems?.WorldBuilder, bIdx, b, out kb))
+                _kitBoundsCache[bIdx] = kb;
+            var hasKit = _kitBoundsCache.TryGetValue(bIdx, out kb);
+            float bx = hasKit ? kb.Origin.X : b.X, bz = hasKit ? kb.Origin.Z : b.Z, yaw = hasKit ? kb.YawRad : b.YawRad;
+            float gy = hasKit ? kb.Origin.Y : (_host?.WorldScene?.Terrain?.Sample(bx, bz) ?? b.Y);
+            float w = Math.Clamp(hasKit ? kb.WidthM : b.Width, 4.5f, 24f), d = Math.Clamp(hasKit ? kb.DepthM : b.Depth, 4.5f, 24f);
             var owned = _host?.GameStartApplier?.ActiveGameStart is { OwnsHome: true } st && st.OwnedBuildingIndex == bIdx;
             var proxy = new EnterableBuildingProxy
             {
-                BuildingIndex = bIdx, BuildingUse = b.Use ?? "", Origin = new Vector3(b.X, gy, b.Z),
-                YawRad = b.YawRad, WidthM = w, DepthM = d, HeightM = MathF.Max(3.2f, b.Height), OwnedByPlayer = owned
+                BuildingIndex = bIdx, BuildingUse = b.Use ?? "", Origin = new Vector3(bx, gy, bz),
+                YawRad = yaw, WidthM = w, DepthM = d, HeightM = MathF.Max(3.2f, b.Height), OwnedByPlayer = owned
             };
 
             AddDoor(proxy, 0, "Front Door", new Vector3(0f, 0f, -d * 0.5f), 0f);
             if (d >= 7.5f) AddDoor(proxy, 1, "Back Door", new Vector3(0f, 0f, d * 0.5f), Mathf.Pi);
             AddWindow(proxy, 0, new Vector3(-w * 0.5f, 0f, -d * 0.18f), Mathf.Pi * 0.5f);
             AddWindow(proxy, 1, new Vector3(w * 0.5f, 0f, -d * 0.18f), -Mathf.Pi * 0.5f);
-            if (w >= 8f)
-            {
-                AddWindow(proxy, 2, new Vector3(-w * 0.28f, 0f, -d * 0.5f), 0f);
-                AddWindow(proxy, 3, new Vector3(w * 0.28f, 0f, -d * 0.5f), 0f);
-            }
+            if (w >= 8f) { AddWindow(proxy, 2, new Vector3(-w * 0.28f, 0f, -d * 0.5f), 0f); AddWindow(proxy, 3, new Vector3(w * 0.28f, 0f, -d * 0.5f), 0f); }
             RestoreSnapshotIfAny(proxy);
-            _activeByIdx[bIdx] = proxy;
-            _activeList.Add(proxy);
+            _activeByIdx[bIdx] = proxy; _activeList.Add(proxy);
         }
 
         private void EvictProxy(int bIdx)
         {
             if (!_activeByIdx.Remove(bIdx, out var proxy)) return;
-            SetProxyRoofCutaway(proxy, false);
-            SaveSnapshot(proxy);
-            _activeList.Remove(proxy);
+            SetProxyRoofCutaway(proxy, false); SaveSnapshot(proxy); _activeList.Remove(proxy);
         }
 
         private void SetProxyRoofCutaway(EnterableBuildingProxy proxy, bool active)
         {
             proxy.RoofCutawayActive = active;
-            if (_host?.IsQaHudHidden == true) return;
-            var dresser = _host?.Subsystems?.InteriorSystem as GodotInteriorDresser;
-            if (dresser != null && dresser.ActiveCutawayBuildingIndex >= 0
-                && (!active || dresser.ActiveCutawayBuildingIndex != proxy.BuildingIndex))
-                return;
+            if (_host?.IsQaHudHidden == true || _host?.Subsystems?.InteriorSystem is GodotInteriorDresser) return;
+            var targetIdx = active ? proxy.BuildingIndex : -1;
+            if (targetIdx == _lastDirectCutIdx) return;
+            _lastDirectCutIdx = targetIdx;
             _host?.Subsystems?.WorldBuilder?.SetBuildingRoofCutaway(proxy.BuildingIndex, active ? 0 : int.MaxValue);
         }
 
@@ -406,25 +416,25 @@ namespace Zombera.GodotSpike
             proxy.InteriorLootSeeded = true;
             var pos = proxy.LocalToWorld(new Vector3(0f, 0.2f, 0.6f));
             if (_host.WorldLoot.FindNearestContainer(pos, 3.2f) != null) return;
-            _host.WorldLoot.RestoreSaveData(new List<LootContainerSaveDataV1>
-            {
-                new() { containerId = $"enterable:{proxy.BuildingIndex}:interior_stash", position = new V1Position { x = pos.X, y = pos.Y, z = pos.Z }, lootGenerated = false }
-            });
+            _host.WorldLoot.RestoreSaveData(new List<LootContainerSaveDataV1> { new() { containerId = $"enterable:{proxy.BuildingIndex}:interior_stash", position = new V1Position { x = pos.X, y = pos.Y, z = pos.Z }, lootGenerated = false } });
             SaveSnapshot(proxy);
         }
 
         private void UpdateDoorAnimations(float dt)
         {
             var clampedDt = Math.Clamp(dt, 0f, 0.1f);
-            var step = clampedDt * DoorSwingSpeedRad;
-            var cutStep = clampedDt * CutawayBlendSpeed;
+            float step = clampedDt * DoorSwingSpeedRad, cutStep = clampedDt * CutawayBlendSpeed;
             for (var i = 0; i < _activeList.Count; i++)
             {
                 var p = _activeList[i];
                 p.CutawayBlend = Mathf.MoveToward(p.CutawayBlend, p.RoofCutawayActive ? 1f : 0f, cutStep);
-                var doors = p.Doors;
-                for (var j = 0; j < doors.Count; j++)
-                    doors[j].CurrentAngleRad = Mathf.MoveToward(doors[j].CurrentAngleRad, doors[j].TargetAngleRad, step);
+                for (var j = 0; j < p.Doors.Count; j++)
+                {
+                    var d = p.Doors[j];
+                    var target = d.State == EnterableDoorState.Open ? OpenDoorAngleRad : 0f;
+                    d.TargetAngleRad = target;
+                    d.CurrentAngleRad = Mathf.MoveToward(d.CurrentAngleRad, target, step);
+                }
             }
         }
 
