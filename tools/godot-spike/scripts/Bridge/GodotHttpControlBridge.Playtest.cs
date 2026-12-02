@@ -18,6 +18,8 @@ namespace Zombera.GodotSpike
 
         private bool TryHandlePlaytestRoute(PendingRequest req)
         {
+            if (TryHandleVideoQaRoute(req))
+                return true;
             if (req.Method == "GET" && req.Path == "/audio/status")
             {
                 HandleAudioStatus(req);

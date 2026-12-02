@@ -63,16 +63,22 @@ namespace Zombera.GodotSpike
         private Func<string> _inboxRootResolver;
         private CanvasLayer _pillLayer; private ColorRect _recDot; private Label _recLabel;
         private ConcurrentQueue<QueuedFrame> _frameQueue; private SemaphoreSlim _queueSignal; private Task _writerTask;
-        private volatile bool _acceptingFrames, _isEncoding;
-        private string _pendingToast, _clipId = "", _tempClipDir = "", _lastSavedClipDir = "";
-        private bool _isRecording;
+        private volatile bool _acceptingFrames, _isEncoding, _done;
+        private string _pendingToast, _clipId = "", _tempClipDir = "", _customOutDir = "", _lastSavedClipDir = "";
+        private string _lastClipPath = "", _lastContactSheetPath = "", _lastTelemetryPath = "", _lastError = "";
+        private bool _isRecording, _silentQaMode;
         private float _targetDurationSec = DefaultDurationSec, _elapsedSec, _sampleAccum, _maxFrameMs;
         private int _framesCaptured, _maxFrames = 80, _queuedCount, _fpsCount;
         private double _minFps = double.MaxValue, _fpsSum;
 
         public bool IsRecording => _isRecording;
         public bool IsEncoding => _isEncoding;
+        public bool IsDone => _done && !_isRecording && !_isEncoding;
         public string LastSavedClipDir => _lastSavedClipDir;
+        public string LastClipPath => _lastClipPath;
+        public string LastContactSheetPath => _lastContactSheetPath;
+        public string LastTelemetryPath => _lastTelemetryPath;
+        public string LastError => _lastError;
 
         public void Initialize(Node3D parent, ZomberaMain host, GodotAudioBridge audio, Action<string> toastCallback, Func<string> inboxRootResolver = null)
         {
@@ -87,19 +93,24 @@ namespace Zombera.GodotSpike
 
         private bool StopAndReturnTrue() { StopAndFinalizeEarly(); return true; }
 
-        public bool StartRecording(float durationSec = DefaultDurationSec)
+        public bool StartRecording(
+            float durationSec = DefaultDurationSec, string customOutDir = null,
+            string customClipId = null, bool silentQaMode = false)
         {
             if (_isRecording || _isEncoding) return false;
             _targetDurationSec = Math.Clamp(durationSec, 0.5f, 30.0f);
             _maxFrames = Math.Max(1, (int)MathF.Ceiling(_targetDurationSec / CaptureIntervalSec));
-            _clipId = $"{DateTime.UtcNow:yyyyMMdd-HHmmss}-clip";
-            _tempClipDir = Path.Combine(TempFramesRoot, _clipId);
+            _silentQaMode = silentQaMode;
+            _customOutDir = string.IsNullOrWhiteSpace(customOutDir) ? "" : customOutDir.Trim();
+            _clipId = !string.IsNullOrWhiteSpace(customClipId) ? SanitizeClipId(customClipId) : $"{DateTime.UtcNow:yyyyMMdd-HHmmss}-clip";
+            _tempClipDir = Path.Combine(TempFramesRoot, _clipId + "-" + Guid.NewGuid().ToString("N").Substring(0, 6));
             Directory.CreateDirectory(_tempClipDir);
 
             _samples.Clear(); _hitches.Clear();
             _elapsedSec = 0f; _sampleAccum = CaptureIntervalSec;
             _framesCaptured = 0; _queuedCount = 0; _maxFrameMs = 0f;
             _minFps = double.MaxValue; _fpsSum = 0; _fpsCount = 0;
+            _done = false; _lastError = ""; _lastClipPath = ""; _lastContactSheetPath = ""; _lastTelemetryPath = "";
 
             _frameQueue = new ConcurrentQueue<QueuedFrame>();
             _queueSignal = new SemaphoreSlim(0);
@@ -107,9 +118,16 @@ namespace Zombera.GodotSpike
 
             var dirCopy = _tempClipDir;
             _writerTask = Task.Run(() => RunFrameWriterLoop(dirCopy));
-            UpdatePillVisual(0f, _targetDurationSec, saving: false);
-            if (_pillLayer != null && GodotObject.IsInstanceValid(_pillLayer)) _pillLayer.Visible = true;
-            _audio?.PlayCue("ui_click");
+            if (!_silentQaMode)
+            {
+                UpdatePillVisual(0f, _targetDurationSec, saving: false);
+                if (_pillLayer != null && GodotObject.IsInstanceValid(_pillLayer)) _pillLayer.Visible = true;
+                _audio?.PlayCue("ui_click");
+            }
+            else if (_pillLayer != null && GodotObject.IsInstanceValid(_pillLayer))
+            {
+                _pillLayer.Visible = false;
+            }
             return true;
         }
 
@@ -139,7 +157,7 @@ namespace Zombera.GodotSpike
             {
                 _sampleAccum -= CaptureIntervalSec;
                 CaptureFrameAndSample(frameMs);
-                UpdatePillVisual(_elapsedSec, _targetDurationSec, saving: false);
+                if (!_silentQaMode) UpdatePillVisual(_elapsedSec, _targetDurationSec, saving: false);
             }
             if (_elapsedSec >= _targetDurationSec || _framesCaptured >= _maxFrames) FinalizeActiveRecording();
         }
@@ -206,14 +224,17 @@ namespace Zombera.GodotSpike
         {
             _isRecording = false; _acceptingFrames = false; _isEncoding = true;
             try { _queueSignal?.Release(); } catch { }
-            UpdatePillVisual(_elapsedSec, _targetDurationSec, saving: true);
+            if (!_silentQaMode) UpdatePillVisual(_elapsedSec, _targetDurationSec, saving: true);
 
             var clipId = _clipId; var tempDir = _tempClipDir;
-            var inboxRoot = _inboxRootResolver?.Invoke() ?? GodotRedPenExporter.DefaultInboxDir;
+            var targetDir = !string.IsNullOrEmpty(_customOutDir)
+                ? _customOutDir
+                : Path.Combine(_inboxRootResolver?.Invoke() ?? GodotRedPenExporter.DefaultInboxDir, clipId);
+            var silent = _silentQaMode;
             var duration = MathF.Round(_elapsedSec, 2); var frameCount = _framesCaptured;
             var writer = _writerTask;
             var telemetry = BuildTelemetryDocument(clipId, duration, frameCount);
-            _ = Task.Run(() => EncodeAndPublishClip(clipId, tempDir, inboxRoot, duration, frameCount, writer, telemetry));
+            _ = Task.Run(() => EncodeAndPublishClip(clipId, tempDir, targetDir, silent, duration, frameCount, writer, telemetry));
         }
 
         private void RunFrameWriterLoop(string tempDir)
@@ -241,13 +262,12 @@ namespace Zombera.GodotSpike
         }
 
         private void EncodeAndPublishClip(
-            string clipId, string tempDir, string inboxRoot, float durationSec,
+            string clipId, string tempDir, string outDir, bool silentQaMode, float durationSec,
             int frameCount, Task writerTask, ClipTelemetryDocument telemetry)
         {
             try
             {
                 try { writerTask?.Wait(15000); } catch { }
-                var outDir = Path.Combine(inboxRoot, clipId);
                 Directory.CreateDirectory(outDir);
 
                 var writtenFrames = CountWrittenFrames(tempDir, frameCount);
@@ -255,11 +275,12 @@ namespace Zombera.GodotSpike
                 var ffmpeg = FindFfmpegExecutable();
                 var fallbackKeys = new List<string>();
                 bool videoOk = false, sheetOk = false;
+                var mp4Path = Path.Combine(outDir, "clip.mp4");
+                var sheetPath = Path.Combine(outDir, "contact_sheet.png");
+                var telemetryPath = Path.Combine(outDir, "telemetry.json");
 
                 if (!string.IsNullOrEmpty(ffmpeg) && writtenFrames > 0)
                 {
-                    var mp4Path = Path.Combine(outDir, "clip.mp4");
-                    var sheetPath = Path.Combine(outDir, "contact_sheet.png");
                     videoOk = EncodeClipWithFallback(ffmpeg, tempDir, mp4Path);
                     StageEvenlySpacedKeyframes(tempDir, tempDir, writtenFrames, "sheet_{0:D2}.png", null);
                     sheetOk = RunFfmpeg(ffmpeg, tempDir,
@@ -269,7 +290,7 @@ namespace Zombera.GodotSpike
                 if ((!videoOk || !sheetOk) && writtenFrames > 0)
                     StageEvenlySpacedKeyframes(tempDir, outDir, writtenFrames, "key_{0:D2}.png", fallbackKeys);
 
-                File.WriteAllText(Path.Combine(outDir, "telemetry.json"), JsonSerializer.Serialize(telemetry, JsonOpts), Encoding.UTF8);
+                File.WriteAllText(telemetryPath, JsonSerializer.Serialize(telemetry, JsonOpts), Encoding.UTF8);
                 var issue = new ClipIssueDocument
                 {
                     Schema = ClipSchemaVersion, Status = "new", ClipId = clipId,
@@ -282,11 +303,19 @@ namespace Zombera.GodotSpike
                 File.WriteAllText(Path.Combine(outDir, "issue.json"), JsonSerializer.Serialize(issue, JsonOpts), Encoding.UTF8);
 
                 _lastSavedClipDir = outDir;
+                _lastClipPath = videoOk ? mp4Path : "";
+                _lastContactSheetPath = sheetOk ? sheetPath : (fallbackKeys.Count > 0 ? Path.Combine(outDir, fallbackKeys[0]) : "");
+                _lastTelemetryPath = telemetryPath;
+                _lastError = writtenFrames == 0 ? "no frames captured" : "";
                 if (videoOk && sheetOk) TryDeleteDirectory(tempDir);
-                _pendingToast = $"Saved {durationSec:F1}s gameplay clip to Red-Pen inbox";
+                if (!silentQaMode) _pendingToast = $"Saved {durationSec:F1}s gameplay clip to Red-Pen inbox";
             }
-            catch (Exception ex) { _pendingToast = $"CLIP SAVE FAILED: {ex.Message}"; }
-            finally { _isEncoding = false; }
+            catch (Exception ex)
+            {
+                _lastError = ex.Message;
+                if (!silentQaMode) _pendingToast = $"CLIP SAVE FAILED: {ex.Message}";
+            }
+            finally { _done = true; _isEncoding = false; }
         }
 
         private ClipTelemetryDocument BuildTelemetryDocument(string clipId, float duration, int frameCount)
@@ -422,6 +451,15 @@ namespace Zombera.GodotSpike
                 else if (string.IsNullOrEmpty(bestPath)) bestPath = cand;
             }
             return bestPath;
+        }
+
+        private static string SanitizeClipId(string raw)
+        {
+            var sb = new StringBuilder(raw.Length);
+            for (var i = 0; i < raw.Length && sb.Length < 48; i++)
+                sb.Append(char.IsLetterOrDigit(raw[i]) || raw[i] is '-' or '_' ? raw[i] : '-');
+            var s = sb.ToString().Trim('-');
+            return string.IsNullOrEmpty(s) ? "qa-clip" : s;
         }
 
         private static void TryDeleteDirectory(string dir) { try { if (Directory.Exists(dir)) Directory.Delete(dir, true); } catch { } }
