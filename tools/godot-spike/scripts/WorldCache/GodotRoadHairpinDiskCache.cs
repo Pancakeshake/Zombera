@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using Godot;
@@ -18,6 +19,8 @@ namespace Zombera.GodotSpike
         private const uint CacheMagic = 0x3150485Au, CacheEndMagic = 0x444E455Au; // "ZHP1", "ZEND"
         private const int FormatVersion = 1, MaxCacheFiles = 4;
         private const float CellM = 3.0f, MergeTolSq = 6.25f, StubMaxM = 16.0f, LegMinM = 25.0f;
+        private sealed class HairpinDeltaPayload { public int RoadCount; public (int Idx, float[] Xy, float[] Ys)[] Entries; }
+        private static readonly FastDiskHitCache<HairpinDeltaPayload> FastHitCache = new(2);
 
         public static bool IsDisabled() =>
             string.Equals(System.Environment.GetEnvironmentVariable("ZOMBERA_DISABLE_WORLDSIM_CACHE"), "1", StringComparison.Ordinal) ||
@@ -52,7 +55,15 @@ namespace Zombera.GodotSpike
             {
                 var files = Directory.GetFiles(worldDir, "RoadHairpinFilletPass*.cs", SearchOption.TopDirectoryOnly);
                 Array.Sort(files, StringComparer.OrdinalIgnoreCase);
-                foreach (var f in files) { var t = File.ReadAllText(f).Replace("\r\n", "\n"); sha.AppendData(Encoding.UTF8.GetBytes($"hp-src:{Path.GetFileName(f)}:{t.Length}\n{t}\n")); srcCount++; }
+                foreach (var f in files)
+                {
+                    var t = WorldCacheFastMemo.GetNormalizedText(f);
+                    if (t == null) continue;
+                    sha.AppendData(Encoding.UTF8.GetBytes($"hp-src:{Path.GetFileName(f)}:{t.Length}\n"));
+                    WorldCacheFastMemo.AppendNormalizedFile(sha, null, f);
+                    sha.AppendData(Encoding.UTF8.GetBytes("\n"));
+                    srcCount++;
+                }
             }
             return Convert.ToHexString(sha.GetHashAndReset()).ToLowerInvariant();
         }
@@ -61,34 +72,50 @@ namespace Zombera.GodotSpike
             deltaCount = 0; fileBytes = 0;
             var path = string.IsNullOrWhiteSpace(cacheDir) ? null : Path.Combine(cacheDir, $"hairpin-{fp.Substring(0, 16)}.zhp1");
             if (string.IsNullOrEmpty(path) || !File.Exists(path)) return false;
+            var roads = scene.Polylines;
+            if (FastHitCache.TryGet(path, fp, out var mem, out var memBytes) && mem.RoadCount == roads.Count)
+            {
+                foreach (var en in mem.Entries) ApplyDelta(roads[en.Idx], en.Xy, en.Ys);
+                deltaCount = mem.Entries.Length; fileBytes = memBytes; return true;
+            }
             try
             {
                 using var fs = new FileStream(path, FileMode.Open, System.IO.FileAccess.Read, FileShare.Read, 1 << 16);
                 using var br = new BinaryReader(fs, Encoding.UTF8, leaveOpen: false);
-                var roads = scene.Polylines;
                 if (br.ReadUInt32() != CacheMagic || br.ReadInt32() != FormatVersion || !string.Equals(br.ReadString(), fp, StringComparison.Ordinal) || br.ReadInt32() != roads.Count) return false;
                 var count = br.ReadInt32(); if (count < 0 || count > roads.Count) return false;
                 var entries = new (int Idx, float[] Xy, float[] Ys)[count];
                 for (var e = 0; e < count; e++)
                 {
                     int idx = br.ReadInt32(), pc = br.ReadInt32(); if (idx < 0 || idx >= roads.Count || pc < 2 || pc > 100000) return false;
-                    var xy = new float[pc * 2]; for (var k = 0; k < xy.Length; k++) xy[k] = br.ReadSingle();
+                    var xy = new float[pc * 2]; fs.ReadExactly(MemoryMarshal.AsBytes(xy.AsSpan()));
                     int yc = br.ReadInt32(); if (yc < 0 || yc > 100000) return false;
-                    float[] ys = yc > 0 ? new float[yc] : null; for (var k = 0; k < yc; k++) ys[k] = br.ReadSingle();
+                    float[] ys = yc > 0 ? new float[yc] : null;
+                    if (yc > 0) fs.ReadExactly(MemoryMarshal.AsBytes(ys.AsSpan()));
                     entries[e] = (idx, xy, ys);
                 }
                 if (br.ReadUInt32() != CacheEndMagic) return false;
                 foreach (var en in entries) ApplyDelta(roads[en.Idx], en.Xy, en.Ys);
-                deltaCount = count; fileBytes = fs.Length; return true;
+                deltaCount = count; fileBytes = fs.Length;
+                FastHitCache.Put(path, fp, fileBytes, new HairpinDeltaPayload { RoadCount = roads.Count, Entries = entries });
+                return true;
             }
             catch { return false; }
         }
         private static void ApplyDelta(RoadPolyline road, float[] xy, float[] ys)
         {
             if (road?.pointsXZ == null || road.pointsXZ.Count == 0) return;
-            var tpl = road.pointsXZ[0]; road.pointsXZ.Clear();
+            var tpl = road.pointsXZ[0];
+            road.pointsXZ.Clear();
+            var ptCount = xy.Length / 2;
+            if (road.pointsXZ.Capacity < ptCount) road.pointsXZ.Capacity = ptCount;
             for (var k = 0; k < xy.Length; k += 2) { var v = tpl; v.x = xy[k]; v.y = xy[k + 1]; road.pointsXZ.Add(v); }
-            if (ys != null && road.profileY != null) { road.profileY.Clear(); for (var k = 0; k < ys.Length; k++) road.profileY.Add(ys[k]); }
+            if (ys != null && road.profileY != null)
+            {
+                road.profileY.Clear();
+                if (road.profileY.Capacity < ys.Length) road.profileY.Capacity = ys.Length;
+                for (var k = 0; k < ys.Length; k++) road.profileY.Add(ys[k]);
+            }
         }
         private static bool SaveDeltas(string cacheDir, string fp, IReadOnlyList<RoadPolyline> roads, ulong[] before, out int deltaCount, out long bytesWritten, out long saveMs)
         {
@@ -102,12 +129,22 @@ namespace Zombera.GodotSpike
                 using (var bw = new BinaryWriter(fs, Encoding.UTF8, leaveOpen: false))
                 {
                     bw.Write(CacheMagic); bw.Write(FormatVersion); bw.Write(fp); bw.Write(roads.Count); bw.Write(changed.Count);
+                    var xyScratch = new float[256];
+                    var yScratch = new float[128];
                     foreach (var idx in changed)
                     {
                         var r = roads[idx]; var pts = r.pointsXZ; bw.Write(idx); bw.Write(pts.Count);
-                        for (var k = 0; k < pts.Count; k++) { bw.Write(pts[k].x); bw.Write(pts[k].y); }
+                        var needXy = pts.Count * 2;
+                        if (xyScratch.Length < needXy) xyScratch = new float[needXy];
+                        for (var k = 0; k < pts.Count; k++) { xyScratch[k * 2] = pts[k].x; xyScratch[k * 2 + 1] = pts[k].y; }
+                        bw.Write(MemoryMarshal.AsBytes(xyScratch.AsSpan(0, needXy)));
                         var hasY = r.profileY != null && r.profileY.Count == pts.Count; bw.Write(hasY ? r.profileY.Count : 0);
-                        if (hasY) for (var k = 0; k < r.profileY.Count; k++) bw.Write(r.profileY[k]);
+                        if (hasY)
+                        {
+                            if (yScratch.Length < r.profileY.Count) yScratch = new float[r.profileY.Count];
+                            for (var k = 0; k < r.profileY.Count; k++) yScratch[k] = r.profileY[k];
+                            bw.Write(MemoryMarshal.AsBytes(yScratch.AsSpan(0, r.profileY.Count)));
+                        }
                     }
                     bw.Write(CacheEndMagic); bw.Flush(); bytesWritten = fs.Length;
                 }
@@ -148,7 +185,10 @@ namespace Zombera.GodotSpike
                 if (!FindBridgeLegFast(roads, grid, lens, cands, si, s1, out var bi, out var bEnd) || ai == bi) continue;
                 if ((-macroOut(roads[ai], aEnd)).Dot(macroOut(roads[bi], bEnd)) >= -0.50f) continue;
                 if (!tryBridge(roads[ai], aEnd, roads[bi], bEnd, s, s0, s1, scene.Terrain)) continue;
-                fixes++; foreach (var u in new[] { ai, bi, si }) { lens[u] = RawLength(roads[u]); if (lens[u] >= LegMinM) IndexEndpoints(grid, roads[u], u); }
+                fixes++;
+                lens[ai] = RawLength(roads[ai]); if (lens[ai] >= LegMinM) IndexEndpoints(grid, roads[ai], ai);
+                lens[bi] = RawLength(roads[bi]); if (lens[bi] >= LegMinM) IndexEndpoints(grid, roads[bi], bi);
+                lens[si] = RawLength(roads[si]); if (lens[si] >= LegMinM) IndexEndpoints(grid, roads[si], si);
             }
             return fixes;
         }

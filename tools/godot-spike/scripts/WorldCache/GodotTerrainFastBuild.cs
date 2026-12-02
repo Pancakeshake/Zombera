@@ -3,6 +3,7 @@
 // ZERO Godot Engine native calls run on worker threads; ArrayMesh & Image upload stays on main thread.
 
 using System;
+using System.Buffers;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using Godot;
@@ -89,43 +90,51 @@ namespace Zombera.GodotSpike
             var verts = new Vector3[n * n];
             var normals = new Vector3[n * n];
             var m = n + 2;
-            var pad = new float[m * m];
-            for (var pz = 0; pz < m; pz++)
-            for (var px = 0; px < m; px++)
+            var pad = ArrayPool<float>.Shared.Rent(m * m);
+            var src = ArrayPool<float>.Shared.Rent(verts.Length);
+            try
             {
-                float sx = x0 + (px - 1) * step, sz = z0 + (pz - 1) * step;
-                var y = t.Sample(sx, sz);
-                pad[pz * m + px] = gradeFn == null ? y : gradeFn(sx, sz, y);
-            }
-            for (var gz = 0; gz < n; gz++)
-            for (var gx = 0; gx < n; gx++)
-            {
-                var pc = (gz + 1) * m + (gx + 1);
-                verts[gz * n + gx] = new Vector3(x0 + gx * step, pad[pc] + yOffset, z0 + gz * step);
-                normals[gz * n + gx] = new Vector3(-(pad[pc + 1] - pad[pc - 1]), 2f * step, -(pad[pc + m] - pad[pc - m])).Normalized();
-            }
-            var src = new float[verts.Length];
-            for (var bpass = 0; bpass < 3; bpass++)
-            {
-                for (var k = 0; k < verts.Length; k++) src[k] = verts[k].Y;
-                for (var gz = 2; gz < n - 2; gz++)
-                for (var gx = 2; gx < n - 2; gx++)
+                for (var pz = 0; pz < m; pz++)
+                for (var px = 0; px < m; px++)
                 {
-                    var c = gz * n + gx;
-                    float lo = src[c], hi = src[c];
-                    for (var dz = -1; dz <= 1; dz++)
-                    for (var dx = -1; dx <= 1; dx++)
-                    {
-                        var v = src[(gz + dz) * n + gx + dx];
-                        if (v < lo) lo = v;
-                        if (v > hi) hi = v;
-                    }
-                    if (hi - lo < 1.2f) continue;
-                    float sum = 0f;
-                    for (var dz = -2; dz <= 2; dz++)
-                    for (var dx = -2; dx <= 2; dx++) sum += src[(gz + dz) * n + gx + dx];
-                    verts[c].Y = sum / 25f;
+                    float sx = x0 + (px - 1) * step, sz = z0 + (pz - 1) * step;
+                    var y = t.Sample(sx, sz);
+                    pad[pz * m + px] = gradeFn == null ? y : gradeFn(sx, sz, y);
                 }
+                for (var gz = 0; gz < n; gz++)
+                for (var gx = 0; gx < n; gx++)
+                {
+                    var pc = (gz + 1) * m + (gx + 1);
+                    verts[gz * n + gx] = new Vector3(x0 + gx * step, pad[pc] + yOffset, z0 + gz * step);
+                    normals[gz * n + gx] = new Vector3(-(pad[pc + 1] - pad[pc - 1]), 2f * step, -(pad[pc + m] - pad[pc - m])).Normalized();
+                }
+                for (var bpass = 0; bpass < 3; bpass++)
+                {
+                    for (var k = 0; k < verts.Length; k++) src[k] = verts[k].Y;
+                    for (var gz = 2; gz < n - 2; gz++)
+                    for (var gx = 2; gx < n - 2; gx++)
+                    {
+                        var c = gz * n + gx;
+                        float lo = src[c], hi = src[c];
+                        for (var dz = -1; dz <= 1; dz++)
+                        for (var dx = -1; dx <= 1; dx++)
+                        {
+                            var v = src[(gz + dz) * n + gx + dx];
+                            if (v < lo) lo = v;
+                            if (v > hi) hi = v;
+                        }
+                        if (hi - lo < 1.2f) continue;
+                        float sum = 0f;
+                        for (var dz = -2; dz <= 2; dz++)
+                        for (var dx = -2; dx <= 2; dx++) sum += src[(gz + dz) * n + gx + dx];
+                        verts[c].Y = sum / 25f;
+                    }
+                }
+            }
+            finally
+            {
+                ArrayPool<float>.Shared.Return(pad);
+                ArrayPool<float>.Shared.Return(src);
             }
             for (var gz = 1; gz < n - 1; gz++)
             for (var gx = 1; gx < n - 1; gx++)
@@ -187,36 +196,45 @@ namespace Zombera.GodotSpike
 
         public static byte[] BlurShoreMaskParallel(byte[] waterMask, int w, int h)
         {
-            var f = new float[w * h];
-            for (var i = 0; i < f.Length; i++) f[i] = waterMask[i] != 0 ? 1f : 0f;
-            var tmp = new float[w * h];
-            for (var pass = 0; pass < 6; pass++)
+            var len = w * h;
+            var f = ArrayPool<float>.Shared.Rent(len);
+            var tmp = ArrayPool<float>.Shared.Rent(len);
+            try
             {
-                var src = f; var dst = tmp;
-                Parallel.For(0, h, z =>
+                for (var i = 0; i < len; i++) f[i] = waterMask[i] != 0 ? 1f : 0f;
+                for (var pass = 0; pass < 6; pass++)
                 {
-                    for (var x = 0; x < w; x++)
+                    var src = f; var dst = tmp;
+                    Parallel.For(0, h, z =>
                     {
-                        float sum = 0f; int n = 0;
-                        for (var dz = -1; dz <= 1; dz++)
+                        for (var x = 0; x < w; x++)
                         {
-                            var nz = z + dz;
-                            if (nz < 0 || nz >= h) continue;
-                            for (var dx = -1; dx <= 1; dx++)
+                            float sum = 0f; int n = 0;
+                            for (var dz = -1; dz <= 1; dz++)
                             {
-                                var nx = x + dx;
-                                if (nx < 0 || nx >= w) continue;
-                                sum += src[nz * w + nx]; n++;
+                                var nz = z + dz;
+                                if (nz < 0 || nz >= h) continue;
+                                for (var dx = -1; dx <= 1; dx++)
+                                {
+                                    var nx = x + dx;
+                                    if (nx < 0 || nx >= w) continue;
+                                    sum += src[nz * w + nx]; n++;
+                                }
                             }
+                            dst[z * w + x] = sum / n;
                         }
-                        dst[z * w + x] = sum / n;
-                    }
-                });
-                (f, tmp) = (tmp, f);
+                    });
+                    (f, tmp) = (tmp, f);
+                }
+                var bytes = new byte[len];
+                for (var i = 0; i < len; i++) bytes[i] = (byte)Math.Clamp((int)(f[i] * 255f), 0, 255);
+                return bytes;
             }
-            var bytes = new byte[w * h];
-            for (var i = 0; i < bytes.Length; i++) bytes[i] = (byte)Math.Clamp((int)(f[i] * 255f), 0, 255);
-            return bytes;
+            finally
+            {
+                ArrayPool<float>.Shared.Return(f);
+                ArrayPool<float>.Shared.Return(tmp);
+            }
         }
 
         public static TerrainFastBuildSelfTestReport RunHeadlessSelfTest()

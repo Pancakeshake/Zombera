@@ -1,35 +1,47 @@
-// GodotWeatherAndBoatsSystem.cs — G40: water immersion/ripples, 5 playable coastal boats,
-// storm lightning+thunder, wet-surface darkening and a 4-season progression. ZERO GPU: all
-// pooled MultiMesh visuals build fine headless; core logic lives in WeatherWaterMath (pure).
-using Godot;
+// GodotWeatherAndBoatsSystem.cs — G40 + Lane L12: water immersion/ripples, 5 playable coastal boats,
+// storm rain/lightning+thunder, wet-surface darkening, and 4-season progression.
+// Zero-allocation hot path governed by GodotFrameBudgetGovernor (<= 1.5 ms steady / <= 2.5 ms spike,
+// <= 70 m + camera frustum culling, Visible = false when idle, .SrgbToLinear() on all MultiMesh colors).
 using System;
+using System.Diagnostics;
+using Godot;
+using Zombera.GodotSpike.ShadersVfx;
 using ZomberaOrchHub.WorldSim;
 
 namespace Zombera.GodotSpike.WeatherWater
 {
-    public sealed class GodotWeatherAndBoatsSystem
+    public sealed partial class GodotWeatherAndBoatsSystem
     {
         const int RippleCap = 48;
+        const int RainCap = 96;
         const int SnowCap = 64;
         const int WakeCap = 24;
         const int BreathCap = 16;
         const int BoatCount = 5;
         const float BoardRange = 6f;
+        const float FallbackVfxCullM = 70f;
 
         Node3D _root;
         WorldTerrainSampler _terrain;
+        GodotFrameBudgetGovernor _governor;
+        GodotShaderVfxSuite _shadersVfx;
         readonly Random _rng = new(40);
+        readonly Func<float, float, float> _groundSampler;
 
-        MultiMesh _rippleMm, _hullMm, _cabinMm, _snowMm, _trimMm, _wakeMm, _breathMm;
+        MultiMesh _rippleMm, _rainMm, _hullMm, _cabinMm, _snowMm, _trimMm, _wakeMm, _breathMm;
+        MultiMeshInstance3D _rippleNode, _rainNode, _hullNode, _cabinNode, _snowNode, _trimNode, _wakeNode, _breathNode;
         DirectionalLight3D _lightning;
+
         readonly WaterRipple[] _ripples = new WaterRipple[RippleCap];
+        readonly Vector3[] _rain = new Vector3[RainCap];
         readonly Vector3[] _snow = new Vector3[SnowCap];
         readonly WaterRipple[] _wake = new WaterRipple[WakeCap];
         readonly WaterRipple[] _breath = new WaterRipple[BreathCap];
         readonly PlayableBoat[] _boats = new PlayableBoat[BoatCount];
 
         bool _spawned;
-        float _rippleTimer, _strikeTimer, _elapsedDays;
+        float _rippleTimer, _strikeTimer, _elapsedDays, _wakeTimer, _breathTimer, _rainTimer;
+        float _lastVfxCullM = -1f, _lastFarCullM = -1f;
         int _boarded = -1;
 
         public ImmersionState Immersion { get; private set; } = ImmersionState.Dry;
@@ -39,44 +51,68 @@ namespace Zombera.GodotSpike.WeatherWater
         public LightningStrike Strike;
         public int Boats => BoatCount;
         public bool AnyBoarded => _boarded >= 0;
+        public int ActiveRainDrops => _rainMm?.VisibleInstanceCount ?? 0;
+        public int ActiveRipples => _rippleMm?.VisibleInstanceCount ?? 0;
+
+        public GodotWeatherAndBoatsSystem()
+        {
+            _groundSampler = Ground;
+        }
+
+        public void BindFrameGovernor(GodotFrameBudgetGovernor governor) => _governor = governor;
+        public void BindShaderVfxSuite(GodotShaderVfxSuite suite) => _shadersVfx = suite;
 
         public void Initialize(Node3D parent, WorldTerrainSampler terrain)
         {
             _terrain = terrain;
             _root = new Node3D { Name = "G40WeatherWater" };
             parent.AddChild(_root);
-            _rippleMm = BuildPool("Ripples", RippleCap, new TorusMesh { InnerRadius = 0.8f, OuterRadius = 1.0f, Rings = 6, RingSegments = 16 }, alpha: true);
-            _hullMm = BuildPool("BoatHulls", BoatCount, new BoxMesh { Size = new Vector3(3.6f, 0.7f, 1.5f) }, alpha: false);
-            _cabinMm = BuildPool("BoatCabins", BoatCount, new BoxMesh { Size = new Vector3(1.1f, 0.9f, 1.1f) }, alpha: false);
-            _snowMm = BuildPool("Snow", SnowCap, new BoxMesh { Size = new Vector3(0.1f, 0.1f, 0.1f) }, alpha: true);
-            _trimMm = BuildPool("BoatTrim", BoatCount * 3, new BoxMesh { Size = new Vector3(1f, 1f, 1f) }, alpha: false);
-            _wakeMm = BuildPool("Wake", WakeCap, new BoxMesh { Size = new Vector3(1.2f, 0.05f, 0.6f) }, alpha: true);
-            _breathMm = BuildPool("Breath", BreathCap, new BoxMesh { Size = new Vector3(0.18f, 0.18f, 0.18f) }, alpha: true);
+
+            (_rippleNode, _rippleMm) = BuildPool("Ripples", RippleCap, new TorusMesh { InnerRadius = 0.8f, OuterRadius = 1.0f, Rings = 6, RingSegments = 16 }, alpha: true, FallbackVfxCullM);
+            (_rainNode, _rainMm) = BuildPool("StormRainStreaks", RainCap, new BoxMesh { Size = new Vector3(0.03f, 0.85f, 0.03f) }, alpha: true, FallbackVfxCullM);
+            (_hullNode, _hullMm) = BuildPool("BoatHulls", BoatCount, new BoxMesh { Size = new Vector3(3.6f, 0.7f, 1.5f) }, alpha: false, 520f);
+            (_cabinNode, _cabinMm) = BuildPool("BoatCabins", BoatCount, new BoxMesh { Size = new Vector3(1.1f, 0.9f, 1.1f) }, alpha: false, 520f);
+            (_snowNode, _snowMm) = BuildPool("Snow", SnowCap, new BoxMesh { Size = new Vector3(0.1f, 0.1f, 0.1f) }, alpha: true, FallbackVfxCullM);
+            (_trimNode, _trimMm) = BuildPool("BoatTrim", BoatCount * 3, new BoxMesh { Size = new Vector3(1f, 1f, 1f) }, alpha: false, 520f);
+            (_wakeNode, _wakeMm) = BuildPool("Wake", WakeCap, new BoxMesh { Size = new Vector3(1.2f, 0.05f, 0.6f) }, alpha: true, FallbackVfxCullM);
+            (_breathNode, _breathMm) = BuildPool("Breath", BreathCap, new BoxMesh { Size = new Vector3(0.18f, 0.18f, 0.18f) }, alpha: true, FallbackVfxCullM);
             _lightning = new DirectionalLight3D { Name = "StormFlash", LightEnergy = 0f, RotationDegrees = new Vector3(-55f, 25f, 0f), ShadowEnabled = false, Visible = false };
             _root.AddChild(_lightning);
         }
 
-        MultiMesh BuildPool(string name, int cap, Mesh mesh, bool alpha)
+        (MultiMeshInstance3D, MultiMesh) BuildPool(string name, int cap, Mesh mesh, bool alpha, float visEndM)
         {
             var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseColors = true, InstanceCount = cap, VisibleInstanceCount = 0, Mesh = mesh };
             var mat = new StandardMaterial3D { VertexColorUseAsAlbedo = true, Roughness = alpha ? 0.3f : 0.6f, Metallic = 0f };
             if (alpha) mat.Transparency = BaseMaterial3D.TransparencyEnum.Alpha;
-            _root.AddChild(new MultiMeshInstance3D { Name = name, Multimesh = mm, MaterialOverride = mat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
-            return mm;
+            var node = new MultiMeshInstance3D
+            {
+                Name = name,
+                Multimesh = mm,
+                MaterialOverride = mat,
+                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+                VisibilityRangeEnd = visEndM,
+                Visible = false
+            };
+            _root.AddChild(node);
+            return (node, mm);
         }
 
         float Ground(float x, float z) => _terrain?.Sample(x, z) ?? 0f;
 
         public void Tick(Vector2 focus, WeatherPreset weather, float dt)
         {
+            var t0 = Stopwatch.GetTimestamp();
+            var clampedDt = Math.Clamp(dt, 0f, 0.25f);
             if (!_spawned) SpawnBoats(focus);
-            UpdateImmersion(focus, dt);
-            UpdateBoats(dt);
-            UpdateRipples(dt);
-            UpdateLightning(weather, focus, dt);
-            UpdateSeasons(weather, dt);
-            UpdateWeatherFx(focus, weather, dt);
-            Render();
+            UpdateImmersion(focus, clampedDt);
+            UpdateBoats(clampedDt);
+            UpdateRipples(clampedDt);
+            UpdateLightning(weather, focus, clampedDt);
+            UpdateSeasons(weather, clampedDt);
+            UpdateWeatherFx(focus, weather, clampedDt);
+            Render(focus, weather, clampedDt);
+            _governor?.RecordVfxWorkMs(GodotFrameBudgetGovernor.ElapsedMsSince(t0));
         }
 
         void SpawnBoats(Vector2 focus)
@@ -84,7 +120,7 @@ namespace Zombera.GodotSpike.WeatherWater
             _spawned = true;
             for (var i = 0; i < BoatCount; i++)
             {
-                var a = Mathf.Tau * i / BoatCount;                 // moored in an arc along the coastal sea lanes
+                var a = Mathf.Tau * i / BoatCount;
                 var moor = focus + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * 60f;
                 _boats[i] = new PlayableBoat { BoatId = i, Name = $"Skiff-{i + 1}", Moor = moor, Yaw = a, Position = new Vector3(moor.X, WeatherWaterMath.SeaLevel, moor.Y) };
             }
@@ -107,6 +143,7 @@ namespace Zombera.GodotSpike.WeatherWater
 
         public void EmitRipple(Vector3 center)
         {
+            if (_governor != null && !_governor.TryConsumeVfxBudget(0.015f, isBurstSpike: false)) return;
             for (var i = 0; i < RippleCap; i++)
                 if (!_ripples[i].Active) { _ripples[i] = new WaterRipple { Center = center, Age = 0f, Life = 1.6f, Active = true }; return; }
         }
@@ -129,26 +166,25 @@ namespace Zombera.GodotSpike.WeatherWater
                 b.IsBoarded = i == _boarded;
                 if (b.IsBoarded && b.Fuel > 0f)
                 {
-                    var (pos, speed, stopped) = WeatherWaterMath.StepBoat(b.Position, b.Yaw, b.Throttle, b.SpeedMps, dt, Ground);
+                    var (pos, speed, stopped) = WeatherWaterMath.StepBoat(b.Position, b.Yaw, b.Throttle, b.SpeedMps, dt, _groundSampler);
                     b.Position = pos; b.SpeedMps = speed;
                     if (stopped) b.Throttle = 0f;
                     b.Fuel = Mathf.Max(0f, b.Fuel - Mathf.Abs(b.Throttle) * dt * 1.5f);
-                    EmitWake(b);
+                    EmitWake(b, dt);
                 }
-                b.Position = new Vector3(b.Position.X, WeatherWaterMath.SeaLevel + Mathf.Sin((_elapsedDays + i) * 6f) * 0.08f, b.Position.Z); // buoyancy bob
+                b.Position = new Vector3(b.Position.X, WeatherWaterMath.SeaLevel + Mathf.Sin((_elapsedDays + i) * 6f) * 0.08f, b.Position.Z);
             }
         }
 
-        float _wakeTimer;
-        void EmitWake(PlayableBoat b)
+        void EmitWake(PlayableBoat b, float dt = 0.016f)
         {
             if (Mathf.Abs(b.SpeedMps) < 0.5f) return;
-            _wakeTimer -= 0.016f;
+            _wakeTimer -= dt;
             if (_wakeTimer > 0f) return;
             _wakeTimer = 0.2f;
             var fwd = new Vector3(Mathf.Sin(b.Yaw), 0f, Mathf.Cos(b.Yaw));
-            EmitInto(_wake, b.Position - fwd * 2.2f, 1.4f); // wake foam ribbon
-            EmitInto(_wake, b.Position + fwd * 2.0f, 0.5f); // bow splash pips
+            EmitInto(_wake, b.Position - fwd * 2.2f, 1.4f);
+            EmitInto(_wake, b.Position + fwd * 2.0f, 0.5f);
         }
 
         void UpdateLightning(WeatherPreset weather, Vector2 focus, float dt)
@@ -175,10 +211,10 @@ namespace Zombera.GodotSpike.WeatherWater
 
         void UpdateSeasons(WeatherPreset weather, float dt)
         {
-            _elapsedDays += dt / 60f;                              // 60 real s = 1 world day
+            _elapsedDays += dt / 60f;
             Season.Current = WeatherWaterMath.SeasonForDay(_elapsedDays);
             Season.TempC = WeatherWaterMath.SeasonTempC(Season.Current);
-            var wet = weather == WeatherPreset.Clear ? 0f : 1f;    // rain/storm wet the ground, clear sun dries it
+            var wet = weather == WeatherPreset.Clear ? 0f : 1f;
             Season.Wetness = Mathf.MoveToward(Season.Wetness, wet, dt * 0.25f);
             var snowing = Season.Current == WeatherWater.Season.Winter && weather != WeatherPreset.Clear;
             Season.Snow = Mathf.Clamp(Season.Snow + (snowing ? dt * 0.1f : -dt * 0.05f), 0f, 1f);
@@ -191,136 +227,25 @@ namespace Zombera.GodotSpike.WeatherWater
                 if (!pool[i].Active) { pool[i] = new WaterRipple { Center = center, Age = 0f, Life = life, Active = true }; return; }
         }
 
-        float _breathTimer, _rainTimer;
         void UpdateWeatherFx(Vector2 focus, WeatherPreset weather, float dt)
         {
-            if (_boarded < 0 && Season.TempC < 2f) // cold-weather breath vapor
+            if (_boarded < 0 && Season.TempC < 2f)
             {
                 _breathTimer -= dt;
                 if (_breathTimer <= 0f) { _breathTimer = 0.6f; EmitInto(_breath, new Vector3(focus.X, WeatherWaterMath.SeaLevel + 1.6f, focus.Y), 1f); }
             }
-            if (weather != WeatherPreset.Clear) // rain-on-water ripple rings
-            {
-                _rainTimer -= dt;
-                if (_rainTimer <= 0f)
-                {
-                    _rainTimer = 0.15f;
-                    var o = new Vector3(((float)_rng.NextDouble() - 0.5f) * 30f, 0f, ((float)_rng.NextDouble() - 0.5f) * 30f);
-                    EmitRipple(new Vector3(focus.X, WeatherWaterMath.SeaLevel, focus.Y) + o);
-                }
-            }
+            if (weather == WeatherPreset.Clear) return;
+
+            var density = _governor != null ? Math.Clamp(_governor.WeatherDensityScale * _governor.VfxBudgetThrottle, 0.25f, 1f) : 1f;
+            _rainTimer -= dt;
+            if (_rainTimer > 0f) return;
+            _rainTimer = (weather == WeatherPreset.Storm ? 0.15f : 0.30f) / density;
+            var ox = ((float)_rng.NextDouble() - 0.5f) * 30f;
+            var oz = ((float)_rng.NextDouble() - 0.5f) * 30f;
+            var pos = new Vector3(focus.X + ox, WeatherWaterMath.SeaLevel, focus.Y + oz);
+            if (IsVfxVisible(pos, 2.0f, focus)) EmitRipple(pos);
         }
 
-        void Render()
-        {
-            RenderRipples();
-            RenderBoats();
-            RenderTrim();
-            RenderWake();
-            RenderBreath();
-            RenderSnow();
-        }
-
-        void RenderTrim()
-        {
-            for (var i = 0; i < BoatCount; i++)
-            {
-                var b = _boats[i];
-                var basis = new Basis(Vector3.Up, b.Yaw);
-                var n = i * 3;
-                SetTrim(n, basis, b.Position + basis * new Vector3(-1.9f, 0.4f, 0f), new Vector3(0.5f, 0.6f, 0.5f), new Color(0.1f, 0.1f, 0.12f)); // outboard motor
-                SetTrim(n + 1, basis, b.Position + basis * new Vector3(0.2f, 0.45f, 0f), new Vector3(3.4f, 0.12f, 1.5f), new Color(0.35f, 0.26f, 0.2f)); // gunwale rail
-                SetTrim(n + 2, basis, b.Position + basis * new Vector3(1.7f, 0.9f, 0f), new Vector3(0.18f, 0.22f, 0.18f), new Color(1f, 0.74f, 0.36f)); // warm nav lantern
-            }
-            _trimMm.VisibleInstanceCount = BoatCount * 3;
-        }
-
-        void SetTrim(int n, Basis basis, Vector3 pos, Vector3 scale, Color col)
-        {
-            _trimMm.SetInstanceTransform(n, new Transform3D(basis.Scaled(scale), pos));
-            _trimMm.SetInstanceColor(n, col.SrgbToLinear());
-        }
-
-        void RenderWake()
-        {
-            var n = 0;
-            for (var i = 0; i < WakeCap; i++)
-            {
-                if (!_wake[i].Active) continue;
-                _wake[i].Age += 0.016f;
-                if (_wake[i].Age >= _wake[i].Life) { _wake[i].Active = false; continue; }
-                var t = _wake[i].Age / _wake[i].Life;
-                _wakeMm.SetInstanceTransform(n, new Transform3D(Basis.Identity.Scaled(new Vector3(1f + t * 2f, 1f, 1f + t)), _wake[i].Center));
-                _wakeMm.SetInstanceColor(n, new Color(0.95f, 0.97f, 1f, 0.7f * (1f - t)).SrgbToLinear());
-                n++;
-            }
-            _wakeMm.VisibleInstanceCount = n;
-        }
-
-        void RenderBreath()
-        {
-            var n = 0;
-            for (var i = 0; i < BreathCap; i++)
-            {
-                if (!_breath[i].Active) continue;
-                _breath[i].Age += 0.016f;
-                if (_breath[i].Age >= _breath[i].Life) { _breath[i].Active = false; continue; }
-                var t = _breath[i].Age / _breath[i].Life;
-                var c = _breath[i].Center; c.Y += t * 0.6f; // puff drifts up
-                _breathMm.SetInstanceTransform(n, new Transform3D(Basis.Identity.Scaled(new Vector3(1f + t, 1f + t, 1f + t)), c));
-                _breathMm.SetInstanceColor(n, new Color(0.9f, 0.93f, 0.96f, 0.5f * (1f - t)).SrgbToLinear());
-                n++;
-            }
-            _breathMm.VisibleInstanceCount = n;
-        }
-
-        void RenderRipples()
-        {
-            var n = 0;
-            for (var i = 0; i < RippleCap; i++)
-            {
-                if (!_ripples[i].Active) continue;
-                var t = _ripples[i].Age / _ripples[i].Life;
-                var r = 0.4f + t * 3.5f;
-                var basis = Basis.Identity.Scaled(new Vector3(r, 1f, r));
-                _rippleMm.SetInstanceTransform(n, new Transform3D(basis, _ripples[i].Center));
-                _rippleMm.SetInstanceColor(n, new Color(0.72f, 0.86f, 0.96f, 1f - t).SrgbToLinear());
-                n++;
-            }
-            _rippleMm.VisibleInstanceCount = n;
-        }
-
-        void RenderBoats()
-        {
-            for (var i = 0; i < BoatCount; i++)
-            {
-                var b = _boats[i];
-                var basis = new Basis(Vector3.Up, b.Yaw);
-                _hullMm.SetInstanceTransform(i, new Transform3D(basis, b.Position));
-                _hullMm.SetInstanceColor(i, new Color(0.26f, 0.21f, 0.18f).SrgbToLinear());
-                var cabin = b.Position + basis * new Vector3(-0.4f, 0.75f, 0f);
-                _cabinMm.SetInstanceTransform(i, new Transform3D(basis, cabin));
-                _cabinMm.SetInstanceColor(i, new Color(0.82f, 0.82f, 0.85f).SrgbToLinear());
-            }
-            _hullMm.VisibleInstanceCount = BoatCount;
-            _cabinMm.VisibleInstanceCount = BoatCount;
-        }
-
-        void RenderSnow()
-        {
-            if (Season.Snow <= 0.01f) { _snowMm.VisibleInstanceCount = 0; return; }
-            var n = (int)(Season.Snow * SnowCap);
-            for (var i = 0; i < n; i++)
-            {
-                if (_snow[i] == Vector3.Zero) _snow[i] = new Vector3((float)(_rng.NextDouble() - 0.5) * 80f, (float)_rng.NextDouble() * 20f, (float)(_rng.NextDouble() - 0.5) * 80f);
-                var p = _snow[i]; p.Y -= 0.03f; if (p.Y < 0f) p.Y = 20f; _snow[i] = p;
-                _snowMm.SetInstanceTransform(i, new Transform3D(Basis.Identity, p));
-                _snowMm.SetInstanceColor(i, new Color(0.95f, 0.97f, 1f, 0.9f).SrgbToLinear());
-            }
-            _snowMm.VisibleInstanceCount = n;
-        }
-
-        /// <summary>[U]: board the nearest moored boat, or step off the one being steered.</summary>
         public bool ToggleBoard(Vector2 focus)
         {
             if (_boarded >= 0) { _boats[_boarded].Throttle = 0f; _boats[_boarded].SpeedMps = 0f; _boarded = -1; return true; }
@@ -336,9 +261,8 @@ namespace Zombera.GodotSpike.WeatherWater
             _boats[_boarded].Yaw += yawDelta;
         }
 
-        public void Dispose() { _root?.QueueFree(); _root = null; }
+        public void Dispose() { _root?.QueueFree(); _root = null; _governor = null; _shadersVfx = null; }
 
-        /// <summary>Headless self-test of the pure logic + pooled structures (zero GPU, synthetic terrain).</summary>
         public SelfTestResult RunHeadlessSelfTest()
         {
             var r = new SelfTestResult();
@@ -346,13 +270,15 @@ namespace Zombera.GodotSpike.WeatherWater
                        && WeatherWaterMath.Classify(0.6f) == ImmersionState.Wading
                        && WeatherWaterMath.Classify(2.0f) == ImmersionState.Swimming;
 
+            var prevGov = _governor;
+            _governor = null;
             for (var i = 0; i < RippleCap; i++) _ripples[i].Active = false;
             EmitRipple(Vector3.Zero);
             r.RipplesOk = _ripples[0].Active;
             UpdateRipples(2.0f);
-            r.RipplesOk &= !_ripples[0].Active;                   // expires back to the pool
+            r.RipplesOk &= !_ripples[0].Active;
+            _governor = prevGov;
 
-            // water everywhere, but land where x > 50: the boat must advance then stop at the shoreline.
             float Sample(float x, float z) => x > 50f ? 1f : -2f;
             var (p1, s1, stop1) = WeatherWaterMath.StepBoat(new Vector3(45f, 0f, 0f), Mathf.Pi / 2f, 1f, 0f, 0.5f, Sample);
             var moved = p1.X > 45f && !stop1 && s1 > 0f;
@@ -373,7 +299,24 @@ namespace Zombera.GodotSpike.WeatherWater
             for (var i = 0; i < BreathCap; i++) _breath[i].Active = false;
             EmitInto(_breath, Vector3.Zero, 1f);
             r.BreathOk = _breath[0].Active;
-            r.Pass = r.SwimOk && r.RipplesOk && r.BoatNavOk && r.LightningOk && r.Seasons == 4 && r.WakeOk && r.BreathOk;
+            var testGov = new GodotFrameBudgetGovernor();
+            bool cullOk;
+            try
+            {
+                var snap = VfxCullSnapshot.CreateSynthetic(Vector3.Zero, Vector3.Forward, Vector3.Up, 60f, 16f / 9f, FallbackVfxCullM);
+                testGov.SetCullSnapshot(in snap);
+                _governor = testGov;
+                cullOk = IsVfxVisible(new Vector3(0f, 0f, -20f), 1f, Vector2.Zero)
+                         && !IsVfxVisible(new Vector3(0f, 0f, -75f), 1f, Vector2.Zero)
+                         && !IsVfxVisible(new Vector3(0f, 0f, 12f), 1f, Vector2.Zero);
+            }
+            finally
+            {
+                _governor = prevGov;
+                testGov.Free();
+            }
+
+            r.Pass = r.SwimOk && r.RipplesOk && r.BoatNavOk && r.LightningOk && r.Seasons == 4 && r.WakeOk && r.BreathOk && cullOk;
             return r;
         }
 

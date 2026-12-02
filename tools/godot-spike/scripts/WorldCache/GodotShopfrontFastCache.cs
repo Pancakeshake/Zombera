@@ -71,6 +71,9 @@ namespace Zombera.GodotSpike
     {
         private const uint Magic = 0x31504853u, EndMagic = 0x444E455Au; // "SHP1", "ZEND"
         private const int FormatVersion = 1, MaxCacheFiles = 4;
+        private sealed class CachedPoolSpec { public string Name; public int Count, Mi0, Mi1, WordIdx, Transp, DepthDraw, TexFilter; public bool UseCol, VertexAlbedo, EmitOn; public byte Kind; public float VisM, M0, M1, M2, Rough, Metal, Spec, EmitE; public Color Albedo, Emit; public float[] Buf; }
+        private sealed class CachedShopPayload { public string ShopLog; public CachedPoolSpec[] Pools; public CachedShopVehicle[] Vehicles; }
+        private static readonly FastDiskHitCache<CachedShopPayload> FastHitCache = new(2);
         public static bool IsDisabled() => GodotStreetscapeFastCache.IsDisabled();
 
         public static float[] PackBuffer(List<Transform3D> xforms, List<Color> cols)
@@ -121,7 +124,8 @@ namespace Zombera.GodotSpike
             using var sha = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
             sha.AppendData(Encoding.UTF8.GetBytes($"ZSHP1-v{FormatVersion}|{baseStreetFp}|s={scene?.Seed ?? 0}|b={scene?.Buildings?.Count ?? 0}|r={scene?.Polylines?.Count ?? 0}|f={focus.X:F2},{focus.Y:F2}|cp={hasCp}:{cpRect.Position.X:F2},{cpRect.Position.Y:F2},{cpRect.Size.X:F2},{cpRect.Size.Y:F2}|hf={(hasFields ? 1 : 0)}\n"));
             var qaPath = string.IsNullOrEmpty(qaDir) ? null : Path.Combine(qaDir, "GodotQaShotPlan.cs");
-            if (!string.IsNullOrEmpty(qaPath) && File.Exists(qaPath)) { var t = File.ReadAllText(qaPath).Replace("\r\n", "\n"); sha.AppendData(Encoding.UTF8.GetBytes($"qa:{t.Length}\n{t}\n")); }
+            var qaText = WorldCacheFastMemo.GetNormalizedText(qaPath);
+            if (qaText != null) { sha.AppendData(Encoding.UTF8.GetBytes($"qa:{qaText.Length}\n")); WorldCacheFastMemo.AppendNormalizedFile(sha, null, qaPath); sha.AppendData(Encoding.UTF8.GetBytes("\n")); }
             return Convert.ToHexString(sha.GetHashAndReset()).ToLowerInvariant();
         }
 
@@ -130,28 +134,55 @@ namespace Zombera.GodotSpike
             vehicles = null; shopLog = ""; ms = 0; if (IsDisabled() || string.IsNullOrWhiteSpace(cacheDir)) return false;
             var path = Path.Combine(cacheDir, $"shopfronts-{fp.Substring(0, 16)}.zshp1"); if (!File.Exists(path)) return false;
             var sw = Stopwatch.StartNew();
+            if (FastHitCache.TryGet(path, fp, out var mem, out var memBytes))
+            {
+                HydratePayload(root, wordTex, mem, out vehicles, out shopLog);
+                ms = sw.ElapsedMilliseconds;
+                GD.Print($"[ShopfrontCache] MEM-HIT shopfronts-{fp.Substring(0, 16)}.zshp1 ({memBytes / 1048576.0:F2} MB, pools={mem.Pools.Length}, vehicles={mem.Vehicles.Length}) in {ms} ms");
+                return true;
+            }
             try {
                 using var fs = new FileStream(path, FileMode.Open, System.IO.FileAccess.Read, FileShare.Read, 1 << 20);
                 using var br = new BinaryReader(fs, Encoding.UTF8, leaveOpen: false);
                 if (br.ReadUInt32() != Magic || br.ReadInt32() != FormatVersion || !string.Equals(br.ReadString(), fp, StringComparison.Ordinal)) return false;
-                shopLog = br.ReadString(); int poolCount = br.ReadInt32(); var nodes = new List<MultiMeshInstance3D>(poolCount);
+                shopLog = br.ReadString(); int poolCount = br.ReadInt32(); var specs = new CachedPoolSpec[poolCount];
                 for (int i = 0; i < poolCount; i++) {
-                    string name = br.ReadString(); int count = br.ReadInt32(); bool useCol = br.ReadBoolean(); float visM = br.ReadSingle();
-                    byte kind = br.ReadByte(); float m0 = br.ReadSingle(), m1 = br.ReadSingle(), m2 = br.ReadSingle(); int mi0 = br.ReadInt32(), mi1 = br.ReadInt32();
-                    var mat = new StandardMaterial3D { AlbedoColor = new Color(br.ReadSingle(), br.ReadSingle(), br.ReadSingle(), br.ReadSingle()), Roughness = br.ReadSingle(), Metallic = br.ReadSingle(), MetallicSpecular = br.ReadSingle(), VertexColorUseAsAlbedo = br.ReadBoolean(), EmissionEnabled = br.ReadBoolean(), Emission = new Color(br.ReadSingle(), br.ReadSingle(), br.ReadSingle(), br.ReadSingle()), EmissionEnergyMultiplier = br.ReadSingle(), Transparency = (BaseMaterial3D.TransparencyEnum)br.ReadInt32(), DepthDrawMode = (BaseMaterial3D.DepthDrawModeEnum)br.ReadInt32(), TextureFilter = (BaseMaterial3D.TextureFilterEnum)br.ReadInt32() };
-                    int wordIdx = br.ReadInt32(); if (wordIdx >= 0 && wordTex != null && wordIdx < wordTex.Length) mat.AlbedoTexture = wordTex[wordIdx];
-                    Mesh mesh = kind switch { 0 => new BoxMesh { Size = new Vector3(m0, m1, m2), Material = mat }, 1 => new QuadMesh { Size = new Vector2(m0, m1), Material = mat }, 2 => new SphereMesh { Radius = m0, Height = m1, RadialSegments = mi0, Rings = mi1, Material = mat }, _ => new CylinderMesh { TopRadius = m0, BottomRadius = m1, Height = m2, RadialSegments = mi0, Rings = mi1, Material = mat } };
-                    int flen = br.ReadInt32(); var buf = new float[flen]; if (flen > 0) fs.ReadExactly(MemoryMarshal.AsBytes(buf.AsSpan()));
-                    var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseColors = useCol, Mesh = mesh, InstanceCount = count }; mm.Buffer = buf;
-                    nodes.Add(new MultiMeshInstance3D { Name = name, Multimesh = mm, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, VisibilityRangeEnd = visM, VisibilityRangeEndMargin = visM > 0f ? 20f : 0f, VisibilityRangeFadeMode = GeometryInstance3D.VisibilityRangeFadeModeEnum.Disabled });
+                    var sp = new CachedPoolSpec
+                    {
+                        Name = br.ReadString(), Count = br.ReadInt32(), UseCol = br.ReadBoolean(), VisM = br.ReadSingle(),
+                        Kind = br.ReadByte(), M0 = br.ReadSingle(), M1 = br.ReadSingle(), M2 = br.ReadSingle(), Mi0 = br.ReadInt32(), Mi1 = br.ReadInt32(),
+                        Albedo = new Color(br.ReadSingle(), br.ReadSingle(), br.ReadSingle(), br.ReadSingle()), Rough = br.ReadSingle(), Metal = br.ReadSingle(), Spec = br.ReadSingle(),
+                        VertexAlbedo = br.ReadBoolean(), EmitOn = br.ReadBoolean(), Emit = new Color(br.ReadSingle(), br.ReadSingle(), br.ReadSingle(), br.ReadSingle()), EmitE = br.ReadSingle(),
+                        Transp = br.ReadInt32(), DepthDraw = br.ReadInt32(), TexFilter = br.ReadInt32(), WordIdx = br.ReadInt32()
+                    };
+                    int flen = br.ReadInt32(); sp.Buf = flen > 0 ? new float[flen] : Array.Empty<float>();
+                    if (flen > 0) fs.ReadExactly(MemoryMarshal.AsBytes(sp.Buf.AsSpan()));
+                    specs[i] = sp;
                 }
-                int vCount = br.ReadInt32(); var vList = new List<CachedShopVehicle>(vCount);
-                for (int i = 0; i < vCount; i++) vList.Add(new CachedShopVehicle { ProtoName = br.ReadString(), X = br.ReadSingle(), Y = br.ReadSingle(), Z = br.ReadSingle(), Yaw = br.ReadSingle(), Sx = br.ReadSingle(), Sy = br.ReadSingle(), Sz = br.ReadSingle() });
+                int vCount = br.ReadInt32(); var vArr = new CachedShopVehicle[vCount];
+                for (int i = 0; i < vCount; i++) vArr[i] = new CachedShopVehicle { ProtoName = br.ReadString(), X = br.ReadSingle(), Y = br.ReadSingle(), Z = br.ReadSingle(), Yaw = br.ReadSingle(), Sx = br.ReadSingle(), Sy = br.ReadSingle(), Sz = br.ReadSingle() };
                 if (br.ReadUInt32() != EndMagic) return false;
-                foreach (var n in nodes) root.AddChild(n); vehicles = vList; ms = sw.ElapsedMilliseconds;
+                var payload = new CachedShopPayload { ShopLog = shopLog, Pools = specs, Vehicles = vArr };
+                FastHitCache.Put(path, fp, fs.Length, payload);
+                HydratePayload(root, wordTex, payload, out vehicles, out shopLog);
+                ms = sw.ElapsedMilliseconds;
                 GD.Print($"[ShopfrontCache] HIT shopfronts-{fp.Substring(0, 16)}.zshp1 ({fs.Length / 1048576.0:F2} MB, pools={poolCount}, vehicles={vCount}) in {ms} ms");
                 return true;
             } catch { return false; }
+        }
+
+        private static void HydratePayload(Node3D root, Texture2D[] wordTex, CachedShopPayload p, out List<CachedShopVehicle> vehicles, out string shopLog)
+        {
+            shopLog = p.ShopLog;
+            for (int i = 0; i < p.Pools.Length; i++) {
+                var sp = p.Pools[i];
+                var mat = new StandardMaterial3D { AlbedoColor = sp.Albedo, Roughness = sp.Rough, Metallic = sp.Metal, MetallicSpecular = sp.Spec, VertexColorUseAsAlbedo = sp.VertexAlbedo, EmissionEnabled = sp.EmitOn, Emission = sp.Emit, EmissionEnergyMultiplier = sp.EmitE, Transparency = (BaseMaterial3D.TransparencyEnum)sp.Transp, DepthDrawMode = (BaseMaterial3D.DepthDrawModeEnum)sp.DepthDraw, TextureFilter = (BaseMaterial3D.TextureFilterEnum)sp.TexFilter };
+                if (sp.WordIdx >= 0 && wordTex != null && sp.WordIdx < wordTex.Length) mat.AlbedoTexture = wordTex[sp.WordIdx];
+                Mesh mesh = sp.Kind switch { 0 => new BoxMesh { Size = new Vector3(sp.M0, sp.M1, sp.M2), Material = mat }, 1 => new QuadMesh { Size = new Vector2(sp.M0, sp.M1), Material = mat }, 2 => new SphereMesh { Radius = sp.M0, Height = sp.M1, RadialSegments = sp.Mi0, Rings = sp.Mi1, Material = mat }, _ => new CylinderMesh { TopRadius = sp.M0, BottomRadius = sp.M1, Height = sp.M2, RadialSegments = sp.Mi0, Rings = sp.Mi1, Material = mat } };
+                var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseColors = sp.UseCol, Mesh = mesh, InstanceCount = sp.Count }; mm.Buffer = sp.Buf;
+                root.AddChild(new MultiMeshInstance3D { Name = sp.Name, Multimesh = mm, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, VisibilityRangeEnd = sp.VisM, VisibilityRangeEndMargin = sp.VisM > 0f ? 20f : 0f, VisibilityRangeFadeMode = GeometryInstance3D.VisibilityRangeFadeModeEnum.Disabled });
+            }
+            vehicles = new List<CachedShopVehicle>(p.Vehicles);
         }
 
         public static bool Save(string cacheDir, string fp, Node3D root, int startChildIdx, List<CachedShopVehicle> vehicles, string shopLog, out long bytes)
@@ -189,6 +220,7 @@ namespace Zombera.GodotSpike
                     bw.Write(EndMagic); bw.Flush(); bytes = fs.Length;
                 }
                 File.Move(tmpP, finalP, overwrite: true);
+                FastHitCache.Invalidate(finalP);
                 var old = new DirectoryInfo(cacheDir).GetFiles("shopfronts-*.zshp1"); if (old.Length > MaxCacheFiles) { Array.Sort(old, (a, b) => b.LastWriteTimeUtc.CompareTo(a.LastWriteTimeUtc)); for (int i = MaxCacheFiles; i < old.Length; i++) try { old[i].Delete(); } catch { } }
                 return true;
             } catch { try { if (File.Exists(tmpP)) File.Delete(tmpP); } catch { } return false; }

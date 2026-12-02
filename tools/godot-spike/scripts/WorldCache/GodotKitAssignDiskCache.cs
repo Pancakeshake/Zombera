@@ -36,6 +36,7 @@ namespace Zombera.GodotSpike
         private const uint CacheEndMagic = 0x444E455Au; // "ZEND"
         private const int FormatVersion = 2; // EXP-054: bump v1->v2 for full transform + RoofVariant fields
         private const int MaxCacheFiles = 4;
+        private static readonly FastDiskHitCache<KitCacheEntry[]> FastHitCache = new(2);
         private static bool _inSelfTest;
 
         public static bool IsDisabled() =>
@@ -69,6 +70,13 @@ namespace Zombera.GodotSpike
             if (!File.Exists(path)) return false;
 
             var sw = Stopwatch.StartNew();
+            if (!_inSelfTest && FastHitCache.TryGet(path, fingerprint, out var memHit, out _) && memHit.Length == expectedCount)
+            {
+                sw.Stop();
+                loadMs = sw.ElapsedMilliseconds;
+                entries = memHit;
+                return true;
+            }
             try
             {
                 using var fs = new FileStream(path, FileMode.Open, System.IO.FileAccess.Read, FileShare.Read, 1 << 18);
@@ -85,6 +93,7 @@ namespace Zombera.GodotSpike
                     if (!_inSelfTest) GD.PrintErr($"[KitAssignCache] Rejected invalid/zero-scale cache ({Path.GetFileName(path)}); recomputing.");
                     return false;
                 }
+                if (!_inSelfTest) FastHitCache.Put(path, fingerprint, fs.Length, arr);
                 sw.Stop();
                 loadMs = sw.ElapsedMilliseconds;
                 entries = arr;
@@ -118,6 +127,8 @@ namespace Zombera.GodotSpike
                     bytesWritten = fs.Length;
                 }
                 File.Move(tmpPath, finalPath, overwrite: true);
+                FastHitCache.Invalidate(finalPath);
+                if (!_inSelfTest && HasValidScales(entries)) FastHitCache.Put(finalPath, fingerprint, bytesWritten, entries);
                 PruneOldCaches(cacheDir, MaxCacheFiles);
                 sw.Stop(); saveMs = sw.ElapsedMilliseconds;
                 return true;
@@ -156,6 +167,12 @@ namespace Zombera.GodotSpike
                 if (!TryLoad(tempDir, fp, orig.Length, out var loaded, out _)) return new KitCacheSelfTestReport(false, 0, "TryLoad miss");
                 for (var i = 0; i < orig.Length; i++)
                     if (!EntriesEqual(in loaded[i], in orig[i])) return new KitCacheSelfTestReport(false, 0, $"Mismatch at index {i}");
+                _inSelfTest = false;
+                var fastWarm = TryLoad(tempDir, fp, orig.Length, out _, out _);
+                var fastOk = TryLoad(tempDir, fp, orig.Length, out var fastLoaded, out var fastMs);
+                _inSelfTest = true;
+                if (!fastWarm || !fastOk || fastMs > 1 || fastLoaded.Length != orig.Length)
+                    return new KitCacheSelfTestReport(false, 0, $"Fast cache hit failed (ms={fastMs})");
                 if (TryLoad(tempDir, "0000000000000000fedcba9876543210fedcba9876543210fedcba9876543210", orig.Length, out _, out _))
                     return new KitCacheSelfTestReport(false, 0, "Accepted mismatched fingerprint");
                 var badFp = "1111111111111111fedcba9876543210fedcba9876543210fedcba9876543210";
@@ -226,10 +243,7 @@ namespace Zombera.GodotSpike
             foreach (var name in tracked)
             {
                 var p = Path.Combine(worldDir, name);
-                if (!File.Exists(p)) continue;
-                AppendUtf8(sha, $"src:{name}\n");
-                sha.AppendData(Encoding.UTF8.GetBytes(File.ReadAllText(p).Replace("\r\n", "\n")));
-                count++;
+                if (WorldCacheFastMemo.AppendNormalizedFile(sha, $"src:{name}\n", p)) count++;
             }
             return count;
         }
