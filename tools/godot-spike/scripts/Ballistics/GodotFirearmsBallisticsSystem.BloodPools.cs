@@ -78,13 +78,14 @@ namespace Zombera.GodotSpike
 
             var groundY = SampleGroundY(hitPos.X, hitPos.Z);
             var feetPos = new Vector3(hitPos.X, groundY, hitPos.Z);
-            SpawnBloodSprayBurst(hitPos, dirNorm, groundY, lethal ? 9 : 6);
+            SpawnBloodSprayBurst(hitPos, dirNorm, groundY, lethal ? 4 : 2);
             SpawnGroundBloodPool(feetPos, lethal ? 1.22f : 0.62f, lethal ? 1.2f : 0.8f);
             if (lethal) SpawnGroundBloodPool(feetPos + dirNorm * 0.55f, 0.95f, 1.4f);
 
-            var goreZone = lethal ? GoreZone.Head : GoreZone.LeftArm;
+            // Firearm torso hits keep the corpse intact: zone None makes canSever false, so no severed limb/head stump spawns. Lethal still ragdolls it supine.
+            var goreZone = GoreZone.None;
             _host?.GoreSystem?.ApplyHitGore(zombieId, hitPos, dirNorm, MathF.Max(hitDmg, 60f), goreZone, heavyOrExplosive: true, lethal: lethal);
-            _host?.GoreSystem?.TriggerGoreBloodBurst(hitPos, dirNorm, goreZone, isSever: lethal);
+            _host?.GoreSystem?.TriggerGoreBloodBurst(hitPos, dirNorm, goreZone, isSever: false);
 
             if (!lethal) return;
             VisualZombieKills++;

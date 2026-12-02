@@ -27,8 +27,9 @@ namespace Zombera.GodotSpike
         public const int MaxPoolSize = 32;
         private const int MaxSquadBars = 4;
         private const int MaxEnemyBars = 8;
-        private const int MaxEngagedBadges = 3;
+        private const int MaxEngagedBadges = 2;
         private const float MaxZombieBarRangeSq = 36f * 36f;
+        private const float BadgeRangeSq = 14f * 14f;
         private const float MinBadgeSeparationSq = 1.6f * 1.6f;
         private const float BarWidth = 1.06f;
 
@@ -196,7 +197,7 @@ namespace Zombera.GodotSpike
                 var z = zombies[i];
                 var dSq = (z.X - fx) * (z.X - fx) + (z.Z - fz) * (z.Z - fz);
                 if (dSq > MaxZombieBarRangeSq) continue;
-                if (IsEngagedState(z.State) || z.Health < 79.5f || dSq < 22f * 22f) _zombieScratch.Add((i, dSq));
+                if (IsEngagedState(z.State) || z.Health < 79.5f) _zombieScratch.Add((i, dSq));
             }
             if (_zombieScratch.Count > 1) _zombieScratch.Sort((a, b) => a.DistSq.CompareTo(b.DistSq));
 
@@ -208,7 +209,7 @@ namespace Zombera.GodotSpike
                 var z = zombies[_zombieScratch[k].Idx];
                 var y = (sampleGroundY != null ? sampleGroundY(z.X, z.Z) : z.Y) + 2.10f;
                 var badge = ResolveZombieBadge(z.State);
-                if (!string.IsNullOrEmpty(badge) && !CanPlaceBadgeAt(z.X, z.Z, ref badgesShown)) badge = "";
+                if (!string.IsNullOrEmpty(badge) && (_zombieScratch[k].DistSq > BadgeRangeSq || !CanPlaceBadgeAt(z.X, z.Z, ref badgesShown))) badge = "";
                 ConfigureSlot(ref _slots[cursor++], new Vector3(z.X, y, z.Z), camBasis, camPos, Math.Clamp(z.Health / 80f, 0.04f, 1f), EnemyHpColor, false, 0f, false, badge);
             }
             return shown;
