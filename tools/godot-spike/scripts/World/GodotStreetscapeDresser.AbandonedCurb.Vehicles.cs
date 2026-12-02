@@ -95,25 +95,37 @@ namespace Zombera.GodotSpike
 
         private bool EmitAvenueCarRow(Vector2 mid, Vector2 dir, float hw, int side, List<Vector2> vehicleAnchors)
         {
+            // R42-C2: fill BOTH curbs at every stop so the sunlit SE curb never reads vacant from 320 m;
+            // 'side' only picks which curb also gets the angled outer-lane car so the groups still stagger.
+            int got = EmitCurbSpur(mid, dir, hw, 1, side == 1, vehicleAnchors);
+            got += EmitCurbSpur(mid, dir, hw, -1, side == -1, vehicleAnchors);
+            return got > 0;
+        }
+
+        private int EmitCurbSpur(Vector2 mid, Vector2 dir, float hw, int side, bool angledTail, List<Vector2> vehicleAnchors)
+        {
             var n = new Vector2(-dir.Y * side, dir.X * side); // chosen curb normal
             float curb = hw - 1.2f;
             var fwd = new Vector3(dir.X, 0f, dir.Y);
-            int count = 3 + (int)(Hash2(mid.X, mid.Y) * 1.99f); // 3 or 4 vehicles packed tight so the group reads from 320 m
+            int count = angledTail ? 3 : 2; // 2-3 cars per curb -> ~4-5 per stop reads as a packed cluster from overhead
             int got = 0;
             for (int k = 0; k < count; k++)
             {
-                float along = (k - (count - 1) * 0.5f) * 6.3f + (Hash2(mid.X + k, mid.Y) - 0.5f) * 0.9f;
-                float px = mid.X + n.X * curb + dir.X * along;
-                float pz = mid.Y + n.Y * curb + dir.Y * along;
+                bool angled = angledTail && k == count - 1; // last car pulled into the parking lane, nosed out
+                float lane = angled ? hw - 2.1f : curb;
+                float along = (k - (count - 1) * 0.5f) * 6.3f + (Hash2(mid.X + k, mid.Y + side) - 0.5f) * 0.9f;
+                float px = mid.X + n.X * lane + dir.X * along;
+                float pz = mid.Y + n.Y * lane + dir.Y * along;
                 if (HasAnchorWithin(vehicleAnchors, px, pz, 5.2f) || InDriveway(px, pz)) continue;
                 if (_fields != null && _fields.InsideBuilding(px, pz, 1.8f)) continue;
                 float roadY = SampleNearestRoadDeckY(px, pz);
-                if ((k & 1) == 0) PlaceCurbParkedSedan(px, roadY, pz, fwd); // bright svp_sedan variants
-                else PlaceCurbDeliveryVan(px, roadY, pz, fwd);              // bright svp_microbus variants
+                var yaw = angled ? new Vector3(dir.X - n.X * 0.4f, 0f, dir.Y - n.Y * 0.4f) : fwd;
+                if ((k & 1) == 0) PlaceCurbParkedSedan(px, roadY, pz, yaw); // bright svp_sedan variants
+                else PlaceCurbDeliveryVan(px, roadY, pz, yaw);              // bright svp_microbus variants
                 vehicleAnchors.Add(new Vector2(px, pz));
                 got++;
             }
-            return got > 0;
+            return got;
         }
 
         private bool EmitAvenueDeliveryStop(Vector2 mid, Vector2 dir, float hw, List<Vector2> vehicleAnchors, ShopfrontBuffers buf)
