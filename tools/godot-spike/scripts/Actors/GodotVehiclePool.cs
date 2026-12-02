@@ -15,8 +15,6 @@ namespace Zombera.GodotSpike
     {
         private const int DefaultPoolCapacity = 32;
         private const float GroundLiftBias = 0.02f;
-        private const float BodyCullRangeM = 750f;
-        private const float TrimCullRangeM = 200f;
 
         // Civilian traffic pool only — military vehicles (mil_*) are strictly gated behind AllowMilitaryEvents!
         private static readonly string[] CommonArchetypes =
@@ -38,6 +36,7 @@ namespace Zombera.GodotSpike
             public MultiMeshInstance3D BodyInstance;
             public MultiMesh TrimMultiMesh;
             public MultiMeshInstance3D TrimInstance;
+            public int BaseCount;
             public int ActiveCount;
         }
 
@@ -54,7 +53,9 @@ namespace Zombera.GodotSpike
         private MultiMesh _wheelMm;
         private MultiMeshInstance3D _wheelInst;
         private readonly Dictionary<int, float> _wheelAngleById = new(64);
-        private ulong _lastSyncMs;
+        private ulong _lastSyncMs, _lastTrafficSyncMs;
+        private int _baseWheelCount;
+        private IReadOnlyList<AutonomousTrafficAgent> _cachedTrafficAgents;
 
         public int LoadedVehicleGlbCount => _pools.Count;
         public int AvailableVehicleGlbCount => _glbPathByKind.Count;
@@ -111,28 +112,25 @@ namespace Zombera.GodotSpike
         {
             var poolCount = _pools.Count;
             for (var p = 0; p < poolCount; p++)
+            {
                 _pools[p].ActiveCount = 0;
+                _pools[p].BaseCount = 0;
+            }
 
             var carCount = cars?.Count ?? 0;
             var nowMs = Time.GetTicksMsec();
             var dt = Mathf.Clamp((nowMs - _lastSyncMs) / 1000f, 0f, 0.1f);
             _lastSyncMs = nowMs;
-            if (_wheelMm.InstanceCount < carCount * WheelsPerCar)
-                _wheelMm.InstanceCount = carCount * WheelsPerCar * 2;
+            EnsureWheelCapacity(0, carCount * WheelsPerCar);
             var wheelIdx = 0;
 
             for (var i = 0; i < carCount; i++)
             {
                 var c = cars[i];
-                var kind = SanitizeTrafficKind(c.Kind, c.Id);
-                var poolIdx = ResolvePoolIndex(kind);
-                if (poolIdx < 0) continue;
+                var pool = ResolveAndPreparePool(SanitizeTrafficKind(c.Kind, c.Id));
+                if (pool == null) continue;
 
-                var pool = _pools[poolIdx];
-                if (pool.ActiveCount >= pool.BodyMultiMesh.InstanceCount)
-                    GrowPoolCapacity(pool);
-
-                var xform = ComputeVehicleTransform(c, pool, terrain, surface);
+                var xform = ComputePoseTransform(c.X, c.Y, c.Z, c.Yaw, pool, terrain, surface);
                 pool.BodyMultiMesh.SetInstanceTransform(pool.ActiveCount, xform);
                 pool.TrimMultiMesh?.SetInstanceTransform(pool.ActiveCount, xform);
                 pool.ActiveCount++;
@@ -146,9 +144,86 @@ namespace Zombera.GodotSpike
                 }
             }
 
-            _wheelMm.VisibleInstanceCount = wheelIdx;
-            _wheelInst.Visible = wheelIdx > 0;
+            for (var p = 0; p < _pools.Count; p++) _pools[p].BaseCount = _pools[p].ActiveCount;
+            _baseWheelCount = wheelIdx;
+            if (_cachedTrafficAgents != null && _cachedTrafficAgents.Count > 0)
+            {
+                AppendTrafficInternal(_cachedTrafficAgents, terrain, surface, 0f);
+                return;
+            }
+            FinalizePoolVisibility(wheelIdx);
+        }
 
+        public void SyncAutonomousTraffic(
+            IReadOnlyList<AutonomousTrafficAgent> agents,
+            WorldTerrainSampler terrain,
+            GodotWalkableSurfaceSampler surface = null)
+        {
+            _cachedTrafficAgents = agents;
+            if (_wheelMm == null) return;
+            var nowMs = Time.GetTicksMsec();
+            var dt = _lastTrafficSyncMs == 0 ? 0f : Mathf.Clamp((nowMs - _lastTrafficSyncMs) / 1000f, 0f, 0.1f);
+            _lastTrafficSyncMs = nowMs;
+            AppendTrafficInternal(agents, terrain, surface, dt);
+        }
+
+        private void AppendTrafficInternal(
+            IReadOnlyList<AutonomousTrafficAgent> agents,
+            WorldTerrainSampler terrain,
+            GodotWalkableSurfaceSampler surface,
+            float dt)
+        {
+            for (var p = 0; p < _pools.Count; p++) _pools[p].ActiveCount = _pools[p].BaseCount;
+            var count = agents?.Count ?? 0;
+            var wheelIdx = _baseWheelCount;
+            EnsureWheelCapacity(_baseWheelCount, _baseWheelCount + count * WheelsPerCar);
+
+            for (var i = 0; i < count; i++)
+            {
+                var a = agents[i];
+                var pool = ResolveAndPreparePool(SanitizeTrafficKind(a.VehicleKind, a.AgentId));
+                if (pool == null) continue;
+
+                var xform = ComputePoseTransform(a.X, a.Y, a.Z, a.YawRad, pool, terrain, surface);
+                pool.BodyMultiMesh.SetInstanceTransform(pool.ActiveCount, xform);
+                pool.TrimMultiMesh?.SetInstanceTransform(pool.ActiveCount, xform);
+                pool.ActiveCount++;
+
+                _wheelAngleById.TryGetValue(a.AgentId, out var ang);
+                if (a.CurrentSpeedMps > 0.1f && dt > 0f)
+                {
+                    ang = (ang + a.CurrentSpeedMps * dt / WheelRadius) % (MathF.PI * 2f);
+                    _wheelAngleById[a.AgentId] = ang;
+                }
+                if (!IsMilitaryKind(pool.Kind)) PlaceWheels(xform, pool, ang, ref wheelIdx);
+            }
+            FinalizePoolVisibility(wheelIdx);
+        }
+
+        private VehicleArchetypePool ResolveAndPreparePool(string kind)
+        {
+            var poolIdx = ResolvePoolIndex(kind);
+            if (poolIdx < 0) return null;
+            var pool = _pools[poolIdx];
+            if (pool.ActiveCount >= pool.BodyMultiMesh.InstanceCount) GrowPoolCapacity(pool);
+            return pool;
+        }
+
+        private void EnsureWheelCapacity(int existingCount, int required)
+        {
+            if (_wheelMm == null || _wheelMm.InstanceCount >= required) return;
+            var newCap = Math.Max(required * 2, DefaultPoolCapacity * WheelsPerCar);
+            if (existingCount > 0) ResizeMultiMesh(_wheelMm, existingCount, newCap);
+            else _wheelMm.InstanceCount = newCap;
+        }
+
+        private void FinalizePoolVisibility(int wheelIdx)
+        {
+            if (_wheelMm != null)
+            {
+                _wheelMm.VisibleInstanceCount = wheelIdx;
+                _wheelInst.Visible = wheelIdx > 0;
+            }
             for (var p = 0; p < _pools.Count; p++)
             {
                 var pool = _pools[p];
@@ -201,11 +276,11 @@ namespace Zombera.GodotSpike
             var bodyMesh = surfCount > 1 ? GodotGlbMeshExtractor.ExtractSurfaceRange(fullMesh, 0, 1) : fullMesh;
             var trimMesh = surfCount > 1 ? GodotGlbMeshExtractor.ExtractSurfaceRange(fullMesh, 1, surfCount - 1) : null;
 
-            var (bodyMm, bodyInst) = CreateMultiMeshNode($"VehPool_{kind}", bodyMesh, GeometryInstance3D.ShadowCastingSetting.On, BodyCullRangeM);
+            var (bodyMm, bodyInst) = CreateMultiMeshNode($"VehPool_{kind}", bodyMesh, GeometryInstance3D.ShadowCastingSetting.On);
             MultiMesh trimMm = null;
             MultiMeshInstance3D trimInst = null;
             if (trimMesh != null)
-                (trimMm, trimInst) = CreateMultiMeshNode($"VehTrim_{kind}", trimMesh, GeometryInstance3D.ShadowCastingSetting.Off, TrimCullRangeM);
+                (trimMm, trimInst) = CreateMultiMeshNode($"VehTrim_{kind}", trimMesh, GeometryInstance3D.ShadowCastingSetting.Off);
 
             var pool = new VehicleArchetypePool
             {
@@ -224,7 +299,7 @@ namespace Zombera.GodotSpike
         }
 
         private (MultiMesh, MultiMeshInstance3D) CreateMultiMeshNode(
-            string name, ArrayMesh mesh, GeometryInstance3D.ShadowCastingSetting shadowMode, float cullRangeM)
+            string name, ArrayMesh mesh, GeometryInstance3D.ShadowCastingSetting shadowMode)
         {
             var mm = new MultiMesh
             {
@@ -239,8 +314,9 @@ namespace Zombera.GodotSpike
                 Name = name,
                 Multimesh = mm,
                 CastShadow = shadowMode,
-                ExtraCullMargin = 0f,
-                VisibilityRangeEnd = cullRangeM,
+                ExtraCullMargin = 64f,
+                IgnoreOcclusionCulling = true,
+                VisibilityRangeEnd = 0f,
                 Visible = false
             };
             _root.AddChild(mmi);
@@ -270,7 +346,8 @@ namespace Zombera.GodotSpike
             {
                 Name = "VehWheels", Multimesh = _wheelMm, MaterialOverride = wheelMat,
                 CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
-                VisibilityRangeEnd = TrimCullRangeM, Visible = false
+                ExtraCullMargin = 64f, IgnoreOcclusionCulling = true,
+                VisibilityRangeEnd = 0f, Visible = false
             };
             _root.AddChild(_wheelInst);
             _lastSyncMs = Time.GetTicksMsec();
@@ -335,23 +412,22 @@ namespace Zombera.GodotSpike
             for (var i = 0; i < activeCount; i++) mm.SetInstanceTransform(i, saved[i]);
         }
 
-        private static Transform3D ComputeVehicleTransform(
-            WorldSimCarDto car, VehicleArchetypePool pool, WorldTerrainSampler terrain, GodotWalkableSurfaceSampler surface)
+        private static Transform3D ComputePoseTransform(
+            float x, float y, float z, float yaw, VehicleArchetypePool pool, WorldTerrainSampler terrain, GodotWalkableSurfaceSampler surface)
         {
             // Sim moves cars along (sin Yaw, cos Yaw) at raw (X,Z); forward-facing needs +Yaw, not -Yaw.
-            var yaw = car.Yaw;
             var fx = MathF.Sin(yaw); var fz = MathF.Cos(yaw);
             var rx = MathF.Cos(yaw); var rz = -MathF.Sin(yaw);
 
             if (terrain == null && surface == null)
-                return new Transform3D(Basis.FromEuler(new Vector3(0f, yaw, 0f)), new Vector3(car.X, car.Y - pool.BottomY + GroundLiftBias, car.Z));
+                return new Transform3D(Basis.FromEuler(new Vector3(0f, yaw, 0f)), new Vector3(x, y - pool.BottomY + GroundLiftBias, z));
 
             var halfLen = pool.HalfLen; var halfWid = pool.HalfWid;
-            var yCenter = SampleGround(terrain, surface, car.X, car.Z);
-            var yFront = SampleGround(terrain, surface, car.X + fx * halfLen, car.Z + fz * halfLen);
-            var yBack = SampleGround(terrain, surface, car.X - fx * halfLen, car.Z - fz * halfLen);
-            var yRight = SampleGround(terrain, surface, car.X + rx * halfWid, car.Z + rz * halfWid);
-            var yLeft = SampleGround(terrain, surface, car.X - rx * halfWid, car.Z - rz * halfWid);
+            var yCenter = SampleGround(terrain, surface, x, z);
+            var yFront = SampleGround(terrain, surface, x + fx * halfLen, z + fz * halfLen);
+            var yBack = SampleGround(terrain, surface, x - fx * halfLen, z - fz * halfLen);
+            var yRight = SampleGround(terrain, surface, x + rx * halfWid, z + rz * halfWid);
+            var yLeft = SampleGround(terrain, surface, x - rx * halfWid, z - rz * halfWid);
 
             var pitchDy = Math.Clamp(yFront - yBack, -halfLen * 0.72f, halfLen * 0.72f);
             var rollDy = Math.Clamp(yRight - yLeft, -halfWid * 0.55f, halfWid * 0.55f);
@@ -364,7 +440,7 @@ namespace Zombera.GodotSpike
 
             right = up.Cross(fwd).Normalized();
             var avgY = (yCenter * 2f + yFront + yBack) * 0.25f;
-            return new Transform3D(new Basis(right, up, fwd), new Vector3(car.X, MathF.Max(yCenter, avgY) - pool.BottomY + GroundLiftBias, car.Z));
+            return new Transform3D(new Basis(right, up, fwd), new Vector3(x, MathF.Max(yCenter, avgY) - pool.BottomY + GroundLiftBias, z));
         }
 
         private static float SampleGround(WorldTerrainSampler terrain, GodotWalkableSurfaceSampler surface, float x, float z) =>

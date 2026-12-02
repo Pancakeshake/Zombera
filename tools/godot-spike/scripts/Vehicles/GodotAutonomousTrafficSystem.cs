@@ -1,7 +1,7 @@
-// GodotAutonomousTrafficSystem.cs — Milestone G34 + Wave 2 L4 autonomous road traffic AI:
-// prioritizes nearest wide boulevard polylines around live focusXZ, immediately seeds 6+ active
-// rolling civilian cars inside [-30m..+40m] of both boulevard lanes (±2.8m, 10.5-13 m/s) with
-// parked-car & refuge-island clearance, pedestrian/vehicle yielding, headlights, and 1-draw MultiMesh.
+// GodotAutonomousTrafficSystem.cs — Milestone G34 + Wave 4 W4-A2 autonomous road traffic AI:
+// prioritizes nearest wide boulevard polylines around live focusXZ, guarantees 4-6 active multi-GLB
+// rolling civilian cars inside the visible forward corridor (±2.75m lanes, 7.8-9.4 m/s) via
+// GodotVehiclePool (zero VisibilityRangeEnd culling), headlights/taillights, and traffic yielding.
 
 using System;
 using System.Collections.Generic;
@@ -16,10 +16,11 @@ namespace Zombera.GodotSpike
         public const int MaxTrafficAgents = 24;
         private const float LightCycleSec = 18.0f, GreenSec = 9.5f, YellowSec = 1.5f;
         private const float LinkRadiusSq = 196.0f, StopRangeM = 14.5f, FollowClearanceM = 13.5f, ZombieYieldM = 11.5f;
-        private const float TeleportRehomeDistSq = 62500f, BoulevardJumpDistSq = 225f, WheelRadius = 0.26f;
+        private const float TeleportRehomeDistSq = 62500f, BoulevardJumpDistSq = 225f;
 
-        private static readonly float[] ForegroundBoulevardOffsetsM = { -26f, -14f, -2f, 10f, 22f, 34f };
-        private static readonly string[] CivilianKinds = { "svp_sedan1", "svp_car1", "svp_jeep1", "svp_microbus1", "svp_sportcar1", "svp_truck1" };
+        private static readonly float[] ForegroundBoulevardOffsetsM = { -3f, 10f, 14f, 26f, 31f, 42f };
+        private static readonly float[] ForegroundSlotSpeedsMps = { 7.8f, 9.2f, 8.6f, 8.5f, 9.4f, 7.8f };
+        private static readonly string[] CivilianKinds = { "svp_sedan1", "svp_jeep1", "svp_sportcar1", "svp_microbus1", "svp_car1", "svp_truck1" };
         private static readonly string[] MilitaryConvoyKinds = { "mil_car1", "mil_militarytruck1", "mil_landarmored1" };
         private static readonly Color[] CivilianPalette = { new(0.76f, 0.78f, 0.82f), new(0.24f, 0.30f, 0.38f), new(0.58f, 0.22f, 0.20f), new(0.28f, 0.42f, 0.32f), new(0.70f, 0.62f, 0.46f), new(0.18f, 0.19f, 0.22f) };
 
@@ -32,13 +33,11 @@ namespace Zombera.GodotSpike
         private readonly List<RoadLaneTrack> _tracks = new(64);
         private readonly List<Vector2> _intersections = new(64);
         private readonly List<AutonomousTrafficAgent> _agents = new(MaxTrafficAgents);
-        private readonly Dictionary<int, float> _wheelAngleById = new(32);
         private ZomberaMain _host; private Node3D _root;
-        private MultiMesh _carMultiMesh, _sirenMultiMesh, _wheelMultiMesh;
-        private MultiMeshInstance3D _carInstance, _sirenInstance, _wheelInstance;
+        private MultiMesh _carMultiMesh, _sirenMultiMesh; private MultiMeshInstance3D _carInstance, _sirenInstance;
         private float _meshBottomY, _lightClockSec, _rehomeCooldownSec;
         private Vector3 _meshBoundsSize = new(1.90f, 1.20f, 4.10f);
-        private Vector2 _homedFocusXZ; private bool _hasHomedFocus, _darkHeadlights; private ulong _lastSyncMs;
+        private Vector2 _homedFocusXZ, _lastCamFwd = new(0f, -1f); private bool _hasHomedFocus, _darkHeadlights;
 
         public bool AllowMilitaryEvents { get; set; }
         public IReadOnlyList<AutonomousTrafficAgent> Agents => _agents;
@@ -58,8 +57,7 @@ namespace Zombera.GodotSpike
         public void Update(float dt, Vector2 focusXZ, WorldTerrainSampler terrain, GameSimFrame frame, GodotVehiclePhysicsController playerVeh = null)
         {
             if (dt <= 0f) return;
-            var clampedDt = Math.Clamp(dt, 0.001f, 0.1f);
-            _darkHeadlights = frame != null && (frame.SimHours < 6.5f || frame.SimHours >= 18.0f);
+            var clampedDt = Math.Clamp(dt, 0.001f, 0.1f); _darkHeadlights = frame != null && (frame.SimHours < 6.5f || frame.SimHours >= 18.0f);
             MaybeRehomeAroundFocus(clampedDt, focusXZ, terrain, frame);
             if (_agents.Count == 0 || _tracks.Count == 0) return;
             _lightClockSec = (_lightClockSec + clampedDt) % (LightCycleSec * 100f);
@@ -71,15 +69,11 @@ namespace Zombera.GodotSpike
         {
             if (_tracks.Count == 0) BuildSyntheticIntersectionTracks(_host?.CityCenter ?? Vector2.Zero);
             if (_agents.Count == 0) SpawnInitialAgents(terrain, _homedFocusXZ, null);
-            var savedFocus = _homedFocusXZ; var savedClock = _lightClockSec;
-            var movedCount = VerifyActiveRollingCars(terrain, savedFocus);
-            var teleportFocus = PickDistantRoadFocus(savedFocus);
-            Update(0.05f, teleportFocus, terrain, null, null);
+            var savedFocus = _homedFocusXZ; var savedClock = _lightClockSec; var movedCount = VerifyActiveRollingCars(terrain, savedFocus);
+            var teleportFocus = PickDistantRoadFocus(savedFocus); Update(0.05f, teleportFocus, terrain, null, null);
             var rehomedNearby = CountAgentsWithin(teleportFocus, 65f);
-            RehomeAll(savedFocus, terrain, null);
-            var observedRedYield = VerifyRedLightYield(terrain, savedFocus);
-            _lightClockSec = savedClock;
-            var dlgLib = GodotOrchDialogueLibrary.EnsureLoaded();
+            RehomeAll(savedFocus, terrain, null); var observedRedYield = VerifyRedLightYield(terrain, savedFocus);
+            _lightClockSec = savedClock; var dlgLib = GodotOrchDialogueLibrary.EnsureLoaded();
             var activeCarsOk = _agents.Count >= 4 && movedCount >= 4 && rehomedNearby >= 4 && observedRedYield;
             GD.Print($"[TrafficDialogue] ActiveCarsCheck={(activeCarsOk ? "PASS" : "FAIL")} DialogueLines={dlgLib.TotalLineCount} Moved={movedCount} Rehomed={rehomedNearby}");
             return (activeCarsOk, _agents.Count, observedRedYield);
@@ -88,12 +82,7 @@ namespace Zombera.GodotSpike
         private Vector2 PickDistantRoadFocus(Vector2 origin)
         {
             var polys = _host?.WorldScene?.Polylines; if (polys == null) return origin + new Vector2(320f, 140f);
-            for (var i = 0; i < polys.Count; i++)
-            {
-                var p = polys[i]; if (p?.pointsXZ == null || p.pointsXZ.Count < 2 || p.isServiceLane) continue;
-                var mid = p.pointsXZ[p.pointsXZ.Count / 2]; var cand = new Vector2(mid.x, mid.y);
-                var dSq = cand.DistanceSquaredTo(origin); if (dSq > 70225f && dSq < 3240000f) return cand;
-            }
+            for (var i = 0; i < polys.Count; i++) { var p = polys[i]; if (p?.pointsXZ == null || p.pointsXZ.Count < 2 || p.isServiceLane) continue; var mid = p.pointsXZ[p.pointsXZ.Count / 2]; var cand = new Vector2(mid.x, mid.y); var dSq = cand.DistanceSquaredTo(origin); if (dSq > 70225f && dSq < 3240000f) return cand; }
             return origin + new Vector2(320f, 140f);
         }
 
@@ -103,8 +92,7 @@ namespace Zombera.GodotSpike
         {
             var starts = new Vector2[_agents.Count]; for (var i = 0; i < _agents.Count; i++) starts[i] = new Vector2(_agents[i].X, _agents[i].Z);
             _lightClockSec = 1.0f; for (var s = 0; s < 35; s++) Update(0.05f, focusXZ, terrain, null, null);
-            var moved = 0; for (var i = 0; i < _agents.Count && i < starts.Length; i++) if (new Vector2(_agents[i].X, _agents[i].Z).DistanceSquaredTo(starts[i]) > 4.0f) moved++;
-            return moved;
+            var moved = 0; for (var i = 0; i < _agents.Count && i < starts.Length; i++) if (new Vector2(_agents[i].X, _agents[i].Z).DistanceSquaredTo(starts[i]) > 4.0f) moved++; return moved;
         }
 
         private bool VerifyRedLightYield(WorldTerrainSampler terrain, Vector2 focusXZ)
@@ -112,15 +100,25 @@ namespace Zombera.GodotSpike
             if (_intersections.Count == 0 || _tracks.Count == 0 || _agents.Count == 0) return false;
             var a = _agents[0]; var pts = _tracks[0].Points; var dir = (pts[1] - pts[0]).Normalized(); var savedInt = _intersections[0];
             a.IsEmergency = false; a.RoadIndex = 0; a.Direction = 1; a.WaypointIndex = 0; a.SegmentT = 0.05f; a.CurrentSpeedMps = 9.0f; a.SwerveOffsetM = 0f;
-            PlaceAgentOnSegment(a, _tracks[0], terrain);
-            _intersections[0] = pts[0].Lerp(pts[1], 0.05f) + dir * 8.5f; _lightClockSec = _tracks[0].IsEastWest ? 2.5f : 11.5f;
-            var observed = false;
-            for (var s = 0; s < 15; s++) { Update(0.05f, focusXZ, terrain, null, null); if (a.YieldReason == TrafficYieldReason.RedLight && a.CurrentSpeedMps < 7.0f) observed = true; }
+            PlaceAgentOnSegment(a, _tracks[0], terrain); _intersections[0] = pts[0].Lerp(pts[1], 0.05f) + dir * 8.5f; _lightClockSec = _tracks[0].IsEastWest ? 2.5f : 11.5f;
+            var observed = false; for (var s = 0; s < 15; s++) { Update(0.05f, focusXZ, terrain, null, null); if (a.YieldReason == TrafficYieldReason.RedLight && a.CurrentSpeedMps < 7.0f) observed = true; }
             _intersections[0] = savedInt; return observed;
         }
 
-        public void RehomeNearPoint(Vector2 focusXZ, WorldTerrainSampler terrain = null, GameSimFrame frame = null)
-        { RehomeAll(focusXZ, terrain ?? _host?.WorldScene?.Terrain, frame ?? _host?.LastFrame); SyncMultiMeshes(); }
+        public void RehomeNearPoint(Vector2 focusXZ, WorldTerrainSampler terrain = null, GameSimFrame frame = null) { RehomeAll(focusXZ, terrain ?? _host?.WorldScene?.Terrain, frame ?? _host?.LastFrame); SyncMultiMeshes(); }
+
+        public int EnsureVisibleCorridorTraffic(Vector2 focusXZ, Vector2 forwardDirXZ)
+        {
+            var terrain = _host?.WorldScene?.Terrain; var frame = _host?.LastFrame;
+            var nearIdx = FindPreferredBoulevardTrack(focusXZ, out var nearDistSq);
+            if (_tracks.Count == 0 || nearIdx < 0 || nearDistSq > 1600f)
+            { ExtractRoadTracks(_host?.WorldScene, focusXZ); if (_agents.Count == 0) SpawnInitialAgents(terrain, focusXZ, frame); nearIdx = FindPreferredBoulevardTrack(focusXZ, out nearDistSq); }
+            if (nearIdx < 0 || nearDistSq > 2500f) return 0;
+            EnsureVisibleCorridorCore(nearIdx, focusXZ, forwardDirXZ, terrain, frame);
+            _homedFocusXZ = focusXZ; _hasHomedFocus = true; _rehomeCooldownSec = 0.65f;
+            if (forwardDirXZ.LengthSquared() > 0.01f) _lastCamFwd = forwardDirXZ.Normalized();
+            SyncMultiMeshes(); return CountVisibleCorridorAgents(nearIdx, focusXZ, forwardDirXZ);
+        }
 
         private void MaybeRehomeAroundFocus(float dt, Vector2 focusXZ, WorldTerrainSampler terrain, GameSimFrame frame)
         {
@@ -128,53 +126,68 @@ namespace Zombera.GodotSpike
             var nearIdx = FindPreferredBoulevardTrack(focusXZ, out var nearDistSq);
             if (!_hasHomedFocus || driftSq > TeleportRehomeDistSq || (driftSq > 3600f && (nearIdx < 0 || nearDistSq > 1600f))) { RehomeAll(focusXZ, terrain, frame); return; }
             if (nearIdx < 0) return;
-            var corridorCars = CountForegroundCorridorAgents(nearIdx, focusXZ, 46f);
-            if (driftSq > BoulevardJumpDistSq && corridorCars < 5) { _homedFocusXZ = focusXZ; _rehomeCooldownSec = 0.75f; EnsureForegroundBoulevardTraffic(nearIdx, focusXZ, terrain, frame); return; }
+            var camFwd = _host?.CameraController?.ForwardXZ ?? Vector2.Zero;
+            var hasCam = camFwd.LengthSquared() > 0.01f; var turned = hasCam && camFwd.Dot(_lastCamFwd) < 0.90f;
+            var visibleCars = CountVisibleCorridorAgents(nearIdx, focusXZ, camFwd);
+            if ((driftSq > BoulevardJumpDistSq || turned) && visibleCars < 4)
+            { _homedFocusXZ = focusXZ; if (hasCam) _lastCamFwd = camFwd.Normalized(); _rehomeCooldownSec = 0.65f; EnsureVisibleCorridorCore(nearIdx, focusXZ, camFwd, terrain, frame); return; }
             if (_rehomeCooldownSec > 0f) { _rehomeCooldownSec = MathF.Max(0f, _rehomeCooldownSec - dt); return; }
-            if (corridorCars >= 5) { _rehomeCooldownSec = 1.25f; return; }
-            EnsureForegroundBoulevardTraffic(nearIdx, focusXZ, terrain, frame); _rehomeCooldownSec = 0.85f;
+            if (visibleCars >= 4) { _rehomeCooldownSec = 1.0f; return; }
+            EnsureVisibleCorridorCore(nearIdx, focusXZ, camFwd, terrain, frame); _rehomeCooldownSec = 0.65f;
         }
 
         private void RehomeAll(Vector2 focusXZ, WorldTerrainSampler terrain, GameSimFrame frame)
-        { _homedFocusXZ = focusXZ; _hasHomedFocus = true; _rehomeCooldownSec = 0.85f; ExtractRoadTracks(_host?.WorldScene, focusXZ); SpawnInitialAgents(terrain, focusXZ, frame); }
+        {
+            _homedFocusXZ = focusXZ; _hasHomedFocus = true; _rehomeCooldownSec = 0.85f;
+            var cf = _host?.CameraController?.ForwardXZ ?? Vector2.Zero; if (cf.LengthSquared() > 0.01f) _lastCamFwd = cf.Normalized();
+            ExtractRoadTracks(_host?.WorldScene, focusXZ); SpawnInitialAgents(terrain, focusXZ, frame);
+        }
 
-        private void EnsureForegroundBoulevardTraffic(int bvdIdx, Vector2 focusXZ, WorldTerrainSampler terrain, GameSimFrame frame)
+        private void EnsureVisibleCorridorCore(int bvdIdx, Vector2 focusXZ, Vector2 forwardDirXZ, WorldTerrainSampler terrain, GameSimFrame frame)
         {
             if (bvdIdx < 0 || bvdIdx >= _tracks.Count || _agents.Count == 0) return;
-            var bvd = _tracks[bvdIdx]; ProjectPointOnPolyline(bvd.Points, focusXZ, out var focusDistM, out var distSq);
+            var bvd = _tracks[bvdIdx]; ProjectPointOnPolyline(bvd.Points, focusXZ, out var focusDistM, out var distSq, out var segTan);
             if (distSq > 2500f) return;
+            var alongSign = (forwardDirXZ.LengthSquared() > 0.01f && segTan.Dot(forwardDirXZ) < 0f) ? -1 : 1;
             var scanIdx = 0;
             for (var slot = 0; slot < ForegroundBoulevardOffsetsM.Length; slot++)
             {
-                var cand = FindOffCorridorAgent(bvdIdx, focusXZ, ref scanIdx); if (cand == null) break;
-                if (!TryPlaceOnBoulevardSlot(cand, bvdIdx, focusDistM, ForegroundBoulevardOffsetsM[slot], slot, terrain, frame)) scanIdx--;
+                var cand = FindOffCorridorAgent(bvdIdx, focusXZ, forwardDirXZ, ref scanIdx); if (cand == null) break;
+                if (!TryPlaceOnBoulevardSlot(cand, bvdIdx, focusDistM, ForegroundBoulevardOffsetsM[slot], alongSign, slot, terrain, frame)) scanIdx--;
             }
         }
 
-        private AutonomousTrafficAgent FindOffCorridorAgent(int bvdIdx, Vector2 focusXZ, ref int scanIdx)
-        { var bvd = _tracks[bvdIdx]; while (scanIdx < _agents.Count) { var a = _agents[scanIdx++]; if (!IsOnCorridor(a, bvdIdx, bvd, focusXZ, 2116f)) return a; } return null; }
+        private AutonomousTrafficAgent FindOffCorridorAgent(int bvdIdx, Vector2 focusXZ, Vector2 forwardDirXZ, ref int scanIdx)
+        { var bvd = _tracks[bvdIdx]; while (scanIdx < _agents.Count) { var a = _agents[scanIdx++]; if (!IsInVisibleCorridor(a, bvdIdx, bvd, focusXZ, forwardDirXZ)) return a; } return null; }
 
         private int FindPreferredBoulevardTrack(Vector2 focusXZ, out float bestDistSq)
         {
             var bestIdx = -1; bestDistSq = float.MaxValue; var bestScore = float.MaxValue;
             for (var i = 0; i < _tracks.Count; i++)
             {
-                var tr = _tracks[i]; ProjectPointOnPolyline(tr.Points, focusXZ, out _, out var dSq); if (dSq < bestDistSq) bestDistSq = dSq;
+                var tr = _tracks[i]; ProjectPointOnPolyline(tr.Points, focusXZ, out _, out var dSq, out _); if (dSq < bestDistSq) bestDistSq = dSq;
                 var score = MathF.Sqrt(dSq) - (tr.WidthM >= 9.0f ? 10f : 0f) - MathF.Min(tr.TotalLengthM, 120f) * 0.04f;
                 if (dSq <= 1600f && score < bestScore) { bestScore = score; bestIdx = i; }
             }
             return bestIdx;
         }
 
-        private int CountForegroundCorridorAgents(int bvdIdx, Vector2 focusXZ, float radiusM)
-        { if (bvdIdx < 0 || bvdIdx >= _tracks.Count) return 0; var rSq = radiusM * radiusM; var c = 0; var bvd = _tracks[bvdIdx]; for (var i = 0; i < _agents.Count; i++) if (IsOnCorridor(_agents[i], bvdIdx, bvd, focusXZ, rSq)) c++; return c; }
+        private int CountVisibleCorridorAgents(int bvdIdx, Vector2 focusXZ, Vector2 forwardDirXZ)
+        { if (bvdIdx < 0 || bvdIdx >= _tracks.Count) return 0; var c = 0; var bvd = _tracks[bvdIdx]; for (var i = 0; i < _agents.Count; i++) if (IsInVisibleCorridor(_agents[i], bvdIdx, bvd, focusXZ, forwardDirXZ)) c++; return c; }
 
-        private static bool IsOnCorridor(AutonomousTrafficAgent a, int bvdIdx, RoadLaneTrack bvd, Vector2 focusXZ, float rSq)
+        private static bool IsInVisibleCorridor(AutonomousTrafficAgent a, int bvdIdx, RoadLaneTrack bvd, Vector2 focusXZ, Vector2 forwardDirXZ)
         {
-            var d = new Vector2(a.X - focusXZ.X, a.Z - focusXZ.Y); if (d.LengthSquared() > rSq) return false; if (a.RoadIndex == bvdIdx) return true;
+            var d = new Vector2(a.X - focusXZ.X, a.Z - focusXZ.Y); var carFwd = new Vector2(MathF.Sin(a.YawRad), MathF.Cos(a.YawRad));
             var bvdDir = (bvd.Points[bvd.Points.Length - 1] - bvd.Points[0]).Normalized();
-            var carFwd = new Vector2(MathF.Sin(a.YawRad), MathF.Cos(a.YawRad));
-            return MathF.Abs(d.X * bvdDir.Y - d.Y * bvdDir.X) <= 7.5f && MathF.Abs(carFwd.Dot(bvdDir)) > 0.65f;
+            if (forwardDirXZ.LengthSquared() > 0.01f && bvdDir.LengthSquared() > 0.01f)
+            {
+                var cf = forwardDirXZ.Normalized(); var align = bvdDir.Dot(cf);
+                var axis = MathF.Abs(align) >= 0.45f ? (align >= 0f ? bvdDir : -bvdDir) : bvdDir;
+                var along = d.Dot(axis); var lat = MathF.Abs(d.X * axis.Y - d.Y * axis.X);
+                return (MathF.Abs(align) >= 0.45f ? (along >= -7f && along <= 48f) : MathF.Abs(along) <= 32f) && lat <= 8.0f && MathF.Abs(carFwd.Dot(axis)) > 0.65f;
+            }
+            if (d.LengthSquared() > 2116f) return false;
+            return a.RoadIndex == bvdIdx || (MathF.Abs(d.X * bvdDir.Y - d.Y * bvdDir.X) <= 7.5f && MathF.Abs(carFwd.Dot(bvdDir)) > 0.65f);
         }
 
         private int CountAgentsWithin(Vector2 focusXZ, float radiusM)
@@ -194,7 +207,7 @@ namespace Zombera.GodotSpike
                     var pts = new Vector2[p.pointsXZ.Count]; for (var k = 0; k < p.pointsXZ.Count; k++) pts[k] = new Vector2(p.pointsXZ[k].x, p.pointsXZ[k].y);
                     var len = ComputePolylineLength(pts); if (len < 18f) continue;
                     var span = pts[pts.Length - 1] - pts[0]; var width = Math.Clamp(p.widthMeters > 1f ? p.widthMeters : 7.5f, 5.5f, 14f);
-                    ProjectPointOnPolyline(pts, focusXZ, out _, out var minDistSq); var distM = MathF.Sqrt(minDistSq);
+                    ProjectPointOnPolyline(pts, focusXZ, out _, out var minDistSq, out _); var distM = MathF.Sqrt(minDistSq);
                     var bonus = (distM < 16f ? 140f : (distM < 45f ? 75f : 0f)) + (width >= 9.0f ? 28f : (width >= 7.5f ? 10f : 0f));
                     scored.Add((new RoadLaneTrack { RoadId = p.id, Points = pts, WidthM = width, TotalLengthM = len, SpeedLimitMps = width >= 9.0f ? 10.5f : 9.2f, IsEastWest = MathF.Abs(span.X) >= MathF.Abs(span.Y) }, distM - bonus - MathF.Min(len, 160f) * 0.08f));
                 }
@@ -237,22 +250,24 @@ namespace Zombera.GodotSpike
         {
             _agents.Clear(); if (_tracks.Count == 0) return;
             var count = Math.Min(MaxTrafficAgents, Math.Max(8, _tracks.Count * 2));
-            ProjectPointOnPolyline(_tracks[0].Points, focusXZ, out var focusDistM, out var primaryDistSq);
+            ProjectPointOnPolyline(_tracks[0].Points, focusXZ, out var focusDistM, out var primaryDistSq, out var segTan);
+            var camFwd = _host?.CameraController?.ForwardXZ ?? Vector2.Zero;
+            var alongSign = (camFwd.LengthSquared() > 0.01f && segTan.Dot(camFwd) < 0f) ? -1 : 1;
             var seedForeground = primaryDistSq <= 4225f;
             for (var i = 0; i < count; i++)
             {
                 var isEmergency = (i % 7) == 5 && i >= 6; var isMilitary = AllowMilitaryEvents && (i % 9) == 8 && i >= 6;
                 var kind = isMilitary ? MilitaryConvoyKinds[i % MilitaryConvoyKinds.Length] : (isEmergency ? "svp_specialcar1" : CivilianKinds[i % CivilianKinds.Length]);
                 var agent = new AutonomousTrafficAgent { AgentId = 7000 + i, VehicleKind = kind, IsEmergency = isEmergency, BodyTint = isEmergency ? new Color(0.92f, 0.94f, 0.98f) : CivilianPalette[i % CivilianPalette.Length] };
-                if (seedForeground && i < ForegroundBoulevardOffsetsM.Length && TryPlaceOnBoulevardSlot(agent, 0, focusDistM, ForegroundBoulevardOffsetsM[i], i, terrain, frame)) { _agents.Add(agent); continue; }
+                if (seedForeground && i < ForegroundBoulevardOffsetsM.Length && TryPlaceOnBoulevardSlot(agent, 0, focusDistM, ForegroundBoulevardOffsetsM[i], alongSign, i, terrain, frame)) { _agents.Add(agent); continue; }
                 var fbIdx = i < 6 && _tracks.Count > 1 ? (i % Math.Min(3, _tracks.Count)) : (i % _tracks.Count);
                 PlaceAgentNearFocusOnTrack(agent, fbIdx, _tracks[fbIdx], focusXZ, i, terrain, frame); _agents.Add(agent);
             }
         }
 
-        private void ResolveConnectedTrackOffset(int startIdx, float focusDistM, float offsetM, int slot, out int roadIdx, out float distM, out int dirSign)
+        private void ResolveConnectedTrackOffset(int startIdx, float focusDistM, float offsetM, int alongSign, int slot, out int roadIdx, out float distM, out int dirSign)
         {
-            roadIdx = startIdx; distM = focusDistM + offsetM; dirSign = 1;
+            roadIdx = startIdx; var signedOff = offsetM * alongSign; distM = focusDistM + signedOff; dirSign = 1;
             for (var hop = 0; hop < 2; hop++)
             {
                 var tr = _tracks[roadIdx]; var maxD = MathF.Max(3f, tr.TotalLengthM - 2.5f);
@@ -264,7 +279,8 @@ namespace Zombera.GodotSpike
             }
             var fTr = _tracks[roadIdx]; var fMax = MathF.Max(3.5f, fTr.TotalLengthM - 2.5f); if (distM >= 2.5f && distM <= fMax) return;
             var span = MathF.Max(1f, fMax - 2.5f);
-            distM = fTr.TotalLengthM >= 68f ? Math.Clamp(Math.Clamp(focusDistM, 28.5f, fTr.TotalLengthM - 36.5f) + offsetM, 2.5f, fMax) : 2.5f + span * (((slot % ForegroundBoulevardOffsetsM.Length) + 0.5f) / ForegroundBoulevardOffsetsM.Length);
+            var minF = alongSign > 0 ? 5.5f : 44.5f; var maxF = fTr.TotalLengthM - (alongSign > 0 ? 44.5f : 5.5f);
+            distM = fTr.TotalLengthM >= 52f ? Math.Clamp(Math.Clamp(focusDistM, minF, MathF.Max(minF, maxF)) + signedOff, 2.5f, fMax) : 2.5f + span * (((slot % ForegroundBoulevardOffsetsM.Length) + 0.5f) / ForegroundBoulevardOffsetsM.Length);
         }
 
         private bool TryPickColinearLink(RoadLaneTrack tr, bool atEnd, out int nextIdx, out bool nextAtStart)
@@ -280,21 +296,23 @@ namespace Zombera.GodotSpike
             return nextIdx >= 0;
         }
 
-        private bool TryPlaceOnBoulevardSlot(AutonomousTrafficAgent a, int bvdIdx, float focusDistM, float offsetM, int salt, WorldTerrainSampler terrain, GameSimFrame frame)
+        private bool TryPlaceOnBoulevardSlot(AutonomousTrafficAgent a, int bvdIdx, float focusDistM, float offsetM, int alongSign, int salt, WorldTerrainSampler terrain, GameSimFrame frame)
         {
-            ResolveConnectedTrackOffset(bvdIdx, focusDistM, offsetM, salt, out var roadIdx, out var distM, out var dirSign);
-            var track = _tracks[roadIdx]; var dir = ((salt & 1) == 0 ? 1 : -1) * dirSign; var laneOff = ComputeLaneOffset(track.WidthM);
+            ResolveConnectedTrackOffset(bvdIdx, focusDistM, offsetM, alongSign, salt, out var roadIdx, out var distM, out var dirSign);
+            var track = _tracks[roadIdx]; var dir = ((salt & 1) == 0 ? 1 : -1) * alongSign * dirSign; var laneOff = ComputeLaneOffset(track.WidthM);
             ResolveTrackDistance(track.Points, distM, out var segIdx, out var segT);
             ComputeSegmentPose(track, segIdx, segT, dir, laneOff, out var pos, out var yaw);
             if (!IsSlotClear(pos, yaw, a, frame)) return false;
-            a.RoadIndex = roadIdx; a.Direction = dir; a.LaneOffsetM = laneOff; a.TargetSpeedMps = Math.Clamp(7.0f + (salt % 5) * 0.85f, 6.5f, 10.5f); a.CurrentSpeedMps = a.TargetSpeedMps;
+            a.RoadIndex = roadIdx; a.Direction = dir; a.LaneOffsetM = laneOff;
+            a.VehicleKind = CivilianKinds[salt % CivilianKinds.Length]; a.IsEmergency = false;
+            a.TargetSpeedMps = ForegroundSlotSpeedsMps[salt % ForegroundSlotSpeedsMps.Length]; a.CurrentSpeedMps = a.TargetSpeedMps;
             a.SwerveOffsetM = 0f; a.BlockTimerSec = 0f; a.YieldReason = TrafficYieldReason.None; a.WaypointIndex = segIdx; a.SegmentT = segT;
             PlaceAgentOnSegment(a, track, terrain); return true;
         }
 
         private void PlaceAgentNearFocusOnTrack(AutonomousTrafficAgent a, int roadIdx, RoadLaneTrack track, Vector2 focusXZ, int salt, WorldTerrainSampler terrain, GameSimFrame frame)
         {
-            ProjectPointOnPolyline(track.Points, focusXZ, out var focusDistM, out _);
+            ProjectPointOnPolyline(track.Points, focusXZ, out var focusDistM, out _, out _);
             a.RoadIndex = roadIdx; a.Direction = (salt & 1) == 0 ? 1 : -1; a.LaneOffsetM = ComputeLaneOffset(track.WidthM);
             a.TargetSpeedMps = Math.Clamp(track.SpeedLimitMps * (a.IsEmergency ? 1.08f : (0.76f + (salt % 3) * 0.08f)), 6.5f, 10.5f); a.CurrentSpeedMps = a.TargetSpeedMps * 0.92f; a.SwerveOffsetM = 0f; a.BlockTimerSec = 0f;
             for (var attempt = 0; attempt < 5; attempt++)
@@ -306,7 +324,7 @@ namespace Zombera.GodotSpike
             }
         }
 
-        private static float ComputeLaneOffset(float widthM) => widthM >= 8.5f ? 2.80f : Math.Clamp(widthM * 0.24f, 1.75f, 2.50f);
+        private static float ComputeLaneOffset(float widthM) => widthM >= 8.5f ? 2.75f : Math.Clamp(widthM * 0.24f, 1.75f, 2.45f);
 
         private bool IsSlotClear(Vector2 pos, float yaw, AutonomousTrafficAgent ignore, GameSimFrame frame)
         {
@@ -431,54 +449,43 @@ namespace Zombera.GodotSpike
             if (mesh == null) { mesh = new BoxMesh { Size = new Vector3(1.82f, 1.24f, 4.10f), Material = new StandardMaterial3D { VertexColorUseAsAlbedo = true, Roughness = 0.55f, Metallic = 0.25f } }; _meshBottomY = -0.62f; _meshBoundsSize = new Vector3(1.82f, 1.24f, 4.10f); }
             var worldAabb = new Aabb(new Vector3(-20000f, -500f, -20000f), new Vector3(40000f, 3000f, 40000f));
             _carMultiMesh = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseColors = true, InstanceCount = MaxTrafficAgents, VisibleInstanceCount = 0, Mesh = mesh };
-            _carInstance = new MultiMeshInstance3D { Name = "TrafficCarsMultiMesh", Multimesh = _carMultiMesh, CustomAabb = worldAabb, ExtraCullMargin = 16384f, IgnoreOcclusionCulling = true, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, VisibilityRangeEnd = 360f }; _root.AddChild(_carInstance);
+            _carInstance = new MultiMeshInstance3D { Name = "TrafficCarsMultiMesh", Multimesh = _carMultiMesh, CustomAabb = worldAabb, ExtraCullMargin = 16384f, IgnoreOcclusionCulling = true, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, VisibilityRangeEnd = 0f }; _root.AddChild(_carInstance);
             var lightBox = new BoxMesh { Size = new Vector3(0.75f, 0.16f, 0.24f), Material = new StandardMaterial3D { VertexColorUseAsAlbedo = true, ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded } };
             _sirenMultiMesh = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseColors = true, InstanceCount = MaxTrafficAgents * 5, VisibleInstanceCount = 0, Mesh = lightBox };
-            _sirenInstance = new MultiMeshInstance3D { Name = "TrafficEmergencyLightbars", Multimesh = _sirenMultiMesh, CustomAabb = worldAabb, ExtraCullMargin = 16384f, IgnoreOcclusionCulling = true, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, VisibilityRangeEnd = 240f }; _root.AddChild(_sirenInstance);
-            var wheelMat = new StandardMaterial3D { AlbedoColor = new Color(0.08f, 0.085f, 0.09f).SrgbToLinear(), Roughness = 0.88f, Metallic = 0.05f };
-            var wheelMesh = new CylinderMesh { TopRadius = WheelRadius, BottomRadius = WheelRadius, Height = 0.09f, RadialSegments = 12, Rings = 1, Material = wheelMat };
-            _wheelMultiMesh = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseColors = false, InstanceCount = MaxTrafficAgents * 4, VisibleInstanceCount = 0, Mesh = wheelMesh };
-            _wheelInstance = new MultiMeshInstance3D { Name = "TrafficWheels", Multimesh = _wheelMultiMesh, MaterialOverride = wheelMat, CustomAabb = worldAabb, ExtraCullMargin = 16384f, IgnoreOcclusionCulling = true, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, VisibilityRangeEnd = 240f };
-            _root.AddChild(_wheelInstance); _lastSyncMs = Time.GetTicksMsec(); SyncMultiMeshes();
+            _sirenInstance = new MultiMeshInstance3D { Name = "TrafficEmergencyLightbars", Multimesh = _sirenMultiMesh, CustomAabb = worldAabb, ExtraCullMargin = 16384f, IgnoreOcclusionCulling = true, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, VisibilityRangeEnd = 0f }; _root.AddChild(_sirenInstance); SyncMultiMeshes();
         }
 
         private void SyncMultiMeshes()
         {
-            if (_carMultiMesh == null) return;
-            var count = Math.Min(_agents.Count, MaxTrafficAgents); int lightIdx = 0, wheelIdx = 0;
-            var nowMs = Time.GetTicksMsec(); var dt = Mathf.Clamp((nowMs - _lastSyncMs) / 1000f, 0f, 0.1f); _lastSyncMs = nowMs;
-            var flashRed = ((int)(_lightClockSec * 7f) & 1) == 0;
+            if (_sirenMultiMesh == null) return;
+            var actorSys = _host?.Subsystems?.ActorSystem as GodotRealActorSystem; var vehPool = actorSys?.Vehicles; var usePool = vehPool != null && vehPool.LoadedVehicleGlbCount > 0;
+            var count = Math.Min(_agents.Count, MaxTrafficAgents); var lightIdx = 0; var flashRed = ((int)(_lightClockSec * 7f) & 1) == 0;
+            if (usePool) { vehPool.SyncAutonomousTraffic(_agents, _host?.WorldScene?.Terrain, actorSys.WalkableSurface); if (_carMultiMesh != null) { _carMultiMesh.VisibleInstanceCount = 0; _carInstance.Visible = false; } }
             for (var i = 0; i < count; i++)
             {
                 var a = _agents[i]; var basis = Basis.FromEuler(new Vector3(a.PitchRad, a.YawRad, a.RollRad));
-                var origin = new Vector3(a.X, a.Y - _meshBottomY + 0.04f, a.Z);
-                _carMultiMesh.SetInstanceTransform(i, new Transform3D(basis, origin)); _carMultiMesh.SetInstanceColor(i, a.BodyTint.SrgbToLinear());
-                _wheelAngleById.TryGetValue(a.AgentId, out var wang);
-                if (a.CurrentSpeedMps > 0.05f) { wang = (wang + a.CurrentSpeedMps * dt / WheelRadius) % (MathF.PI * 2f); _wheelAngleById[a.AgentId] = wang; }
-                PlaceAgentWheels(basis, origin, wang, ref wheelIdx); EmitAgentLights(a, basis, origin, flashRed, ref lightIdx);
+                var bY = _meshBottomY; var sz = _meshBoundsSize; if (usePool) vehPool.GetVehicleMesh(a.VehicleKind, out bY, out sz);
+                var origin = new Vector3(a.X, a.Y - bY + 0.02f, a.Z);
+                if (!usePool) { _carMultiMesh.SetInstanceTransform(i, new Transform3D(basis, origin)); _carMultiMesh.SetInstanceColor(i, a.BodyTint.SrgbToLinear()); }
+                EmitAgentLights(a, basis, origin, bY, sz, flashRed, ref lightIdx);
             }
-            _carMultiMesh.VisibleInstanceCount = count; _carInstance.Visible = count > 0; _wheelMultiMesh.VisibleInstanceCount = wheelIdx; _wheelInstance.Visible = wheelIdx > 0; _sirenMultiMesh.VisibleInstanceCount = lightIdx; _sirenInstance.Visible = lightIdx > 0;
+            if (!usePool) { _carMultiMesh.VisibleInstanceCount = count; _carInstance.Visible = count > 0; }
+            _sirenMultiMesh.VisibleInstanceCount = lightIdx; _sirenInstance.Visible = lightIdx > 0;
         }
 
-        private void EmitAgentLights(AutonomousTrafficAgent a, Basis b, Vector3 origin, bool flashRed, ref int idx)
+        private void EmitAgentLights(AutonomousTrafficAgent a, Basis b, Vector3 origin, float bottomY, Vector3 bounds, bool flashRed, ref int idx)
         {
-            if (a.IsEmergency && idx < _sirenMultiMesh.InstanceCount) { _sirenMultiMesh.SetInstanceTransform(idx, new Transform3D(b, origin + b.Y * 1.55f)); _sirenMultiMesh.SetInstanceColor(idx++, (flashRed ? new Color(0.95f, 0.14f, 0.18f) : new Color(0.18f, 0.48f, 0.98f)).SrgbToLinear()); }
-            if (!_darkHeadlights || idx + 4 > _sirenMultiMesh.InstanceCount) return;
-            var lens = b * Basis.FromScale(new Vector3(0.32f, 0.72f, 0.34f)); var hw = Math.Clamp(_meshBoundsSize.X * 0.34f, 0.45f, 0.72f); var hz = Math.Clamp(_meshBoundsSize.Z * 0.48f, 1.55f, 2.05f);
-            for (var sx = -1; sx <= 1; sx += 2) { _sirenMultiMesh.SetInstanceTransform(idx, new Transform3D(lens, origin + b.X * (sx * hw) + b.Y * 0.62f + b.Z * hz)); _sirenMultiMesh.SetInstanceColor(idx++, new Color(1.0f, 0.95f, 0.78f).SrgbToLinear()); _sirenMultiMesh.SetInstanceTransform(idx, new Transform3D(lens, origin + b.X * (sx * hw) + b.Y * 0.64f - b.Z * hz)); _sirenMultiMesh.SetInstanceColor(idx++, new Color(0.96f, 0.15f, 0.14f).SrgbToLinear()); }
+            if (a.IsEmergency && idx < _sirenMultiMesh.InstanceCount) { _sirenMultiMesh.SetInstanceTransform(idx, new Transform3D(b, origin + b.Y * (bottomY + bounds.Y + 0.08f))); _sirenMultiMesh.SetInstanceColor(idx++, (flashRed ? new Color(0.95f, 0.14f, 0.18f) : new Color(0.18f, 0.48f, 0.98f)).SrgbToLinear()); }
+            if ((!_darkHeadlights && a.CurrentSpeedMps <= 0.5f) || idx + 4 > _sirenMultiMesh.InstanceCount) return;
+            var lens = b * Basis.FromScale(_darkHeadlights ? new Vector3(0.30f, 0.65f, 0.28f) : new Vector3(0.24f, 0.50f, 0.20f));
+            var hw = Math.Clamp(bounds.X * 0.34f, 0.45f, 0.72f); var hz = Math.Clamp(bounds.Z * 0.49f, 1.55f, 2.25f); var hy = bottomY + Math.Clamp(bounds.Y * 0.42f, 0.50f, 0.72f);
+            for (var sx = -1; sx <= 1; sx += 2) { _sirenMultiMesh.SetInstanceTransform(idx, new Transform3D(lens, origin + b.X * (sx * hw) + b.Y * hy + b.Z * hz)); _sirenMultiMesh.SetInstanceColor(idx++, new Color(1.0f, 0.96f, 0.82f).SrgbToLinear()); _sirenMultiMesh.SetInstanceTransform(idx, new Transform3D(lens, origin + b.X * (sx * hw) + b.Y * (hy + 0.04f) - b.Z * hz)); _sirenMultiMesh.SetInstanceColor(idx++, new Color(0.96f, 0.15f, 0.14f).SrgbToLinear()); }
         }
 
-        private void PlaceAgentWheels(Basis b, Vector3 origin, float angle, ref int wheelIdx)
+        private static void ProjectPointOnPolyline(Vector2[] pts, Vector2 focus, out float bestAlongM, out float bestDistSq, out Vector2 bestTan)
         {
-            Vector3 right = b.X, up = b.Y, fwd = b.Z; var c = MathF.Cos(angle); var s = MathF.Sin(angle); var wb = new Basis(-(up * c + fwd * s), right, fwd * c - up * s);
-            var hw = Math.Clamp(_meshBoundsSize.X * 0.43f, 0.58f, 1.05f); var hl = Math.Clamp(_meshBoundsSize.Z * 0.30f, 0.95f, 1.55f); var yOff = up * (_meshBottomY + WheelRadius);
-            for (var sx = -1; sx <= 1; sx += 2) for (var sz = -1; sz <= 1; sz += 2) { if (wheelIdx >= _wheelMultiMesh.InstanceCount) return; _wheelMultiMesh.SetInstanceTransform(wheelIdx++, new Transform3D(wb, origin + yOff + right * (sx * hw) + fwd * (sz * hl))); }
-        }
-
-        private static void ProjectPointOnPolyline(Vector2[] pts, Vector2 focus, out float bestAlongM, out float bestDistSq)
-        {
-            bestAlongM = 0f; bestDistSq = float.MaxValue; var accum = 0f;
-            for (var i = 0; i + 1 < pts.Length; i++) { var a = pts[i]; var ab = pts[i + 1] - a; var lenSq = ab.LengthSquared(); var len = MathF.Sqrt(lenSq); var t = lenSq > 1e-4f ? Math.Clamp((focus - a).Dot(ab) / lenSq, 0f, 1f) : 0f; var dSq = (a + ab * t).DistanceSquaredTo(focus); if (dSq < bestDistSq) { bestDistSq = dSq; bestAlongM = accum + t * len; } accum += len; }
+            bestAlongM = 0f; bestDistSq = float.MaxValue; bestTan = Vector2.Right; var accum = 0f;
+            for (var i = 0; i + 1 < pts.Length; i++) { var a = pts[i]; var ab = pts[i + 1] - a; var lenSq = ab.LengthSquared(); var len = MathF.Sqrt(lenSq); var t = lenSq > 1e-4f ? Math.Clamp((focus - a).Dot(ab) / lenSq, 0f, 1f) : 0f; var dSq = (a + ab * t).DistanceSquaredTo(focus); if (dSq < bestDistSq) { bestDistSq = dSq; bestAlongM = accum + t * len; bestTan = len > 1e-3f ? ab / len : Vector2.Right; } accum += len; }
         }
 
         private static void ResolveTrackDistance(Vector2[] pts, float distM, out int segIdx, out float segT)
