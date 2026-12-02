@@ -134,6 +134,10 @@ void fragment() {
 		grass = mix(grass, grass_lush, smoothstep(0.55, 0.86, biome) * 0.85);
 		grass = mix(grass, grass_lush, smoothstep(0.12, 0.6, shore) * 0.25); // moist lush verge near the waterline
 		grass = mix(grass, grass_dry, smoothstep(0.52, 0.16, biome) * 0.70);
+		// S1-PASS16: coastal marram-dune belt — pale dry dune grass just above the wet sand, easing into lush lawn by
+		// ~4.2 m (continuous smoothstep, zero hash) so the shoreline reads as one dune gradient, not a hard contour ring.
+		float dune = smoothstep(1.6, 2.6, v_world_pos.y) * (1.0 - smoothstep(3.2, 4.2, v_world_pos.y)) * (1.0 - rock_mask) * (1.0 - sand_mask);
+		grass = mix(grass, grass_dry, dune * 0.45);
 		grass *= 0.86 + 0.26 * mid + 0.06 * micro;
 		// S1-PASS10: warm clover/dry-grass meadow mottling (12 m & 3 m) so flat lawns read organic & sunlit, not flat green.
 		float flatYard = 1.0 - smoothstep(0.04, 0.16, slope);

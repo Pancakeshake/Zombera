@@ -98,6 +98,12 @@ void fragment() {
 	float wear = smoothstep(0.55, 0.78, pnoise(w * 0.9 + vec2(5.0, 19.0), 256.0));
 	col *= 1.0 - up * wear * 0.06;
 	rough = mix(rough, clamp(rough - 0.06, 0.78, 0.95), up * wear * 0.5);
+	// S1-PASS16: sun-bleached sidewalk — broad pour-to-pour aggregate brightness drift + faint weathered patina
+	// creeping in from the 2 m slab borders so adjacent sidewalk panels read as distinct aged concrete (COLOR.rgb mult).
+	float agg = pnoise(w * 0.4 + vec2(23.0, 31.0), 256.0) - 0.5;
+	col *= 1.0 + up * agg * 0.05;
+	float curbEdge = max(smoothstep(0.14, 0.03, abs(fract(w.x * 0.5) - 0.5)), smoothstep(0.14, 0.03, abs(fract(w.y * 0.5) - 0.5)));
+	col *= 1.0 - up * (curbEdge - joint) * 0.05;
 	// R43-C3 (02 #4): vertical cast-concrete formwork on plinth side faces (abs(v_wnorm.y) < 0.5) so exposed
 	// faces read as architectural concrete, not blank. Grain uses height v_wpos.y to break the flat wall in 2D.
 	float faceV = 1.0 - smoothstep(0.42, 0.5, abs(v_wnorm.y));
