@@ -25,7 +25,7 @@ namespace Zombera.GodotSpike
         private static readonly Color ColBloodCoag = new(0.24f, 0.015f, 0.018f, 0.80f);   // rich dark coagulated arterial blood
         private static readonly Color ColBloodRing = new(0.22f, 0.014f, 0.016f, 0.42f);   // softer translucent feathered outer ring
         private static readonly Color ColBloodSpray = new(0.72f, 0.055f, 0.065f, 0.96f);
-        private static readonly Color ColCorpseJacket = new(0.12f, 0.13f, 0.10f, 1.0f);   // tattered charcoal-olive jacket torso
+        private static readonly Color ColCorpseJacket = new(0.19f, 0.20f, 0.16f, 1.0f);   // charcoal-olive jacket torso, lifted for silhouette contrast over the near-black pool
         private static readonly Color ColCorpseJeans = new(0.20f, 0.26f, 0.38f, 1.0f);    // slate-blue jeans legs
         private static readonly Color ColCorpseSkin = new(0.62f, 0.64f, 0.56f, 1.0f);     // pale zombie head & bare arms
 
@@ -56,7 +56,7 @@ namespace Zombera.GodotSpike
                 unshaded: false, alpha: true, metallic: 0.08f, rough: 0.16f);
             _bloodSprayMm = BuildJuicePool(
                 "BallisticsBloodSprays", MaxBloodSprays,
-                new SphereMesh { Radius = 0.055f, Height = 0.11f, RadialSegments = 6, Rings = 3 },
+                new SphereMesh { Radius = 0.030f, Height = 0.060f, RadialSegments = 6, Rings = 3 },
                 unshaded: true, alpha: false, metallic: 0f, rough: 0.20f);
             _corpseMm = BuildJuicePool(
                 "BallisticsFallenCorpses", MaxCorpses * CorpseParts,
@@ -78,7 +78,7 @@ namespace Zombera.GodotSpike
 
             var groundY = SampleGroundY(hitPos.X, hitPos.Z);
             var feetPos = new Vector3(hitPos.X, groundY, hitPos.Z);
-            SpawnBloodSprayBurst(hitPos, dirNorm, groundY, lethal ? 16 : 10);
+            SpawnBloodSprayBurst(hitPos, dirNorm, groundY, lethal ? 9 : 6);
             SpawnGroundBloodPool(feetPos, lethal ? 1.22f : 0.62f, lethal ? 1.2f : 0.8f);
             if (lethal) SpawnGroundBloodPool(feetPos + dirNorm * 0.55f, 0.95f, 1.4f);
 
