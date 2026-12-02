@@ -54,7 +54,7 @@ namespace Zombera.GodotSpike
     {
         public const int MaxMeleeSparks = 64;
         public const int MaxMeleeMist = 96;
-        private const int MaxShowcaseBloodPuddles = 16;
+        private const int MaxShowcaseBloodPuddles = 20;
         private const int MaxShowcaseFlecks = 32;
 
         private struct MeleeSparkParticle
@@ -98,7 +98,7 @@ namespace Zombera.GodotSpike
             if (_combatRoot == null || _meleeSparkMm != null) return;
             _meleeSparkMm = CreateImpactParticleBatch("CombatMeleeImpactSparksMM", MaxMeleeSparks, new BoxMesh { Size = new Vector3(0.014f, 0.014f, 0.13f) }, true, true);
             _meleeMistMm = CreateImpactParticleBatch("CombatMeleeBloodMistMM", MaxMeleeMist, new BoxMesh { Size = new Vector3(0.020f, 0.015f, 0.068f) }, false, true);
-            _showcaseBloodMm = CreateImpactParticleBatch("ShowcaseBloodPuddlesMM", MaxShowcaseBloodPuddles, new CylinderMesh { TopRadius = 0.50f, BottomRadius = 0.54f, Height = 0.010f, RadialSegments = 12 }, false, false);
+            _showcaseBloodMm = CreateImpactParticleBatch("ShowcaseBloodPuddlesMM", MaxShowcaseBloodPuddles, new CylinderMesh { TopRadius = 0.50f, BottomRadius = 0.52f, Height = 0.006f, RadialSegments = 14 }, false, false);
             _showcaseFleckMm = CreateImpactParticleBatch("ShowcaseImpactFlecksMM", MaxShowcaseFlecks, new BoxMesh { Size = Vector3.One }, false, true);
             InitializeShowcaseContactShadows();
         }
@@ -271,25 +271,34 @@ namespace Zombera.GodotSpike
 
         private void AppendBloodCluster(ref int vis, Vector3 worldPos, bool isSupine, float yaw)
         {
-            if (vis >= MaxShowcaseBloodPuddles) return;
-            var mainScale = isSupine ? 0.84f : 0.42f;
+            var mainScale = isSupine ? 0.84f : 0.44f;
             var baseRot = Basis.FromEuler(new Vector3(0f, yaw, 0f));
-            var y = SampleWalkableY(worldPos.X, worldPos.Z, worldPos.Y) + 0.013f;
-            _showcaseBloodMm.SetInstanceTransform(vis, new Transform3D(baseRot * Basis.FromScale(new Vector3(mainScale * 1.22f, 1f, mainScale * 0.78f)), new Vector3(worldPos.X, y, worldPos.Z)));
-            _showcaseBloodMm.SetInstanceColor(vis++, ColGroundBlood.SrgbToLinear());
-
+            PlaceGroundBloodDisc(ref vis, worldPos.X, worldPos.Z, worldPos.Y, yaw, mainScale * 1.24f, mainScale * 0.80f, 0.011f);
             var drops = isSupine
                 ? new[] { new Vector3(-0.30f, 0f, 0.18f), new Vector3(0.32f, 0f, -0.14f), new Vector3(0.14f, 0f, 0.28f) }
-                : new[] { new Vector3(-0.20f, 0f, 0.13f), new Vector3(0.22f, 0f, 0.16f), new Vector3(-0.11f, 0f, -0.18f) };
+                : new[] { new Vector3(-0.22f, 0f, 0.12f), new Vector3(0.24f, 0f, 0.14f), new Vector3(-0.12f, 0f, -0.19f), new Vector3(0.16f, 0f, -0.16f) };
             for (var i = 0; i < drops.Length && vis < MaxShowcaseBloodPuddles; i++)
             {
                 var dp = worldPos + baseRot * drops[i];
-                var dy = SampleWalkableY(dp.X, dp.Z, worldPos.Y) + 0.011f;
-                var ds = 0.11f + (i % 2) * 0.055f;
-                var rot = Basis.FromEuler(new Vector3(0f, yaw + i * 1.1f, 0f));
-                _showcaseBloodMm.SetInstanceTransform(vis, new Transform3D(rot * Basis.FromScale(new Vector3(ds * 1.3f, 1f, ds * 0.72f)), new Vector3(dp.X, dy, dp.Z)));
-                _showcaseBloodMm.SetInstanceColor(vis++, ColGroundBlood.SrgbToLinear());
+                var ds = 0.13f + (i % 2) * 0.055f;
+                PlaceGroundBloodDisc(ref vis, dp.X, dp.Z, worldPos.Y, yaw + i * 1.1f, ds * 1.32f, ds * 0.76f, 0.009f);
             }
+        }
+
+        private void PlaceGroundBloodDisc(ref int vis, float x, float z, float fallbackY, float yaw, float radX, float radZ, float yBoost)
+        {
+            if (vis >= MaxShowcaseBloodPuddles) return;
+            var rx = MathF.Max(0.16f, radX * 0.56f); var rz = MathF.Max(0.16f, radZ * 0.56f);
+            var yC = SampleWalkableY(x, z, fallbackY);
+            var yPx = SampleWalkableY(x + rx, z, yC); var yNx = SampleWalkableY(x - rx, z, yC);
+            var yPz = SampleWalkableY(x, z + rz, yC); var yNz = SampleWalkableY(x, z - rz, yC);
+            var sx = Math.Clamp((yPx - yNx) / (2f * rx), -0.08f, 0.08f); var sz = Math.Clamp((yPz - yNz) / (2f * rz), -0.08f, 0.08f);
+            var up = new Vector3(-sx, 1f, -sz).Normalized();
+            var fwd = new Vector3(MathF.Sin(yaw), 0f, MathF.Cos(yaw));
+            var right = up.Cross(fwd).Normalized(); fwd = right.Cross(up).Normalized();
+            var baseY = MathF.Max(yC, MathF.Min(yC + 0.055f, MathF.Max(MathF.Max(yPx, yNx), MathF.Max(yPz, yNz))));
+            _showcaseBloodMm.SetInstanceTransform(vis, new Transform3D(new Basis(right * radX, up, fwd * radZ), new Vector3(x, baseY + yBoost, z)));
+            _showcaseBloodMm.SetInstanceColor(vis++, ColGroundBlood.SrgbToLinear());
         }
 
         private void UploadBatchedShowcaseImpactFlecks(Vector3 katanaPos, Vector3 katanaTan, Vector3 spearPos, Vector3 spearDir)

@@ -14,9 +14,12 @@ namespace Zombera.GodotSpike
         private const float CutawayRoofProxyHeightM = 3.05f;
         private const float CutawayCeilingLightHeightM = 2.18f;
         private const float CutawayWindowDaylightInsetM = 1.50f;
+        private const int MaxTiledFloorRooms = 4;
 
-        private MeshInstance3D _roofShadowProxy, _entryApron, _entryLanding, _entryCurb, _entrySideWalk, _salesFloorTileMesh;
-        private StandardMaterial3D _salesFloorTileMat;
+        private MeshInstance3D _roofShadowProxy, _entryApron, _entryLanding, _entryCurb, _entrySideWalk;
+        private readonly MeshInstance3D[] _salesFloorTileMeshes = new MeshInstance3D[MaxTiledFloorRooms];
+        private readonly StandardMaterial3D[] _salesFloorTileMats = new StandardMaterial3D[MaxTiledFloorRooms];
+        private int _salesFloorTileCount;
         private readonly OmniLight3D[] _indoorLights = new OmniLight3D[6];
 
         private void BuildCutawayLightingNodes()
@@ -33,12 +36,12 @@ namespace Zombera.GodotSpike
 
             var lightSpecs = new (string Name, Color Col, float Energy, float Range)[]
             {
-                ("CutawayAisleLightA", new Color(1.00f, 0.95f, 0.86f), 2.25f, 11.5f),
-                ("CutawayAisleLightB", new Color(1.00f, 0.94f, 0.84f), 1.95f, 10.5f),
-                ("CutawayRearStockLight", new Color(1.00f, 0.93f, 0.82f), 2.70f, 10.5f),
-                ("CutawayRearCenterLight", new Color(1.00f, 0.91f, 0.78f), 2.85f, 10.8f),
-                ("CutawayRearOfficeLight", new Color(1.00f, 0.90f, 0.76f), 3.05f, 11.2f),
-                ("CutawayRightAlcoveLight", new Color(0.96f, 0.94f, 0.88f), 3.25f, 10.5f)
+                ("CutawayAisleLightA", new Color(1.00f, 0.95f, 0.86f), 1.40f, 9.2f),
+                ("CutawayAisleLightB", new Color(1.00f, 0.94f, 0.84f), 1.20f, 8.8f),
+                ("CutawayRearStockLight", new Color(1.00f, 0.93f, 0.82f), 1.55f, 8.8f),
+                ("CutawayRearCenterLight", new Color(1.00f, 0.91f, 0.78f), 1.65f, 9.0f),
+                ("CutawayRearOfficeLight", new Color(1.00f, 0.90f, 0.76f), 1.75f, 9.4f),
+                ("CutawayRightAlcoveLight", new Color(0.96f, 0.94f, 0.88f), 1.85f, 9.0f)
             };
 
             for (var i = 0; i < _indoorLights.Length; i++)
@@ -47,7 +50,7 @@ namespace Zombera.GodotSpike
                 var light = new OmniLight3D
                 {
                     Name = spec.Name, LightColor = spec.Col, LightEnergy = spec.Energy,
-                    OmniRange = spec.Range, OmniAttenuation = 1.25f,
+                    OmniRange = spec.Range, OmniAttenuation = 1.45f,
                     ShadowEnabled = false, LightVolumetricFogEnergy = 0f, Visible = false
                 };
                 _interiorsRoot.AddChild(light);
@@ -63,19 +66,31 @@ namespace Zombera.GodotSpike
 
         private void BuildSalesFloorTiledOverlayNode()
         {
-            _salesFloorTileMat = CreateCeramicRetailTileMaterial();
-            _salesFloorTileMesh = new MeshInstance3D
+            var sharedTex = CreateCeramicRetailTileTexture();
+            for (var i = 0; i < MaxTiledFloorRooms; i++)
             {
-                Name = "SalesFloorCeramicTileOverlay",
-                Mesh = new PlaneMesh { Size = Vector2.One },
-                MaterialOverride = _salesFloorTileMat,
-                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
-                Visible = false
-            };
-            _interiorsRoot.AddChild(_salesFloorTileMesh);
+                var mat = new StandardMaterial3D
+                {
+                    AlbedoTexture = sharedTex,
+                    Roughness = 0.88f, Metallic = 0.01f,
+                    TextureFilter = BaseMaterial3D.TextureFilterEnum.LinearWithMipmapsAnisotropic,
+                    TextureRepeat = true
+                };
+                var mi = new MeshInstance3D
+                {
+                    Name = i == 0 ? "SalesFloorCeramicTileOverlay" : $"SalesFloorCeramicTileOverlay_{i}",
+                    Mesh = new PlaneMesh { Size = Vector2.One },
+                    MaterialOverride = mat,
+                    CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+                    Visible = false
+                };
+                _interiorsRoot.AddChild(mi);
+                _salesFloorTileMats[i] = mat;
+                _salesFloorTileMeshes[i] = mi;
+            }
         }
 
-        private static StandardMaterial3D CreateCeramicRetailTileMaterial()
+        private static ImageTexture CreateCeramicRetailTileTexture()
         {
             const int dim = 256;
             const int cells = 4; // 4x4 tiles per texture repeat => 2.20m / 4 = 0.55m real retail tiles
@@ -91,38 +106,39 @@ namespace Zombera.GodotSpike
                 for (var x = 0; x < dim; x++)
                 {
                     var cx = x / cellPx; var lx = x % cellPx;
-                    // Crisp architectural ceramic grout joint (~1.7 cm at 0.55 m tile pitch) on warm matte stone-ivory so midday sun never clips detail!
+                    // Crisp architectural ceramic grout joint (~1.7 cm at 0.55 m tile pitch) on warm muted limestone-grey so midday sun never clips detail!
                     var isGrout = lx == 0 || ly == 0 || lx == cellPx - 1 || ly == cellPx - 1;
                     var isBevel = !isGrout && (lx == 1 || ly == 1 || lx == cellPx - 2 || ly == cellPx - 2);
-                    if (isGrout) { img.SetPixel(x, y, new Color(0.48f, 0.47f, 0.44f)); continue; }
+                    if (isGrout) { img.SetPixel(x, y, new Color(0.37f, 0.36f, 0.34f)); continue; }
                     var checker = ((cx + cy) & 1) == 0 ? 0.020f : -0.020f;
                     var speck = (((x * 37 + y * 91) ^ (x * 13 - y * 29)) & 15) * (0.018f / 15f) - 0.009f;
-                    var delta = cellShade[cy * cells + cx] * 0.60f + checker + speck + (isBevel ? -0.022f : 0f);
+                    var delta = cellShade[cy * cells + cx] * 0.60f + checker + speck + (isBevel ? -0.024f : 0f);
                     img.SetPixel(x, y, new Color(
-                        Math.Clamp(0.66f + delta, 0.55f, 0.72f),
-                        Math.Clamp(0.65f + delta, 0.54f, 0.71f),
-                        Math.Clamp(0.61f + delta, 0.50f, 0.68f)));
+                        Math.Clamp(0.56f + delta, 0.47f, 0.61f),
+                        Math.Clamp(0.55f + delta, 0.46f, 0.60f),
+                        Math.Clamp(0.52f + delta, 0.43f, 0.57f)));
                 }
             }
             img.GenerateMipmaps();
-            return new StandardMaterial3D
-            {
-                AlbedoTexture = ImageTexture.CreateFromImage(img),
-                Roughness = 0.84f, Metallic = 0.01f,
-                TextureFilter = BaseMaterial3D.TextureFilterEnum.LinearWithMipmapsAnisotropic,
-                TextureRepeat = true
-            };
+            return ImageTexture.CreateFromImage(img);
+        }
+
+        private void HideSalesFloorTiledOverlays()
+        {
+            _salesFloorTileCount = 0;
+            for (var i = 0; i < MaxTiledFloorRooms; i++)
+                if (_salesFloorTileMeshes[i] != null) _salesFloorTileMeshes[i].Visible = false;
         }
 
         private void PlaceSalesFloorTiledOverlay(Basis bRot, Vector3 origin, Vector3 localCenter, float widthM, float depthM)
         {
-            if (_salesFloorTileMesh == null || _salesFloorTileMat == null) return;
-            if (_salesFloorTileMesh.Visible && _salesFloorTileMesh.Scale.X * _salesFloorTileMesh.Scale.Z > widthM * depthM) return;
-            _salesFloorTileMat.Uv1Scale = new Vector3(MathF.Max(1f, widthM / 2.20f), MathF.Max(1f, depthM / 2.20f), 1f);
-            _salesFloorTileMesh.GlobalTransform = new Transform3D(
-                bRot * Basis.FromScale(new Vector3(widthM, 1f, depthM)),
-                origin + bRot * localCenter);
-            _salesFloorTileMesh.Visible = true;
+            if (_salesFloorTileCount >= MaxTiledFloorRooms) return;
+            var slot = _salesFloorTileCount++;
+            var mi = _salesFloorTileMeshes[slot]; var mat = _salesFloorTileMats[slot];
+            if (mi == null || mat == null) return;
+            mat.Uv1Scale = new Vector3(MathF.Max(1f, widthM / 2.20f), MathF.Max(1f, depthM / 2.20f), 1f);
+            mi.GlobalTransform = new Transform3D(bRot * Basis.FromScale(new Vector3(widthM, 1f, depthM)), origin + bRot * localCenter);
+            mi.Visible = true;
         }
 
         private MeshInstance3D CreateWalkwaySlab(string name, Color col, float roughness)
@@ -282,7 +298,7 @@ namespace Zombera.GodotSpike
         private void ClearCutawayLighting()
         {
             if (_roofShadowProxy != null) _roofShadowProxy.Visible = false;
-            if (_salesFloorTileMesh != null) _salesFloorTileMesh.Visible = false;
+            HideSalesFloorTiledOverlays();
             HideWalkwaySlabs();
             for (var i = 0; i < _indoorLights.Length; i++)
                 if (_indoorLights[i] != null) _indoorLights[i].Visible = false;

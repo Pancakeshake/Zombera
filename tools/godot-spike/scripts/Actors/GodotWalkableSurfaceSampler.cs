@@ -15,9 +15,10 @@ namespace Zombera.GodotSpike
         private const float InvCellSize = 0.25f;
         private const float BaryEps = -1e-4f;
         private const float PaintGridPad = 1.05f;
+        private const float SidewalkGridPad = 0.56f;
         private const float MaxPaintHalfHeight = 0.08f;
-        private const float MinSidewalkHalfSpan = 0.425f; // >= 0.85 m full width & length (excludes poles/curbs/rails)
-        private const float MaxSidewalkHalfHeight = 1.25f; // <= 2.50 m full height (includes sloped retaining skirts)
+        private const float MinSidewalkHalfSpan = 0.32f; // >= 0.64 m full width & length (excludes poles/rails/copings)
+        private const float MaxSidewalkHalfHeight = 3.00f; // <= 6.00 m full height (includes tall retaining banks & sloped bulb-outs)
 
         private static readonly float[] NudgeRadii = { 1.55f, 2.45f, 3.40f };
         private static readonly float[] NudgeAngleOffsets = { 0f, 0.7854f, -0.7854f, 1.5708f, -1.5708f, 2.3562f, -2.3562f, 3.1416f };
@@ -68,8 +69,8 @@ namespace Zombera.GodotSpike
             var bestY = roadY;
             if (TrySampleStripTopY(x, z, 0.42f, roadY - 0.06f, roadY + 0.55f, sidewalksOnly: false, out var py) && py + 0.014f > bestY)
                 bestY = py + 0.014f;
-            if (TrySampleStripTopY(x, z, 0.22f, roadY - 0.15f, roadY + 1.85f, sidewalksOnly: true, out var sy) && sy + 0.014f > bestY)
-                bestY = sy + 0.014f;
+            if (TrySampleStripTopY(x, z, 0.46f, roadY - 0.15f, roadY + 3.60f, sidewalksOnly: true, out var sy) && sy + 0.020f > bestY)
+                bestY = sy + 0.020f;
             return bestY;
         }
 
@@ -124,7 +125,7 @@ namespace Zombera.GodotSpike
             if (needScan)
             {
                 var tick = _paintScanThrottle++;
-                var stride = _paintNodes.Count == 0 ? 10 : 30;
+                var stride = 10;
                 if (tick > 2 && tick % stride != 0) return;
                 _paintNodes.Clear();
                 _hasFogLines = false; _hasSidewalks = false;
@@ -252,7 +253,14 @@ namespace Zombera.GodotSpike
             var hz = xf.Basis.Z * 0.5f;
             var w = MathF.Sqrt(hx.X * hx.X + hx.Z * hx.Z);
             var l = MathF.Sqrt(hz.X * hz.X + hz.Z * hz.Z);
-            if (isSidewalk ? (w < MinSidewalkHalfSpan || l < MinSidewalkHalfSpan) : (w < 1e-3f || l < 1e-3f)) return;
+            if (isSidewalk)
+            {
+                var minS = MathF.Min(w, l);
+                var maxS = MathF.Max(w, l);
+                var isCurbStrip = minS >= 0.175f && minS <= 0.215f && maxS >= 0.70f;
+                if (minS < MinSidewalkHalfSpan && !isCurbStrip) return;
+            }
+            else if (w < 1e-3f || l < 1e-3f) return;
 
             var top = xf.Origin + (hy.Y >= 0f ? hy : -hy);
             var idx = _paintStrips.Count;
@@ -264,7 +272,7 @@ namespace Zombera.GodotSpike
                 IsSidewalk = isSidewalk
             });
 
-            var gridPad = isSidewalk ? 0.35f : PaintGridPad;
+            var gridPad = isSidewalk ? SidewalkGridPad : PaintGridPad;
             var ex = MathF.Abs(hx.X) + MathF.Abs(hz.X) + gridPad;
             var ez = MathF.Abs(hx.Z) + MathF.Abs(hz.Z) + gridPad;
             var minX = (int)MathF.Floor((top.X - ex) * InvCellSize);
@@ -380,7 +388,10 @@ namespace Zombera.GodotSpike
 
         private static bool IsWalkableSidewalkNodeName(string n) =>
             n.Equals("RoadCurbsAndGutters", StringComparison.OrdinalIgnoreCase)
-            || n.Equals("ShopSidewalk", StringComparison.OrdinalIgnoreCase);
+            || n.Equals("ShopSidewalk", StringComparison.OrdinalIgnoreCase)
+            || n.Equals("ShopPlinth", StringComparison.OrdinalIgnoreCase)
+            || n.Equals("ShopStep", StringComparison.OrdinalIgnoreCase)
+            || (n.Contains("Sidewalk", StringComparison.OrdinalIgnoreCase) && !n.Contains("Prop", StringComparison.OrdinalIgnoreCase));
 
         private static bool IsRoadPaintNodeName(string n) =>
             n.Equals("RoadEdgeFogLines", StringComparison.OrdinalIgnoreCase)
