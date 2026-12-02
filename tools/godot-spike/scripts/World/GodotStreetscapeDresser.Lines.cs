@@ -1,7 +1,4 @@
-// GodotStreetscapeDresser.Lines.cs — line-like dressing: utility poles deduped at 14 m with wires remapped to the
-// kept poles (3 sagging conductors per span), fence runs cut into panels that stop at driveways and road verges,
-// and hedge runs laid as stretched SM_Hedge_Box pieces.
-
+// GodotStreetscapeDresser.Lines.cs — Utility poles/wires, fences, hedges, continuous road edges & cul-de-sac turning heads.
 using System;
 using System.Collections.Generic;
 using Godot;
@@ -10,15 +7,11 @@ namespace Zombera.GodotSpike
 {
     public sealed partial class GodotStreetscapeDresser
     {
-        private const float PoleSepM = 14f;
-        private const float PoleSnapM = 6.5f;
-        private const float MinSpanM = 1.5f, MaxSpanM = 70f;
-        private const float CrossarmM = 0.95f;
+        private const float PoleSepM = 14f, PoleSnapM = 6.5f, MinSpanM = 1.5f, MaxSpanM = 70f, CrossarmM = 0.95f;
         private const int WireSubdiv = 8;
         private const float FenceRoadPadM = 2.85f, FenceMaxSlope = 0.34f, FenceMaxDy = 1.15f;
         private const float DrivewayHalfM = 3f, DrivewayReachM = 12f, DriveCellM = 16f;
-
-        private readonly Dictionary<long, List<Vector4>> _driveways = new(); // x, z, away-from-road nx, nz
+        private readonly Dictionary<long, List<Vector4>> _driveways = new();
 
         private static long GridKey(float x, float z, float cell) =>
             ((long)(int)MathF.Floor(x / cell) << 32) | (uint)(int)MathF.Floor(z / cell);
@@ -26,32 +19,23 @@ namespace Zombera.GodotSpike
         private void AddDriveway(float x, float z)
         {
             if (_fields == null) return;
-            var (nx, nz) = _fields.AwayFromRoad(x, z);
-            var key = GridKey(x, z, DriveCellM);
+            var (nx, nz) = _fields.AwayFromRoad(x, z); var key = GridKey(x, z, DriveCellM);
             if (!_driveways.TryGetValue(key, out var list)) _driveways[key] = list = new List<Vector4>(2);
             list.Add(new Vector4(x, z, nx, nz));
         }
 
-        // Inside a 6 m wide corridor running from a kerb ramp / in-lot car straight away from the road.
         private bool InDriveway(float x, float z)
         {
             for (var ox = -1; ox <= 1; ox++)
             for (var oz = -1; oz <= 1; oz++)
-            {
-                if (!_driveways.TryGetValue(GridKey(x + ox * DriveCellM, z + oz * DriveCellM, DriveCellM), out var list)) continue;
-                foreach (var d in list)
-                    if (InCorridor(d, x - d.X, z - d.Y)) return true;
-            }
+                if (_driveways.TryGetValue(GridKey(x + ox * DriveCellM, z + oz * DriveCellM, DriveCellM), out var list))
+                    foreach (var d in list) if (InCorridor(d, x - d.X, z - d.Y)) return true;
             return false;
         }
 
-        private static bool InCorridor(Vector4 d, float dx, float dz)
-        {
-            if (d.Z == 0f && d.W == 0f) return dx * dx + dz * dz < DrivewayHalfM * DrivewayHalfM;
-            var across = MathF.Abs(-dx * d.W + dz * d.Z);
-            var along = MathF.Abs(dx * d.Z + dz * d.W);
-            return across < DrivewayHalfM && along < DrivewayReachM;
-        }
+        private static bool InCorridor(Vector4 d, float dx, float dz) =>
+            d.Z == 0f && d.W == 0f ? dx * dx + dz * dz < DrivewayHalfM * DrivewayHalfM
+                : MathF.Abs(-dx * d.W + dz * d.Z) < DrivewayHalfM && MathF.Abs(dx * d.Z + dz * d.W) < DrivewayReachM;
 
         private void AddFences(List<RawLine> runs)
         {
@@ -164,15 +148,12 @@ namespace Zombera.GodotSpike
                 else Skip(it.Prefab);
             var snapGrid = new Dictionary<long, List<int>>();
             for (var i = 0; i < poles.Count; i++) GridAdd(snapGrid, poles[i].X, poles[i].Z, PoleSnapM, i);
-            var ends = new int[f.Lines.Count * 2];
-            var degree = new int[poles.Count];
+            var ends = new int[f.Lines.Count * 2]; var degree = new int[poles.Count];
             for (var w = 0; w < f.Lines.Count; w++) SnapWire(f.Lines[w], poles, snapGrid, ends, degree, w);
             var alias = DedupePoles(poles, degree);
-            for (var i = 0; i < poles.Count; i++)
-                if (alias[i] == i) poles[i] = PushPoleOffRoad(poles[i]);
+            for (var i = 0; i < poles.Count; i++) if (alias[i] == i) poles[i] = PushPoleOffRoad(poles[i]);
             SnapOrphanSwitchbackPoles(poles, alias, ends);
-            for (var i = 0; i < poles.Count; i++)
-                if (alias[i] == i) AddProp(Resolve(poles[i].Prefab), poles[i].X, _ground.Sample(poles[i].X, poles[i].Z), poles[i].Z, poles[i].Yaw * Deg, poles[i].Sx, poles[i].Sy, poles[i].Sz);
+            for (var i = 0; i < poles.Count; i++) if (alias[i] == i) AddProp(Resolve(poles[i].Prefab), poles[i].X, _ground.Sample(poles[i].X, poles[i].Z), poles[i].Z, poles[i].Yaw * Deg, poles[i].Sx, poles[i].Sy, poles[i].Sz);
             var spans = new HashSet<long>();
             for (var w = 0; w < f.Lines.Count; w++) AddSpan(f.Lines[w], poles, alias, ends[w * 2], ends[w * 2 + 1], spans);
         }
@@ -189,25 +170,15 @@ namespace Zombera.GodotSpike
         }
 
         private static void GridAdd(Dictionary<long, List<int>> grid, float x, float z, float cell, int i)
-        {
-            var key = GridKey(x, z, cell);
-            if (!grid.TryGetValue(key, out var list)) grid[key] = list = new List<int>(2);
-            list.Add(i);
-        }
+        { var key = GridKey(x, z, cell); if (!grid.TryGetValue(key, out var list)) grid[key] = list = new List<int>(2); list.Add(i); }
 
         private static int Nearest(Dictionary<long, List<int>> grid, List<RawItem> poles, float x, float z, float cell, float maxD)
         {
             int best = -1; float bestD = maxD * maxD;
             for (var ox = -1; ox <= 1; ox++)
             for (var oz = -1; oz <= 1; oz++)
-            {
-                if (!grid.TryGetValue(GridKey(x + ox * cell, z + oz * cell, cell), out var list)) continue;
-                foreach (var i in list)
-                {
-                    float dx = poles[i].X - x, dz = poles[i].Z - z, d = dx * dx + dz * dz;
-                    if (d < bestD) { bestD = d; best = i; }
-                }
-            }
+                if (grid.TryGetValue(GridKey(x + ox * cell, z + oz * cell, cell), out var list))
+                    foreach (var i in list) { float dx = poles[i].X - x, dz = poles[i].Z - z, d = dx * dx + dz * dz; if (d < bestD) { bestD = d; best = i; } }
             return best;
         }
 
@@ -222,7 +193,6 @@ namespace Zombera.GodotSpike
             if (ends[w * 2 + 1] >= 0) degree[ends[w * 2 + 1]]++;
         }
 
-        // Server DeduplicatePowerPolesAndRemapWires: Transformer > Strain > other, then wire degree, then x, z.
         private static int[] DedupePoles(List<RawItem> poles, int[] degree)
         {
             var order = new int[poles.Count];
@@ -234,8 +204,7 @@ namespace Zombera.GodotSpike
                 if (c == 0) c = poles[a].X.CompareTo(poles[b].X);
                 return c != 0 ? c : poles[a].Z.CompareTo(poles[b].Z);
             });
-            var alias = new int[poles.Count];
-            var kept = new Dictionary<long, List<int>>();
+            var alias = new int[poles.Count]; var kept = new Dictionary<long, List<int>>();
             foreach (var i in order)
             {
                 var hit = Nearest(kept, poles, poles[i].X, poles[i].Z, PoleSepM, PoleSepM);
@@ -258,70 +227,57 @@ namespace Zombera.GodotSpike
             var span = new Vector2(b.X - a.X, b.Z - a.Z).Length();
             if (span < MinSpanM || span > MaxSpanM) { Skip("wire-span"); return; }
             if (IsInCarparkOverheadClearance((a.X + b.X) * 0.5f, (a.Z + b.Z) * 0.5f)) { Skip("carpark-underground-wire"); return; }
-            var armA = Crossarm(poles[ka].Yaw);
-            var armB = Crossarm(poles[kb].Yaw);
+            var armA = Crossarm(poles[ka].Yaw); var armB = Crossarm(poles[kb].Yaw);
             if (armA.Dot(armB) < 0f) armB = -armB;
             var cell = CellAt((a.X + b.X) * 0.5f, (a.Z + b.Z) * 0.5f);
             for (var c = -1; c <= 1; c++) AddCatenary(cell.WirePoints, a + armA * (c * CrossarmM), b + armB * (c * CrossarmM), span);
         }
 
-        // Wire height is kept relative to the viewer pole; the pole itself is re-seated on the rendered terrain.
         private Vector3 Attach(List<RawItem> poles, int k, float heightAbovePole) =>
             new(poles[k].X, _ground.Sample(poles[k].X, poles[k].Z) + heightAbovePole, poles[k].Z);
 
         private static Vector3 Crossarm(float yawDeg) => new(MathF.Cos(yawDeg * Deg), 0f, -MathF.Sin(yawDeg * Deg));
 
-        // shortcut: parabola sag max(0.35 m, 1.5% of span) stands in for a true catenary; fine at street distances.
         private static void AddCatenary(List<Vector3> pts, Vector3 a, Vector3 b, float span)
         {
-            var sag = MathF.Max(0.35f, span * 0.015f);
-            var prev = a;
+            float sag = MathF.Max(0.35f, span * 0.015f); var prev = a;
             for (var k = 1; k <= WireSubdiv; k++)
             {
-                var t = (float)k / WireSubdiv;
+                float t = (float)k / WireSubdiv;
                 var p = a.Lerp(b, t) - new Vector3(0f, sag * 4f * t * (1f - t), 0f);
-                pts.Add(prev);
-                pts.Add(p);
-                prev = p;
+                pts.Add(prev); pts.Add(p); prev = p;
             }
         }
 
-        // R28-A2: Whole-polyline 1400m urban road filter covering _focus, _carparkRect AND DensestCluster townAnchor!
-        // Uses TRUE road.profileY-aligned deckY (+0.22m) for boulevard double-yellow dividers, dashed lane lines,
-        // 3.3m/2.45m curbside parking bays, drainage gutters, weathered warm-grey concrete curbs & sidewalks (ZERO plank wear quads!).
         private void RenderUrbanRoadEdgeDetails(Vector2 townAnchor)
         {
             if (_scene?.Polylines == null || _ground == null) return;
-            const float maxDistM = 1400f;
-            float maxDist2 = maxDistM * maxDistM;
+            const float maxDist2 = 1400f * 1400f;
             bool hasCarpark = _carparkRect.Size.X > 0.1f;
             Vector2 cpCenter = hasCarpark ? _carparkRect.GetCenter() : _focus;
-
             var fogXf = new List<Transform3D>(4096); var fogCol = new List<Color>(4096);
             var curbXf = new List<Transform3D>(8192); var curbCol = new List<Color>(8192);
             var grateXf = new List<Transform3D>(2048); var grateCol = new List<Color>(2048);
             bool hasCrossing = TryLocateBoulevardCrossing(townAnchor, out var crossing);
             float carparkDriveU = _hasCarpark ? ChooseClearDrivewayCenterU() : 0f;
-
+            int culDeSacs = 0;
             for (var rIdx = 0; rIdx < _scene.Polylines.Count; rIdx++)
             {
                 var road = _scene.Polylines[rIdx];
                 if (road == null || road.isDirtTrack || road.pointsXZ == null || road.pointsXZ.Count < 2) continue;
                 float hw = road.widthMeters > 0f ? road.widthMeters * 0.5f : 3.5f;
-                if (hw < 2.6f) continue;
-
+                if (hw < 2.6f || !IsPolylineWithinUrbanRange(road, _focus, cpCenter, hasCarpark, townAnchor, maxDist2)) continue;
                 var pts = road.pointsXZ;
-                if (!IsPolylineWithinUrbanRange(road, _focus, cpCenter, hasCarpark, townAnchor, maxDist2)) continue;
                 bool hasProf = road.profileY != null && road.profileY.Count == pts.Count;
-
                 float accumDist = 0f;
                 for (var s = 0; s + 1 < pts.Count; s++)
                 {
                     var a = pts[s]; var b = pts[s + 1];
                     float pY0 = hasProf ? road.profileY[s] : float.MinValue, pY1 = hasProf ? road.profileY[s + 1] : float.MinValue;
-                    var rA = SmoothRoadRight(road, s); var rB = SmoothRoadRight(road, s + 1);
-                    EmitRoadEdgeSegment(road, a.x, a.y, b.x, b.y, pY0, pY1, rA, rB, hw, townAnchor, hasCrossing, in crossing, carparkDriveU, ref accumDist, fogXf, fogCol, curbXf, curbCol, grateXf, grateCol);
+                    EmitRoadEdgeSegment(road, a.x, a.y, b.x, b.y, pY0, pY1, SmoothRoadRight(road, s), SmoothRoadRight(road, s + 1), hw, townAnchor, hasCrossing, in crossing, carparkDriveU, ref accumDist, fogXf, fogCol, curbXf, curbCol, grateXf, grateCol);
                 }
+                if (TryEmitCulDeSacEnd(road, 0, 1, hw, hasProf ? road.profileY[0] : float.MinValue, townAnchor, fogXf, fogCol, curbXf, curbCol)) culDeSacs++;
+                if (TryEmitCulDeSacEnd(road, pts.Count - 1, pts.Count - 2, hw, hasProf ? road.profileY[^1] : float.MinValue, townAnchor, fogXf, fogCol, curbXf, curbCol)) culDeSacs++;
             }
             if (hasCrossing) EmitStorefrontBoulevardCrossing(in crossing, fogXf, fogCol, curbXf, curbCol, grateXf, grateCol);
             if (_hasCarpark) EmitCarparkDroppedKerbApron(carparkDriveU, curbXf, curbCol, fogXf, fogCol);
@@ -329,55 +285,99 @@ namespace Zombera.GodotSpike
             if (fogXf.Count > 0) AddColoredPool("RoadEdgeFogLines", fogXf, fogCol, rough: 0.78f);
             if (curbXf.Count > 0) AddColoredPool("RoadCurbsAndGutters", curbXf, curbCol, rough: 0.90f);
             if (grateXf.Count > 0) AddColoredPool("RoadStormDrainGrates", grateXf, grateCol, rough: 0.42f, metal: 0.62f);
-            GD.Print($"[ROAD_DETAIL] fogLines={fogXf.Count} curbsGutters={curbXf.Count} grates={grateXf.Count}");
+            GD.Print($"[ROAD_DETAIL] fogLines={fogXf.Count} curbsGutters={curbXf.Count} grates={grateXf.Count} culDeSacs={culDeSacs}");
+        }
+
+        // R43-A2 (01 #1 MAJOR): Detects dead-end paved road stubs within 1200m of town and finishes them with a rounded
+        // CAD-tangent cul-de-sac asphalt turning bulb, continuous curved concrete curb/sidewalk return, and soft verge skirt!
+        private bool TryEmitCulDeSacEnd(
+            Zombera.World.Roads.RoadPolyline selfRoad, int endIdx, int prevIdx, float hw, float profY, Vector2 townAnchor,
+            List<Transform3D> fogXf, List<Color> fogCol, List<Transform3D> curbXf, List<Color> curbCol)
+        {
+            var e = selfRoad.pointsXZ[endIdx]; var p = selfRoad.pointsXZ[prevIdx];
+            float d2 = (e.x - townAnchor.X) * (e.x - townAnchor.X) + (e.y - townAnchor.Y) * (e.y - townAnchor.Y);
+            if (d2 > 1200f * 1200f || !IsDeadEndRoadPoint(selfRoad, e.x, e.y, hw)) return false;
+            float ox = e.x - p.x, oz = e.y - p.y, ol = MathF.Sqrt(ox * ox + oz * oz);
+            if (ol < 0.2f) return false;
+            ox /= ol; oz /= ol;
+            var outV = new Vector3(ox, 0f, oz); var rV = new Vector3(oz, 0f, -ox);
+            float bulbR = MathF.Max(hw + 2.4f, 5.8f), halfSpan = MathF.PI - MathF.Asin(Math.Clamp(hw / bulbR, 0.25f, 0.92f));
+            float cx = e.x + ox * (bulbR * 0.45f), cz = e.y + oz * (bulbR * 0.45f);
+            float baseG = _ground.Sample(e.x, e.y), deckY = (profY > -1e8f ? Mathf.Max(baseG, profY) : baseG) + 0.215f;
+            bool isTownCore = hw >= 3.2f && d2 <= 420f * 420f;
+            var colAsph = new Color(0.22f, 0.225f, 0.24f); var colCurb = new Color(0.53f, 0.52f, 0.49f);
+            var colWalk = new Color(0.55f, 0.54f, 0.51f); var colVerge = new Color(0.35f, 0.37f, 0.25f);
+            const int segs = 14; float stepRad = (2f * halfSpan) / segs, chordK = stepRad * 1.15f;
+            for (var i = 0; i < segs; i++)
+            {
+                float a = -halfSpan + (i + 0.5f) * stepRad, sa = MathF.Sin(a), ca = MathF.Cos(a);
+                var rad = rV * sa + outV * ca; var tan = -rV * ca + outV * sa; // det(rad, Up, tan) = +1
+                float ax = cx + rad.X * (bulbR * 0.50f), az = cz + rad.Z * (bulbR * 0.50f), ag = _ground.Sample(ax, az), aTop = Mathf.Max(ag + 0.215f, deckY) + 0.008f;
+                curbXf.Add(RoadStrip(ax, (aTop + ag - 0.14f) * 0.5f, az, rad, Vector3.Up, tan, bulbR * 1.04f, aTop - (ag - 0.14f), bulbR * chordK)); curbCol.Add(colAsph);
+                float fx = cx + rad.X * (bulbR - 0.34f), fz = cz + rad.Z * (bulbR - 0.34f);
+                fogXf.Add(RoadStrip(fx, Mathf.Max(_ground.Sample(fx, fz) + 0.215f, deckY) + 0.014f, fz, rad, Vector3.Up, tan, 0.14f, 0.012f, (bulbR - 0.34f) * chordK)); fogCol.Add(new Color(0.90f, 0.90f, 0.87f));
+                float kx = cx + rad.X * (bulbR + 0.18f), kz = cz + rad.Z * (bulbR + 0.18f);
+                if (_fields != null && _fields.InsideBuilding(kx, kz, 0.25f)) continue;
+                float kg = _ground.Sample(kx, kz), cTop = Mathf.Max(kg + 0.40f, deckY + 0.18f);
+                curbXf.Add(RoadStrip(kx, (cTop + kg - 0.18f) * 0.5f, kz, rad, Vector3.Up, tan, 0.40f, cTop - (kg - 0.18f), (bulbR + 0.18f) * chordK)); curbCol.Add(colCurb);
+                if (isTownCore)
+                {
+                    float wx = cx + rad.X * (bulbR + 0.98f), wz = cz + rad.Z * (bulbR + 0.98f), wg = _ground.Sample(wx, wz), wTop = Mathf.Max(wg + 0.36f, cTop - 0.02f);
+                    if (_fields == null || !_fields.InsideBuilding(wx, wz, 0.25f)) { curbXf.Add(RoadStrip(wx, (wTop + wg - 0.18f) * 0.5f, wz, rad, Vector3.Up, tan, 1.32f, wTop - (wg - 0.18f), (bulbR + 0.98f) * chordK)); curbCol.Add(colWalk); }
+                }
+                float vr = isTownCore ? bulbR + 2.08f : bulbR + 0.82f, vx = cx + rad.X * vr, vz = cz + rad.Z * vr, vg = _ground.Sample(vx, vz), vTop = Mathf.Max(vg + 0.12f, deckY - 0.04f);
+                if (_fields == null || !_fields.InsideBuilding(vx, vz, 0.25f)) { curbXf.Add(RoadStrip(vx, (vTop + vg - 0.14f) * 0.5f, vz, rad, Vector3.Up, tan, 0.96f, vTop - (vg - 0.14f), vr * chordK)); curbCol.Add(colVerge); }
+            }
+            return true;
+        }
+
+        private bool IsDeadEndRoadPoint(Zombera.World.Roads.RoadPolyline selfRoad, float x, float z, float hw)
+        {
+            var near = _scene.QueryPolylinesNear(x, z, hw + 12f);
+            if (near == null) return true;
+            for (var r = 0; r < near.Count; r++)
+            {
+                var other = near[r];
+                if (other == null || other == selfRoad || other.isDirtTrack || other.pointsXZ == null || other.pointsXZ.Count < 2) continue;
+                float pad = hw + (other.widthMeters > 0f ? other.widthMeters * 0.5f : 3.5f) + 4.5f, pad2 = pad * pad;
+                var pts = other.pointsXZ;
+                for (var i = 0; i + 1 < pts.Count; i++)
+                {
+                    float sx = pts[i + 1].x - pts[i].x, sz = pts[i + 1].y - pts[i].y, l2 = sx * sx + sz * sz;
+                    float t = l2 > 1e-4f ? Math.Clamp(((x - pts[i].x) * sx + (z - pts[i].y) * sz) / l2, 0f, 1f) : 0f;
+                    float dx = x - (pts[i].x + sx * t), dz = z - (pts[i].y + sz * t);
+                    if (dx * dx + dz * dz <= pad2) return false;
+                }
+            }
+            return true;
         }
 
         private static Vector2 SmoothRoadRight(Zombera.World.Roads.RoadPolyline road, int idx)
         {
-            var pts = road.pointsXZ;
-            Vector2 n0 = Vector2.Zero, n1 = Vector2.Zero;
+            var pts = road.pointsXZ; Vector2 n0 = Vector2.Zero, n1 = Vector2.Zero;
             if (idx > 0) { var d = new Vector2(pts[idx].x - pts[idx - 1].x, pts[idx].y - pts[idx - 1].y); if (d.LengthSquared() > 0.01f) { d = d.Normalized(); n0 = new Vector2(d.Y, -d.X); } }
             if (idx + 1 < pts.Count) { var d = new Vector2(pts[idx + 1].x - pts[idx].x, pts[idx + 1].y - pts[idx].y); if (d.LengthSquared() > 0.01f) { d = d.Normalized(); n1 = new Vector2(d.Y, -d.X); } }
-            if (n0 == Vector2.Zero) return n1;
-            if (n1 == Vector2.Zero) return n0;
-            var avg = n0 + n1;
-            return avg.LengthSquared() < 1e-4f ? n1 : avg.Normalized() / Math.Clamp(avg.Normalized().Dot(n1), 0.85f, 1.0f);
+            if (n0 == Vector2.Zero) return n1; if (n1 == Vector2.Zero) return n0;
+            var avg = n0 + n1; return avg.LengthSquared() < 1e-4f ? n1 : avg.Normalized() / Math.Clamp(avg.Normalized().Dot(n1), 0.85f, 1.0f);
         }
 
         private void EmitRoadEdgeSegment(
             Zombera.World.Roads.RoadPolyline selfRoad, float ax, float az, float bx, float bz, float profY0, float profY1, Vector2 rA, Vector2 rB, float hw,
             Vector2 townAnchor, bool hasCrossing, in BoulevardCrossing crossing, float carparkDriveU, ref float accumDist,
-            List<Transform3D> fogXf, List<Color> fogCol, List<Transform3D> curbXf, List<Color> curbCol,
-            List<Transform3D> grateXf, List<Color> grateCol)
+            List<Transform3D> fogXf, List<Color> fogCol, List<Transform3D> curbXf, List<Color> curbCol, List<Transform3D> grateXf, List<Color> grateCol)
         {
             float dx = bx - ax, dz = bz - az, segLen = MathF.Sqrt(dx * dx + dz * dz);
             if (segLen < 0.8f) return;
-            float rx = dz / segLen, rz = -dx / segLen;
-            float stepTarget = _hasCarpark && IsSegNearCarparkMouth(ax, az, bx, bz, carparkDriveU) ? 0.85f : 3.4f;
-            int steps = Math.Max(1, (int)MathF.Ceiling(segLen / stepTarget));
-            float stepLen = segLen / steps;
-            bool hasProf = profY0 > -1e8f && profY1 > -1e8f;
-
+            float rx = dz / segLen, rz = -dx / segLen, stepTarget = _hasCarpark && IsSegNearCarparkMouth(ax, az, bx, bz, carparkDriveU) ? 0.85f : 3.4f;
+            int steps = Math.Max(1, (int)MathF.Ceiling(segLen / stepTarget)); float stepLen = segLen / steps; bool hasProf = profY0 > -1e8f && profY1 > -1e8f;
             for (var k = 0; k < steps; k++)
             {
-                float tA = (float)k / steps, tB = (k + 1f) / steps;
-                float x0 = ax + dx * tA, z0 = az + dz * tA, x1 = ax + dx * tB, z1 = az + dz * tB;
-                float cx = (x0 + x1) * 0.5f, cz = (z0 + z1) * 0.5f;
+                float tA = (float)k / steps, tB = (k + 1f) / steps, x0 = ax + dx * tA, z0 = az + dz * tA, x1 = ax + dx * tB, z1 = az + dz * tB, cx = (x0 + x1) * 0.5f, cz = (z0 + z1) * 0.5f;
                 if (IsInsideIntersectingRoad(selfRoad, cx, cz)) { accumDist += stepLen; continue; }
-
-                float g0 = _ground.Sample(x0, z0), g1 = _ground.Sample(x1, z1);
-                float y0 = hasProf ? Mathf.Max(g0, Mathf.Lerp(profY0, profY1, tA)) : g0;
-                float y1 = hasProf ? Mathf.Max(g1, Mathf.Lerp(profY0, profY1, tB)) : g1;
-                var fwd3D = new Vector3(x1 - x0, y1 - y0, z1 - z0);
-                float len3D = MathF.Max(0.1f, fwd3D.Length()); fwd3D /= len3D;
-                var rightVec = new Vector3(rx, 0f, rz);
-                var upVec = fwd3D.Cross(rightVec).Normalized();
-                float deckY = (y0 + y1) * 0.5f + 0.215f;
-                var r0 = rA.Lerp(rB, tA); var r1 = rA.Lerp(rB, tB);
-
-                EmitRoadStepDetails(
-                    selfRoad, x0, z0, y0, x1, z1, y1, cx, cz, deckY, rx, rz, r0, r1, rightVec, upVec, fwd3D, len3D, hw, townAnchor, hasCrossing, in crossing, carparkDriveU, k, accumDist, stepLen,
-                    fogXf, fogCol, curbXf, curbCol, grateXf, grateCol);
+                float g0 = _ground.Sample(x0, z0), g1 = _ground.Sample(x1, z1), y0 = hasProf ? Mathf.Max(g0, Mathf.Lerp(profY0, profY1, tA)) : g0, y1 = hasProf ? Mathf.Max(g1, Mathf.Lerp(profY0, profY1, tB)) : g1;
+                var fwd3D = new Vector3(x1 - x0, y1 - y0, z1 - z0); float len3D = MathF.Max(0.1f, fwd3D.Length()); fwd3D /= len3D;
+                var rightVec = new Vector3(rx, 0f, rz); var upVec = fwd3D.Cross(rightVec).Normalized();
+                EmitRoadStepDetails(selfRoad, x0, z0, y0, x1, z1, y1, cx, cz, (y0 + y1) * 0.5f + 0.215f, rx, rz, rA.Lerp(rB, tA), rA.Lerp(rB, tB), rightVec, upVec, fwd3D, len3D, hw, townAnchor, hasCrossing, in crossing, carparkDriveU, k, accumDist, stepLen, fogXf, fogCol, curbXf, curbCol, grateXf, grateCol);
                 accumDist += stepLen;
             }
         }
