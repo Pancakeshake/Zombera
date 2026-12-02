@@ -82,7 +82,8 @@ namespace Zombera.GodotSpike
             SyncSidewalkPropBoxes();
             PushFrameActorsOutsideObstacles(frame);
             StageMarketCloseupSurvivor(frame);
-            _characters.SyncAll(frame, terrain, _walkableSurface, _host?.WorldScene?.Buildings, timeSec, ExtraStressZombies, dt);
+            var playerCrouched = _host?.StealthAudio?.IsCrouched == true;
+            _characters.SyncAll(frame, terrain, _walkableSurface, _host?.WorldScene?.Buildings, timeSec, ExtraStressZombies, dt, playerCrouched, IsOneShotActionActive);
             TickOneShotActionProtection(dt);
             _vehicles.SyncCars(frame.Cars, terrain, _walkableSurface);
         }

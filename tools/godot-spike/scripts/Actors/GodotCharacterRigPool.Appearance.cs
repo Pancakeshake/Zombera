@@ -10,8 +10,11 @@ namespace Zombera.GodotSpike
 {
     public sealed partial class GodotCharacterRigPool
     {
+        private static readonly Color DefaultSkinTint = new(0.88f, 0.71f, 0.58f);
         private static readonly Color[] HairTints =
-            { new(0.12f, 0.10f, 0.09f), new(0.32f, 0.20f, 0.12f), new(0.68f, 0.56f, 0.34f), new(0.52f, 0.22f, 0.14f), new(0.56f, 0.58f, 0.62f) };
+            { new(0.14f, 0.10f, 0.08f), new(0.30f, 0.19f, 0.12f), new(0.56f, 0.44f, 0.26f), new(0.46f, 0.20f, 0.12f), new(0.18f, 0.16f, 0.15f) };
+        private static readonly Color[] NaturalSkinTints =
+            { new(0.90f, 0.75f, 0.64f), new(0.86f, 0.69f, 0.56f), new(0.79f, 0.62f, 0.48f), new(0.69f, 0.50f, 0.37f), new(0.49f, 0.34f, 0.24f) };
 
         private CharacterAppearanceProfile _activeProfile = new();
         private AnimationLibrary _femaleCombatLibrary;
@@ -80,51 +83,72 @@ namespace Zombera.GodotSpike
             ApplyExplicitProfileTints(_activeProfile);
         }
 
-        private void ApplyPlayerOutfitPolish(GodotSurvivorDraft draft)
+        private void ApplyPlayerOutfitPolish(GodotSurvivorDraft draft, Node3D rootOverride = null)
         {
             if (_playerSkeleton == null) return;
+            var target = rootOverride ?? _playerRoot;
             var isFemale = draft?.IsFemale ?? _playerIsFemale;
             GodotCharacterHairBuilder.EnsureUndershirtAttached(_playerSkeleton, _garments, isFemale, _playerGarments);
-            var hairIdx = draft != null ? Math.Abs(draft.HairTintIdx) % HairTints.Length : 0;
-            var hairTint = HairTints[hairIdx];
+            var fallbackHair = HairTints[draft != null ? Math.Abs(draft.HairTintIdx) % HairTints.Length : 0];
+            var hairTint = !string.IsNullOrWhiteSpace(draft?.HairColorHex)
+                ? GodotCharacterCreatorBridge.ParseHexOrDefault(draft.HairColorHex, fallbackHair) : fallbackHair;
             GodotCharacterHairBuilder.AttachHairToSkeleton(_playerSkeleton, isFemale, hairTint, out _playerHairMat);
+            StyleNaturalHairMaterial(_playerHairMat, hairTint);
+            var skinTint = draft != null ? NaturalSkinTints[Math.Abs(draft.SkinTintIdx) % NaturalSkinTints.Length] : DefaultSkinTint;
+            TintBodySkinMeshes(target, skinTint);
+            ApplyRigShadowPolicy(target, castPrimaryShadow: true);
         }
 
         private void ApplyExplicitProfileTints(CharacterAppearanceProfile profile)
         {
             if (_playerRoot == null || profile == null) return;
-
             var clothTint = GodotCharacterCreatorBridge.ParseHexOrDefault(profile.ClothingTintHex, new Color(0.24f, 0.30f, 0.25f));
-            var skinTint = GodotCharacterCreatorBridge.ParseHexOrDefault(profile.SkinTintHex, new Color(0.88f, 0.71f, 0.58f));
-            var hairTint = GodotCharacterCreatorBridge.ParseHexOrDefault(profile.HairTintHex, new Color(0.12f, 0.10f, 0.09f));
-
+            var skinTint = GodotCharacterCreatorBridge.ParseHexOrDefault(profile.SkinTintHex, DefaultSkinTint);
+            var hairTint = GodotCharacterCreatorBridge.ParseHexOrDefault(profile.HairTintHex, HairTints[0]);
             TintChestGarments(_playerGarments, clothTint);
-            if (_playerHairMat != null) { _playerHairMat.SetShaderParameter("hair_color", hairTint); _playerHairMat.SetShaderParameter("tip_color", hairTint.Lerp(Colors.White, 0.18f)); }
+            StyleNaturalHairMaterial(_playerHairMat, hairTint);
             TintNamedGarments(_playerGarments, "G_Hair", hairTint, 0.65f);
             TintBodySkinMeshes(_playerRoot, skinTint);
+        }
+
+        private static void StyleNaturalHairMaterial(ShaderMaterial hairMat, Color hairTint)
+        {
+            if (hairMat == null) return;
+            hairMat.SetShaderParameter("hair_color", hairTint);
+            hairMat.SetShaderParameter("tip_color", hairTint.Lerp(new Color(0.32f, 0.24f, 0.18f), 0.20f));
+            hairMat.SetShaderParameter("spec_color", hairTint.Lerp(new Color(0.28f, 0.22f, 0.18f), 0.35f) * 0.26f);
+        }
+
+        private static void ApplyZombieBodyMaterial(Node3D root, ShaderMaterial zombieMat)
+        {
+            if (root == null) return;
+            var meshes = new List<MeshInstance3D>(8);
+            GodotGlbMeshExtractor.CollectAll(root, meshes);
+            for (var i = 0; i < meshes.Count; i++)
+                if (!meshes[i].Name.ToString().StartsWith("G_", StringComparison.OrdinalIgnoreCase))
+                    meshes[i].MaterialOverride = zombieMat;
         }
 
         private static void TintNamedGarments(List<MeshInstance3D> attached, string prefix, Color tint, float weight)
         {
             for (var i = 0; i < attached.Count; i++)
-            {
-                var mi = attached[i];
-                if (mi == null || !mi.Name.ToString().StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) continue;
-                TintFirstSurface(mi, tint, weight);
-            }
+                if (attached[i] != null && attached[i].Name.ToString().StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                    TintFirstSurface(attached[i], tint, weight);
         }
 
         private static void TintBodySkinMeshes(Node3D root, Color skinTint)
         {
+            if (root == null) return;
+            var hideMask = GodotCharacterHairBuilder.ComputeBodyHideMask(root);
             var meshes = new List<MeshInstance3D>(8);
             GodotGlbMeshExtractor.CollectAll(root, meshes);
             for (var i = 0; i < meshes.Count; i++)
             {
                 var mi = meshes[i];
                 var name = mi.Name.ToString();
-                if (name.StartsWith("G_", StringComparison.OrdinalIgnoreCase)) continue;
-                if (name.Equals("FallbackPlayer", StringComparison.OrdinalIgnoreCase)) continue;
-                var skinMat = GodotCharacterHairBuilder.TryMakeSkinMaterial(skinTint); if (skinMat != null) mi.MaterialOverride = skinMat; else TintFirstSurface(mi, skinTint, 0.25f);
+                if (name.StartsWith("G_", StringComparison.OrdinalIgnoreCase) || name.Equals("FallbackPlayer", StringComparison.OrdinalIgnoreCase)) continue;
+                mi.MaterialOverride = null;
+                GodotCharacterHairBuilder.ApplyBodySkin(mi, skinTint, hideMask);
             }
         }
 
@@ -267,22 +291,17 @@ namespace Zombera.GodotSpike
             for (var i = 0; i < node.GetChildCount(); i++) ApplyRigShadowPolicy(node.GetChild(i), castPrimaryShadow);
         }
 
-        private static bool IsMinorShadowSkipPart(string name) =>
-            name.Contains("Hand", StringComparison.OrdinalIgnoreCase)
-            || name.Contains("Foot", StringComparison.OrdinalIgnoreCase)
-            || name.Contains("Feet", StringComparison.OrdinalIgnoreCase)
-            || name.Contains("Eye", StringComparison.OrdinalIgnoreCase)
-            || name.Contains("Teeth", StringComparison.OrdinalIgnoreCase)
-            || name.Contains("Tongue", StringComparison.OrdinalIgnoreCase)
-            || name.Contains("Lash", StringComparison.OrdinalIgnoreCase)
-            || name.Contains("Brow", StringComparison.OrdinalIgnoreCase)
-            || name.Contains("Hair", StringComparison.OrdinalIgnoreCase)
-            || name.Contains("Beard", StringComparison.OrdinalIgnoreCase);
+        private static bool IsMinorShadowSkipPart(string n) =>
+            n.Contains("Hand", StringComparison.OrdinalIgnoreCase) || n.Contains("Foot", StringComparison.OrdinalIgnoreCase)
+            || n.Contains("Feet", StringComparison.OrdinalIgnoreCase) || n.Contains("Eye", StringComparison.OrdinalIgnoreCase)
+            || n.Contains("Teeth", StringComparison.OrdinalIgnoreCase) || n.Contains("Tongue", StringComparison.OrdinalIgnoreCase)
+            || n.Contains("Lash", StringComparison.OrdinalIgnoreCase) || n.Contains("Brow", StringComparison.OrdinalIgnoreCase)
+            || n.Contains("Hair", StringComparison.OrdinalIgnoreCase) || n.Contains("Beard", StringComparison.OrdinalIgnoreCase);
 
         private void ApplyTier0RoleOutfit(SkinnedSlot slot, int role, int key)
         {
             if (slot.Skeleton == null) return;
-            var variant = role == RoleZombie ? (Math.Abs(key) & 3) : -1;
+            var variant = role == RoleZombie ? (Math.Abs(key) & 3) : (Math.Abs(key) % HairTints.Length);
             if (slot.CurrentRole == role && slot.OutfitVariant == variant) return;
 
             StripGarmentChildren(slot.Skeleton);
@@ -295,11 +314,20 @@ namespace Zombera.GodotSpike
                 var table = slot.IsFemale ? Tier0FemaleZombieOutfits : Tier0MaleZombieOutfits;
                 _garments.AttachOutfit(slot.Skeleton, slot.IsFemale, table[variant], slot.SecondaryGarments);
                 TintChestGarments(slot.SecondaryGarments, Tier0ZombieShirtTints[variant]);
-                GodotCharacterHairBuilder.AttachHairToSkeleton(slot.Skeleton, slot.IsFemale, HairTints[variant % HairTints.Length].Darkened(0.22f), out _);
+                var zHair = HairTints[variant % HairTints.Length].Darkened(0.22f);
+                GodotCharacterHairBuilder.AttachHairToSkeleton(slot.Skeleton, slot.IsFemale, zHair, out var zHairMat);
+                StyleNaturalHairMaterial(zHairMat, zHair);
+                ApplyZombieBodyMaterial(slot.Root, _zombieBodyMat);
             }
             else
             {
                 _garments.AttachOutfit(slot.Skeleton, slot.IsFemale, Tier0Garments, slot.SecondaryGarments);
+                GodotCharacterHairBuilder.EnsureUndershirtAttached(slot.Skeleton, _garments, slot.IsFemale, slot.SecondaryGarments);
+                TintChestGarments(slot.SecondaryGarments, JacketTints[variant % JacketTints.Length]);
+                var hairTint = HairTints[variant % HairTints.Length];
+                GodotCharacterHairBuilder.AttachHairToSkeleton(slot.Skeleton, slot.IsFemale, hairTint, out var hairMat);
+                StyleNaturalHairMaterial(hairMat, hairTint);
+                TintBodySkinMeshes(slot.Root, NaturalSkinTints[(Math.Abs(key * 7) + (slot.IsFemale ? 1 : 0)) % NaturalSkinTints.Length]);
                 for (var i = 0; i < slot.SecondaryGarments.Count; i++)
                     if (slot.SecondaryGarments[i].Name.ToString().Contains("Backpack", StringComparison.OrdinalIgnoreCase))
                     { slot.BackpackMesh = slot.SecondaryGarments[i]; slot.BackpackMesh.Visible = role == RoleSquad; }
@@ -313,8 +341,9 @@ namespace Zombera.GodotSpike
         private float _prevPlayerX, _prevPlayerZ, _playerSmoothSpeed, _playerMoveHoldSec;
         private bool _hasPrevPlayerPos;
 
-        private void UpdatePlayerLocomotion(GameSimPlayerDto p, float dt)
+        private void UpdatePlayerLocomotion(GameSimPlayerDto p, float dt, bool playerCrouched, bool oneShotActionActive, out bool useProceduralCrouch)
         {
+            useProceduralCrouch = false;
             var rootPos = _playerRoot.GlobalPosition;
             var cdt = Math.Clamp(dt, 0.001f, 0.1f);
             var dispSpeed = 0f;
@@ -327,26 +356,22 @@ namespace Zombera.GodotSpike
             _prevPlayerX = rootPos.X; _prevPlayerZ = rootPos.Z; _hasPrevPlayerPos = true;
 
             var rawSpeed = p.Moving && p.Speed > 0.05f ? MathF.Max(p.Speed, dispSpeed) : dispSpeed;
-            if (rawSpeed > 0.25f)
-            {
-                _playerMoveHoldSec = 0.08f;
-                _playerSmoothSpeed = Mathf.Lerp(_playerSmoothSpeed, rawSpeed, 1f - MathF.Exp(-16f * cdt));
-            }
-            else if (!p.Moving && _playerAnim != null && _playerAnim.CurrentAnimation == "Idle")
-            {
-                _playerMoveHoldSec = 0f;
-                _playerSmoothSpeed = 0f;
-            }
-            else if (_playerMoveHoldSec > 0f)
-                _playerMoveHoldSec -= cdt;
-            else
-                _playerSmoothSpeed = Mathf.Lerp(_playerSmoothSpeed, 0f, 1f - MathF.Exp(-20f * cdt));
+            if (rawSpeed > 0.25f) { _playerMoveHoldSec = 0.08f; _playerSmoothSpeed = Mathf.Lerp(_playerSmoothSpeed, rawSpeed, 1f - MathF.Exp(-16f * cdt)); }
+            else if (!p.Moving && _playerAnim != null && _playerAnim.CurrentAnimation == "Idle") { _playerMoveHoldSec = 0f; _playerSmoothSpeed = 0f; }
+            else if (_playerMoveHoldSec > 0f) _playerMoveHoldSec -= cdt;
+            else _playerSmoothSpeed = Mathf.Lerp(_playerSmoothSpeed, 0f, 1f - MathF.Exp(-20f * cdt));
 
-            if (_playerAnim == null) return;
+            if (_playerAnim == null || oneShotActionActive) return;
             var spd = _playerSmoothSpeed;
+            if (playerCrouched)
+            {
+                var moving = spd >= 0.35f;
+                var crouchClip = GodotStealthAndAdaptiveAudioSystem.FindCrouchAnimClip(_playerAnim, moving);
+                if (!string.IsNullOrEmpty(crouchClip)) { PlayLocomotionClip(_playerAnim, crouchClip, ref _playerActiveClip, ref _playerLastDesiredClip, 0.14f, moving ? Math.Clamp(spd / 1.55f, 0.72f, 1.35f) : 1.0f); return; }
+                useProceduralCrouch = true;
+            }
             var desired = spd < 0.35f ? "Idle" : (spd < 3.2f ? "Walk" : (spd < 5.8f ? "Jog" : "Sprint"));
-            var speedScale = ComputeLocomotionSpeedScale(desired, spd);
-            PlayLocomotionClip(_playerAnim, desired, ref _playerActiveClip, ref _playerLastDesiredClip, 0.16f, speedScale);
+            PlayLocomotionClip(_playerAnim, desired, ref _playerActiveClip, ref _playerLastDesiredClip, 0.16f, ComputeLocomotionSpeedScale(desired, spd));
         }
 
         // R3-3 (#09): Aligns every moving Tier-0 civilian/squad/zombie dead-forward along world movement (dx, dz) using +Atan2(dx, dz).
@@ -412,7 +437,7 @@ namespace Zombera.GodotSpike
             return n.Contains("Idle", StringComparison.OrdinalIgnoreCase) || n.Contains("Walk", StringComparison.OrdinalIgnoreCase)
                 || n.Contains("Jog", StringComparison.OrdinalIgnoreCase) || n.Contains("Run", StringComparison.OrdinalIgnoreCase)
                 || n.Contains("Sprint", StringComparison.OrdinalIgnoreCase) || n.Contains("Strafe", StringComparison.OrdinalIgnoreCase)
-                || n.Contains("Zombie", StringComparison.OrdinalIgnoreCase);
+                || n.Contains("Crouch", StringComparison.OrdinalIgnoreCase) || n.Contains("Zombie", StringComparison.OrdinalIgnoreCase);
         }
 
         private static void ConfigureLocomotionLoops(AnimationPlayer anim)
@@ -420,18 +445,9 @@ namespace Zombera.GodotSpike
             if (anim == null) return;
             var list = anim.GetAnimationList();
             for (var i = 0; i < list.Length; i++)
-            {
-                if (!IsLoopingLocomotionClip(list[i])) continue;
-                var a = anim.GetAnimation(list[i]);
-                if (a != null) a.LoopMode = Animation.LoopModeEnum.Linear;
-            }
+                if (IsLoopingLocomotionClip(list[i]) && anim.GetAnimation(list[i]) is { } a) a.LoopMode = Animation.LoopModeEnum.Linear;
         }
-
-        private static void PlayClipIfExists(AnimationPlayer anim, string clip, ref string activeClip, float blendSec)
-        {
-            var last = "";
-            PlayLocomotionClip(anim, clip, ref activeClip, ref last, blendSec, 1.0f);
-        }
+        private static void PlayClipIfExists(AnimationPlayer anim, string clip, ref string activeClip, float blendSec) { var last = ""; PlayLocomotionClip(anim, clip, ref activeClip, ref last, blendSec, 1.0f); }
 
         private static void PlayLocomotionClip(
             AnimationPlayer anim, string desired, ref string activeClip, ref string lastDesired, float blendSec, float speedScale)
@@ -462,13 +478,10 @@ namespace Zombera.GodotSpike
 
         private static string FirstExistingClip(AnimationPlayer anim, string a, string b) =>
             anim.HasAnimation(a) ? a : (anim.HasAnimation(b) ? b : "");
-
         private static string FirstExistingClip(AnimationPlayer anim, string a, string b, string c) =>
             anim.HasAnimation(a) ? a : FirstExistingClip(anim, b, c);
-
         private static string FirstExistingClip(AnimationPlayer anim, string a, string b, string c, string d) =>
             anim.HasAnimation(a) ? a : FirstExistingClip(anim, b, c, d);
-
         private static string FirstExistingClip(AnimationPlayer anim, string a, string b, string c, string d, string e) =>
             anim.HasAnimation(a) ? a : FirstExistingClip(anim, b, c, d, e);
     }
