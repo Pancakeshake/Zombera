@@ -299,20 +299,22 @@ function Invoke-VideoQaProbeSetup {
             Sync-CloseFollowCamera -Port $Port -X $mx -Z $mz -Yaw $camYaw -Pitch 20.0 -Dist 4.7 -PivotY 1.10
         }
         'firearm_aim_tracer_reload' {
-            # Stage strictly inside quiet sunlit grass lawn ($bs.x - 1.5, $bs.z — same spotless lawn as Probe 06!) + clear traffic (50m, 7s)!
+            # Stage strictly inside quiet sunlit grass lawn ($bs.x - 1.5, $bs.z) + clear traffic (50m, 7s) + confirmed teleport!
             $fx = [double]$Spec.Anchor.x - 1.5; $fz = [double]$Spec.Anchor.z
-            [void](Invoke-GodotQaResetOutbreak -Port $Port -Hour 12.5 -Weather 'clear' -WaitMs 150)
+            [void](Invoke-GodotQaResetOutbreak -Port $Port -Hour 12.5 -Weather 'clear' -WaitMs 260)
             [void](Invoke-GodotQaTrafficClear -Port $Port -X $fx -Z $fz -RadiusM 50.0 -SuppressSec 7.0)
-            [void](Invoke-GodotStagePlayer -Port $Port -X $fx -Z $fz -YawDeg 0.0 -CamYawDeg 322.0 -Mode 'rts' -Dist 3.65 -Pitch 10.5 -PivotY 1.28)
+            $lp = @{ X = $fx; Z = $fz }
+            for ($try = 0; $try -lt 3; $try++) {
+                [void](Invoke-GodotStagePlayer -Port $Port -X $fx -Z $fz -YawDeg 0.0 -CamYawDeg 322.0 -Mode 'rts' -Dist 3.65 -Pitch 10.5 -PivotY 1.28)
+                Start-Sleep -Milliseconds 180
+                $chk = Get-GodotLivePlayerPos -Port $Port -FallbackX $fx -FallbackZ $fz
+                $lp = $chk
+                if ([math]::Sqrt([math]::Pow($chk.X - $fx, 2) + [math]::Pow($chk.Z - $fz, 2)) -le 1.5) { break }
+            }
             [void](Invoke-GodotBridgeJson -Port $Port -Route '/playtest/action' -Method Post -Body @{ action = 'equip_weapon'; args = @{ itemId = 'weapon_glock' } } -Retries 1)
             Start-Sleep -Milliseconds 180
-            $chk = Get-GodotLivePlayerPos -Port $Port -FallbackX $fx -FallbackZ $fz
-            if ([math]::Sqrt([math]::Pow($chk.X - $fx, 2) + [math]::Pow($chk.Z - $fz, 2)) -gt 1.5) {
-                [void](Invoke-GodotStagePlayer -Port $Port -X $fx -Z $fz -YawDeg 0.0 -CamYawDeg 322.0 -Mode 'rts' -Dist 3.65 -Pitch 10.5 -PivotY 1.28)
-                Start-Sleep -Milliseconds 150
-            }
-            $ProbeState['sx'] = $fx; $ProbeState['sz'] = $fz
-            Sync-CloseFollowCamera -Port $Port -X $fx -Z $fz -Yaw 322.0 -Pitch 10.5 -Dist 3.65 -PivotY 1.28
+            $ProbeState['sx'] = [double]$lp.X; $ProbeState['sz'] = [double]$lp.Z
+            Sync-CloseFollowCamera -Port $Port -X ([double]$lp.X) -Z ([double]$lp.Z) -Yaw 322.0 -Pitch 10.5 -Dist 3.65 -PivotY 1.28
         }
         'combat_hit_ragdoll_gore' {
             # Clear passing boulevard traffic (60m, 7s) + strictly centered shooter/target midpoint at 5.0m!

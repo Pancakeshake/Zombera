@@ -158,26 +158,23 @@ function Invoke-VideoQaProbeStepExtra {
             # #1-#2: Intact exterior roof (full house uncropped); walk up lawn onto porch steps toward closed front door!
             [void](Invoke-GodotBridgeJson -Port $Port -Route '/playtest/action' -Method Post -Body @{ action = 'rts_move_order'; x = $a.porchX; z = $a.porchZ; order = 'MoveTo'; squadIdx = 0 } -Retries 1)
         } elseif ($StepIndex -eq 1) {
-            # #2-#3: Step onto doorstep -> hinged front door swings OPEN with roof intact, then trigger warm cutaway at porch threshold (~T=0.95s)!
+            # #2-#3: Step onto doorstep -> hinged front door swings OPEN with roof intact, then trigger warm cutaway at porch threshold!
             [void](Invoke-GodotBridgeJson -Port $Port -Route '/playtest/action' -Method Post -Body @{ action = 'rts_move_order'; x = $a.doorX; z = $a.doorZ; order = 'MoveTo'; squadIdx = 0 } -Retries 1)
-            Start-Sleep -Milliseconds 340
+            Start-Sleep -Milliseconds 180
             if ($hBld -ge 0) { [void](Invoke-GodotBridgeJson -Port $Port -Route '/qa/cutaway' -Method Post -Body @{ building = $hBld; floor = 0 } -Retries 1) }
             [void](Invoke-GodotBridgeJson -Port $Port -Route '/playtest/action' -Method Post -Body @{ action = 'rts_move_order'; x = $a.livingX; z = $a.livingZ; order = 'MoveTo'; squadIdx = 0 } -Retries 1)
         } elseif ($StepIndex -eq 2) {
-            # #4: Continue into furnished living room (100% seamless camera across #1-#9!)
-            [void](Invoke-GodotBridgeJson -Port $Port -Route '/playtest/action' -Method Post -Body @{ action = 'rts_move_order'; x = $a.livingX; z = $a.livingZ; order = 'MoveTo'; squadIdx = 0 } -Retries 1)
-        } elseif ($StepIndex -eq 3) {
-            # #5-#6: Deep furnished interior rooms + kitchen + live [E] cupboard/pantry prompts!
+            # #4-#5: Deep furnished interior rooms + kitchen + live [E] cupboard/pantry prompts!
             [void](Invoke-GodotBridgeJson -Port $Port -Route '/playtest/action' -Method Post -Body @{ action = 'rts_move_order'; x = $a.room2X; z = $a.room2Z; order = 'MoveTo'; squadIdx = 0 } -Retries 1)
-        } elseif ($StepIndex -eq 4) {
-            # #7: Walk cleanly back through furnished doorway onto front lawn while cutaway remains open!
+        } elseif ($StepIndex -eq 3) {
+            # #6-#7: Continue through kitchen/pantry then start clean walk back out onto front lawn!
             [void](Invoke-GodotBridgeJson -Port $Port -Route '/playtest/action' -Method Post -Body @{ action = 'rts_move_order'; x = $a.exitX; z = $a.exitZ; order = 'MoveTo'; squadIdx = 0 } -Retries 1)
         } else {
-            # #8-#9: Back on front lawn -> restore full intact exterior roof (floor=99 + 1.5s restore-hold) + 350ms settle so #9 is crisp!
+            # #8-#9: Back on front lawn -> restore full intact exterior roof (floor=99 + 1.5s restore-hold) well inside clip window!
             [void](Invoke-GodotBridgeJson -Port $Port -Route '/playtest/action' -Method Post -Body @{ action = 'rts_move_order'; x = $a.exitX; z = $a.exitZ; order = 'MoveTo'; squadIdx = 0 } -Retries 1)
             if ($hBld -ge 0) { [void](Invoke-GodotBridgeJson -Port $Port -Route '/qa/cutaway' -Method Post -Body @{ building = $hBld; floor = 99 } -Retries 1) }
             Sync-CloseFollowCamera -Port $Port -X $camX -Z $camZ -Yaw $camYaw -Pitch 38.0 -Dist 14.2 -PivotY 1.50
-            Start-Sleep -Milliseconds 350
+            Start-Sleep -Milliseconds 220
             return $true
         }
         Sync-CloseFollowCamera -Port $Port -X $camX -Z $camZ -Yaw $camYaw -Pitch 38.0 -Dist 14.2 -PivotY 1.50

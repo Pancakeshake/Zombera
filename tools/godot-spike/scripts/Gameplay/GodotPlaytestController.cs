@@ -206,7 +206,7 @@ namespace Zombera.GodotSpike
             _worldRenderer.ApplyDrivenPose(_driveCtrl);
             _worldRenderer.Update(dt);
             _rtsOverlay.Update(dt);
-            var hideOverlay = _main?.HideHud == true;
+            var hideOverlay = _main?.HideHud == true || _main?.IsQaHudHidden == true;
             _combatFeedback.SetHidden(hideOverlay);
             _combatFeedback.Update(dt);
             _squadVisuals.SyncGpsWaypointBeacon(_main?.Waypoints, SampleWalkableGroundY);

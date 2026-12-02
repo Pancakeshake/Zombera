@@ -165,7 +165,7 @@ public sealed partial class GodotStealthAndAdaptiveAudioSystem
         UpdateZombieAwareness(playerPos, dt);
         StepTransitionPulse(dt);
 
-        var suppressHud = hideHud || ShouldSuppressStealthHud();
+        var suppressHud = hideHud || (_host?.IsQaHudHidden == true) || ShouldSuppressStealthHud();
         var camYaw = _host?.CameraController?.YawRad ?? 0f;
         var allowVisuals = isPlaying && !suppressHud;
         var pulse01 = TransitionPulse01;
