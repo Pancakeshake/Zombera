@@ -148,6 +148,7 @@ namespace Zombera.GodotSpike
             var ejectDir = (right.LengthSquared() > 1e-4f ? right.Normalized() : Vector3.Right) - dirNorm * 0.25f;
             var groundY = SampleGroundY(muzzlePos.X, muzzlePos.Z);
             _vfx.SpawnShellCasing(exactMuzzle, ejectDir, p.Caliber, groundY);
+            ReactCivilians(exactMuzzle, dirNorm);
 
             var alerted = EmitAcousticImpulse(muzzlePos, p, injectNoise);
             return new BallisticsFireResult(true, spawned, false, false, false, p.NoiseRadiusM, alerted, coneDeg);
@@ -187,6 +188,7 @@ namespace Zombera.GodotSpike
                 if (unarmed || melee)
                 {
                     _vfx.Update(stepDt, 1.2f, melee ? "MELEE" : "", -1, 0, 0, false, 0f, false, false);
+                    _vfx.HideAimSight();
                     return;
                 }
                 var tag = ResolveFirearmShortTag(wName, slot.Profile.ShortTag);
@@ -194,12 +196,14 @@ namespace Zombera.GodotSpike
                     stepDt, CurrentConeHalfAngleDeg, tag,
                     ov.MagRounds, ov.MagCapacity, ov.ReserveRounds,
                     slot.Reload.IsReloading, slot.Reload.Progress01(_clockSec), slot.IsJammed, _dryFlashTimer > 0f);
+                DriveAimSight();
                 return;
             }
             _vfx.Update(
                 stepDt, CurrentConeHalfAngleDeg, slot.Profile.ShortTag,
                 slot.Magazine.Rounds, slot.Magazine.Capacity, slot.Magazine.Reserve,
                 slot.Reload.IsReloading, slot.Reload.Progress01(_clockSec), slot.IsJammed, _dryFlashTimer > 0f);
+            DriveAimSight();
         }
 
         private static bool IsLikelyMeleeWeaponName(string name)
