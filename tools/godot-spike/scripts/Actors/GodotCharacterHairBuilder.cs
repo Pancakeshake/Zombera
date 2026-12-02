@@ -180,11 +180,12 @@ namespace Zombera.GodotSpike
                 MathF.Min(hair.G + 0.10f, 0.78f),
                 MathF.Min(hair.B + 0.06f, 0.68f),
                 1f);
-            // Subdued warm satin specular sheen (never blinding white chrome helmet glare).
+            // Matte strand sheen — red-pen #212303 "NO shiny black helmet": halve the satin highlight
+            // so dark hair reads as hair, not a glossy cap.
             var spec = new Color(
-                Math.Clamp(hair.R * 0.35f + 0.12f, 0f, 0.38f),
-                Math.Clamp(hair.G * 0.35f + 0.10f, 0f, 0.38f),
-                Math.Clamp(hair.B * 0.35f + 0.08f, 0f, 0.38f),
+                Math.Clamp(hair.R * 0.18f + 0.05f, 0f, 0.16f),
+                Math.Clamp(hair.G * 0.18f + 0.045f, 0f, 0.16f),
+                Math.Clamp(hair.B * 0.18f + 0.04f, 0f, 0.16f),
                 1f);
             mat.SetShaderParameter("hair_color", hair);
             mat.SetShaderParameter("tip_color", hair.Lerp(warmTip, 0.35f));
@@ -222,7 +223,7 @@ namespace Zombera.GodotSpike
             };
             skeleton.AddChild(attach);
 
-            hairMaterial = TryMakeHairMaterial(hairTint); Material hairMat = hairMaterial != null ? (Material)hairMaterial : new StandardMaterial3D { AlbedoColor = hairTint.Lerp(new Color(0.12f, 0.08f, 0.06f), 0.3f), VertexColorUseAsAlbedo = true, Roughness = 0.84f, Metallic = 0.0f, MetallicSpecular = 0.16f, CullMode = BaseMaterial3D.CullModeEnum.Disabled };
+            hairMaterial = TryMakeHairMaterial(hairTint); Material hairMat = hairMaterial != null ? (Material)hairMaterial : new StandardMaterial3D { AlbedoColor = hairTint.Lerp(new Color(0.12f, 0.08f, 0.06f), 0.3f), VertexColorUseAsAlbedo = true, Roughness = 0.92f, Metallic = 0.0f, MetallicSpecular = 0.07f, CullMode = BaseMaterial3D.CullModeEnum.Disabled };
 
             var meshInst = new MeshInstance3D
             {
