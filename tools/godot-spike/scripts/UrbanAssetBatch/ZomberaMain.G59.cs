@@ -14,7 +14,7 @@ namespace Zombera.GodotSpike
 
         partial void InitParityG59()
         {
-            _urbanPacks.Initialize(_paths);
+            _urbanPacks.EnsureInitialized(_paths);
         }
 
         partial void TickParityG59(float dt) { }
