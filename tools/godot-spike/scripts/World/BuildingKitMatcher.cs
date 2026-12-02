@@ -84,9 +84,17 @@ namespace Zombera.GodotSpike
             return WallTints[Math.Clamp(tintIdx, 0, WallTints.Length - 1)];
         }
 
-        public static bool IsGabledKitName(string name)
+        public static bool IsFlatCourtyardHouseKit(string name)
         {
             if (string.IsNullOrEmpty(name)) return false;
+            return name.Equals("house-courtyard", StringComparison.OrdinalIgnoreCase)
+                || name.Equals("house-corner-courts", StringComparison.OrdinalIgnoreCase)
+                || name.Contains("courtyard", StringComparison.OrdinalIgnoreCase);
+        }
+
+        public static bool IsGabledKitName(string name)
+        {
+            if (string.IsNullOrEmpty(name) || IsFlatCourtyardHouseKit(name)) return false;
             return name.StartsWith("house-", StringComparison.OrdinalIgnoreCase)
                 || name.StartsWith("townhouse-", StringComparison.OrdinalIgnoreCase)
                 || name.StartsWith("semi-detached", StringComparison.OrdinalIgnoreCase)
