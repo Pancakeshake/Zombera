@@ -55,6 +55,11 @@ void fragment() {
 	// Dual-direction wind capillary ripple: two fine cross-scrolls add micro crest chop to the normal.
 	vec2 cap = vec2(noise2(wp * 9.0 + vec2(t * 1.1, 0.0)) - 0.5, noise2(wp * 11.0 + vec2(0.0, -t * 0.9)) - 0.5);
 	n_world.xz += cap * 0.12 * distFade;
+	// S1-PASS11: analytic dual-directional Gerstner slope — exact d/dx,d/dz of the cross-wave sins for razor-sharp, speckle-free sun/moon sparkle (never dFdx/dFdy).
+	vec2 gslope = vec2(1.0, 0.0) * cos(dot(wp, vec2(1.0, 0.0)) * 0.14 + t * 0.55) * (0.16 * 0.14);
+	gslope += vec2(0.602, 0.799) * cos(dot(wp, vec2(0.602, 0.799)) * 0.09 + t * 0.73) * (0.20 * 0.09);
+	gslope += vec2(-0.454, 0.891) * cos(dot(wp, vec2(-0.454, 0.891)) * 0.19 + t * 0.41) * (0.12 * 0.19);
+	n_world.xz -= gslope * distFade;
 	n_world = normalize(n_world);
 	NORMAL = normalize((VIEW_MATRIX * vec4(n_world, 0.0)).xyz);
 	// Screen-depth thickness drives shoreline foam and absorption falloff.
@@ -69,6 +74,9 @@ void fragment() {
 	// Optical clarity gradient: sandy-teal bank shelf -> slate-emerald deep column.
 	col = mix(vec3(0.34, 0.46, 0.40), col, smoothstep(0.0, 0.10, deep));
 	col = mix(col, col * vec3(0.90, 1.06, 1.0), deep * 0.30);
+	// S1-PASS11: grazing-angle absorption — low view angles traverse a longer water column, deepening toward moody Atlantic slate-blue.
+	float graze = 1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0);
+	col = mix(col, deep_color * vec3(0.85, 1.0, 1.18), smoothstep(0.5, 1.0, graze) * deep * 0.35);
 	// Subsurface scattering: wave crests glow back the shallow tint.
 	float crest = smoothstep(0.55, 1.1, h);
 	col += shallow_color * crest * 0.35;
