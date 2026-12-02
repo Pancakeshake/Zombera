@@ -363,7 +363,8 @@ namespace Zombera.GodotSpike
                     if (placed >= 6) return;
                     float x = bx + c * (end * outD) - s * (lat * latW);
                     float z = bz + s * (end * outD) + c * (lat * latW);
-                    if (_fields.InsideBuilding(x, z, 1.8f) || _fields.RoadEdgeDist(x, z) < 1.8f) continue;
+                    if (_fields.InsideBuilding(x, z, 1.4f) || _fields.RoadEdgeDist(x, z) < 1.4f
+                    || _carparkRect.HasPoint(new Vector2(x, z))) continue;
                     EmitWildTree(x, z, proto, false, mature);
                     placed++;
                 }
