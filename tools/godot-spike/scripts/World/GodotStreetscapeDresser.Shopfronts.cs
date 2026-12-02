@@ -215,7 +215,7 @@ namespace Zombera.GodotSpike
         // door overlooking a side gap (no front sidewalk on this wall) so it never opens onto a bare wall cap.
         private void EmitSideServiceStoop(float cx, float gy, float cz, Vector3 wRight, Vector3 wOut, ShopfrontBuffers buf)
         {
-            if (_fields != null && _fields.InsideBuilding(cx + wOut.X * 0.5f, cz + wOut.Z * 0.5f, 0.9f)) return;
+            if (_fields != null && _fields.InsideBuilding(cx + wOut.X * 0.30f, cz + wOut.Z * 0.30f, 0.12f)) return;
             buf.Step.Add(WallBox(cx, gy, cz, wRight, wOut, 1.5f, 0.12f, 0.34f, 0.02f, 0.18f));
             buf.StepCol.Add(new Color(0.64f, 0.63f, 0.60f));
             AddTrim(buf, WallBox(cx, gy, cz, wRight, wOut, 1.42f, 0.05f, 0.05f, 1.02f, 0.28f), new Color(0.30f, 0.33f, 0.36f));
