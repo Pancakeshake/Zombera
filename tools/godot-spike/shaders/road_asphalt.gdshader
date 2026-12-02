@@ -101,13 +101,16 @@ void fragment() {
 		// Damp the coarse/med low-freq bands in dry too (05 #9): kills the coarse blue-grey fleck clusters at
 		// grazing angles, leaving subtle uniform fine aggregate. cK == 1.0 in Storm -> identity, bit-identical.
 		float aggS = mix(0.5, coarseAgg, cK) * 0.34 + mix(0.5, medAgg, cK) * 0.34 + fineGrit * 0.22 + sparkle * 0.10;
+		// dryK == 1 for dry & Overcast (rain_wetness <= 0.35), 0 for Storm (>= 0.65) -> Storm stays bit-identical.
+		// R43-C3 (05 #11): neutral charcoal tone, no bright blue-grey flecks, soft low-contrast broad mottle.
+		float dryK = 1.0 - smoothstep(0.35, 0.65, rain_wetness);
 		// Base asphalt tone + high-definition quartz/basalt mineral flecks at player close-up distance.
-		vec3 aspTone = srgb2lin(vec3(0.255, 0.260, 0.274));
+		vec3 aspTone = srgb2lin(mix(vec3(0.255, 0.260, 0.274), vec3(0.236, 0.236, 0.238), dryK));
 		vec3 asph = aspTone * (0.84 + 0.34 * aggS);
-		float lightFleck = smoothstep(0.78, 0.94, sparkle) * 0.16 * cK;
+		float lightFleck = smoothstep(0.78, 0.94, sparkle) * 0.16 * cK * (1.0 - dryK);
 		float darkPit = smoothstep(0.22, 0.06, fineGrit) * 0.14;
 		asph *= (1.0 + lightFleck - darkPit);
-		asph *= 0.92 + 0.16 * mottle;
+		asph *= 0.92 + mix(0.16, 0.04, dryK) * mottle;
 		asph = mix(asph, asph * 0.76, repairPatch);
 		asph = mix(asph, asph * 0.87, oilWear * 0.55 * cK);
 		// Dark bituminous tar-sealant seams along cracks
@@ -116,13 +119,11 @@ void fragment() {
 
 		// Per-grain roughness variation + worn tire polish + glossy tar seams -> tactile daylight surface read.
 		// Dry asphalt stays cleanly matte with a flat normal and low spec: ZERO blotchy grazing sky reflection.
-		// Dry asphalt locked clean & flat (05 #10): no roughness/spec mottle, flat normal, zero metallic.
-		float r = 0.97;
+		// Dry/Overcast asphalt (05 #11): soft broad low-contrast roughness 0.84..0.94, matte so no specular glint
+		// blobs survive at grazing foreground range. Storm reassigns r/s in the wet branch below, so these dry
+		// values never reach rain_wetness >= 0.65 (bit-identical Storm preserved).
+		float r = clamp(0.84 + 0.10 * mottle, 0.84, 0.94);
 		float s = 0.025;
-		// Grazing roughness AA (05 #9): lift roughness at grazing angles so no coarse blue-grey specular glint
-		// survives; Storm reassigns r below so this stays bit-identical when rain_wetness > 0.1.
-		float graze = pow(1.0 - max(dot(NORMAL, VIEW), 0.0), 2.0);
-		r = mix(r, 0.99, graze * 0.6);
 
 
 		if (rain_wetness > 0.1) {
