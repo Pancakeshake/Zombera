@@ -145,6 +145,9 @@ void fragment() {
 		float meadow3 = fbm_tile(u * 85.0 + 6.0, vec2(85.0));
 		grass = mix(grass, grass * vec3(1.10, 1.06, 0.80), smoothstep(0.52, 0.80, meadow12) * flatYard * 0.30); // warm dry clover flush
 		grass = mix(grass, grass_lush * 1.06, smoothstep(0.60, 0.85, meadow3) * flatYard * 0.18); // fine green clover speckle
+		// S1-PASS17: ultra-subtle warm dry-clover/sun-dappled tonal richness on sunlit meadow flats (+/-0.03 continuous fbm, zero speckle).
+		float cloverRich = (fbm_tile(u * 7.0 + 13.0, vec2(7.0)) - 0.5) * 0.06 * flatYard;
+		grass *= vec3(1.0 + cloverRich * 1.1, 1.0 + cloverRich, 1.0 + cloverRich * 0.7); // warm-biased drift, ~+/-0.03
 		grass = mix(grass, dirt_color * (0.9 + 0.2 * macro), smoothstep(0.04, 0.14, slope) * 0.40);
 		vec3 col = mix(grass, dirt_color * (0.85 + 0.3 * mid), height_blend(dirt_mask * 0.72, mid, macro, 0.25));
 		// Crisper cliff strata: a sharper second octave bands the triplanar rock.

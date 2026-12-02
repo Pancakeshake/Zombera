@@ -72,6 +72,8 @@ void fragment() {
 	vec2 g_wp = mod(v_wpos.xz, 256.0);
 	float g_refl = 0.5 + 0.5 * sin(g_wp.x * 0.30 + g_wp.y * 0.21 + v_wpos.y * 0.08);
 	vec3 g_sky = mix(vec3(0.10, 0.12, 0.16), vec3(0.55, 0.62, 0.74), g_refl);
+	// S1-PASS17: warm amber twilight sheen on the low (horizon) reflection band so golden-hour glazing reads cinematic.
+	g_sky += vec3(0.09, 0.045, -0.02) * (1.0 - g_refl);
 	float g_day = 1.0 - night_windows;
 	float g_dist = clamp(distance(CAMERA_POSITION_WORLD, v_wpos) / 40.0, 0.0, 1.0); vec3 g_albedo = g_interior + g_sky * g_fres * 0.42 * g_day * g_dist;
 	// S1-PASS4: deepen floor-to-ceiling recess contrast so mullions/recesses read dimensional (bayHash-varied, never repeating bars).
@@ -177,7 +179,7 @@ void fragment() {
 		float eave = smoothstep(5.0, 3.6, v_localY) * sloped_roof;
 		albedo = mix(albedo, albedo * vec3(1.05, 1.03, 0.93), eave * 0.5);
 		rough = mix(rough, min(rough + 0.12, 0.68), eave * 0.6);
-		float ridge = smoothstep(0.92, 1.0, v_up);        // ridge caps near the roof crest
+		float ridge = smoothstep(0.86, 1.0, v_up);        // S1-PASS17: wider band softens ridge-cap -> shingle-slope transition
 		float weather = hash31(vec3(floor(rmod * 2.0), 5.0));
 		albedo *= 1.0 - ridge * weather * 0.10 * sloped_roof;
 	}

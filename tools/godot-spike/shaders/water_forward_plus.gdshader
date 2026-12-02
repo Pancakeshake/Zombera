@@ -105,7 +105,8 @@ void fragment() {
 	float ca = sin(wp.x * 2.3 + t * 1.3) * sin(wp.y * 2.1 - t * 1.1) + noise2(wp * 3.0 + t * 0.6);
 	float caustic = pow(max(0.0, ca * 0.5 + 0.5), 3.0);
 	col += shallow_color * caustic * shelf * 0.40 * distFade;
-	float crest_foam = smoothstep(0.78, 1.05, h) * foam_n * 0.35 * distFade;
+	// S1-PASS17: softer wider smoothstep + foam_n^2 breakup = wispy natural crest lace, never hard white blobs.
+	float crest_foam = smoothstep(0.74, 1.08, h) * foam_n * foam_n * 0.30 * distFade;
 	float foam = clamp(shore_foam + crest_foam + rain * 0.25, 0.0, 1.0);
 	col = mix(col, foam_color, foam);
 	ALBEDO = col;
