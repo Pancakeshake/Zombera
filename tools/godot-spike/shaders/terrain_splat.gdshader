@@ -83,6 +83,8 @@ void fragment() {
 		float facet = smoothstep(0.35, 0.80, slope) * alp;
 		ridge_lit = clamp(mix(ridge_lit, ridge_lit * ridge_lit * (3.0 - 2.0 * ridge_lit), facet), 0.0, 1.0);
 		vec3 fcol = mix(far_forest, mix(far_shadow, far_sunlit, ridge_lit), alp);
+		// S1-PASS25: meadow->woodland tonal drift on distant hills (reuses macro fbm, zero new taps) so Probe 15 sunlit slopes read layered, not flat green.
+		fcol *= mix(vec3(0.95, 1.0, 0.92), vec3(1.05, 1.02, 0.96), macro);
 		vec3 cliff = mix(alpine_rock * 0.62, far_sunlit * 1.12, ridge_lit);
 		fcol = mix(fcol, rock_color, alp * macro * 0.18);
 		fcol = mix(fcol, cliff, facet * mix(0.35, 0.85, macro));

@@ -107,6 +107,7 @@ void fragment() {
 		rough = clamp(rough + (micro - 0.5) * 0.18, 0.2, 1.0);
 		float damp = 1.0 - smoothstep(0.0, 1.4, v_localY); // capillary rise from the ground contact line
 		albedo *= 1.0 - damp * 0.22;
+		albedo *= 1.0 - damp * damp * 0.08; // S1-PASS25: tighter damp foundation AO right at grade (zero new taps)
 		rough = mix(rough, min(rough + 0.08, 1.0), damp);
 		// S1-PASS16: lower stone-plinth masonry — smooth horizontal block-course mortar shading on the foundation
 		// base (v_localY<0.75, continuous sin/smoothstep, zero hash) so close-up house bases read as dressed stone.
@@ -141,7 +142,8 @@ void fragment() {
 		// S1-PASS11: facade sun-aspect micro-warmth -- sunlit aspects warmer ivory/ochre, shaded/north walls cooler slate (+/-3%, palette-safe).
 		vec3 aspV = normalize(vec3(v_wnorm.x, 0.0, v_wnorm.z) + vec3(0.0001, 0.0, 0.0));
 		float aspect = dot(aspV, vec3(0.6, 0.0, -0.8)) * 0.5 + 0.5;
-		albedo *= mix(vec3(0.97, 0.985, 1.02), vec3(1.03, 1.01, 0.97), aspect);
+		vec3 aspTint = mix(vec3(0.97, 0.985, 1.02), vec3(1.03, 1.01, 0.97), aspect);
+		albedo *= mix(vec3(1.0), aspTint, mix(0.7, 1.0, smoothstep(1.0, 3.5, v_localY))); // S1-PASS25: upper facade catches more warm sun / shaded side cooler; base stays neutral
 		// S1-PASS11: fascia/gutter contact weathering -- thin grimy drip band right along the roofline eave transition.
 		float fascia = smoothstep(4.4, 5.0, v_localY) * (0.65 + 0.35 * hash31(vec3(floor(wmod.x * 3.0), 7.0, 0.0)));
 		albedo *= 1.0 - fascia * 0.10;
