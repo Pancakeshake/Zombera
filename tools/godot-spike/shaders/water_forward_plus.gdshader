@@ -103,7 +103,8 @@ void fragment() {
 	// fading cleanly into deep water and off elevated creeks (coastal) so mountain streams stay clean, non-foamy.
 	float shelf = (1.0 - smoothstep(0.0, 0.25, deep)) * coastal;
 	float ca = sin(wp.x * 2.3 + t * 1.3) * sin(wp.y * 2.1 - t * 1.1) + noise2(wp * 3.0 + t * 0.6);
-	float caustic = pow(max(0.0, ca * 0.5 + 0.5), 3.0);
+	float cb = max(0.0, ca * 0.5 + 0.5);
+	float caustic = cb * cb * cb;
 	col += shallow_color * caustic * shelf * 0.40 * distFade;
 	// S1-PASS17: softer wider smoothstep + foam_n^2 breakup = wispy natural crest lace, never hard white blobs.
 	float crest_foam = smoothstep(0.74, 1.08, h) * foam_n * foam_n * 0.30 * distFade;
@@ -111,8 +112,8 @@ void fragment() {
 	col = mix(col, foam_color, foam);
 	ALBEDO = col;
 	// S1-PASS5: broad drifting wind-gust patches ruffle calm vs breeze-ruffled bands (slow low-freq scroll, wrapped mod 256).
-	float gust = noise2(mod(wp, 256.0) * 0.012 + vec2(t * 0.013, -t * 0.009)) * 0.6
-			   + noise2(mod(wp, 256.0) * 0.045 + vec2(-t * 0.021, t * 0.017)) * 0.4;
+	float gust = noise2(wp * 0.012 + vec2(t * 0.013, -t * 0.009)) * 0.6
+			   + noise2(wp * 0.045 + vec2(-t * 0.021, t * 0.017)) * 0.4;
 	// S1-PASS13: smooth 0.04..0.14 roughness band — calm glassy slicks break up into breezy wind-rippled patches.
 	float gustRough = (0.04 + smoothstep(0.35, 0.75, gust) * 0.10) * distFade;
 	ROUGHNESS = clamp(mix(0.14, 0.4, rain) + gustRough - fres * 0.1 - sparkle * 0.6 * distFade, 0.02, 0.9);

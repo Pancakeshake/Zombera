@@ -128,7 +128,8 @@ void fragment() {
 		// S1-PASS13: low-roughness mirror puddles only form once rain is solid (> 0.35); lighter wetting below.
 		float pud = puddle * smoothstep(0.35, 0.6, rain_wetness);
 		float damp = clamp(rain_wetness, 0.0, 1.0);
-		float fres = pow(1.0 - max(dot(NORMAL, VIEW), 0.0), 3.0);
+		float fb = 1.0 - max(dot(NORMAL, VIEW), 0.0);
+		float fres = fb * fb * fb;
 		// S1-PASS18: gentle low-freq variation so storm puddles don't read as one uniform grey sky-sheen film.
 		float sheenVar = pnoise(w * 0.25 + vec2(7.0, 13.0), 256.0);
 
