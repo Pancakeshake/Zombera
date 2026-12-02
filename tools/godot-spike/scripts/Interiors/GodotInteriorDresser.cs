@@ -24,6 +24,14 @@ namespace Zombera.GodotSpike
         private readonly List<GodotResolvedNpcSocket> _catalogSockets = new(32);
         private readonly List<GodotResolvedInteriorProp> _activeProps = new(96);
         private readonly List<GodotResolvedNpcSocket> _activeSockets = new(16);
+        // Cutaway re-entry cache: reuse the last building's resolved dressing instead of re-running the dresser.
+        private int _cutawayCacheIdx = -1;
+        private float _cutawayCacheW, _cutawayCacheD, _cutawayCacheStoreyH;
+        private Vector3 _cutawayCacheFloorOrigin;
+        private Vector2 _cutawayCacheCenterXZ;
+        private ulong _cutawayCacheCutId;
+        private readonly List<GodotResolvedInteriorProp> _cutawayCacheProps = new(96);
+        private readonly List<GodotResolvedNpcSocket> _cutawayCacheSockets = new(16);
         private readonly Dictionary<string, InteriorRectXZ[]> _roomRectBuffer = new(StringComparer.OrdinalIgnoreCase);
         private readonly List<InteriorRectXZ> _partRoomBuf = new(12);
         private readonly List<BuildingWallSegmentBuilder.LocalWallLine> _partLineBuf = new(16);
@@ -224,6 +232,20 @@ namespace Zombera.GodotSpike
             GD.Print($"[IndoorNpcs] ScheduleCheck={(npcTest.Pass ? "PASS" : "FAIL")} DayHouse={npcTest.DayHouseCount} NightHouse={npcTest.NightHouseCount} DayShop={npcTest.DayShopCount} NightShop={npcTest.NightShopCount} OutbreakCrouchOk={npcTest.OutbreakCrouchOk}");
         }
 
+        private bool CutawayCacheHit(int idx, float w, float d, Vector3 floorOrigin, float storeyH, Vector2 centerXZ, ulong cutId) =>
+            _cutawayCacheIdx == idx && _cutawayCacheW == w && _cutawayCacheD == d
+            && _cutawayCacheFloorOrigin == floorOrigin && _cutawayCacheStoreyH == storeyH
+            && _cutawayCacheCenterXZ == centerXZ && _cutawayCacheCutId == cutId;
+
+        private void StoreCutawayCache(int idx, float w, float d, Vector3 floorOrigin, float storeyH, Vector2 centerXZ, ulong cutId)
+        {
+            _cutawayCacheIdx = idx; _cutawayCacheW = w; _cutawayCacheD = d;
+            _cutawayCacheFloorOrigin = floorOrigin; _cutawayCacheStoreyH = storeyH;
+            _cutawayCacheCenterXZ = centerXZ; _cutawayCacheCutId = cutId;
+            _cutawayCacheProps.Clear(); _cutawayCacheProps.AddRange(_activeProps);
+            _cutawayCacheSockets.Clear(); _cutawayCacheSockets.AddRange(_activeSockets);
+        }
+
         private void RenderActiveBuildingCutaway(int buildingIdx, MeshInstance3D knownCutNode = null)
         {
             _activeProps.Clear(); _activeSockets.Clear();
@@ -237,7 +259,17 @@ namespace Zombera.GodotSpike
             if (_hasKitBounds) { w = Math.Clamp(_kitMaxX - _kitMinX, 4.5f, 24f); d = Math.Clamp(_kitMaxZ - _kitMinZ, 4.5f, 24f); }
             var floorOrigin = groundOrigin + new Vector3(0f, MathF.Max(FloorTopY, _activeFloorDeckRelY - 0.12f), 0f);
             var rects = BuildRoomRectsForBuilding(b, bp.BuildingId, w, d, out var centerXZ, out var storeyH);
-            _loader.ResolveBuilding(bp, buildingIdx, floorOrigin, yaw, storeyH, rects, centerXZ, _activeProps, _activeSockets);
+            var cutId = cut != null ? cut.GetInstanceId() : 0UL;
+            if (CutawayCacheHit(buildingIdx, w, d, floorOrigin, storeyH, centerXZ, cutId))
+            {
+                _activeProps.AddRange(_cutawayCacheProps);
+                _activeSockets.AddRange(_cutawayCacheSockets);
+            }
+            else
+            {
+                _loader.ResolveBuilding(bp, buildingIdx, floorOrigin, yaw, storeyH, rects, centerXZ, _activeProps, _activeSockets);
+                StoreCutawayCache(buildingIdx, w, d, floorOrigin, storeyH, centerXZ, cutId);
+            }
 
             _activeBuildingIsResidential = IsResidentialBuilding(bp.BuildingId, b.Use ?? b.Kind.ToString());
             BuildCutawayArchitecture(groundOrigin, yaw, w, d, rects, centerXZ, bp.BuildingId);

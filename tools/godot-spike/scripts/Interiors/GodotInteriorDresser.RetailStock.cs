@@ -256,16 +256,17 @@ namespace Zombera.GodotSpike
 
         private void EmitResidentialBookcase(ref int pCount, Basis basis, Vector3 pos, float sx, float sy, float sz, Vector3 local)
         {
-            var h = Math.Clamp(sy, 0.76f, 0.84f);
-            var d = MathF.Min(sz, 0.42f);
-            EmitOrientedSubBox(ref pCount, basis, pos, new Vector3(0f, h * 0.5f, -d * 0.44f), new Vector3(sx, h, 0.04f), WoodEspresso, local);
-            EmitOrientedSubBox(ref pCount, basis, pos, new Vector3(-sx * 0.47f, h * 0.5f, 0f), new Vector3(0.05f, h, d), WoodWalnut, local);
-            EmitOrientedSubBox(ref pCount, basis, pos, new Vector3(sx * 0.47f, h * 0.5f, 0f), new Vector3(0.05f, h, d), WoodWalnut, local);
-            EmitOrientedSubBox(ref pCount, basis, pos, new Vector3(0f, 0.24f, 0f), new Vector3(sx * 0.92f, 0.04f, d * 0.90f), WoodOak, local);
-            EmitOrientedSubBox(ref pCount, basis, pos, new Vector3(0f, h * 0.54f, 0f), new Vector3(sx * 0.92f, 0.04f, d * 0.90f), WoodOak, local);
-            EmitOrientedSubBox(ref pCount, basis, pos, new Vector3(0f, h - 0.02f, 0f), new Vector3(sx, 0.05f, d), WoodWalnut, local);
-            EmitOrientedSubBox(ref pCount, basis, pos, new Vector3(-sx * 0.18f, h * 0.56f + 0.11f, 0.02f), new Vector3(MathF.Min(0.28f, sx * 0.28f), 0.20f, d * 0.56f), StockCrimsonBox, local);
-            EmitOrientedSubBox(ref pCount, basis, pos, new Vector3(sx * 0.16f, h * 0.56f + 0.10f, 0.02f), new Vector3(MathF.Min(0.26f, sx * 0.26f), 0.18f, d * 0.54f), StockCobaltBox, local);
+            // Warm honey-oak residential sideboard/credenza: solid body, light trim, solid top, zero dark cubby grids.
+            var h = Math.Clamp(sy, 0.80f, 0.94f);
+            var d = MathF.Min(sz, 0.46f);
+            var honeyOak = new Color(0.64f, 0.46f, 0.28f);
+            var trim = new Color(0.82f, 0.70f, 0.52f);
+            EmitOrientedSubBox(ref pCount, basis, pos, new Vector3(0f, h * 0.5f, 0f), new Vector3(sx, h, d), honeyOak, local);
+            EmitOrientedSubBox(ref pCount, basis, pos, new Vector3(0f, h + 0.015f, 0f), new Vector3(sx + 0.05f, 0.03f, d + 0.04f), trim, local);
+            EmitOrientedSubBox(ref pCount, basis, pos, new Vector3(0f, 0.05f, 0f), new Vector3(sx * 0.98f, 0.08f, d * 0.96f), trim, local);
+            EmitOrientedSubBox(ref pCount, basis, pos, new Vector3(0f, h * 0.55f, d * 0.5f), new Vector3(0.02f, h * 0.84f, 0.015f), trim, local);
+            EmitOrientedSubBox(ref pCount, basis, pos, new Vector3(-sx * 0.25f, h * 0.55f, d * 0.5f + 0.01f), new Vector3(0.05f, 0.03f, 0.02f), trim, local);
+            EmitOrientedSubBox(ref pCount, basis, pos, new Vector3(sx * 0.25f, h * 0.55f, d * 0.5f + 0.01f), new Vector3(0.05f, 0.03f, 0.02f), trim, local);
         }
 
         private void EmitResidentialTableOrCounter(ref int pCount, Basis basis, Vector3 pos, float sx, float sy, float sz, Vector3 local)
