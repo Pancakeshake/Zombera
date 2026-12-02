@@ -18,11 +18,14 @@ namespace Zombera.GodotSpike
         private const float BodyCullRangeM = 750f;
         private const float TrimCullRangeM = 200f;
 
+        // Civilian traffic pool only — military vehicles (mil_*) are strictly gated behind AllowMilitaryEvents!
         private static readonly string[] CommonArchetypes =
         {
-            "svp_sedan1", "svp_car1", "svp_jeep1", "svp_microbus1", "svp_sportcar1",
-            "svp_truck1", "svp_specialcar1", "mil_car1", "mil_militarytruck1", "mil_landarmored1"
+            "svp_sedan1", "svp_car1", "svp_car2", "svp_jeep1", "svp_jeep2",
+            "svp_microbus1", "svp_microbus2", "svp_sportcar1", "svp_truck1", "svp_specialcar1"
         };
+
+        public bool AllowMilitaryEvents { get; set; }
 
         private sealed class VehicleArchetypePool
         {
@@ -46,7 +49,7 @@ namespace Zombera.GodotSpike
         private Node3D _root;
         private int _fallbackPoolIndex = -1;
 
-        private const float WheelRadius = 0.34f;
+        private const float WheelRadius = 0.26f;
         private const int WheelsPerCar = 4;
         private MultiMesh _wheelMm;
         private MultiMeshInstance3D _wheelInst;
@@ -121,7 +124,8 @@ namespace Zombera.GodotSpike
             for (var i = 0; i < carCount; i++)
             {
                 var c = cars[i];
-                var poolIdx = ResolvePoolIndex(c.Kind);
+                var kind = SanitizeTrafficKind(c.Kind, c.Id);
+                var poolIdx = ResolvePoolIndex(kind);
                 if (poolIdx < 0) continue;
 
                 var pool = _pools[poolIdx];
@@ -134,7 +138,7 @@ namespace Zombera.GodotSpike
                 pool.ActiveCount++;
 
                 _wheelAngleById.TryGetValue(c.Id, out var ang);
-                if (c.Speed > 0.25f)
+                if (c.Speed > 0.25f && !IsMilitaryKind(pool.Kind))
                 {
                     ang = (ang + c.Speed * dt / WheelRadius) % (MathF.PI * 2f);
                     _wheelAngleById[c.Id] = ang;
@@ -245,11 +249,16 @@ namespace Zombera.GodotSpike
 
         private void BuildWheelPool()
         {
+            var wheelMat = new StandardMaterial3D
+            {
+                AlbedoColor = new Color(0.08f, 0.085f, 0.09f).SrgbToLinear(),
+                Roughness = 0.88f,
+                Metallic = 0.05f
+            };
             var wheelMesh = new CylinderMesh
             {
-                TopRadius = WheelRadius, BottomRadius = WheelRadius, Height = 0.18f,
-                RadialSegments = 10, Rings = 1,
-                Material = new StandardMaterial3D { AlbedoColor = new Color(0.04f, 0.04f, 0.05f) }
+                TopRadius = WheelRadius, BottomRadius = WheelRadius, Height = 0.09f,
+                RadialSegments = 12, Rings = 1, Material = wheelMat
             };
             _wheelMm = new MultiMesh
             {
@@ -259,7 +268,7 @@ namespace Zombera.GodotSpike
             };
             _wheelInst = new MultiMeshInstance3D
             {
-                Name = "VehWheels", Multimesh = _wheelMm,
+                Name = "VehWheels", Multimesh = _wheelMm, MaterialOverride = wheelMat,
                 CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
                 VisibilityRangeEnd = TrimCullRangeM, Visible = false
             };
@@ -267,7 +276,7 @@ namespace Zombera.GodotSpike
             _lastSyncMs = Time.GetTicksMsec();
         }
 
-        // Rolls 4 wheels at the vehicle's lower corners, spinning about the car's right (axle) axis.
+        // Rolls 4 matte dark-rubber hub/tire discs snugly inside each vehicle's AABB wheel arches (det +1 right-handed basis!).
         private void PlaceWheels(Transform3D xform, VehicleArchetypePool pool, float angle, ref int wheelIdx)
         {
             var b = xform.Basis;
@@ -275,18 +284,33 @@ namespace Zombera.GodotSpike
             var c = MathF.Cos(angle); var s = MathF.Sin(angle);
             var rolledUp = up * c + fwd * s;
             var rolledFwd = fwd * c - up * s;
-            var wb = new Basis(rolledUp, right, rolledFwd); // cylinder Y-axis -> axle
-            var hw = pool.HalfWid * 0.82f; var hl = pool.HalfLen * 0.82f;
-            var baseY = xform.Origin.Y + WheelRadius;
+            var wheelR = Math.Clamp(pool.BoundsSize.Y * 0.21f, 0.22f, 0.29f);
+            var radScale = wheelR / WheelRadius;
+            var wb = new Basis(-rolledUp * radScale, right, rolledFwd * radScale); // det +1: (-up) x right = +fwd
+            var hw = Math.Clamp(pool.BoundsSize.X * 0.43f, 0.58f, 1.15f);
+            var hl = Math.Clamp(pool.BoundsSize.Z * 0.30f, 0.95f, 1.95f);
+            var yOff = up * (pool.BottomY + wheelR);
             for (var sx = -1; sx <= 1; sx += 2)
             for (var sz = -1; sz <= 1; sz += 2)
             {
                 if (wheelIdx >= _wheelMm.InstanceCount) return;
-                var pos = xform.Origin + right * (sx * hw) + fwd * (sz * hl);
-                pos.Y = baseY;
+                var pos = xform.Origin + yOff + right * (sx * hw) + fwd * (sz * hl);
                 _wheelMm.SetInstanceTransform(wheelIdx++, new Transform3D(wb, pos));
             }
         }
+
+        private string SanitizeTrafficKind(string kind, int carId) =>
+            !AllowMilitaryEvents && IsMilitaryKind(kind)
+                ? CommonArchetypes[Math.Abs(carId) % CommonArchetypes.Length]
+                : kind;
+
+        public static bool IsMilitaryKind(string kind) =>
+            !string.IsNullOrWhiteSpace(kind) && (
+                kind.StartsWith("mil_", StringComparison.OrdinalIgnoreCase)
+                || kind.Contains("tank", StringComparison.OrdinalIgnoreCase)
+                || kind.Contains("armored", StringComparison.OrdinalIgnoreCase)
+                || kind.Contains("apc", StringComparison.OrdinalIgnoreCase)
+                || kind.Contains("military", StringComparison.OrdinalIgnoreCase));
 
         private int FindFamilyFallback(string kind)
         {

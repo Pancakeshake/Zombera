@@ -38,6 +38,7 @@ namespace Zombera.GodotSpike
         private readonly Vector2[] _fgPos = new Vector2[MaxForegroundTracked];
         private readonly int[] _fgVar = new int[MaxForegroundTracked];
         private readonly List<WorldSimBuildingMeta> _nearbyBuildings = new(32);
+        private readonly Dictionary<int, (float X, float Z, float Yaw)> _prevActorFacing = new(192);
 
         private CrowdBatch _pedBatch;
         private CrowdBatch _squadBatch;
@@ -158,7 +159,7 @@ namespace Zombera.GodotSpike
                 surface?.TryNudgeOffElevatedPaint(terrain, _nearbyBuildings, null, 0, ref wx, ref wz, focusX, focusZ, 0f, 0.055f);
                 var dx = wx - focusX; var dz = wz - focusZ;
                 var nearClash = dx * dx + dz * dz < 26f * 26f;
-                var yaw = nearClash ? MathF.Atan2(dx, dz) + (Hash01(p.Id + 5) - 0.5f) * 0.65f : -p.Yaw;
+                var yaw = nearClash ? MathF.Atan2(dx, dz) + (Hash01(p.Id + 5) - 0.5f) * 0.65f : ResolveTier1FacingYaw(PackKey(rolePed, p.Id), wx, wz, p.Yaw);
                 var pedSpd = p.Speed > 0.15f ? p.Speed : (!p.Paused && !string.IsNullOrEmpty(p.Gait) && !p.Gait.Equals("Idle", StringComparison.OrdinalIgnoreCase) ? 1.35f : 0f);
                 var spd = nearClash ? MathF.Max(pedSpd, 2.3f) : pedSpd;
                 var scaleY = 0.93f + (Math.Abs(p.Id) % 7) * 0.022f;
@@ -184,7 +185,8 @@ namespace Zombera.GodotSpike
                 if (excluded.Contains(PackKey(roleSquad, s.Id))) continue;
                 var wx = s.X; var wz = s.Z;
                 TryPushOutsideBuildings(_nearbyBuildings, ref wx, ref wz, 1.8f, s.Id);
-                WriteInstance(buf, outIdx++, wx, s.Y, wz, -s.Yaw, s.Speed, s.Id, 1f, 1f, _humanBottomY, terrain, surface, timeSec, squadCol);
+                var yaw = ResolveTier1FacingYaw(PackKey(roleSquad, s.Id), wx, wz, s.Yaw);
+                WriteInstance(buf, outIdx++, wx, s.Y, wz, yaw, s.Speed, s.Id, 1f, 1f, _humanBottomY, terrain, surface, timeSec, squadCol);
             }
             FlushBatch(_squadBatch, outIdx);
             return outIdx;
@@ -234,7 +236,7 @@ namespace Zombera.GodotSpike
                     variant = PickNonRepeatingNearbyVariant(variant, wx, wz, fgCount, totalTarget < 100);
                     if (fgCount < MaxForegroundTracked) { _fgPos[fgCount] = new Vector2(wx, wz); _fgVar[fgCount] = variant; fgCount++; }
                 }
-                var yaw = nearClash ? MathF.Atan2(focusX - wx, focusZ - wz) + (Hash01(z.Id + 11) - 0.5f) * 0.88f : -z.Yaw;
+                var yaw = nearClash ? MathF.Atan2(focusX - wx, focusZ - wz) + (Hash01(z.Id + 11) - 0.5f) * 0.88f : z.Yaw;
                 var spd = nearClash ? MathF.Max(z.Speed, 1.55f + Hash01(z.Id * 37 + 5) * 1.65f) : z.Speed;
                 var chasing = nearClash || string.Equals(z.State, "chasing", StringComparison.OrdinalIgnoreCase);
                 var scaleY = 0.90f + Hash01(z.Id * 13 + 7) * 0.18f;
@@ -463,27 +465,32 @@ namespace Zombera.GodotSpike
 
         private static Color PickHordeZombieTint(int id, bool chasing)
         {
-            // Wide desaturated coat/jacket variety (cool slate-blue, charcoal, olive drab, muted rust, weathered khaki, deep forest).
-            var idx = (int)(HashU(id * 11 + 5) % 6u);
-            var baseCol = idx switch
+            var baseCol = (int)(HashU(id * 11 + 5) % 6u) switch
             {
-                0 => new Color(0.66f, 0.78f, 0.94f), // Cool slate-blue
-                1 => new Color(0.64f, 0.66f, 0.70f), // Dark charcoal
-                2 => new Color(0.74f, 0.84f, 0.68f), // Olive drab
-                3 => new Color(0.92f, 0.70f, 0.62f), // Muted rust
-                4 => new Color(0.90f, 0.84f, 0.68f), // Weathered khaki
-                _ => new Color(0.62f, 0.76f, 0.66f)  // Deep forest green
+                0 => new Color(0.66f, 0.78f, 0.94f), 1 => new Color(0.64f, 0.66f, 0.70f), 2 => new Color(0.74f, 0.84f, 0.68f),
+                3 => new Color(0.92f, 0.70f, 0.62f), 4 => new Color(0.90f, 0.84f, 0.68f), _ => new Color(0.62f, 0.76f, 0.66f)
             };
             return chasing ? baseCol.Lerp(new Color(0.92f, 0.68f, 0.64f), 0.25f) : baseCol;
         }
 
-        private static Color PickCivilianTint(int id) =>
-            (Math.Abs(id) % 5) switch
+        private static Color PickCivilianTint(int id) => (Math.Abs(id) % 5) switch
+        {
+            0 => new Color(0.76f, 0.82f, 0.90f), 1 => new Color(0.88f, 0.76f, 0.66f),
+            2 => new Color(0.72f, 0.84f, 0.76f), 3 => new Color(0.82f, 0.72f, 0.76f), _ => new Color(0.74f, 0.76f, 0.78f)
+        };
+
+        private float ResolveTier1FacingYaw(int key, float x, float z, float simYaw)
+        {
+            if (_prevActorFacing.TryGetValue(key, out var prev))
             {
-                0 => new Color(0.76f, 0.82f, 0.90f), 1 => new Color(0.88f, 0.76f, 0.66f),
-                2 => new Color(0.72f, 0.84f, 0.76f), 3 => new Color(0.82f, 0.72f, 0.76f),
-                _ => new Color(0.74f, 0.76f, 0.78f)
-            };
+                float dx = x - prev.X, dz = z - prev.Z, dSq = dx * dx + dz * dz;
+                var target = dSq > 0.02f * 0.02f && dSq <= 4.0f * 4.0f ? MathF.Atan2(dx, dz) : simYaw;
+                var yaw = Mathf.LerpAngle(prev.Yaw, target, dSq > 0.02f * 0.02f ? 0.35f : 0.18f);
+                _prevActorFacing[key] = (x, z, yaw); return yaw;
+            }
+            if (_prevActorFacing.Count > 512) _prevActorFacing.Clear();
+            _prevActorFacing[key] = (x, z, simYaw); return simYaw;
+        }
 
         private static int PackKey(int role, int id) => (role << 24) | (id & 0x00FFFFFF);
     }

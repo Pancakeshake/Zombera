@@ -41,7 +41,7 @@ namespace Zombera.GodotSpike
             public MeshInstance3D BodyMesh, BackpackMesh;
             public bool IsFemale, UsedThisFrame, HasPrevPos;
             public int AssignedKey, CurrentRole, OutfitVariant = -2;
-            public float PrevX, PrevZ, SmoothSpeed, MoveHoldSec;
+            public float PrevX, PrevZ, SmoothSpeed, MoveHoldSec, VisualYaw;
             public string ActiveClip = "";
         }
 
@@ -423,10 +423,11 @@ namespace Zombera.GodotSpike
             surface?.TryNudgeOffElevatedPaint(terrain, _nearbyBuildings, _tier0PlacedXZ, _tier0PlacedCount, ref cx, ref cz, focusX, focusZ, SuppressTier0ForShowcase ? 6.6f : 0f, SuppressTier0ForShowcase ? 0.005f : 0.055f);
             if (_tier0PlacedCount < _tier0PlacedXZ.Length) _tier0PlacedXZ[_tier0PlacedCount++] = new Vector2(cx, cz);
             var y = SampleWalkableY(terrain, surface, cx, cz, cand.Y);
+            var visualYaw = ResolveTier0FacingYaw(slot, in cand, cx, cz, switched, dt);
             slot.Root.GlobalPosition = new Vector3(cx, y, cz);
-            slot.Root.Rotation = new Vector3(0f, -cand.Yaw, 0f);
+            slot.Root.Rotation = new Vector3(0f, visualYaw, 0f);
             slot.Root.Visible = true;
-            _tier1.AppendContactShadow(cx, y, cz, -cand.Yaw, 1.12f);
+            _tier1.AppendContactShadow(cx, y, cz, visualYaw, 1.12f);
             if (slot.CurrentRole != cand.Role || cand.Role == RoleZombie)
             {
                 ApplyTier0RoleOutfit(slot, cand.Role, cand.Key);

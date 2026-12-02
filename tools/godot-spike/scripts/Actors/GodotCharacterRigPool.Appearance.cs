@@ -226,7 +226,7 @@ namespace Zombera.GodotSpike
             {
                 GodotTier1CrowdPool.ComputeShowcaseExtraSlot(k, extraStressZombies, fx, fz, timeSec, _nearbyBuildings, out var id, out var wx, out var wz, out var yaw, out var spd);
                 var dSq = MathF.Min(DistSq(wx, wz, fx, fz), DistSq(wx, wz, cx, cz));
-                if (dSq <= Tier0RadiusSq) TryInsertCandidate(ref count, slotLimit, PackKey(RoleZombie, id), RoleZombie, dSq, (k & 1) == 1, wx, 0f, wz, -yaw, spd, (k & 3) == 0);
+                if (dSq <= Tier0RadiusSq) TryInsertCandidate(ref count, slotLimit, PackKey(RoleZombie, id), RoleZombie, dSq, (k & 1) == 1, wx, 0f, wz, yaw, spd, (k & 3) == 0);
             }
         }
 
@@ -345,6 +345,19 @@ namespace Zombera.GodotSpike
             var desired = spd < 0.35f ? "Idle" : (spd < 3.2f ? "Walk" : (spd < 5.8f ? "Jog" : "Sprint"));
             var speedScale = ComputeLocomotionSpeedScale(desired, spd);
             PlayLocomotionClip(_playerAnim, desired, ref _playerActiveClip, 0.16f, speedScale);
+        }
+
+        // R3-3 (#09): Aligns every moving Tier-0 civilian/squad/zombie dead-forward along world movement (dx, dz) using +Atan2(dx, dz).
+        private static float ResolveTier0FacingYaw(SkinnedSlot slot, in Tier0Candidate cand, float cx, float cz, bool switched, float dt)
+        {
+            if (switched || !slot.HasPrevPos) { slot.VisualYaw = cand.Yaw; return slot.VisualYaw; }
+            var cdt = Math.Clamp(dt, 0.001f, 0.1f);
+            var dx = cx - slot.PrevX; var dz = cz - slot.PrevZ;
+            var dSq = dx * dx + dz * dz;
+            var targetYaw = dSq > 0.02f * 0.02f && dSq <= 4.0f * 4.0f ? MathF.Atan2(dx, dz) : cand.Yaw;
+            var rate = dSq > 0.02f * 0.02f ? 14f : 8f;
+            slot.VisualYaw = Mathf.LerpAngle(slot.VisualYaw, targetYaw, 1f - MathF.Exp(-rate * cdt));
+            return slot.VisualYaw;
         }
 
         private void UpdateTier0SlotAnimation(SkinnedSlot slot, in Tier0Candidate cand, float cx, float cz, bool switched, float dt)
