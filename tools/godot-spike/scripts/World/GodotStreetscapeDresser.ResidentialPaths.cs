@@ -85,7 +85,7 @@ namespace Zombera.GodotSpike
 
         private void EmitPerimeterYardHedges(int lotKind, float cx, float cz, Vector3 wRight, Vector3 wOut, float wide, float halfD, float wallToRoad, float sideSign, float yardRearMax, List<Transform3D> curbXf, List<Color> curbCol)
         {
-            float lotHalfW = MathF.Min(wide * 0.5f + 2.3f, 9.10f), frontHedgeOut = MathF.Min(wallToRoad - 1.95f, 6.2f);
+            float lotHalfW = MathF.Min(wide * 0.5f + 2.3f, 9.10f), frontHedgeOut = MathF.Min(wallToRoad - 2.65f, 6.2f);
             float rearOut = -halfD * 2f - MathF.Min(2.20f, MathF.Max(0.25f, yardRearMax - 0.65f)), sA = sideSign * lotHalfW, sB = -sideSign * lotHalfW;
             if (lotKind == 0)
             {
@@ -225,7 +225,7 @@ namespace Zombera.GodotSpike
             {
                 float d2 = (gx - anchor.X) * (gx - anchor.X) + (gz - anchor.Y) * (gz - anchor.Y);
                 if (d2 < minR2 || d2 > maxR2 || _carparkRect.HasPoint(new Vector2(gx, gz))) continue;
-                if (_fields.RoadEdgeDist(gx, gz) < 4.5f || _fields.InsideBuilding(gx, gz, 12.0f) || FindNearestPavedRoad(gx, gz, 60f) is not { } r) continue;
+                if (IsOnRoadOrSidewalk(gx, gz, 4.2f) || _fields.InsideBuilding(gx, gz, 12.0f) || FindNearestPavedRoad(gx, gz, 60f) is not { } r) continue;
                 float rdx = r.X - gx, rdz = r.Z - gz, rLen = MathF.Sqrt(rdx * rdx + rdz * rdz), px = gx, pz = gz;
                 if (rLen < 1f) continue;
                 Vector3 wOut = new(rdx / rLen, 0f, rdz / rLen), wRight = new(wOut.Z, 0f, -wOut.X);
@@ -245,7 +245,7 @@ namespace Zombera.GodotSpike
             for (int d = 0; d < 4; d++)
             {
                 float s = (d & 1) == 0 ? 5.2f : -5.2f, nx = px + (d < 2 ? wRight.X : wOut.X) * s, nz = pz + (d < 2 ? wRight.Z : wOut.Z) * s;
-                if (_fields.RoadEdgeDist(nx, nz) >= 4.5f && !_fields.InsideBuilding(nx, nz, 12.0f) && !TouchesRealFence(fences, nx, nz, 3.2f)) { px = nx; pz = nz; return true; }
+                if (!IsOnRoadOrSidewalk(nx, nz, 4.2f) && !_fields.InsideBuilding(nx, nz, 12.0f) && !TouchesRealFence(fences, nx, nz, 3.2f)) { px = nx; pz = nz; return true; }
             }
             return false;
         }
@@ -371,13 +371,13 @@ namespace Zombera.GodotSpike
         {
             float cx = ox + wRight.X * lat + wOut.X * outDist, cz = oz + wRight.Z * lat + wOut.Z * outDist;
             if (TouchesRealFence(fences, cx, cz, MathF.Max(halfW, halfD) + 0.55f)) return false;
-            if (_fields == null) return true;
-            if (_fields.InsideBuilding(cx, cz, 1.85f) || _fields.RoadEdgeDist(cx, cz) < 1.85f) return false;
+            if (_fields != null && _fields.InsideBuilding(cx, cz, 1.85f)) return false;
+            if (IsOnRoadOrSidewalk(cx, cz, 2.0f)) return false;
             for (int sx = -1; sx <= 1; sx += 2)
             for (int sz = -1; sz <= 1; sz += 2)
             {
                 float px = cx + wRight.X * (sx * halfW) + wOut.X * (sz * halfD), pz = cz + wRight.Z * (sx * halfW) + wOut.Z * (sz * halfD);
-                if (_fields.InsideBuilding(px, pz, 0.75f) || _fields.RoadEdgeDist(px, pz) < 1.50f) return false;
+                if ((_fields != null && _fields.InsideBuilding(px, pz, 0.75f)) || IsOnRoadOrSidewalk(px, pz, 1.85f)) return false;
             }
             return true;
         }
@@ -395,7 +395,8 @@ namespace Zombera.GodotSpike
         // Rich tilled dark-loam kitchen garden / allotment with 3 or 4 lush raised vegetable beds (all det=+1, dual-axis tilted!).
         private bool EmitMultiBedKitchenGarden(float ox, float oz, Vector3 wRight, Vector3 wOut, float lat, float outDist, float plotW, float plotD, int bedCount, List<Transform3D> curbXf, List<Color> curbCol)
         {
-            float mx = ox + wRight.X * lat + wOut.X * outDist, mz = oz + wRight.Z * lat + wOut.Z * outDist;
+            float mx = ox + wRight.X * lat + wOut.X * outDist, mz = oz + wRight.Z * lat + wOut.Z * outDist, hw = plotW * 0.5f, hd = plotD * 0.5f;
+            if (IsOnRoadOrSidewalk(mx, mz, 1.95f) || !IsSegmentClearOfRoads(mx - wRight.X * hw, mz - wRight.Z * hw, mx + wRight.X * hw, mz + wRight.Z * hw, 1.85f) || !IsSegmentClearOfRoads(mx - wOut.X * hd, mz - wOut.Z * hd, mx + wOut.X * hd, mz + wOut.Z * hd, 1.85f)) return false;
             if (!BuildTiltedYardFrame(mx, mz, wRight, wOut, plotW, plotD, out var r3, out var u3, out var f3, out float topBase)) return false;
             curbXf.Add(RoadStrip(mx, topBase - 0.32f, mz, r3, u3, f3, plotW + 0.40f, 0.90f, plotD + 0.40f)); curbCol.Add(GardenBorder);
             curbXf.Add(RoadStrip(mx, topBase + 0.14f, mz, r3, u3, f3, plotW, 0.22f, plotD)); curbCol.Add(GardenSoil);
@@ -427,26 +428,22 @@ namespace Zombera.GodotSpike
             float gL = _ground.Sample(mx - wRight.X * hw, mz - wRight.Z * hw), gR = _ground.Sample(mx + wRight.X * hw, mz + wRight.Z * hw), gB = _ground.Sample(mx - wOut.X * hd, mz - wOut.Z * hd), gF = _ground.Sample(mx + wOut.X * hd, mz + wOut.Z * hd);
             fwd3D = new Vector3(wOut.X * (hd * 2f), gF - gB, wOut.Z * (hd * 2f)).Normalized();
             up3D = fwd3D.Cross(new Vector3(wRight.X * (hw * 2f), gR - gL, wRight.Z * (hw * 2f)).Normalized()).Normalized();
-            if (up3D.Y < 0f) up3D = -up3D;
-            right3D = up3D.Cross(fwd3D).Normalized();
-            topBase = MathF.Max(_ground.Sample(mx, mz), MathF.Max((gL + gR) * 0.5f, (gB + gF) * 0.5f)) + 0.16f;
-            return true;
+            if (up3D.Y < 0f) up3D = -up3D; right3D = up3D.Cross(fwd3D).Normalized();
+            topBase = MathF.Max(_ground.Sample(mx, mz), MathF.Max((gL + gR) * 0.5f, (gB + gF) * 0.5f)) + 0.16f; return true;
         }
-
         private void EmitClippedHedgeRun(float originX, float originZ, Vector3 wRight, Vector3 wOut, float lat0, float lat1, float out0, float out1, float thickM, float heightM, Color colA, Color colB, List<Transform3D> curbXf, List<Color> curbCol)
         {
             float ax = originX + wRight.X * lat0 + wOut.X * out0, az = originZ + wRight.Z * lat0 + wOut.Z * out0, dx = (originX + wRight.X * lat1 + wOut.X * out1) - ax, dz = (originZ + wRight.Z * lat1 + wOut.Z * out1) - az, totalLen = MathF.Sqrt(dx * dx + dz * dz);
             if (totalLen < 1.2f) return;
-            int segs = Math.Max(1, (int)MathF.Ceiling(totalLen / 2.6f));
+            int segs = Math.Max(1, (int)MathF.Ceiling(totalLen / 2.6f)); float roadPad = 1.85f + thickM * 0.5f;
             var side2 = new Vector3(dz / totalLen, 0f, -dx / totalLen);
             for (var k = 0; k < segs; k++)
             {
                 float t0 = k / (float)segs, t1 = (k + 1) / (float)segs, x0 = ax + dx * t0, z0 = az + dz * t0, x1 = ax + dx * t1, z1 = az + dz * t1, mx = (x0 + x1) * 0.5f, mz = (z0 + z1) * 0.5f;
-                if (_fields != null && (_fields.RoadEdgeDist(mx, mz) < 0.85f || _fields.InsideBuilding(mx, mz, 0.22f))) continue;
+                if (!IsSegmentClearOfRoads(x0, z0, x1, z1, roadPad) || InDriveway(mx, mz) || _carparkRect.HasPoint(new Vector2(mx, mz))) continue;
+                if (_fields != null && (_fields.InsideBuilding(mx, mz, 0.25f) || _fields.InsideBuilding(x0, z0, 0.15f) || _fields.InsideBuilding(x1, z1, 0.15f))) continue;
                 float g0 = _ground.Sample(x0, z0), g1 = _ground.Sample(x1, z1);
-                var fwd3 = new Vector3(x1 - x0, g1 - g0, z1 - z0);
-                float len3 = MathF.Max(0.2f, fwd3.Length());
-                fwd3 /= len3;
+                var fwd3 = new Vector3(x1 - x0, g1 - g0, z1 - z0); float len3 = MathF.Max(0.2f, fwd3.Length()); fwd3 /= len3;
                 curbXf.Add(RoadStrip(mx, (g0 + g1) * 0.5f + heightM * 0.5f - 0.22f, mz, side2, fwd3.Cross(side2).Normalized(), fwd3, thickM, heightM + 0.22f, len3 + 0.06f)); curbCol.Add((k & 1) == 0 ? colA : colB);
             }
         }
@@ -480,15 +477,16 @@ namespace Zombera.GodotSpike
             if (runLen < 0.4f) return;
             int steps = Math.Max(1, (int)MathF.Ceiling(runLen / 2.2f));
             float stepLen = runLen / steps, baseX = cx + wRight.X * lat, baseZ = cz + wRight.Z * lat, hw = widthM * 0.48f;
+            bool isScrub = colA == ScrubOlive || colA == ScrubMulch;
             for (var k = 0; k < steps; k++)
             {
                 float o0 = startOut + k * stepLen, o1 = o0 + stepLen, x0 = baseX + wOut.X * o0, z0 = baseZ + wOut.Z * o0, x1 = baseX + wOut.X * o1, z1 = baseZ + wOut.Z * o1, mx = (x0 + x1) * 0.5f, mz = (z0 + z1) * 0.5f;
                 if (!ignoreBuildingCheck && o0 > 0.35f && _fields != null && _fields.InsideBuilding(mx, mz, 0.15f)) break;
+                if (isScrub && !IsSegmentClearOfRoads(x0, z0, x1, z1, 1.90f)) continue;
                 float g0 = _ground.Sample(x0, z0), g1 = _ground.Sample(x1, z1), gL = _ground.Sample(mx - wRight.X * hw, mz - wRight.Z * hw), gR = _ground.Sample(mx + wRight.X * hw, mz + wRight.Z * hw);
                 var fwdRaw = new Vector3(x1 - x0, g1 - g0, z1 - z0);
                 float len3D = MathF.Max(0.1f, fwdRaw.Length()), topY = MathF.Max((g0 + g1) * 0.5f, (gL + gR) * 0.5f) + 0.14f;
-                var fwd3D = fwdRaw / len3D;
-                var upVec = fwd3D.Cross(new Vector3(wRight.X * (hw * 2f), gR - gL, wRight.Z * (hw * 2f)).Normalized()).Normalized();
+                var fwd3D = fwdRaw / len3D; var upVec = fwd3D.Cross(new Vector3(wRight.X * (hw * 2f), gR - gL, wRight.Z * (hw * 2f)).Normalized()).Normalized();
                 if (upVec.Y < 0f) upVec = -upVec;
                 curbXf.Add(RoadStrip(mx, topY - 0.34f, mz, upVec.Cross(fwd3D).Normalized(), upVec, fwd3D, widthM, 0.68f, len3D + 0.06f)); curbCol.Add((k & 1) == 0 ? colA : colB);
             }
