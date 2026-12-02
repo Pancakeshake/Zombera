@@ -46,8 +46,11 @@ void fragment() {
 	tint = mix(tint, crown_gum, smoothstep(0.6, 1.0, m));
 	vec3 bark = albedo.rgb * 0.55; // exposed trunks stay warm and dark, never chalk-white
 	vec3 c = mix(bark, tint, leaf);
-	c *= mix(0.55, 1.0, v_ao); // deepen crown undersides so canopies read as volume, not a flat silhouette
+	c *= mix(0.72, 1.06, v_ao); // deepen crown undersides so canopies read as volume, not a flat silhouette
 	c = mix(c, c * vec3(1.14, 1.08, 0.86), v_ao * leaf * 0.35); // warm sunlit upper crown vs cooler shaded underside
+	// S1-PASS3: subtle view-angle rim scatter so eye-level canopies read lush and sculpted, never flat.
+	float rim = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
+	c += tint * rim * leaf * 0.12;
 	ALBEDO = c;
 	ROUGHNESS = roughness;
 	// Thin leaf volumes: warm golden-green transmission keeps backlit crowns lush and volumetric, never pale mint.
