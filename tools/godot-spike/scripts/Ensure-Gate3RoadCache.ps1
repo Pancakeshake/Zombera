@@ -17,12 +17,22 @@ $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
 $changed = New-Object System.Collections.ArrayList
 $kitMeshCachePatched = $false
 $roadGeomFingerprintPatched = $false
+$roadHairpinCachePatched = $false
 
 $rel = 'tools/godot-spike/scripts/ZomberaSceneBuilder.cs'
 $full = Join-Path $WorktreeDir ($rel -replace '/', '\')
 if (Test-Path -LiteralPath $full) {
     $norm = ([System.IO.File]::ReadAllText($full)).Replace("`r`n", "`n")
     $orig = $norm
+    $hpOld = '            if (_hairpinConditionedScene != scene) { RoadHairpinFilletPass.Condition(scene); _hairpinConditionedScene = scene; }'
+    $hpNew = @(
+        '            var rdSw = System.Diagnostics.Stopwatch.StartNew(); long rdHairpinMs = 0;',
+        '            if (_hairpinConditionedScene != scene) { GodotRoadHairpinDiskCache.ConditionOrRestore(scene, typeof(RoadHairpinFilletPass), RoadHairpinFilletPass.Condition, out rdHairpinMs, out _); _hairpinConditionedScene = scene; }',
+        '            rdSw.Restart();'
+    ) -join "`n"
+    if ($norm -notmatch 'GodotRoadHairpinDiskCache' -and $norm.Contains($hpOld)) {
+        $norm = $norm.Replace($hpOld, $hpNew)
+    }
     $binAnchor = "            var bin = RoadMeshStreamBuilder.BuildBinary(scene, focus.X, focus.Y, radius, out var tris, out var juncs, out _);"
     $arrAnchor = "            var arrays = new Godot.Collections.Array();"
     if ($norm -notmatch 'GodotRoadMeshDiskCache' -and $norm.Contains($binAnchor) -and $norm.Contains($arrAnchor)) {
@@ -255,6 +265,13 @@ if (Test-Path -LiteralPath $full) {
     }
     $kitMeshCachePatched = ($norm -match 'WarmKitExteriorDiskCache') -and ($norm -match 'SaveKitExteriorDiskCache') -and ($norm -match 'kit-mesh-res')
     $roadGeomFingerprintPatched = ($norm -match 'ComputeRoadGeomOnlyFingerprint') -and ($norm -match 'ZRD1-GEOM-v3') -and ($norm -notmatch 'GodotRoadMeshDiskCache\.ComputeFingerprint')
+    if ($norm -match 'GodotRoadHairpinDiskCache' -and $norm -notmatch '\[ROAD_PROFILE\]') {
+        $norm = $norm.Replace("            var arrays = new Godot.Collections.Array();", "            var rdDataMs = rdSw.ElapsedMilliseconds; rdSw.Restart();`n            var arrays = new Godot.Collections.Array();")
+        $roadRetOld = "            node.Mesh = mesh;`n            node.MaterialOverride = _roadMat;`n            parent.AddChild(node);`n            return node;"
+        $roadRetNew = "            node.Mesh = mesh;`n            node.MaterialOverride = _roadMat;`n            parent.AddChild(node);`n            GD.Print(`$""[ROAD_PROFILE] radius={radius:F0} tris={tris} hairpinMs={rdHairpinMs} dataMs={rdDataMs} uploadMs={rdSw.ElapsedMilliseconds} totalMs={rdHairpinMs + rdDataMs + rdSw.ElapsedMilliseconds}"");`n            return node;"
+        if ($norm.Contains($roadRetOld)) { $norm = $norm.Replace($roadRetOld, $roadRetNew) }
+    }
+    $roadHairpinCachePatched = ($norm -match 'GodotRoadHairpinDiskCache\.ConditionOrRestore') -and ($norm -match '\[ROAD_PROFILE\]')
 
     if ($norm -ne $orig) {
         [System.IO.File]::WriteAllText($full, $norm.Replace("`n", "`r`n"), $utf8NoBom)
@@ -266,11 +283,12 @@ if ($changed.Count -gt 0 -and -not $NoCommit) {
     $prevEap = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
     try {
         foreach ($r in $changed) { $null = & git -C $WorktreeDir add -- $r 2>&1 }
-        $null = & git -C $WorktreeDir commit -m 'chore(godot-qa): EXP-040/071/072 ZRD1 geom-only road cache + KitMesh .res cache + BuildWorld profiler' 2>&1
+        $null = & git -C $WorktreeDir commit -m 'chore(godot-qa): EXP-040/071/072/074 road hairpin/mesh caches + KitMesh .res cache + profiler' 2>&1
     } finally { $ErrorActionPreference = $prevEap }
 }
 
 [ordered]@{
     ok = $true; worktree = $WorktreeDir; patchedCount = $changed.Count; patchedFiles = @($changed.ToArray())
     kitMeshCachePatched = $kitMeshCachePatched; roadGeomFingerprintPatched = $roadGeomFingerprintPatched
+    roadHairpinCachePatched = $roadHairpinCachePatched
 } | ConvertTo-Json -Compress

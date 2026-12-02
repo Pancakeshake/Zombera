@@ -45,6 +45,7 @@ if (Test-Path -LiteralPath $runnerFull) {
         )
         $settleReplacement = @'
                     _settleElapsedSec += delta;
+                    if (_phaseFrame == 1 && _shotIndex < _shots.Length && _shots[_shotIndex].CutawayBuilding >= 0) _host.Subsystems.WorldBuilder.SetBuildingRoofCutaway(_shots[_shotIndex].CutawayBuilding, 0);
                     var isFirstShot = (_shotIndex == 0 && !_inThrottleRewarmup);
                     var minSettle = _inThrottleRewarmup ? ThrottleRewarmupFrames : (isFirstShot ? FirstShotWarmupFrames : ((_shotIndex < 2 || _shots[_shotIndex].Horde >= 100) ? TeleportSettleFrames : NonTeleportSettleFrames));
                     var maxWobble = _inThrottleRewarmup ? ThrottleRewarmupMaxSettleFrames : ((_hostBimodalContentionDetected && _shotIndex > 0) ? BimodalFastSettleFrames : MaxGpuWobbleSettleFrames);
@@ -70,7 +71,7 @@ if (Test-Path -LiteralPath $runnerFull) {
         )
         $norm = $norm.Replace(
             "            _phase = phase;`n            _phaseFrame = 0;",
-            "            _phase = phase;`n            _phaseFrame = 0;`n            _settleElapsedSec = 0.0;`n            _measureLeadSkipped = 0;`n            if (phase == Phase.Measure) _inThrottleRewarmup = false;"
+            "            _phase = phase;`n            _phaseFrame = 0;`n            _settleElapsedSec = 0.0;`n            _measureLeadSkipped = 0;`n            if (phase == Phase.Measure) { _inThrottleRewarmup = false; if (_shotIndex < _shots.Length && _shots[_shotIndex].CutawayBuilding >= 0) _host.Subsystems.WorldBuilder.SetBuildingRoofCutaway(_shots[_shotIndex].CutawayBuilding, 0); }"
         )
         $norm = $norm.Replace(
             "        private void Record(double delta, in GodotPerfSnapshot snapshot)`n        {`n            _frameMs[_sampleCount] = delta * 1000.0;",
@@ -101,6 +102,7 @@ if (Test-Path -LiteralPath $runnerFull) {
     } else {
         $cutawayRestorePatched = $true
     }
+    $cutawaySettleReassertPatched = ($norm -match '_phaseFrame == 1 && _shotIndex < _shots\.Length && _shots\[_shotIndex\]\.CutawayBuilding >= 0') -and ($norm -match 'phase == Phase\.Measure\) \{ _inThrottleRewarmup = false; if \(_shotIndex < _shots\.Length && _shots\[_shotIndex\]\.CutawayBuilding >= 0\)')
     $cutawaySuppressPatched = $false
     if ($norm -notmatch 'SetCutawaySuppressed') {
         $mApplyCut = [regex]::Match($norm, '(?s)(private void ApplyShot\([^\)]*\)\s*\{.*?)([ \t]*if\s*\(shot\.CutawayBuilding\s*>=\s*0\))')
@@ -481,7 +483,7 @@ if ($changed.Count -gt 0 -and -not $NoCommit) {
     fastClusterPatched = $fastClusterPatched; vfxClockStepPatched = $vfxClockStepPatched
     vfxBimodalGuardPatched = $vfxBimodalGuardPatched; vfxClusterMatchedPatched = $vfxClusterMatchedPatched
     shotTelemetryPatched = $shotTelemetryPatched; cutawayRestorePatched = $cutawayRestorePatched
-    cutawaySuppressPatched = $cutawaySuppressPatched; gpuClockWarmupPatched = $gpuClockWarmupPatched
+    cutawaySuppressPatched = $cutawaySuppressPatched; cutawaySettleReassertPatched = $cutawaySettleReassertPatched; gpuClockWarmupPatched = $gpuClockWarmupPatched
     perShotThrottleRewarmupPatched = $perShotThrottleRewarmupPatched; hostBimodalFastPathPatched = $hostBimodalFastPathPatched
     bimodalSettleFastCapPatched = $bimodalSettleFastCapPatched
 } | ConvertTo-Json -Compress
