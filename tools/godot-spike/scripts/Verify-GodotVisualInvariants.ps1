@@ -282,8 +282,11 @@ if ((Test-Path -LiteralPath $qaTuneInv -PathType Leaf) -and (Test-Path -LiteralP
         $shOk = ($scT -match 'RenderShopfrontsFast') -and ($scT -match 'RenderUrbanRoadEdgeDetailsFast') -and ($scT -match 'GodotShopfrontFastCache\.TryRestore') -and ($scT -match 'shopfrontFastCachePatched') -and ($shTxt -match 'ShopfrontRoadSegGrid') -and ($shTxt -match 'ZSHP1') -and ($shTxt -match 'PackBuffer')
         if (-not $shOk) { [void]$failures.Add('[SHOPFRONT_FAST_CACHE] Missing EXP-077 ShopfrontRoadSegGrid / parallel MultiMesh.Buffer / ZSHP1 cache wiring') }
         [void]$checks.Add([ordered]@{ name = 'shopfront_fast_cache_guard'; ok = $shOk; present = $true })
+        $rpOk = ($scT -match 'isRuralOuterRoad') -and ($scT -match 'Get-MethodBodySha16') -and ($scT -match 'roadStepBodyDrift') -and ($scT -match 'wildTreeBodyDrift') -and ($scT -match '"RoadEdgeFogLines"') -and ($scT -match '"RoadCurbsAndGutters"') -and ($scT -match '"ShopSidewalk"') -and ($shTxt -match 'ShadowCastingSetting\.Off') -and ($shTxt -notmatch 'ShadowCastingSetting\.On')
+        if (-not $rpOk) { [void]$failures.Add('[STREET_FAST_ROAD_PARITY] Missing Guard #52 isRuralOuterRoad parity / SHA256 body-hash drift guard or CastShadow=Off on RoadEdgeFogLines/RoadCurbsAndGutters/ShopSidewalk') }
+        [void]$checks.Add([ordered]@{ name = 'street_fast_road_parity_guard'; ok = $rpOk; present = $true })
     } else {
-        foreach ($sn in @('street_cache_wildcard_hash','street_cache_scoped_hash_guard','street_fast_miss_cache_guard','street_parallel_veg_fence_guard','shopfront_fast_cache_guard')) {
+        foreach ($sn in @('street_cache_wildcard_hash','street_cache_scoped_hash_guard','street_fast_miss_cache_guard','street_parallel_veg_fence_guard','shopfront_fast_cache_guard','street_fast_road_parity_guard')) {
             [void]$checks.Add([ordered]@{ name = $sn; ok = $true; present = $false; note = 'Ensure-Gate3StreetCache.ps1 not on this branch' })
         }
     }
@@ -349,7 +352,7 @@ if ((Test-Path -LiteralPath $qaTuneInv -PathType Leaf) -and (Test-Path -LiteralP
     if (-not $ciQaOk) { [void]$failures.Add('[CUTAWAY_ISOLATION_GUARD] Missing Guard #48 cutaway settle/measure re-assert in Ensure-Gate3QaTuning.ps1') }
     [void]$checks.Add([ordered]@{ name = 'cutaway_isolation_guard'; ok = ($ciQaOk -and $ciCutOk -and $ciEntOk); present = $true; cutawayCsPresent = $ciCutPresent })
 } else {
-    foreach ($lnName in @('per_shot_stream_telemetry','bimodal_vfx_spike_guard','cutaway_restore_guard','kit_cache_content_hash','gpu_clock_warmup_guard','street_cache_wildcard_hash','per_shot_throttle_rewarmup_guard','host_bimodal_fastpath_guard','unthrottled_perf_audit_guard','bimodal_settle_fast_cap_guard','stream_critic_tail_opt_guard','vfx_cluster_matched_bimodal_guard','kit_mesh_res_disk_cache_guard','road_cache_geom_fingerprint_guard','street_cache_scoped_hash_guard','street_fast_miss_cache_guard','street_parallel_veg_fence_guard','shopfront_fast_cache_guard','road_hairpin_disk_cache_guard','cutaway_isolation_guard')) {
+    foreach ($lnName in @('per_shot_stream_telemetry','bimodal_vfx_spike_guard','cutaway_restore_guard','kit_cache_content_hash','gpu_clock_warmup_guard','street_cache_wildcard_hash','per_shot_throttle_rewarmup_guard','host_bimodal_fastpath_guard','unthrottled_perf_audit_guard','bimodal_settle_fast_cap_guard','stream_critic_tail_opt_guard','vfx_cluster_matched_bimodal_guard','kit_mesh_res_disk_cache_guard','road_cache_geom_fingerprint_guard','street_cache_scoped_hash_guard','street_fast_miss_cache_guard','street_parallel_veg_fence_guard','shopfront_fast_cache_guard','street_fast_road_parity_guard','road_hairpin_disk_cache_guard','cutaway_isolation_guard')) {
         [void]$checks.Add([ordered]@{ name = $lnName; ok = $true; present = $false; note = 'Lane D critic scripts not on this branch' })
     }
 }

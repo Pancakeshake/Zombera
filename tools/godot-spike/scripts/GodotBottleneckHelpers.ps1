@@ -398,6 +398,8 @@ function Get-GodotAutonomyGuardsReport([string]$ScriptsDir, [object]$FastLoop) {
         shaderFuncArityGuard = ($invScriptTxt -match 'shader_func_arity_guard') -and ($invScriptTxt -match 'SHADER_FUNC_ARITY') -and ($streetCacheTxt -match 'AddWildVegetationFast') -and ($streetCacheTxt -match 'AddFencesFast') -and ($streetCacheTxt -match 'Parallel\.ForEach\(_cells\.Values') -and ($streetCacheTxt -match 'streetParallelVegFencePatched') -and ($invScriptTxt -match 'street_parallel_veg_fence_guard')
         # Guard #51 + EXP-077: road_asphalt.gdshader Overcast matte threshold guard (>=0.30) & ShopfrontRoadSegGrid + MultiMesh.Buffer + ZSHP1 cache
         roadOvercastWetnessGuard = ($invScriptTxt -match 'road_overcast_wetness_guard') -and ($invScriptTxt -match 'ROAD_OVERCAST_WETNESS') -and ($invScriptTxt -match 'road_asphalt\.gdshader') -and ($streetCacheTxt -match 'GodotShopfrontFastCache') -and ($streetCacheTxt -match 'RenderShopfrontsFast') -and ($streetCacheTxt -match 'RenderUrbanRoadEdgeDetailsFast') -and ($streetCacheTxt -match 'shopfrontFastCachePatched') -and ($invScriptTxt -match 'shopfront_fast_cache_guard')
+        # Guard #52: R45-D1 isRuralOuterRoad + AddWildTree parity, balanced-brace SHA256 body-hash drift guard, & CastShadow=Off enforcement
+        streetFastRoadParityGuard = ($invScriptTxt -match 'street_fast_road_parity_guard') -and ($invScriptTxt -match 'STREET_FAST_ROAD_PARITY') -and ($streetCacheTxt -match 'isRuralOuterRoad') -and ($streetCacheTxt -match 'Get-MethodBodySha16') -and ($streetCacheTxt -match 'roadStepBodyDrift') -and ($streetCacheTxt -match 'wildTreeBodyDrift')
     }
     return [pscustomobject]@{ LaneADispatchGuard = $laneADispatchGuard; AutonomyGuards = $autonomyGuards }
 }

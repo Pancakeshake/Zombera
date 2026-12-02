@@ -25,21 +25,23 @@ namespace Zombera.GodotSpike
 
         public ShopfrontRoadSegGrid(IReadOnlyList<RoadPolyline> polylines, List<int> activeRoads)
         {
-            var activeCells = new HashSet<long>(256);
+            var activeCells = new HashSet<long>(256); float mnX = float.MaxValue, mxX = float.MinValue, mnZ = float.MaxValue, mxZ = float.MinValue;
             for (int i = 0; i < activeRoads.Count; i++) {
                 var pts = polylines[activeRoads[i]].pointsXZ;
                 for (int s = 0; s < pts.Count; s++) {
-                    int cx0 = (int)MathF.Floor(pts[s].x / 128f), cz0 = (int)MathF.Floor(pts[s].y / 128f);
+                    float px = pts[s].x, pz = pts[s].y; if (px < mnX) mnX = px; if (px > mxX) mxX = px; if (pz < mnZ) mnZ = pz; if (pz > mxZ) mxZ = pz;
+                    int cx0 = (int)MathF.Floor(px / 128f), cz0 = (int)MathF.Floor(pz / 128f);
                     for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++) activeCells.Add(((long)(cx0 + dx) << 32) | (uint)(cz0 + dz));
                 }
             }
+            mnX -= 160f; mxX += 160f; mnZ -= 160f; mxZ += 160f;
             var tmp = new Dictionary<long, List<Seg>>(4096);
             for (int r = 0; r < polylines.Count; r++) {
                 var road = polylines[r]; var pts = road?.pointsXZ; if (pts == null || pts.Count < 2) continue;
                 float ohw = (road.widthMeters > 0f ? road.widthMeters * 0.5f : 3.5f) + 0.65f, ohw2 = ohw * ohw;
                 for (int s = 0; s + 1 < pts.Count; s++) {
-                    float ax = pts[s].x, az = pts[s].y, bx = pts[s + 1].x, bz = pts[s + 1].y;
-                    if (!activeCells.Contains(((long)(int)MathF.Floor((ax + bx) * 0.5f / 128f) << 32) | (uint)(int)MathF.Floor((az + bz) * 0.5f / 128f))) continue;
+                    float ax = pts[s].x, az = pts[s].y, bx = pts[s + 1].x, bz = pts[s + 1].y, mx = (ax + bx) * 0.5f, mz = (az + bz) * 0.5f;
+                    if (mx < mnX || mx > mxX || mz < mnZ || mz > mxZ || !activeCells.Contains(((long)(int)MathF.Floor(mx / 128f) << 32) | (uint)(int)MathF.Floor(mz / 128f))) continue;
                     var seg = new Seg(r, ax, az, bx, bz, ohw2);
                     int gx0 = (int)MathF.Floor((MathF.Min(ax, bx) - ohw) / CellM), gx1 = (int)MathF.Floor((MathF.Max(ax, bx) + ohw) / CellM);
                     int gz0 = (int)MathF.Floor((MathF.Min(az, bz) - ohw) / CellM), gz1 = (int)MathF.Floor((MathF.Max(az, bz) + ohw) / CellM);
