@@ -52,10 +52,21 @@ namespace Zombera.GodotSpike
         public GodotInteriorPropDef TryGetPropDef(string propKey) =>
             !string.IsNullOrWhiteSpace(propKey) && _props.TryGetValue(propKey, out var d) ? d : null;
 
+        public static bool IsResidentialUse(string keyOrUse)
+        {
+            if (string.IsNullOrWhiteSpace(keyOrUse)) return false;
+            var lower = keyOrUse.ToLowerInvariant();
+            return lower.Contains("house") || lower.Contains("residential") || lower.Contains("home")
+                || lower.Contains("cottage") || lower.Contains("bungalow") || lower.Contains("villa")
+                || lower.Contains("apartment") || lower.Contains("cabin");
+        }
+
         public bool TryResolveBlueprint(string keyOrUse, out GodotBuildingBlueprintDef bp)
         {
             bp = null;
             if (string.IsNullOrWhiteSpace(keyOrUse)) return false;
+            if (IsResidentialUse(keyOrUse))
+                return _blueprints.TryGetValue("house-two-storey", out bp);
             if (_blueprints.TryGetValue(keyOrUse, out bp)) return true;
 
             var lower = keyOrUse.ToLowerInvariant();

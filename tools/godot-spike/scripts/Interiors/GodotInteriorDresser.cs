@@ -48,6 +48,7 @@ namespace Zombera.GodotSpike
         public int ResolvedPropCount { get; private set; }
         public int ActiveSocketCount { get; private set; }
         public int ActiveCutawayBuildingIndex { get; private set; } = -1;
+        public bool ShowCutawayOccupants { get; set; }
         public IReadOnlyList<GodotResolvedInteriorProp> ActiveProps => _activeProps;
 
         public void Initialize(Node3D parent, LoadedWorldSimScene scene, ZomberaAssetPaths paths, IGodotWorldBuilder world)
@@ -240,9 +241,9 @@ namespace Zombera.GodotSpike
                 return;
             }
 
-            // Procedural fallback shell: exact W x D foundation, room floors, split exterior doorways & interior partitions.
+            // Procedural fallback shell: strictly inside W x D walls (no exterior floor slab overhang!).
             var slabCol = archetype == "clinic" ? new Color(0.54f, 0.53f, 0.50f) : new Color(0.48f, 0.44f, 0.39f);
-            EmitSlab(ref cursor, bRot, groundOrigin, new Vector3(0f, FloorTopY - MaxSlopeSkirtHeight * 0.5f, 0f), new Vector3(w + 0.12f, MaxSlopeSkirtHeight, d + 0.12f), slabCol);
+            EmitSlab(ref cursor, bRot, groundOrigin, new Vector3(0f, FloorTopY - MaxSlopeSkirtHeight * 0.5f, 0f), new Vector3(MathF.Max(1f, w - 0.24f), MaxSlopeSkirtHeight, MathF.Max(1f, d - 0.24f)), slabCol);
             EmitFunctionalRoomFloors(ref cursor, bRot, groundOrigin, w, d, rects, centerXZ, archetype);
 
             var wallCol = archetype == "clinic" ? new Color(0.74f, 0.76f, 0.75f) : (archetype == "corner-shop" ? new Color(0.71f, 0.65f, 0.58f) : new Color(0.73f, 0.69f, 0.63f));
@@ -306,28 +307,26 @@ namespace Zombera.GodotSpike
             var maxX = w * 0.5f - 0.36f; var maxZ = d * 0.5f - 0.36f;
             var fpCount = UploadActiveRealAndFallbackProps(groundOrigin, invRot, bRot, w, d, maxX, maxZ, rects, centerXZ, archetype);
 
-            var sCount = 0; var oCount = 0;
-            GetInteriorPropBounds(maxX, maxZ, 0.55f, out var bMinX, out var bMaxX, out var bMinZ, out var bMaxZ);
-            for (var i = 0; i < _activeSockets.Count && sCount < MaxRenderedSockets; i++)
+            var oCount = 0;
+            if (ShowCutawayOccupants)
             {
-                var s = _activeSockets[i];
-                if (s.FloorLevel > _forcedMaxFloor) continue;
-                var local = invRot * (s.WorldPosition - groundOrigin);
-                if (local.X < bMinX || local.X > bMaxX || local.Z < bMinZ || local.Z > bMaxZ) continue;
-                _socketRingMesh.SetInstanceTransform(sCount, new Transform3D(Basis.Identity, s.WorldPosition + new Vector3(0f, 0.03f, 0f)));
-                var sockCol = _loader.InteractionKinds.TryGetValue(s.RawKind, out var kdef) ? kdef.AccentColor : new Color(0.35f, 0.80f, 0.95f);
-                _socketRingMesh.SetInstanceColor(sCount, sockCol.SrgbToLinear());
-                sCount++;
-
-                if (oCount >= MaxRenderedOccupants) continue;
-                var supine = s.SocketType == GodotInteriorSocketType.Sleep_Supine;
-                var yOff = _occupantIsRealGlb ? (supine ? 0.16f : 0.02f) : (supine ? 0.28f : 0.76f);
-                var occLocal = supine ? local : ResolveClearOccupantLocalXZ(local, fpCount, maxX, maxZ);
-                var occWorld = groundOrigin + bRot * new Vector3(occLocal.X, GetPropFloorBaseY() + yOff, occLocal.Z);
-                var basis = supine ? Basis.FromEuler(new Vector3(Mathf.Pi * 0.5f, 0f, 0f)) : Basis.FromEuler(new Vector3(0f, yawRad + 0.55f, 0f));
-                _occupantMesh.SetInstanceTransform(oCount, new Transform3D(basis, occWorld));
-                _occupantMesh.SetInstanceColor(oCount, PickCutawayOccupantColor(s.Sex).SrgbToLinear());
-                oCount++;
+                GetInteriorPropBounds(maxX, maxZ, 0.55f, out var bMinX, out var bMaxX, out var bMinZ, out var bMaxZ);
+                for (var i = 0; i < _activeSockets.Count && oCount < MaxRenderedOccupants; i++)
+                {
+                    var s = _activeSockets[i];
+                    if (s.FloorLevel > _forcedMaxFloor) continue;
+                    var local = invRot * (s.WorldPosition - groundOrigin);
+                    if (local.X < bMinX || local.X > bMaxX || local.Z < bMinZ || local.Z > bMaxZ) continue;
+                    var supine = s.SocketType == GodotInteriorSocketType.Sleep_Supine;
+                    var yOff = _occupantIsRealGlb ? (supine ? 0.16f : 0.02f) : (supine ? 0.28f : 0.76f);
+                    var occLocal = supine ? local : ResolveClearOccupantLocalXZ(local, fpCount, maxX, maxZ);
+                    if (occLocal.X < bMinX || occLocal.X > bMaxX || occLocal.Z < bMinZ || occLocal.Z > bMaxZ) continue;
+                    var occWorld = groundOrigin + bRot * new Vector3(occLocal.X, GetPropFloorBaseY() + yOff, occLocal.Z);
+                    var basis = supine ? Basis.FromEuler(new Vector3(Mathf.Pi * 0.5f, 0f, 0f)) : Basis.FromEuler(new Vector3(0f, yawRad + 0.55f, 0f));
+                    _occupantMesh.SetInstanceTransform(oCount, new Transform3D(basis, occWorld));
+                    _occupantMesh.SetInstanceColor(oCount, PickCutawayOccupantColor(s.Sex).SrgbToLinear());
+                    oCount++;
+                }
             }
             _socketRingMesh.VisibleInstanceCount = 0;
             _occupantMesh.VisibleInstanceCount = oCount;

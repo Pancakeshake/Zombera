@@ -134,11 +134,15 @@ namespace Zombera.GodotSpike
             });
         }
 
+        public static bool IsResidentialUse(string buildingUse) =>
+            GodotInteriorBindingsLoader.IsResidentialUse(buildingUse);
+
         public static bool TryClassifyInteriorProp(GodotResolvedInteriorProp prop, string buildingUse, out LootContainerSpec spec)
         {
             spec = default;
             if (prop == null) return false;
             var k = $"{prop.PropKey} {prop.Role} {prop.RoomId}".ToLowerInvariant();
+            if (IsResidentialUse(buildingUse)) return TryClassifyResidentialProp(k, out spec);
             var use = (buildingUse ?? "").ToLowerInvariant();
 
             if (ContainsAny(k, "med", "pharma", "clinic", "firstaid"))
@@ -158,8 +162,30 @@ namespace Zombera.GodotSpike
             return false;
         }
 
+        private static bool TryClassifyResidentialProp(string k, out LootContainerSpec spec)
+        {
+            spec = default;
+            if (ContainsAny(k, "med", "pharma", "firstaid", "bath", "restroom"))
+                { spec = new(ContainerKind.MedicineCabinet, "residential", "house-two-storey", "Medicine Cabinet", false); return true; }
+            if (ContainsAny(k, "workbench", "toolbox", "tool"))
+                { spec = new(ContainerKind.Workbench, "workshop", "house-two-storey", "Home Workbench", false); return true; }
+            if (ContainsAny(k, "dresser", "wardrobe", "nightstand", "bed"))
+                { spec = new(ContainerKind.KitchenCupboard, "residential", "house-two-storey", "Bedroom Dresser", false); return true; }
+            if (ContainsAny(k, "book", "study"))
+                { spec = new(ContainerKind.KitchenCupboard, "residential", "house-two-storey", "Bookshelf", false); return true; }
+            if (ContainsAny(k, "shelf", "pantry", "crate", "rack", "box", "storage"))
+                { spec = new(ContainerKind.Pantry, "residential", "house-two-storey", "Pantry Cabinet", false); return true; }
+            if (ContainsAny(k, "desk"))
+                { spec = new(ContainerKind.Desk, "residential", "house-two-storey", "Study Desk", false); return true; }
+            if (ContainsAny(k, "fridge", "freezer", "cupboard", "kitchen", "cabinet", "counter"))
+                { spec = new(ContainerKind.KitchenCupboard, "residential", "house-two-storey", "Kitchen Cupboard", false); return true; }
+            return false;
+        }
+
         public static LootContainerSpec ClassifyBuildingFallback(string buildingUse)
         {
+            if (IsResidentialUse(buildingUse))
+                return new(ContainerKind.KitchenCupboard, "residential", "house-two-storey", "Kitchen Cupboard", false);
             var u = (buildingUse ?? "").ToLowerInvariant();
             if (ContainsAny(u, "clinic", "pharma", "hospital", "medical"))
                 return new(ContainerKind.MedicineCabinet, "clinic", "clinic", "Clinic Supply Cabinet", true);

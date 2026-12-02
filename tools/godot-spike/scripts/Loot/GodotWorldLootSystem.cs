@@ -73,6 +73,10 @@ namespace Zombera.GodotSpike
             _tables = GodotLootTableCatalog.BuildLootTableSet();
             _visuals.Initialize(host);
             SeedRoadsideAndDistrictContainers();
+            // R3-8 (#16 Box 1): Remove meshless roadside containers around CityCenter that floated in backyard grass/trees.
+            RemoveContainer("world:alley_crate_01");
+            RemoveContainer("world:clinic_locker_01");
+            RemoveContainer("world:trader_crate_01");
         }
 
         public void Update(float dt)
@@ -277,16 +281,45 @@ namespace Zombera.GodotSpike
         private void SyncInteriorBuildingProps(int bldgIdx, IReadOnlyList<GodotResolvedInteriorProp> props)
         {
             var bldgs = _host?.WorldScene?.Buildings;
-            var use = (bldgs != null && bldgIdx >= 0 && bldgIdx < bldgs.Count) ? bldgs[bldgIdx].Use : "";
+            var b = (bldgs != null && bldgIdx >= 0 && bldgIdx < bldgs.Count) ? bldgs[bldgIdx] : null;
+            var use = b?.Use ?? "";
+            var halfW = b != null ? Math.Clamp(b.Width, 4.5f, 24f) * 0.5f - 0.35f : 10f;
+            var halfD = b != null ? Math.Clamp(b.Depth, 4.5f, 24f) * 0.5f - 0.35f : 10f;
+            var cs = b != null ? MathF.Cos(b.YawRad) : 1f;
+            var sn = b != null ? MathF.Sin(b.YawRad) : 0f;
+
             for (var i = 0; i < props.Count; i++)
             {
                 var p = props[i];
                 if (!GodotLootTableCatalog.TryClassifyInteriorProp(p, use, out var spec)) continue;
+                var worldPos = p.WorldPosition;
+                if (b != null)
+                {
+                    // Unified +b.YawRad rotation: world = b + (c*lx + s*lz, -s*lx + c*lz); clamp strictly inside building walls!
+                    var dx = worldPos.X - b.X; var dz = worldPos.Z - b.Z;
+                    var lx = cs * dx - sn * dz; var lz = sn * dx + cs * dz;
+                    if (MathF.Abs(lx) > halfW + 0.50f || MathF.Abs(lz) > halfD + 0.50f) continue;
+                    lx = Math.Clamp(lx, -halfW, halfW); lz = Math.Clamp(lz, -halfD, halfD);
+                    worldPos = new Vector3(b.X + cs * lx + sn * lz, worldPos.Y, b.Z - sn * lx + cs * lz);
+                }
                 var id = $"bldg:{bldgIdx}:prop:{p.Id}:{i}";
-                if (_byId.ContainsKey(id)) continue;
+                if (_byId.ContainsKey(id) || HasBuildingContainerNear(bldgIdx, worldPos, 0.85f)) continue;
                 var (owner, theft) = EvaluateBuildingOwnership(bldgIdx, spec.IsShopOwned);
-                RegisterContainer(id, spec.DisplayName, spec.Kind, spec.RoomType, spec.ArchetypeKey, p.WorldPosition, bldgIdx, owner, theft);
+                RegisterContainer(id, spec.DisplayName, spec.Kind, spec.RoomType, spec.ArchetypeKey, worldPos, bldgIdx, owner, theft);
             }
+        }
+
+        private bool HasBuildingContainerNear(int bldgIdx, Vector3 pos, float radiusM)
+        {
+            var rSq = radiusM * radiusM;
+            for (var i = 0; i < _containers.Count; i++)
+            {
+                var c = _containers[i];
+                if (c.BuildingIndex != bldgIdx) continue;
+                var dx = c.WorldPos.X - pos.X; var dz = c.WorldPos.Z - pos.Z;
+                if (dx * dx + dz * dz <= rSq) return true;
+            }
+            return false;
         }
 
         private (ItemOwner Owner, TheftDecision Theft) EvaluateBuildingOwnership(int bldgIdx, bool isShop)
