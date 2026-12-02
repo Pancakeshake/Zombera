@@ -208,7 +208,8 @@ namespace Zombera.GodotSpike
         // MARKET's sidewalk display table, cleanly clear of the foreground blue VW microbus OBB (02 #5).
         private void StageMarketCloseupSurvivor(GameSimFrame frame)
         {
-            var camCtrl = _host?.CameraController;
+            if (_host == null || !_host.IsQaHudHidden) return;
+            var camCtrl = _host.CameraController;
             var cam = camCtrl?.Camera;
             if (camCtrl == null || cam == null || frame.Player == null) return;
             if (ExtraStressZombies > 0 || _characters.SuppressTier0ForShowcase) return;
