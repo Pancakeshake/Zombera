@@ -38,6 +38,7 @@ namespace Zombera.GodotSpike
         public string AoiSummaryText => _aoiLbl?.Text ?? string.Empty;
         public string SpeedVoteText => _speedChipBtn?.Text ?? string.Empty;
         public bool GraceBarVisible => _graceBox?.Visible == true;
+        public bool IsPillVisible => _pill?.Visible == true;
         public float GraceRemainingSec { get; private set; }
         public float GraceWindowSec { get; private set; } = PeerReconnectSession.DefaultGraceWindowSec;
 
@@ -46,6 +47,7 @@ namespace Zombera.GodotSpike
             _host = host;
             _coop = coop;
             Name = "CoopResilienceStatusHost";
+            ProcessPriority = 50;
             MouseFilter = MouseFilterEnum.Ignore;
             SetAnchorsPreset(LayoutPreset.FullRect);
 
@@ -76,9 +78,12 @@ namespace Zombera.GodotSpike
             RefreshNow();
         }
 
+        public override void _Process(double delta) => SyncVisibility();
+
         public void RefreshNow()
         {
             if (_pill == null || _coop == null) return;
+            SyncVisibility();
             UpdateRoleAndPing();
             UpdateAoiZombieSummary();
             UpdateSpeedChip();
@@ -218,9 +223,13 @@ namespace Zombera.GodotSpike
 
         private void SyncVisibility()
         {
-            if (_host == null) return;
+            if (_pill == null) return;
+            if (_host == null) { _pill.Visible = !GodotNpcDialogueOverlay.AnyFullBleedPanelOpen; return; }
             var pt = _host.Subsystems?.GameplaySystem as GodotPlaytestController;
-            _pill.Visible = _host.IsHudVisible && !_host.IsQaHudHidden && pt?.IsMenuActive != true;
+            var fullBleedOpen = GodotNpcDialogueOverlay.AnyFullBleedPanelOpen
+                || pt?.IsAnyUiOverlayOpen == true
+                || (pt?.CrimsonUi != null && pt.CrimsonUi.ActivePanelIndex >= 0);
+            _pill.Visible = _host.IsHudVisible && !_host.IsQaHudHidden && pt?.IsMenuActive != true && !fullBleedOpen;
         }
     }
 }
