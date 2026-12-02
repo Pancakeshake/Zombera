@@ -11,6 +11,35 @@ namespace Zombera.GodotSpike
 {
     public enum GripStyle { OneHandBlade = 0, TwoHandBlade = 1, Pistol = 2, Polearm = 3, Rifle = 4, Bow = 5, Shield = 6 }
 
+    /// <summary>
+    /// Measured per-GLB local orientation mapping any raw weapon GLB into Zombera's unified
+    /// canonical weapon space: Origin = palm grip center, +Y = barrel/shaft forward to muzzle/tip,
+    /// +X = top-of-slide/optic rail (firearms), cutting blade edge (melee), or front face (bow/shield).
+    /// </summary>
+    public readonly struct WeaponAxisCalibration
+    {
+        public readonly Vector3 RawLongAxis;
+        public readonly Vector3 RawEdgeOrUpAxis;
+        public readonly Vector3 RawGripOrigin;
+        public readonly Vector3 MuzzleOrTipSocket;
+        public readonly Vector3 BladeBaseSocket;
+        public readonly bool HasMuzzle;
+        public readonly bool HasBlade;
+
+        public WeaponAxisCalibration(
+            Vector3 rawLongAxis, Vector3 rawEdgeOrUpAxis, Vector3 rawGripOrigin,
+            Vector3 muzzleOrTipSocket, Vector3 bladeBaseSocket, bool hasMuzzle, bool hasBlade)
+        {
+            RawLongAxis = rawLongAxis;
+            RawEdgeOrUpAxis = rawEdgeOrUpAxis;
+            RawGripOrigin = rawGripOrigin;
+            MuzzleOrTipSocket = muzzleOrTipSocket;
+            BladeBaseSocket = bladeBaseSocket;
+            HasMuzzle = hasMuzzle;
+            HasBlade = hasBlade;
+        }
+    }
+
     /// <summary>Godot 4.7 <see cref="SkeletonModifier3D"/> applying zero-alloc procedural finger curls.</summary>
     public partial class GodotWeaponGripModifier : SkeletonModifier3D
     {
@@ -156,19 +185,26 @@ namespace Zombera.GodotSpike
             Skeleton3D skel, string weaponGlbPath, GripStyle style, Vector3? gripOffset = null, Vector3? gripDir = null)
         {
             if (skel == null) return null;
-            var handIdx = style == GripStyle.Shield ? FindLeftHandBone(skel) : FindRightHandBone(skel);
+            var isOffhand = style == GripStyle.Shield || style == GripStyle.Bow;
+            var handIdx = isOffhand ? FindLeftHandBone(skel) : FindRightHandBone(skel);
             if (handIdx < 0) return null;
 
-            var attach = FindOrCreateAttachment(skel, handIdx, style == GripStyle.Shield);
+            var attach = FindOrCreateAttachment(skel, handIdx, isOffhand);
             ClearChildren(attach);
             var invScale = ComputeArmatureInverseScale(skel);
             var metric = new Node3D { Name = "WeaponMetricScaleRoot", Scale = new Vector3(invScale, invScale, invScale) };
             attach.AddChild(metric);
 
-            var holder = new Node3D { Name = "WeaponGripHolder", Position = gripOffset ?? new Vector3(0.0056f, 0.0594f, 0.0032f) };
-            if (gripDir.HasValue && gripDir.Value.LengthSquared() > 0.01f) holder.Basis = BuildRightHandGripBasis(gripDir.Value.Normalized(), Vector3.Up);
-            holder.AddChild(LoadWeaponGlbOrFallback(weaponGlbPath, style));
-            AttachGripSockets(holder, style);
+            var weaponId = !string.IsNullOrEmpty(weaponGlbPath) ? Path.GetFileNameWithoutExtension(weaponGlbPath) : "";
+            var calibrated = !string.IsNullOrEmpty(weaponId)
+                ? GodotOrchWeaponCatalog.ComputeHandGripTransform(weaponId)
+                : GodotOrchWeaponCatalog.ComputeHandGripTransformForStyle(style);
+            var holder = new Node3D { Name = "WeaponGripHolder", Transform = calibrated };
+            if (gripOffset.HasValue && string.IsNullOrEmpty(weaponId)) holder.Position = gripOffset.Value;
+            if (gripDir.HasValue && gripDir.Value.LengthSquared() > 0.01f && string.IsNullOrEmpty(weaponId))
+                holder.Basis = BuildRightHandGripBasis(gripDir.Value.Normalized(), Vector3.Up);
+            holder.AddChild(LoadWeaponGlbOrFallback(weaponGlbPath, weaponId, style));
+            AttachGripSockets(holder, weaponId, style);
             metric.AddChild(holder);
 
             var mod = FindOrCreateModifier(skel);
@@ -176,6 +212,53 @@ namespace Zombera.GodotSpike
             mod.Influence = 1f;
             mod.Active = true;
             return attach;
+        }
+
+        /// <summary>
+        /// Builds a proper right-handed rotation (det=+1) mapping raw GLB axes
+        /// (rawLongAxis -> canonical +Y, rawEdgeOrUpAxis -> canonical +X) into unified canonical weapon space.
+        /// </summary>
+        public static Basis BuildRawToCanonicalBasis(Vector3 rawLongAxis, Vector3 rawEdgeOrUpAxis)
+        {
+            var yRaw = rawLongAxis.LengthSquared() > 1e-6f ? rawLongAxis.Normalized() : Vector3.Up;
+            var h = rawEdgeOrUpAxis.LengthSquared() > 1e-6f ? rawEdgeOrUpAxis.Normalized() : Vector3.Right;
+            if (MathF.Abs(yRaw.Dot(h)) > 0.96f) h = MathF.Abs(yRaw.X) < 0.9f ? Vector3.Right : Vector3.Forward;
+            var zRaw = h.Cross(yRaw).Normalized();
+            var xRaw = yRaw.Cross(zRaw).Normalized();
+            return new Basis(xRaw, yRaw, zRaw).Transposed();
+        }
+
+        /// <summary>
+        /// Wraps a raw loaded GLB scene inside a canonical-space Node3D whose child carries the exact
+        /// per-weapon axis normalization, metric scale, and grip-origin offset, plus exact Marker3D sockets.
+        /// </summary>
+        public static Node3D WrapCanonicalWeapon(Node3D rawScene, string wrapperName, WeaponAxisCalibration cal, float uniformScale = 1f)
+        {
+            var wrapper = new Node3D { Name = wrapperName };
+            if (rawScene != null)
+            {
+                var rot = BuildRawToCanonicalBasis(cal.RawLongAxis, cal.RawEdgeOrUpAxis);
+                var s = uniformScale > 1e-4f ? uniformScale : 1f;
+                var basis = rot * Basis.FromScale(new Vector3(s, s, s));
+                rawScene.Transform = new Transform3D(basis, -(basis * cal.RawGripOrigin));
+                wrapper.AddChild(rawScene);
+            }
+            AttachCalibratedSockets(wrapper, cal);
+            return wrapper;
+        }
+
+        public static void AttachCalibratedSockets(Node3D root, WeaponAxisCalibration cal)
+        {
+            if (root == null) return;
+            if (cal.HasMuzzle && root.GetNodeOrNull<Marker3D>("MuzzleSocket") is null)
+                root.AddChild(new Marker3D { Name = "MuzzleSocket", Position = cal.MuzzleOrTipSocket });
+            if (cal.HasBlade)
+            {
+                if (root.GetNodeOrNull<Marker3D>("BladeBaseSocket") is null)
+                    root.AddChild(new Marker3D { Name = "BladeBaseSocket", Position = cal.BladeBaseSocket });
+                if (root.GetNodeOrNull<Marker3D>("BladeTipSocket") is null)
+                    root.AddChild(new Marker3D { Name = "BladeTipSocket", Position = cal.MuzzleOrTipSocket });
+            }
         }
 
         public static int FindRightHandBone(Skeleton3D skel) => FindHandBone(skel, RightHandBoneAliases, "RightHand");
@@ -264,34 +347,38 @@ namespace Zombera.GodotSpike
             return created;
         }
 
-        /// <summary>Weapon-local socket offsets along the +Y grip/shaft axis built by
-        /// BuildRightHandGripBasis. Firearms expose MuzzleSocket; melee expose
-        /// BladeBaseSocket/BladeTipSocket so downstream VFX (W3-C3, slash ribbon) read exact
-        /// world positions. Lengths are nominal per style; calibrate against the GLB bounds.</summary>
+        /// <summary>Weapon-local socket offsets in canonical weapon space (+Y forward/shaft,
+        /// +X slide-up/blade-edge). Calibrated against actual measured GLB vertex bounds.</summary>
         public static (string Name, Vector3 Offset)[] GripSocketOffsets(GripStyle style) => style switch
         {
-            GripStyle.Pistol => new[] { ("MuzzleSocket", new Vector3(0f, 0.12f, 0f)) },
-            GripStyle.Rifle => new[] { ("MuzzleSocket", new Vector3(0f, 0.50f, 0f)) },
+            GripStyle.Pistol => new[] { ("MuzzleSocket", new Vector3(0.090f, 0.218f, 0f)) },
+            GripStyle.Rifle => new[] { ("MuzzleSocket", new Vector3(0.080f, 0.733f, 0f)) },
+            GripStyle.Bow => new[] { ("MuzzleSocket", new Vector3(0.040f, 0.060f, 0f)) },
             GripStyle.Polearm => new[]
             {
-                ("BladeBaseSocket", new Vector3(0f, 0.90f, 0f)),
-                ("BladeTipSocket", new Vector3(0f, 1.15f, 0f)),
+                ("BladeBaseSocket", new Vector3(0f, 0.830f, 0f)),
+                ("BladeTipSocket", new Vector3(0f, 1.198f, 0f)),
             },
             GripStyle.TwoHandBlade => new[]
             {
-                ("BladeBaseSocket", new Vector3(0f, 0.10f, 0f)),
-                ("BladeTipSocket", new Vector3(0f, 0.70f, 0f)),
+                ("BladeBaseSocket", new Vector3(0f, 0.383f, 0f)),
+                ("BladeTipSocket", new Vector3(0.165f, 0.651f, 0f)),
             },
             GripStyle.OneHandBlade => new[]
             {
-                ("BladeBaseSocket", new Vector3(0f, 0.08f, 0f)),
-                ("BladeTipSocket", new Vector3(0f, 0.30f, 0f)),
+                ("BladeBaseSocket", new Vector3(0f, 0.153f, 0f)),
+                ("BladeTipSocket", new Vector3(0f, 0.791f, 0f)),
             },
             _ => Array.Empty<(string, Vector3)>(),
         };
 
-        private static void AttachGripSockets(Node3D holder, GripStyle style)
+        private static void AttachGripSockets(Node3D holder, string weaponId, GripStyle style)
         {
+            if (!string.IsNullOrEmpty(weaponId) && GodotOrchWeaponCatalog.TryGetCalibration(weaponId, out var cal))
+            {
+                AttachCalibratedSockets(holder, cal);
+                return;
+            }
             foreach (var (name, offset) in GripSocketOffsets(style))
             {
                 if (holder.GetNodeOrNull<Marker3D>(name) is not null) continue;
@@ -299,7 +386,7 @@ namespace Zombera.GodotSpike
             }
         }
 
-        private static Node3D LoadWeaponGlbOrFallback(string path, GripStyle style)
+        private static Node3D LoadWeaponGlbOrFallback(string path, string weaponId, GripStyle style)
         {
             if (!string.IsNullOrEmpty(path) && File.Exists(path))
             {
@@ -307,7 +394,10 @@ namespace Zombera.GodotSpike
                 var state = new GltfState();
                 if (doc.AppendFromFile(path, state) == Error.Ok && doc.GenerateScene(state) is Node3D loaded)
                 {
-                    GodotOrchWeaponCatalog.ApplyWeaponPbrMaterials(loaded, Path.GetFileNameWithoutExtension(path));
+                    var key = string.IsNullOrEmpty(weaponId) ? Path.GetFileNameWithoutExtension(path) : weaponId;
+                    GodotOrchWeaponCatalog.ApplyWeaponPbrMaterials(loaded, key);
+                    if (GodotOrchWeaponCatalog.TryGetCalibration(key, out var cal))
+                        return WrapCanonicalWeapon(loaded, $"CanonWpn_{key}", cal, 1f);
                     return loaded;
                 }
             }
