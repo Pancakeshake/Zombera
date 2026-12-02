@@ -12,7 +12,7 @@ namespace Zombera.GodotSpike
 {
     public sealed partial class GodotPlaytestWorldRenderer
     {
-        private sealed class ParkedExtraVehicle { public Node3D Root; public Vector3 Pos; public float YawRad; }
+        private sealed class ParkedExtraVehicle { public Node3D Root; public MeshInstance3D Body; public Vector3 Pos; public float YawRad; }
 
         private readonly List<MeshInstance3D> _powerLines = new(16);
         private readonly List<MeshInstance3D> _containerItems = new(6);
@@ -30,9 +30,8 @@ namespace Zombera.GodotSpike
         private string _vehicleGlbKind = "svp_sedan1";
         private bool _externalDriveActive, _vehicleGlbLoaded, _hasStarterVehicle, _starterVehicleEverDriven;
         private bool _wasDrivingCar, _g34BodySuppressed;
-        private int _lastPowerLineHash = -1;
-        private int _lastLootCount = -1;
-        private int _initialLootCount = -1;
+        private int _lastPowerLineHash = -1, _lastLootCount = -1, _initialLootCount = -1;
+        private float _shadowCullAccum;
         private bool _containerOpened;
 
         public int RenderedPieceCount => _pieceNodes.Count;
@@ -98,10 +97,11 @@ namespace Zombera.GodotSpike
             if (mesh == null) return;
             var pos = new Vector3(v.X, groundY, v.Z);
             var root = new Node3D { Name = $"ParkedOwnedVehicle_{v.VehicleIndex}", Position = pos, Rotation = new Vector3(0f, v.YawRad, 0f) };
-            root.AddChild(new MeshInstance3D { Name = "Body", Mesh = mesh, Position = new Vector3(0f, -bottomY + 0.03f, 0f) });
+            var body = new MeshInstance3D { Name = "Body", Mesh = mesh, Position = new Vector3(0f, -bottomY + 0.03f, 0f), VisibilityRangeEnd = 110f };
+            root.AddChild(body);
             root.AddChild(CreateParkedVehicleLabel($"{v.VehicleClass.ToUpperInvariant()} ({v.FuelPct}% FUEL)"));
             _root.AddChild(root);
-            _extraParkedVehicles.Add(new ParkedExtraVehicle { Root = root, Pos = pos, YawRad = v.YawRad });
+            _extraParkedVehicles.Add(new ParkedExtraVehicle { Root = root, Body = body, Pos = pos, YawRad = v.YawRad });
         }
 
         public bool TryFindNearestDrivableVehicle(Vector3 playerPos, float maxDistM, out Vector3 vehPos, out float vehYaw)
@@ -194,7 +194,7 @@ namespace Zombera.GodotSpike
         {
             _vehicleHeadlights.Clear(); _vehicleHeadlightLenses.Clear();
             _vehicleRoot = new Node3D { Name = "PlaytestActiveVehicle", Visible = false };
-            _vehicleBodyMeshInst = new MeshInstance3D { Name = "VehicleGlbBody", CastShadow = GeometryInstance3D.ShadowCastingSetting.On };
+            _vehicleBodyMeshInst = new MeshInstance3D { Name = "VehicleGlbBody", CastShadow = GeometryInstance3D.ShadowCastingSetting.On, VisibilityRangeEnd = 140f };
             _vehicleRoot.AddChild(_vehicleBodyMeshInst);
 
             var lensMat = new StandardMaterial3D
@@ -292,7 +292,8 @@ namespace Zombera.GodotSpike
             Name = "ParkedVehicleLabel", Text = text, Position = new Vector3(0f, 2.20f, 0f),
             Billboard = BaseMaterial3D.BillboardModeEnum.Enabled, FixedSize = true, PixelSize = 0.00060f,
             FontSize = 28, OutlineSize = 8, Modulate = new Color(0.98f, 0.84f, 0.34f, 1f),
-            OutlineModulate = new Color(0.04f, 0.04f, 0.06f, 1f), NoDepthTest = true, Shaded = false
+            OutlineModulate = new Color(0.04f, 0.04f, 0.06f, 1f), NoDepthTest = true, Shaded = false,
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, VisibilityRangeEnd = 40f
         };
 
         private static void TryAcceptCandidate(
@@ -332,14 +333,7 @@ namespace Zombera.GodotSpike
 
         private MeshInstance3D CreateExtinguishedAshDisc(Node3D fireRoot, bool lit)
         {
-            var ash = new MeshInstance3D
-            {
-                Name = "FireAshRing",
-                Mesh = _ashDiscMesh,
-                MaterialOverride = _ashMat,
-                Position = new Vector3(0f, 0.02f, 0f),
-                Visible = !lit
-            };
+            var ash = new MeshInstance3D { Name = "FireAshRing", Mesh = _ashDiscMesh, MaterialOverride = _ashMat, Position = new Vector3(0f, 0.02f, 0f), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, VisibilityRangeEnd = 45f, Visible = !lit };
             fireRoot.AddChild(ash);
             return ash;
         }
@@ -384,10 +378,8 @@ namespace Zombera.GodotSpike
             var orthoUp = dir.Cross(right).Normalized();
             var line = new MeshInstance3D
             {
-                Name = $"PtPowerLine_{_powerLines.Count}",
-                Mesh = _unitBoxMesh,
-                MaterialOverride = _wireMat,
-                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+                Name = $"PtPowerLine_{_powerLines.Count}", Mesh = _unitBoxMesh, MaterialOverride = _wireMat,
+                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, VisibilityRangeEnd = 65f,
                 Transform = new Transform3D(new Basis(right * 0.045f, orthoUp * 0.045f, dir * len), (a + b) * 0.5f)
             };
             _root.AddChild(line);
@@ -425,56 +417,68 @@ namespace Zombera.GodotSpike
             }
 
             _containerRoot = new Node3D { Name = "PtLootContainer", Position = new Vector3(cx, cy, cz) };
-            AddBox(_containerRoot, new Vector3(1.18f, 0.62f, 0.74f), new Vector3(0f, 0.31f, 0f), _crateBodyMat);
-            AddBox(_containerRoot, new Vector3(1.22f, 0.08f, 0.78f), new Vector3(0f, 0.05f, 0f), _crateTrimMat);
-
-            _containerClasp = new MeshInstance3D
-            {
-                Name = "LootClasp", Mesh = _unitBoxMesh, MaterialOverride = _crateClaspMat,
-                Position = new Vector3(0f, 0.54f, 0.39f), Scale = new Vector3(0.22f, 0.14f, 0.06f)
-            };
+            AddBox(_containerRoot, new Vector3(1.18f, 0.62f, 0.74f), new Vector3(0f, 0.31f, 0f), _crateBodyMat, shadow: true, visEndM: 55f);
+            AddBox(_containerRoot, new Vector3(1.22f, 0.08f, 0.78f), new Vector3(0f, 0.05f, 0f), _crateTrimMat, shadow: false, visEndM: 45f);
+            _containerClasp = new MeshInstance3D { Name = "LootClasp", Mesh = _unitBoxMesh, MaterialOverride = _crateClaspMat, Position = new Vector3(0f, 0.54f, 0.39f), Scale = new Vector3(0.22f, 0.14f, 0.06f), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, VisibilityRangeEnd = 45f };
             _containerRoot.AddChild(_containerClasp);
-
             _containerLidPivot = new Node3D { Name = "LootLidPivot", Position = new Vector3(0f, 0.62f, -0.37f) };
-            AddBox(_containerLidPivot, new Vector3(1.22f, 0.10f, 0.78f), new Vector3(0f, 0.05f, 0.37f), _crateTrimMat);
+            AddBox(_containerLidPivot, new Vector3(1.22f, 0.10f, 0.78f), new Vector3(0f, 0.05f, 0.37f), _crateTrimMat, shadow: false, visEndM: 45f);
             _containerRoot.AddChild(_containerLidPivot);
-
             for (var i = 0; i < 6; i++)
             {
-                var col = i % 3;
-                var row = i / 3;
-                var itemBox = new MeshInstance3D
-                {
-                    Name = $"LootPack_{i}", Mesh = _unitBoxMesh, MaterialOverride = _crateLootMat,
-                    Position = new Vector3(-0.32f + col * 0.32f, 0.50f + row * 0.14f, -0.10f + row * 0.20f),
-                    Scale = new Vector3(0.24f, 0.14f, 0.22f)
-                };
+                int col = i % 3, row = i / 3;
+                var itemBox = new MeshInstance3D { Name = $"LootPack_{i}", Mesh = _unitBoxMesh, MaterialOverride = _crateLootMat, Position = new Vector3(-0.32f + col * 0.32f, 0.50f + row * 0.14f, -0.10f + row * 0.20f), Scale = new Vector3(0.24f, 0.14f, 0.22f), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, VisibilityRangeEnd = 45f };
                 _containerRoot.AddChild(itemBox);
                 _containerItems.Add(itemBox);
             }
-
             _root.AddChild(_containerRoot);
+        }
+
+        private void PruneRemovedFires()
+        {
+            _removeInts.Clear();
+            foreach (var kv in _fireNodes) if (!_keepInts.Contains(kv.Key)) _removeInts.Add(kv.Key);
+            for (var i = 0; i < _removeInts.Count; i++)
+                if (_fireNodes.TryGetValue(_removeInts[i], out var v)) { _fireList.Remove(v); v.Root.QueueFree(); _fireNodes.Remove(_removeInts[i]); }
+        }
+
+        private void UpdatePropShadowCulling(float dt)
+        {
+            if ((_shadowCullAccum += dt) < 0.35f) return;
+            _shadowCullAccum = 0f;
+            var cam = _host?.CameraController?.Camera;
+            if (cam == null || !GodotObject.IsInstanceValid(cam)) return;
+            var camPos = cam.GlobalPosition;
+            const float cutSq = 40f * 40f;
+            for (var i = 0; i < _extraParkedVehicles.Count; i++) SetShadowByDist(_extraParkedVehicles[i].Body, _extraParkedVehicles[i].Pos, camPos, cutSq);
+            foreach (var kv in _pieceNodes) if (kv.Value.GetChildCount() > 0 && kv.Value.GetChild(0) is MeshInstance3D m) SetShadowByDist(m, kv.Value.Position, camPos, cutSq);
+            foreach (var kv in _powerNodes) if (kv.Value.Root.GetChildCount() > 0 && kv.Value.Root.GetChild(0) is MeshInstance3D m) SetShadowByDist(m, kv.Value.Root.Position, camPos, cutSq);
+            if (_containerRoot != null && GodotObject.IsInstanceValid(_containerRoot) && _containerRoot.GetChildCount() > 0 && _containerRoot.GetChild(0) is MeshInstance3D cm)
+                SetShadowByDist(cm, _containerRoot.Position, camPos, cutSq);
+        }
+
+        private static void SetShadowByDist(MeshInstance3D mi, Vector3 pos, Vector3 camPos, float cutSq)
+        {
+            if (mi == null || !GodotObject.IsInstanceValid(mi)) return;
+            var want = pos.DistanceSquaredTo(camPos) <= cutSq ? GeometryInstance3D.ShadowCastingSetting.On : GeometryInstance3D.ShadowCastingSetting.Off;
+            if (mi.CastShadow != want) mi.CastShadow = want;
         }
 
         private void UpdateLootContainerLidPose()
         {
-            if (_containerLidPivot != null)
-                _containerLidPivot.Rotation = new Vector3(_containerOpened ? Mathf.DegToRad(-72f) : 0f, 0f, 0f);
-            if (_containerClasp != null)
-                _containerClasp.MaterialOverride = _containerOpened ? _crateOpenMat : _crateClaspMat;
+            if (_containerLidPivot != null) _containerLidPivot.Rotation = new Vector3(_containerOpened ? Mathf.DegToRad(-72f) : 0f, 0f, 0f);
+            if (_containerClasp != null) _containerClasp.MaterialOverride = _containerOpened ? _crateOpenMat : _crateClaspMat;
         }
 
         private int CountLitFires()
         {
             var lit = 0;
-            for (var i = 0; i < _fireList.Count; i++)
-                if (_fireList[i].Lit) lit++;
+            for (var i = 0; i < _fireList.Count; i++) if (_fireList[i].Lit) lit++;
             return lit;
         }
 
         private static bool IsPowerSourceNode(PlaytestPowerNodeDto n) =>
-            (n.Kind != null && n.Kind.Contains("gen", StringComparison.OrdinalIgnoreCase))
-            || (n.Role != null && n.Role.Contains("source", StringComparison.OrdinalIgnoreCase));
+            (n.Kind != null && n.Kind.Contains("gen", StringComparison.OrdinalIgnoreCase)) || (n.Role != null && n.Role.Contains("source", StringComparison.OrdinalIgnoreCase));
 
         private static int ComputePowerTopologyHash(List<PlaytestPowerNodeDto> nodes)
         {
@@ -482,8 +486,7 @@ namespace Zombera.GodotSpike
             unchecked
             {
                 var h = nodes.Count * 397;
-                for (var i = 0; i < nodes.Count; i++)
-                    h = (h * 31) ^ (nodes[i].Id?.GetHashCode() ?? 0) ^ (int)(nodes[i].X * 10f) ^ ((int)(nodes[i].Z * 10f) << 8);
+                for (var i = 0; i < nodes.Count; i++) h = (h * 31) ^ (nodes[i].Id?.GetHashCode() ?? 0) ^ (int)(nodes[i].X * 10f) ^ ((int)(nodes[i].Z * 10f) << 8);
                 return h;
             }
         }

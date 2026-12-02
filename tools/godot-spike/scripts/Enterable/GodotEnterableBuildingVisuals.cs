@@ -42,7 +42,10 @@ namespace Zombera.GodotSpike
         private readonly GodotGlassShatterBurst _glassBurst = new();
         private Node3D _root;
         private MultiMesh _frameMesh, _doorMesh, _realDoorMesh, _detailMesh;
+        private MultiMeshInstance3D _frameInst, _doorInst, _realDoorInst, _detailInst;
+        private MeshInstance3D _cutawayApronNode;
         private Aabb _realDoorBounds;
+        private bool _apronLookupTried;
 
         // Per-proxy emit cache so a roof-cutaway toggle re-emits ONLY the changed building (pooled slots persist),
         // keeping CutawayTransitionMs a pure cursor flip instead of a full re-marshal of every active proxy.
@@ -60,19 +63,21 @@ namespace Zombera.GodotSpike
             _root = new Node3D { Name = "EnterableBuildingVisuals" };
             parent.AddChild(_root);
 
-            _frameMesh = CreatePool("EnterableFrames", MaxFrameInstances, 0.82f, castShadows: true);
-            _doorMesh = CreatePool("EnterableDoors", MaxDoorInstances, 0.72f, castShadows: true);
-            _detailMesh = CreatePool("EnterablePlanksGlass", MaxDetailInstances, 0.52f, castShadows: false);
+            _frameMesh = CreatePool("EnterableFrames", MaxFrameInstances, 0.82f, out _frameInst);
+            _doorMesh = CreatePool("EnterableDoors", MaxDoorInstances, 0.72f, out _doorInst);
+            _detailMesh = CreatePool("EnterablePlanksGlass", MaxDetailInstances, 0.52f, out _detailInst);
             _glassBurst.Initialize(_root);
 
             var woodDoor = GodotPackGlbCache.TryLoadFirstExisting("urban-packs", WoodDoorGlbCandidates);
             if (woodDoor.HasValue)
             {
                 _realDoorBounds = woodDoor.Value.Bounds;
-                _realDoorMesh = GodotPackGlbCache.CreateGroundedBatch(_root, "EnterableWoodDoorsGlb", woodDoor.Value, MaxDoorInstances, out var realDoorInst);
-                if (realDoorInst != null)
+                _realDoorMesh = GodotPackGlbCache.CreateGroundedBatch(_root, "EnterableWoodDoorsGlb", woodDoor.Value, MaxDoorInstances, false, 75f, out _realDoorInst);
+                if (_realDoorInst != null)
                 {
-                    realDoorInst.MaterialOverride = new StandardMaterial3D
+                    _realDoorInst.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
+                    _realDoorInst.Visible = false;
+                    _realDoorInst.MaterialOverride = new StandardMaterial3D
                     {
                         AlbedoColor = ColDoorClosed,
                         Roughness = 0.76f,
@@ -80,6 +85,7 @@ namespace Zombera.GodotSpike
                     };
                 }
             }
+            _cutawayApronNode = parent.GetNodeOrNull<MeshInstance3D>("ZomberaWalkableInteriors/CutawayConcreteApron");
         }
 
         public void TickEffects(float dt) => _glassBurst.Tick(dt);
@@ -94,10 +100,12 @@ namespace Zombera.GodotSpike
             if (_root == null || _frameMesh == null) return;
             if (_emitCache == null || _emitCache.Length != proxies.Count) _emitCache = new ProxyEmitCache[proxies.Count];
             int fCur = 0, dCur = 0, rdCur = 0, detCur = 0, plankDet = 0;
+            var anyCutaway = false;
             for (var i = 0; i < proxies.Count; i++)
             {
                 var p = proxies[i];
                 var cutBlend = p.CutawayBlend > 0.01f ? p.CutawayBlend : (p.RoofCutawayActive ? 1f : 0f);
+                if (cutBlend > 0.01f) anyCutaway = true;
                 var sig = ComputeProxyEmitSig(p, cutBlend, hasKitWorld);
                 ref var c = ref _emitCache[i];
                 // Unchanged proxy at the same cursor range: its pooled instances are already correct, skip the re-marshal.
@@ -113,11 +121,12 @@ namespace Zombera.GodotSpike
                 EmitWindows(p, bRot, cutBlend, hasKitWorld, ref fCur, ref detCur, ref plankDet);
                 c.Af = fCur; c.Ad = dCur; c.Ard = rdCur; c.Adet = detCur; c.Apl = plankDet;
             }
+            if (anyCutaway) SuppressLawnConcreteApron();
             LastPlankDetailCount = plankDet;
-            _frameMesh.VisibleInstanceCount = Math.Min(fCur, MaxFrameInstances);
-            _doorMesh.VisibleInstanceCount = Math.Min(dCur, MaxDoorInstances);
-            if (_realDoorMesh != null) _realDoorMesh.VisibleInstanceCount = Math.Min(rdCur, MaxDoorInstances);
-            _detailMesh.VisibleInstanceCount = Math.Min(detCur, MaxDetailInstances);
+            CommitPool(_frameInst, _frameMesh, Math.Min(fCur, MaxFrameInstances));
+            CommitPool(_doorInst, _doorMesh, Math.Min(dCur, MaxDoorInstances));
+            if (_realDoorMesh != null) CommitPool(_realDoorInst, _realDoorMesh, Math.Min(rdCur, MaxDoorInstances));
+            CommitPool(_detailInst, _detailMesh, Math.Min(detCur, MaxDetailInstances));
         }
 
         public void Dispose()
@@ -129,6 +138,26 @@ namespace Zombera.GodotSpike
                 _root.QueueFree();
             }
             _root = null; _frameMesh = null; _doorMesh = null; _realDoorMesh = null; _detailMesh = null;
+            _frameInst = null; _doorInst = null; _realDoorInst = null; _detailInst = null;
+            _cutawayApronNode = null; _apronLookupTried = false;
+        }
+
+        private void SuppressLawnConcreteApron()
+        {
+            if (!_apronLookupTried && (_cutawayApronNode == null || !GodotObject.IsInstanceValid(_cutawayApronNode)))
+            {
+                _apronLookupTried = true;
+                _cutawayApronNode = _root?.GetParent()?.GetNodeOrNull<MeshInstance3D>("ZomberaWalkableInteriors/CutawayConcreteApron");
+            }
+            if (_cutawayApronNode != null && GodotObject.IsInstanceValid(_cutawayApronNode) && _cutawayApronNode.Visible)
+                _cutawayApronNode.Visible = false;
+        }
+
+        private static void CommitPool(MultiMeshInstance3D inst, MultiMesh mm, int visCount)
+        {
+            if (mm != null && mm.VisibleInstanceCount != visCount) mm.VisibleInstanceCount = visCount;
+            var show = visCount > 0;
+            if (inst != null && GodotObject.IsInstanceValid(inst) && inst.Visible != show) inst.Visible = show;
         }
 
         // Hash of every input EmitDoors/EmitWindows read for this proxy. Cutaway affects emit ONLY via the
@@ -289,7 +318,7 @@ namespace Zombera.GodotSpike
             }
         }
 
-        private MultiMesh CreatePool(string name, int capacity, float roughness, bool castShadows)
+        private MultiMesh CreatePool(string name, int capacity, float roughness, out MultiMeshInstance3D mmi)
         {
             var mm = new MultiMesh
             {
@@ -299,12 +328,14 @@ namespace Zombera.GodotSpike
                 VisibleInstanceCount = 0,
                 Mesh = new BoxMesh { Size = Vector3.One }
             };
-            var mmi = new MultiMeshInstance3D
+            mmi = new MultiMeshInstance3D
             {
                 Name = name,
                 Multimesh = mm,
                 CustomAabb = WorldBoundsAabb,
-                CastShadow = castShadows ? GeometryInstance3D.ShadowCastingSetting.On : GeometryInstance3D.ShadowCastingSetting.Off,
+                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+                VisibilityRangeEnd = 75f,
+                Visible = false,
                 MaterialOverride = new StandardMaterial3D { VertexColorUseAsAlbedo = true, Roughness = roughness }
             };
             _root.AddChild(mmi);
