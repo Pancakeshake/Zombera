@@ -210,7 +210,8 @@ namespace Zombera.GodotSpike
                 if (pCount >= MaxRenderedProps - 20) break;
                 if (IsUpperFloorRoom(kv.Key) || kv.Value.Length == 0) continue;
                 var r = kv.Value[0];
-                if (r.Width < 1.6f || r.Depth < 1.6f) continue;
+                var narrowAlcove = MathF.Min(r.Width, r.Depth) >= 1.02f && MathF.Max(r.Width, r.Depth) >= 2.6f;
+                if ((r.Width < 1.6f || r.Depth < 1.6f) && !narrowAlcove) continue;
 
                 var fn = ClassifyRoomFunction(kv.Key, r.Width, r.Depth, archetype, roomIdx++, isShop);
                 if (fn == RoomFunction.Corridor) continue;
@@ -225,11 +226,61 @@ namespace Zombera.GodotSpike
                     EmitRetailProduceAndEndcapCrates(ref pCount, _placedFootprintCount, bRot, origin, lcx, lcz, rw, rd, maxX, maxZ);
                     continue;
                 }
+                if (r.Width < 1.6f || r.Depth < 1.6f)
+                {
+                    if (!HasPropNear(_placedFootprintCount, lcx, lcz, 0.90f))
+                        EmitRearAlcoveBenchAndCabinet(ref pCount, bRot, origin, lcx, lcz, rw, rd, maxX, maxZ);
+                    continue;
+                }
                 if (fn == RoomFunction.Study)
                     EmitBackOfficeAccentDetails(ref pCount, _placedFootprintCount, bRot, origin, lcx, lcz, rw, rd, maxX, maxZ);
-                if (CountExistingProps(canonicalCount, lcx, lcz, rw, rd) >= 5) continue;
-                if (!TryFurnishZoneReal(bRot, origin, lcx, lcz, rw, rd, maxX, maxZ, fn))
-                    FurnishZone(ref pCount, bRot, origin, lcx, lcz, rw, rd, maxX, maxZ, fn);
+                if (CountExistingProps(canonicalCount, lcx, lcz, rw, rd) < 5)
+                {
+                    if (!TryFurnishZoneReal(bRot, origin, lcx, lcz, rw, rd, maxX, maxZ, fn))
+                        FurnishZone(ref pCount, bRot, origin, lcx, lcz, rw, rd, maxX, maxZ, fn);
+                }
+                if ((fn == RoomFunction.Study || fn == RoomFunction.Living) && !HasPropNear(_placedFootprintCount, lcx, lcz, 0.95f))
+                    EmitWaitingLoungeGrouping(ref pCount, bRot, origin, lcx, lcz, rw, rd, maxX, maxZ);
+            }
+        }
+
+        // Dresses any bare rear-office carpet inset (04 #9) with a low waiting bench, walnut side table, and potted planter.
+        private void EmitWaitingLoungeGrouping(
+            ref int pCount, Basis bRot, Vector3 origin, float cx, float cz, float rw, float rd, float maxX, float maxZ)
+        {
+            var benchW = MathF.Min(1.48f, rw * 0.52f);
+            var bz = cz - rd * 0.16f;
+            EmitPropBox(ref pCount, bRot, origin, cx - rw * 0.06f, 0f, bz, benchW, 0.38f, 0.54f, SofaCharcoal, cx, cz, rw, rd, maxX, maxZ);
+            EmitPropBox(ref pCount, bRot, origin, cx - rw * 0.06f, 0.38f, bz - 0.21f, benchW, 0.36f, 0.12f, SofaCharcoal.Darkened(0.14f), cx, cz, rw, rd, maxX, maxZ);
+            EmitPropBox(ref pCount, bRot, origin, cx - rw * 0.06f, 0.38f, bz + 0.04f, benchW * 0.88f, 0.07f, 0.42f, CushionLinen, cx, cz, rw, rd, maxX, maxZ);
+            EmitLeggedTable(ref pCount, bRot, origin, cx - rw * 0.04f, cz + rd * 0.18f, MathF.Min(0.86f, rw * 0.34f), 0.44f, 0.48f, WoodWalnut, cx, cz, rw, rd, maxX, maxZ);
+            var px = cx + rw * 0.32f; var pz = cz - rd * 0.20f;
+            EmitPropBox(ref pCount, bRot, origin, px, 0f, pz, 0.38f, 0.40f, 0.38f, WoodOak, cx, cz, rw, rd, maxX, maxZ);
+            EmitPropBox(ref pCount, bRot, origin, px, 0.40f, pz, 0.46f, 0.34f, 0.46f, new Color(0.19f, 0.34f, 0.18f), cx, cz, rw, rd, maxX, maxZ);
+        }
+
+        // Dresses bare narrow rear-wall alcoves (04 #9) with slim wall-hugging filing cabinets & planter, keeping passages clear.
+        private void EmitRearAlcoveBenchAndCabinet(
+            ref int pCount, Basis bRot, Vector3 origin, float cx, float cz, float rw, float rd, float maxX, float maxZ)
+        {
+            var alongX = rw >= rd;
+            var span = alongX ? rw : rd;
+            var slim = MathF.Min(0.44f, (alongX ? rd : rw) * 0.42f);
+            var cabLen = MathF.Min(1.25f, span * 0.32f);
+            var off = span * 0.24f;
+            if (alongX)
+            {
+                EmitPropBox(ref pCount, bRot, origin, cx - off, 0f, cz, cabLen, 0.78f, slim, WoodWalnut, cx, cz, rw, rd, maxX, maxZ);
+                EmitPropBox(ref pCount, bRot, origin, cx - off, 0.78f, cz, cabLen + 0.04f, 0.05f, slim + 0.04f, CounterSlate, cx, cz, rw, rd, maxX, maxZ);
+                EmitPropBox(ref pCount, bRot, origin, cx + off, 0f, cz, 0.42f, 0.42f, slim, WoodOak, cx, cz, rw, rd, maxX, maxZ);
+                EmitPropBox(ref pCount, bRot, origin, cx + off, 0.42f, cz, 0.46f, 0.32f, slim, new Color(0.19f, 0.34f, 0.18f), cx, cz, rw, rd, maxX, maxZ);
+            }
+            else
+            {
+                EmitPropBox(ref pCount, bRot, origin, cx, 0f, cz - off, slim, 0.78f, cabLen, WoodWalnut, cx, cz, rw, rd, maxX, maxZ);
+                EmitPropBox(ref pCount, bRot, origin, cx, 0.78f, cz - off, slim + 0.04f, 0.05f, cabLen + 0.04f, CounterSlate, cx, cz, rw, rd, maxX, maxZ);
+                EmitPropBox(ref pCount, bRot, origin, cx, 0f, cz + off, slim, 0.42f, 0.42f, WoodOak, cx, cz, rw, rd, maxX, maxZ);
+                EmitPropBox(ref pCount, bRot, origin, cx, 0.42f, cz + off, slim, 0.32f, 0.46f, new Color(0.19f, 0.34f, 0.18f), cx, cz, rw, rd, maxX, maxZ);
             }
         }
 

@@ -54,16 +54,17 @@ namespace Zombera.GodotSpike
             new(4.8f, 11.2f)
         };
 
-        // 6 staggered alternating-lane wave pockets along the urban avenue (along=(0.34,0.94), across=(0.94,-0.34))
-        // spreading all 260 horde zombies +35% longitudinally down the open street so the central pack never knots (08 #14).
+        // 8 staggered alternating-lane wave pockets spanning the FULL 66 m visible avenue (-22..+44 m along=(0.34,0.94))
+        // doubling corridor area to ~950 m^2 (~3.65 m^2/zombie) so all 260 zombies keep unmistakable individual silhouettes (08 #14).
         private static readonly Vector2[] AvenueHordePockets =
         {
-            new(-12.5f, -3.6f), new(-8.0f,  3.2f),
-            new( -1.0f, -4.4f), new( 4.5f,  2.6f),
-            new( 13.5f, -3.8f), new(21.5f,  2.8f)
+            new(-20.0f, -3.8f), new(-12.5f,  3.4f),
+            new( -4.5f, -4.4f), new(  4.0f,  3.0f),
+            new( 13.0f, -4.0f), new( 22.0f,  3.2f),
+            new( 31.5f, -3.6f), new( 41.0f,  3.0f)
         };
 
-        // Compact non-piercing poses (no wide forward/lateral arm reach) preferred when any neighbor is within 1.65 m.
+        // Compact non-piercing poses (no wide forward/lateral arm reach) preferred when any neighbor is within 1.85 m.
         private static readonly int[] CompactZombieVariants = { 1, 2, 3, 4, 7, 8 };
         private readonly float[] _hordeX = new float[MaxTier1Zombies];
         private readonly float[] _hordeZ = new float[MaxTier1Zombies];
@@ -165,9 +166,9 @@ namespace Zombera.GodotSpike
                 if (useAvenueWave)
                 {
                     var pocket = AvenueHordePockets[(int)(HashU(seed + 3) % (uint)AvenueHordePockets.Length)];
-                    var r = MathF.Sqrt(0.16f + u1 * 0.84f);
-                    var along = pocket.X * shrink + MathF.Cos(ang) * (r * 8.4f * shrink + drift);
-                    var across = pocket.Y * shrink + MathF.Sin(ang) * (r * 5.8f * shrink + drift * 0.5f);
+                    var r = MathF.Sqrt(0.20f + u1 * 0.80f);
+                    var along = pocket.X * shrink + MathF.Cos(ang) * (r * 6.8f * shrink + drift);
+                    var across = pocket.Y * shrink + MathF.Sin(ang) * (r * 5.2f * shrink + drift * 0.5f);
                     wx = focusX + 0.34f * along + 0.94f * across;
                     wz = focusZ + 0.94f * along - 0.34f * across;
                 }
@@ -296,15 +297,15 @@ namespace Zombera.GodotSpike
                 _hordeX[k] = wx; _hordeZ[k] = wz; _hordeYaw[k] = yaw;
             }
 
-            // 6 symmetric pairwise relaxation passes (1.44 -> 1.32 m) interleaved with parked-vehicle/building clearance
-            // so all 260 zombies keep unmistakable individual silhouettes even in the dense central pack (08 #14).
-            ReadOnlySpan<float> passSeps = stackalloc float[] { 1.44f, 1.42f, 1.40f, 1.38f, 1.35f, 1.32f };
+            // 6 symmetric pairwise relaxation passes (1.58 -> 1.42 m) interleaved with parked-vehicle/building clearance
+            // so all 260 zombies keep unmistakable individual silhouettes across the entire 66 m avenue (08 #14).
+            ReadOnlySpan<float> passSeps = stackalloc float[] { 1.58f, 1.54f, 1.50f, 1.48f, 1.45f, 1.42f };
             for (var pass = 0; pass < passSeps.Length; pass++)
             {
                 RelaxPairwiseZombieSeparation(count, passSeps[pass]);
                 EnforceHordeObstacles(count, surface);
             }
-            RelaxPairwiseZombieSeparation(count, 1.28f);
+            RelaxPairwiseZombieSeparation(count, 1.38f);
             EnforceHordeObstacles(count, surface);
 
             var fgCount = 0;
@@ -312,7 +313,7 @@ namespace Zombera.GodotSpike
             {
                 var wx = _hordeX[k]; var wz = _hordeZ[k];
                 var preferred = PickVariantIndex(20000 + k, wx, wz);
-                var compactOnly = HasCloseNeighbor(k, count, 1.65f);
+                var compactOnly = HasCloseNeighbor(k, count, 1.85f);
                 var variant = PickHordeCrowdVariant(preferred, wx, wz, fgCount, compactOnly);
                 _hordeVar[k] = variant;
                 if (fgCount < MaxForegroundTracked) { _fgPos[fgCount] = new Vector2(wx, wz); _fgVar[fgCount] = variant; fgCount++; }

@@ -261,7 +261,7 @@ namespace Zombera.GodotSpike
                 var chestBack = 1.22f * MathF.Sin(recoilPitch) - 0.10f * MathF.Cos(recoilPitch);
                 var chestY = 1.22f * MathF.Cos(recoilPitch) - 0.10f * MathF.Sin(recoilPitch);
                 var chestEntry = new Vector3(zBW.X + pDir.X * chestBack, zBW.Y + chestY, zBW.Z + pDir.Z * chestBack);
-                var handW = ResolvePolearmHandWorldPos(_showcasePoleSkeleton, chestEntry, poleW + new Vector3(0f, 1.00f, 0f) + pDir * 0.36f);
+                var handW = ResolvePolearmHandWorldPos(_showcasePoleSkeleton, chestEntry, poleW + new Vector3(0f, 0.94f, 0f) + pDir * 0.36f);
                 var spearAxis = (chestEntry - handW).Normalized();
                 var poleOrigin = chestEntry - spearAxis * 1.41f; // ~22 cm bright steel blade exposed before plunging 22 cm into sternum!
                 OrientNodeAlongSegment(_showcasePolearmWeapon, poleOrigin, chestEntry);

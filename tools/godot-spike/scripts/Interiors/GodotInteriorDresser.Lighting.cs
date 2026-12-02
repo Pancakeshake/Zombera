@@ -24,6 +24,7 @@ namespace Zombera.GodotSpike
         private readonly StandardMaterial3D[] _salesFloorTileMats = new StandardMaterial3D[MaxTiledFloorRooms];
         private readonly HashSet<ulong> _workSurfaceTunedIds = new();
         private int _salesFloorTileCount;
+        private DirectionalLight3D _cachedSunLight;
         private readonly OmniLight3D[] _indoorLights = new OmniLight3D[6];
 
         private void BuildCutawayLightingNodes()
@@ -38,14 +39,16 @@ namespace Zombera.GodotSpike
             };
             _interiorsRoot.AddChild(_roofShadowProxy);
 
-            var lightSpecs = new (string Name, Color Col, float Energy, float Range)[]
+            // 6 shadowless warm indirect-daylight bounce lights: 0..2 lift the neighbor-shadowed front row (04 #8),
+            // 3..4 fill shaded central/rear rooms, and 5 keeps the sunlit side at low fill so tiles never blow out.
+            var lightSpecs = new (string Name, Color Col, float Energy, float Range, float Atten)[]
             {
-                ("CutawayAisleLightA", new Color(1.00f, 0.95f, 0.86f), 1.30f, 9.0f),
-                ("CutawayAisleLightB", new Color(1.00f, 0.94f, 0.84f), 0.95f, 8.4f),
-                ("CutawayRearStockLight", new Color(1.00f, 0.93f, 0.82f), 1.25f, 8.5f),
-                ("CutawayRearCenterLight", new Color(1.00f, 0.91f, 0.78f), 1.50f, 8.8f),
-                ("CutawayRearOfficeLight", new Color(1.00f, 0.90f, 0.76f), 1.65f, 9.2f),
-                ("CutawayRightAlcoveLight", new Color(0.96f, 0.94f, 0.88f), 1.75f, 8.8f)
+                ("CutawayShadowBounceLeft",  new Color(1.00f, 0.96f, 0.90f), 1.85f, 6.8f, 1.12f),
+                ("CutawayShadowBounceMid",   new Color(1.00f, 0.96f, 0.90f), 1.75f, 6.6f, 1.12f),
+                ("CutawayShadowBounceRight", new Color(1.00f, 0.96f, 0.90f), 1.85f, 6.8f, 1.12f),
+                ("CutawayRearOfficeBounce",  new Color(1.00f, 0.95f, 0.88f), 1.35f, 6.4f, 1.35f),
+                ("CutawayRetailAisleBounce", new Color(1.00f, 0.95f, 0.88f), 1.25f, 6.4f, 1.35f),
+                ("CutawaySunlitSoftFill",    new Color(1.00f, 0.95f, 0.88f), 0.35f, 5.8f, 1.50f)
             };
 
             for (var i = 0; i < _indoorLights.Length; i++)
@@ -54,7 +57,7 @@ namespace Zombera.GodotSpike
                 var light = new OmniLight3D
                 {
                     Name = spec.Name, LightColor = spec.Col, LightEnergy = spec.Energy,
-                    OmniRange = spec.Range, OmniAttenuation = 1.45f,
+                    OmniRange = spec.Range, OmniAttenuation = spec.Atten,
                     ShadowEnabled = false, LightVolumetricFogEnergy = 0f, Visible = false
                 };
                 _interiorsRoot.AddChild(light);
@@ -169,14 +172,22 @@ namespace Zombera.GodotSpike
             _roofShadowProxy.Visible = true;
 
             var ceilY = _activeFloorDeckRelY + CutawayCeilingLightHeightM;
+            // Align indirect bounce lights to the real up-sun neighbor-shadowed row (+sun.Basis.Z horizontally)
+            // so deep neighbor shadows on front-row rooms lift cleanly while sunlit tiles stay crisp (04 #8).
+            var upSunLocal = ResolveUpSunLocalXZ(bRot);
+            var alongLocal = new Vector3(-upSunLocal.Z, 0f, upSunLocal.X);
+            var spanU = MathF.Abs(upSunLocal.X) * w + MathF.Abs(upSunLocal.Z) * d;
+            var spanV = MathF.Abs(alongLocal.X) * w + MathF.Abs(alongLocal.Z) * d;
+            var limX = w * 0.44f; var limZ = d * 0.44f;
+            Vector3 PlaceLight(Vector3 xz) => new(Math.Clamp(xz.X, -limX, limX), ceilY, Math.Clamp(xz.Z, -limZ, limZ));
             var offsets = new[]
             {
-                new Vector3(w * 0.18f, ceilY, d * 0.18f),
-                new Vector3(-w * 0.16f, ceilY, d * 0.14f),
-                new Vector3(-w * 0.30f, ceilY, -d * 0.14f),
-                new Vector3(-w * 0.04f, ceilY, -d * 0.26f),
-                new Vector3(w * 0.24f, ceilY, -d * 0.28f),
-                new Vector3(w * 0.36f, ceilY, d * 0.34f)
+                PlaceLight(upSunLocal * (spanU * 0.39f) - alongLocal * (spanV * 0.28f)),
+                PlaceLight(upSunLocal * (spanU * 0.40f)),
+                PlaceLight(upSunLocal * (spanU * 0.39f) + alongLocal * (spanV * 0.28f)),
+                PlaceLight(-upSunLocal * (spanU * 0.14f) - alongLocal * (spanV * 0.22f)),
+                PlaceLight(-upSunLocal * (spanU * 0.08f) + alongLocal * (spanV * 0.22f)),
+                PlaceLight(-upSunLocal * (spanU * 0.30f))
             };
             for (var i = 0; i < _indoorLights.Length; i++)
             {
@@ -186,6 +197,26 @@ namespace Zombera.GodotSpike
             }
             SyncCutawayEntranceWalkway(groundOrigin, bRot, w, d);
             CalibrateOverbrightWorkSurfaceProps();
+        }
+
+        private Vector3 ResolveUpSunLocalXZ(Basis bRot)
+        {
+            if (_cachedSunLight == null || !GodotObject.IsInstanceValid(_cachedSunLight))
+                _cachedSunLight = FindSceneSunLight(_interiorsRoot?.GetParent());
+            var sunW = _cachedSunLight != null ? _cachedSunLight.GlobalTransform.Basis.Z : new Vector3(-0.707f, 0f, 0.707f);
+            var horiz = new Vector3(sunW.X, 0f, sunW.Z);
+            if (horiz.LengthSquared() < 1e-4f) horiz = new Vector3(-0.707f, 0f, 0.707f);
+            var loc = bRot.Inverse() * horiz.Normalized();
+            loc.Y = 0f;
+            return loc.LengthSquared() > 1e-4f ? loc.Normalized() : new Vector3(0f, 0f, 1f);
+        }
+
+        private static DirectionalLight3D FindSceneSunLight(Node root)
+        {
+            if (root == null) return null;
+            if (root is DirectionalLight3D dl && dl.Visible) return dl;
+            for (var i = 0; i < root.GetChildCount(); i++) { var f = FindSceneSunLight(root.GetChild(i)); if (f != null) return f; }
+            return null;
         }
 
         // Tones any pure-white / glare-prone GLB worktables, carts, appliances & stools in InteriorRealProps
