@@ -96,7 +96,7 @@ namespace Zombera.GodotSpike
         private bool EmitAvenueCarRow(Vector2 mid, Vector2 dir, float hw, int side, List<Vector2> vehicleAnchors)
         {
             var n = new Vector2(-dir.Y * side, dir.X * side); // chosen curb normal
-            float curb = hw + 1.9f;
+            float curb = hw - 1.2f;
             var fwd = new Vector3(dir.X, 0f, dir.Y);
             int count = 3 + (int)(Hash2(mid.X, mid.Y) * 1.99f); // 3 or 4 vehicles packed tight so the group reads from 320 m
             int got = 0;
@@ -119,7 +119,7 @@ namespace Zombera.GodotSpike
         private bool EmitAvenueDeliveryStop(Vector2 mid, Vector2 dir, float hw, List<Vector2> vehicleAnchors, ShopfrontBuffers buf)
         {
             var n = new Vector2(-dir.Y, dir.X);
-            float curb = hw + 1.9f;
+            float curb = hw - 1.2f;
             float vx = mid.X + n.X * curb, vz = mid.Y + n.Y * curb;
             if (HasAnchorWithin(vehicleAnchors, vx, vz, 7.5f) || InDriveway(vx, vz)) return false;
             if (_fields != null && _fields.InsideBuilding(vx, vz, 1.8f)) return false;
