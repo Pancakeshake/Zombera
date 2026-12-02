@@ -76,7 +76,8 @@ void fragment() {
 	// Bark: vertical fibrous furrowing + smooth grain; mossy damp darkening near the ground base (v_ao < 0.25).
 	float bark_grain = mix(furrow, blade, 0.5);
 	vec3 bark = albedo.rgb * 0.55 * mix(0.7, 1.08, bark_grain); // exposed trunks stay warm and dark, never chalk-white
-	bark = mix(bark * 0.60, bark, smoothstep(0.0, 0.22, v_ao));
+	// S1-PASS30: trunk base reads mossy-green-dark, not just dim, for a richer bark-to-moss gradient at the ground.
+	bark = mix(bark * vec3(0.50, 0.60, 0.42), bark, smoothstep(0.0, 0.22, v_ao));
 	vec3 c = mix(bark, leaf_c, leaf);
 	c *= mix(0.72, 1.06, v_ao); // deepen crown undersides so canopies read as volume, not a flat silhouette
 	c = mix(c, c * vec3(1.14, 1.08, 0.86), v_ao * leaf * 0.35); // warm sunlit upper crown vs cooler shaded underside
@@ -87,7 +88,8 @@ void fragment() {
 	// S1-PASS3: subtle view-angle rim scatter so eye-level canopies read lush and sculpted, never flat.
 	float rv = 1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0);
 	float rim = rv * rv * rv;
-	c += tint * rim * leaf * 0.12;
+	// S1-PASS30: sunlit leaf rim warms to golden-olive (dap-gated) so lit crown edges glow, never pale mint.
+	c += tint * mix(vec3(0.90, 0.95, 1.0), vec3(1.18, 1.06, 0.70), dap) * rim * leaf * 0.12;
 	ALBEDO = clamp(c, vec3(0.0), vec3(0.92));
 	// Leaf roughness breakup 0.68..0.92; coarser fibrous bark 0.86..0.96.
 	ROUGHNESS = mix(mix(0.86, 0.96, bark_grain), mix(0.68, 0.92, dap), leaf);
