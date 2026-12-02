@@ -76,36 +76,26 @@ namespace Zombera.GodotSpike
             VisualZombieKills++;
             if (zombieId >= 0) _visualDeadZombieIds.Add(zombieId);
             if (liveDto != null) { liveDto.Health = 0f; liveDto.State = "dead"; }
-            if (zombieId >= 0) EliminateZombieInSimHost(zombieId, hitPos);
+            if (zombieId >= 0) EliminateZombieInSimHost(zombieId);
         }
 
-        private void EliminateZombieInSimHost(int zombieId, Vector3 zombiePos)
+        private void EliminateZombieInSimHost(int zombieId)
         {
             var sim = _host?.SimHost;
             if (sim == null) return;
             try
             {
-                var p = _host?.LastFrame?.Player;
-                var dist = p != null ? MathF.Sqrt((zombiePos.X - p.X) * (zombiePos.X - p.X) + (zombiePos.Z - p.Z) * (zombiePos.Z - p.Z)) : 12f;
-                if (dist <= 5.5f)
-                {
-                    var meleeArgs = new Dictionary<string, JsonElement>
-                    {
-                        ["targetId"] = JsonSerializer.SerializeToElement(zombieId),
-                        ["heavy"] = JsonSerializer.SerializeToElement(true),
-                        ["takedown"] = JsonSerializer.SerializeToElement(true)
-                    };
-                    sim.ExecutePlaytestAction(new PlaytestActionRequest { Action = "combat.melee", Args = meleeArgs });
-                    return;
-                }
+                // Decisive firearm kill: lock the engaged zombie by id, then fall back to a no-targetId
+                // nearest shot so the lone shot zombie always drops to HP 0 and leaves LastFrame.Zombies
+                // (Probe 08: the old <=5.5m melee-takedown branch whiffed and the zombie stayed standing).
                 var killsBefore = sim.GetPlaytestState()?.Combat?.Kills ?? 0;
                 for (var attempt = 0; attempt < 4; attempt++)
                 {
                     var fireArgs = new Dictionary<string, JsonElement>
                     {
-                        ["targetId"] = JsonSerializer.SerializeToElement(zombieId),
                         ["weaponId"] = JsonSerializer.SerializeToElement(attempt < 2 ? "weapon_50_cal" : "weapon_m14")
                     };
+                    if (attempt < 2) fireArgs["targetId"] = JsonSerializer.SerializeToElement(zombieId);
                     sim.ExecutePlaytestAction(new PlaytestActionRequest { Action = "combat.fire", Args = fireArgs });
                     if ((sim.GetPlaytestState()?.Combat?.Kills ?? 0) > killsBefore) break;
                 }
