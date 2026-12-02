@@ -25,8 +25,7 @@ namespace Zombera.GodotSpike
         private AnimationPlayer _cachedPlayerAnim;
         private string _directActiveClip = "";
         private Button _cachedCamModeBtn;
-        private static readonly string[] MeleeSwingClips = { "Sword_Attack", "Slash", "Melee", "Punch", "Attack" };
-        private static readonly string[] FirearmShotClips = { "Shoot", "Fire", "Recoil", "Aim" };
+        private int _meleeComboSeq;
 
         private Node3D _aimVisualRoot;
         private MeshInstance3D _aimLineMesh, _aimReticleRing;
@@ -343,8 +342,8 @@ namespace Zombera.GodotSpike
             var dir = _liveShotImpactPos - _liveShotMuzzlePos;
             var aimYaw = dir.LengthSquared() > 1e-4f ? MathF.Atan2(dir.X, dir.Z) : _directVisualYaw;
             var realActors = _actors as GodotRealActorSystem;
-            if (isMelee) { _meleeSwingAnimTimer = 0.36f; realActors?.TriggerOneShotActionClip(MeleeSwingClips, 0.45f); }
-            else realActors?.TriggerOneShotActionClip(FirearmShotClips, 0.28f);
+            if (isMelee) { _meleeSwingAnimTimer = 0.42f; realActors?.TriggerCombatOneShot("melee", realActors.ActiveEquippedWeaponKey, _meleeComboSeq++); }
+            else realActors?.TriggerCombatOneShot("fire", realActors.ActiveEquippedWeaponKey);
             var action = isMelee ? "combat.melee" : "combat.fire";
             var args = _liveShotHitEnemy
                 ? Args(("aimYaw", aimYaw), ("targetId", _liveShotHitEnemyId), ("aimX", _liveShotImpactPos.X), ("aimZ", _liveShotImpactPos.Z))
@@ -391,11 +390,13 @@ namespace Zombera.GodotSpike
 
         private bool UpdateDirectPlayerAnimation(bool crouched)
         {
-            if ((_actors as GodotRealActorSystem)?.IsOneShotActionActive == true) { _directActiveClip = ""; return false; }
+            var realActors = _actors as GodotRealActorSystem;
+            if (realActors?.IsOneShotActionActive == true) { _directActiveClip = ""; return false; }
             if (_cachedPlayerAnim == null || !GodotObject.IsInstanceValid(_cachedPlayerAnim)) _cachedPlayerAnim = GodotGlbMeshExtractor.FindFirst<AnimationPlayer>(_actors?.PlayerRoot);
             if (_cachedPlayerAnim == null) return false;
             var crouchClip = crouched ? GodotStealthAndAdaptiveAudioSystem.FindCrouchAnimClip(_cachedPlayerAnim, _directMoving) : null;
-            var clip = crouchClip ?? (!_directMoving ? "Idle" : (_directSpeedMps > 5.0f ? "Sprint" : (_directSpeedMps > 2.4f ? "Jog" : "Walk")));
+            var aimClip = (!crouched && _isAimingRmb && !_isMeleeWeaponEquipped && !_directMoving) ? realActors?.ResolveAimAnimationClip(_cachedPlayerAnim) : "";
+            var clip = !string.IsNullOrEmpty(crouchClip) ? crouchClip : (!string.IsNullOrEmpty(aimClip) ? aimClip : (!_directMoving ? "Idle" : (_directSpeedMps > 5.0f ? "Sprint" : (_directSpeedMps > 2.4f ? "Jog" : "Walk"))));
             if (_directActiveClip != clip && _cachedPlayerAnim.HasAnimation(clip)) { _cachedPlayerAnim.Play(clip, 0.14f); _directActiveClip = clip; }
             else if (_directActiveClip != clip && _cachedPlayerAnim.HasAnimation("Idle") && _directActiveClip != "Idle") { _cachedPlayerAnim.Play("Idle", 0.14f); _directActiveClip = "Idle"; }
             return crouchClip != null;
