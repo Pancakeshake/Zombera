@@ -157,8 +157,9 @@ void fragment() {
 		vec3 rock = rock_color * (0.60 + 0.55 * strata + 0.20 * bands * bands);
 		col = mix(col, rock, height_blend(rock_mask, mid, strata, 0.22));
 		// S1-PASS10/14: steep cliff strata math — flat inland grass (slope<=0.25) skips the sin/fbm taps entirely.
+		float cliffFace = 0.0;
 		if (slope > 0.25) {
-			float cliffFace = smoothstep(0.45, 0.62, slope);
+			cliffFace = smoothstep(0.45, 0.62, slope);
 			float strataBand = 0.5 + 0.5 * sin(v_world_pos.y * 2.3 + strata * 4.0);
 			col = mix(col, col * mix(vec3(0.84, 0.80, 0.74), vec3(1.05, 1.02, 0.98), smoothstep(0.35, 0.65, strataBand)), cliffFace * 0.5);
 			float seamTone = smoothstep(0.38, 0.62, fbm_tile(u * 16.0 + 9.0, vec2(16.0)) + (strata - 0.5) * 0.30);
