@@ -153,9 +153,25 @@ namespace Zombera.GodotSpike
             var profile = realActors?.ActiveAppearanceProfile;
             var rts = ctrl.RtsOverlay;
             var drv = ctrl.DriveController;
+            var pRoot = realActors?.PlayerRoot;
+            var pFrame = _host?.LastFrame?.Player;
+            var px = pRoot != null ? pRoot.GlobalPosition.X : (pFrame?.X ?? 0f);
+            var py = pRoot != null ? pRoot.GlobalPosition.Y : (pFrame?.Y ?? 0f);
+            var pz = pRoot != null ? pRoot.GlobalPosition.Z : (pFrame?.Z ?? 0f);
+            var pYaw = pRoot != null ? pRoot.Rotation.Y : (pFrame != null ? -pFrame.Yaw : 0f);
+            var terrY = realActors?.WalkableSurface != null
+                ? realActors.WalkableSurface.SampleGroundY(_host?.WorldScene?.Terrain, px, pz)
+                : (_host?.WorldScene?.Terrain != null ? _host.WorldScene.Terrain.Sample(px, pz) : py);
             var dto = new
             {
                 ok = true,
+                playerX = Math.Round(px, 2),
+                playerY = Math.Round(py, 3),
+                playerZ = Math.Round(pz, 2),
+                playerYaw = Math.Round(pYaw, 3),
+                terrainY = Math.Round(terrY, 3),
+                equippedWeaponKey = realActors?.ActiveEquippedWeaponKey ?? "",
+                cameraMode = _host?.CameraController?.ControlMode.ToString() ?? "RtsTactical",
                 pieces = wr.RenderedPieceCount,
                 powerNodes = wr.RenderedPowerNodeCount,
                 powerLines = wr.RenderedPowerLineCount,
