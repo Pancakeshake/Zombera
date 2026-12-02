@@ -115,10 +115,12 @@ namespace Zombera.GodotSpike
 
                     bool isFront = i == door;
                     bool isSide = !isFront && w.wide >= bigWide - 0.5f && w.wide >= 10f;
-                    TryEmitGroundedUpperWindowRow(b, heightTiers[bIdx], cx, Mathf.Min(gy, centerGround), cz, w.wide, wRight, wOut, isFront, townX, townZ, buf, up);
+                    int word = (isFront || isSide) ? signSeq++ % tex.Length : -1;
+                    float upperBaseY = Mathf.Min(gy, centerGround);
+                    if (!(isFront && word == 3))
+                        TryEmitGroundedUpperWindowRow(b, heightTiers[bIdx], cx, upperBaseY, cz, w.wide, wRight, wOut, isFront, townX, townZ, buf, up);
                     if (!isFront && !isSide) continue;
 
-                    int word = signSeq++ % tex.Length;
                     ref readonly var arch = ref BusinessArchetypes[word % BusinessArchetypes.Length];
                     float h1 = Hash2(b.X + i * 1.3f, b.Z - i * 1.7f);
                     float scale = isFront ? 1f : 0.72f;
@@ -142,6 +144,8 @@ namespace Zombera.GodotSpike
                     EmitBrightEntranceOverlay(cx, gy, cz, wRight, wOut, in arch, buf, doorLiteXf, doorLiteCol);
                     EmitBusinessDisplayWindows(cx, gy, cz, w.wide, wRight, wOut, word, in arch, buf);
                     EmitShowcaseWarmBackingAndProduce(cx, gy, cz, w.wide, wRight, wOut, word, in arch, buf, up, stock);
+                    if (word == 3)
+                        TryEmitCafeUpperFacade(b, heightTiers[bIdx], cx, upperBaseY, cz, w.wide, signW, wRight, wOut, townX, townZ, buf, up);
                     float wallToRoadEdge = (rdx * nx + rdz * nz) - road.HalfWidth - w.half;
                     EmitLowSidewalkAndStairs(cx, gy, cz, w.wide, wallToRoadEdge, wRight, wOut, word, in arch, buf);
                     TryStageAbandonedCurbsideVignette(cx, cz, w.wide, wallToRoadEdge, road.HalfWidth, wRight, wOut, word, townX, townZ, abandonedAnchors, cartAnchors, buf);
