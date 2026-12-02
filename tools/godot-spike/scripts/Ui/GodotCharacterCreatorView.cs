@@ -36,7 +36,7 @@ namespace Zombera.GodotSpike
         private GodotNewWorldConfig _config;
         private int _selectedMember;
         private bool _suppressSignals, _loadedIsFemale, _draggingOrbit, _previewLoaded;
-        private float _orbitYaw = 0.14f, _breathPhase;
+        private float _orbitYaw = 0.14f;
         private Button _maleBtn, _femaleBtn, _jacketCycleBtn, _pantsCycleBtn, _focusToggleBtn;
         private LineEdit _nameEdit;
         private Label _roleBadge;
@@ -107,8 +107,7 @@ namespace Zombera.GodotSpike
             if (_studioCam == null) return;
             if (IsFaceFocus)
             {
-                var hScale = CurrentDraft?.BodyDna is { Length: > 0 } dna ? 0.90f + dna[0] * 0.22f : 1.01f;
-                var targetY = (_loadedIsFemale ? 1.50f : 1.59f) + (hScale - 1.01f) * 1.48f;
+                var targetY = GodotCharacterDnaApplier.ComputeHeadTargetY(CurrentDraft?.BodyDna, _loadedIsFemale) + 0.08f;
                 var eye = new Vector3(0.06f, targetY + 0.03f, 1.06f);
                 _studioCam.Fov = 32f; _studioCam.Transform = new Transform3D(Basis.LookingAt((new Vector3(0f, targetY, 0f) - eye).Normalized(), Vector3.Up), eye);
                 return;
@@ -120,10 +119,9 @@ namespace Zombera.GodotSpike
         public void TickTurntable(float dt)
         {
             if (_turntablePivot == null || dt <= 0f) return;
-            _breathPhase = (_breathPhase + dt * 1.9f) % Mathf.Tau;
             _turntablePivot.Rotation = new Vector3(0f, _orbitYaw, 0f);
             if (_previewActor == null) return;
-            var pos = _previewActor.Position; pos.Y = 0.08f + MathF.Sin(_breathPhase) * 0.008f; _previewActor.Position = pos;
+            var pos = _previewActor.Position; pos.Y = 0.08f; _previewActor.Position = pos;
             GodotLiveCharacterStudio.SyncHeadSpaceOnSkinMaterials(_previewActor, _previewSkeleton, _loadedIsFemale);
         }
 
@@ -432,10 +430,8 @@ namespace Zombera.GodotSpike
             _jacketCycleBtn.Text = $"JACKET: {JacketNames[Math.Abs(d.JacketIdx) % JacketNames.Length]}";
             _pantsCycleBtn.Text = $"PANTS: {PantsNames[Math.Abs(d.PantsIdx) % PantsNames.Length]}";
             if (_previewActor == null) return;
-            var hScale = 0.90f + d.BodyDna[0] * 0.22f;
-            var wScale = 0.86f + (d.BodyDna[1] * 0.6f + d.BodyDna[2] * 0.4f) * 0.28f;
-            _previewActor.Scale = new Vector3(wScale, hScale, wScale);
-            _previewActor.Rotation = new Vector3((d.BodyDna[8] - 0.5f) * 0.14f, 0f, 0f);
+            GodotCharacterDnaApplier.ApplyToActor(_previewActor, _previewSkeleton, d.BodyDna, d.IsFemale);
+            _previewActor.Rotation = Vector3.Zero;
             if (IsFaceFocus) ApplyStudioCameraTransform();
             var jacketBase = JacketColors[Math.Abs(d.JacketIdx) % JacketColors.Length];
             var jacketTint = !string.IsNullOrEmpty(d.JacketColorHex)
