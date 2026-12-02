@@ -55,7 +55,6 @@ namespace Zombera.GodotSpike
         private readonly HashSet<int> _tier0ActiveKeys = new(MaxTier0Slots * 2);
         private readonly List<WorldSimBuildingMeta> _nearbyBuildings = new(24);
         private readonly List<MeshInstance3D> _playerGarments = new(8);
-        private readonly string[] _playerOutfitScratch = new string[5];
         private readonly Dictionary<ulong, AnimationPlayer> _animCache = new(32);
 
         private Node3D _root, _templatesHost, _tier0Host, _playerRoot, _maleTemplate, _femaleTemplate;
@@ -102,6 +101,7 @@ namespace Zombera.GodotSpike
             PrepareRigTemplates(rawMale, paths?.FemaleGlbPath);
             PrewarmTier0Pool();
             if (_activeDraft != null) ApplySurvivorDraft(_activeDraft);
+            RunUmaRigAndHideSelfTestOnce();
         }
 
         public void ApplySurvivorDraft(GodotSurvivorDraft draft)
@@ -157,14 +157,16 @@ namespace Zombera.GodotSpike
                 StyleNaturalHairMaterial(hMat, isZombie ? hairCol.Darkened(0.22f) : hairCol);
             }
             if (isZombie) ApplyZombieBodyMaterial(clone, _zombieBodyMat);
-            else TintBodySkinMeshes(clone, DefaultSkinTint);
+            else TintBodySkinMeshes(clone, DefaultSkinTint, isFemale);
             ApplyRigShadowPolicy(clone, castPrimaryShadow: true);
             anim = GetCachedAnim(clone);
             if (anim != null)
             {
                 anim.Active = true;
-                if (!isFemale && _combatLibrary != null && !anim.HasAnimationLibrary("combat")) anim.AddAnimationLibrary("combat", _combatLibrary);
-                if (!isFemale && _zombieCombatLibrary != null && !anim.HasAnimationLibrary("zcombat")) anim.AddAnimationLibrary("zcombat", _zombieCombatLibrary);
+                var cLib = ResolveLibraryForGender(_combatLibrary, ref _femaleCombatLibrary, anim, isFemale, skel);
+                if (cLib != null && !anim.HasAnimationLibrary("combat")) anim.AddAnimationLibrary("combat", cLib);
+                var zLib = ResolveZombieCombatLibraryForSlot(anim, isFemale, skel);
+                if (zLib != null && !anim.HasAnimationLibrary("zcombat")) anim.AddAnimationLibrary("zcombat", zLib);
             }
             return clone;
         }
@@ -187,12 +189,10 @@ namespace Zombera.GodotSpike
             var jacketTint = JacketTints[Math.Abs(draft.JacketIdx) % JacketTints.Length];
             if (_playerSkeleton != null)
             {
-                StripGarmentChildren(_playerSkeleton);
+                StripAllGarmentNodes(_playerRoot, includeHairAttachments: true);
                 _playerGarments.Clear();
-                _playerOutfitScratch[0] = _garments.PickSlotMesh(draft.IsFemale, "Chest", draft.JacketIdx) ?? PlayerGarments[0];
-                _playerOutfitScratch[1] = _garments.PickSlotMesh(draft.IsFemale, "Legs", draft.PantsIdx) ?? PlayerGarments[1];
-                _playerOutfitScratch[2] = PlayerGarments[2]; _playerOutfitScratch[3] = PlayerGarments[3]; _playerOutfitScratch[4] = PlayerGarments[4];
-                _garments.AttachOutfit(_playerSkeleton, draft.IsFemale, _playerOutfitScratch, _playerGarments);
+                var outfit = GodotCharacterCreatorBridge.BuildDraftOutfitMeshes(draft, _activeProfile);
+                _garments.AttachOutfit(_playerSkeleton, draft.IsFemale, outfit, _playerGarments);
                 TintChestGarments(_playerGarments, jacketTint);
                 ApplyPlayerOutfitPolish(draft);
                 return;
@@ -200,11 +200,7 @@ namespace Zombera.GodotSpike
             if (_playerRoot.GetNodeOrNull<MeshInstance3D>("FallbackPlayer")?.MaterialOverride is StandardMaterial3D fm) fm.AlbedoColor = jacketTint;
         }
 
-        private static void StripGarmentChildren(Skeleton3D skel)
-        {
-            for (var i = skel.GetChildCount() - 1; i >= 0; i--)
-                if (skel.GetChild(i) is MeshInstance3D ch && ch.Name.ToString().StartsWith("G_", StringComparison.OrdinalIgnoreCase)) { skel.RemoveChild(ch); ch.QueueFree(); }
-        }
+        private static void StripGarmentChildren(Skeleton3D skel) => StripAllGarmentNodes(skel, includeHairAttachments: false);
 
         private static void TintChestGarments(List<MeshInstance3D> attached, Color tint)
         {

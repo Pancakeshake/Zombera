@@ -68,7 +68,11 @@ namespace Zombera.GodotSpike
                 var raw = clip.TrackGetPath(t).ToString(); var colon = raw.IndexOf(':');
                 if (colon <= 0) continue;
                 var sub = raw.Substring(colon + 1);
-                if (skel != null && !sub.Contains('/') && skel.FindBone(sub) < 0) { clip.RemoveTrack(t); continue; }
+                if (skel != null && !sub.Contains('/'))
+                {
+                    if (!TryResolveUmaBoneName(skel, sub, out var resolved)) { clip.RemoveTrack(t); continue; }
+                    sub = resolved;
+                }
                 clip.TrackSetPath(t, dstPrefix + ":" + sub);
             }
         }
@@ -93,7 +97,7 @@ namespace Zombera.GodotSpike
             GodotCharacterHairBuilder.AttachHairToSkeleton(_playerSkeleton, isFemale, hairTint, out _playerHairMat);
             StyleNaturalHairMaterial(_playerHairMat, hairTint);
             var skinTint = draft != null ? NaturalSkinTints[Math.Abs(draft.SkinTintIdx) % NaturalSkinTints.Length] : DefaultSkinTint;
-            TintBodySkinMeshes(target, skinTint);
+            TintBodySkinMeshes(target, skinTint, isFemale);
             ApplyRigShadowPolicy(target, castPrimaryShadow: true);
         }
 
@@ -106,7 +110,8 @@ namespace Zombera.GodotSpike
             TintChestGarments(_playerGarments, clothTint);
             StyleNaturalHairMaterial(_playerHairMat, hairTint);
             TintNamedGarments(_playerGarments, "G_Hair", hairTint, 0.65f);
-            TintBodySkinMeshes(_playerRoot, skinTint);
+            TintNamedGarments(_playerGarments, "G_Beard", hairTint, 0.65f);
+            TintBodySkinMeshes(_playerRoot, skinTint, _playerIsFemale);
         }
 
         private static void StyleNaturalHairMaterial(ShaderMaterial hairMat, Color hairTint)
@@ -129,18 +134,8 @@ namespace Zombera.GodotSpike
             for (var i = 0; i < attached.Count; i++) if (attached[i] != null && attached[i].Name.ToString().StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) TintFirstSurface(attached[i], tint, weight);
         }
 
-        private static void TintBodySkinMeshes(Node3D root, Color skinTint)
-        {
-            if (root == null) return;
-            var hideMask = GodotCharacterHairBuilder.ComputeBodyHideMask(root);
-            var meshes = new List<MeshInstance3D>(8); GodotGlbMeshExtractor.CollectAll(root, meshes);
-            for (var i = 0; i < meshes.Count; i++)
-            {
-                var mi = meshes[i]; var name = mi.Name.ToString();
-                if (name.StartsWith("G_", StringComparison.OrdinalIgnoreCase) || name.Equals("FallbackPlayer", StringComparison.OrdinalIgnoreCase)) continue;
-                mi.MaterialOverride = null; GodotCharacterHairBuilder.ApplyBodySkin(mi, skinTint, hideMask);
-            }
-        }
+        private static void TintBodySkinMeshes(Node3D root, Color skinTint, bool isFemale = false) =>
+            ApplyUmaBodySkinAndHide(root, skinTint, isFemale);
 
         private static void TintFirstSurface(MeshInstance3D mi, Color tint, float blendWeight)
         {
@@ -314,7 +309,7 @@ namespace Zombera.GodotSpike
                 var hairTint = HairTints[variant % HairTints.Length];
                 GodotCharacterHairBuilder.AttachHairToSkeleton(slot.Skeleton, slot.IsFemale, hairTint, out var hairMat);
                 StyleNaturalHairMaterial(hairMat, hairTint);
-                TintBodySkinMeshes(slot.Root, NaturalSkinTints[(Math.Abs(key * 7) + (slot.IsFemale ? 1 : 0)) % NaturalSkinTints.Length]);
+                TintBodySkinMeshes(slot.Root, NaturalSkinTints[(Math.Abs(key * 7) + (slot.IsFemale ? 1 : 0)) % NaturalSkinTints.Length], slot.IsFemale);
                 for (var i = 0; i < slot.SecondaryGarments.Count; i++)
                     if (slot.SecondaryGarments[i].Name.ToString().Contains("Backpack", StringComparison.OrdinalIgnoreCase))
                     { slot.BackpackMesh = slot.SecondaryGarments[i]; slot.BackpackMesh.Visible = role == RoleSquad; }

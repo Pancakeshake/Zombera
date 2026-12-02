@@ -17,10 +17,6 @@ namespace Zombera.GodotSpike.AtlasUiParity
             { new(0.12f, 0.10f, 0.09f), new(0.32f, 0.20f, 0.12f), new(0.68f, 0.56f, 0.34f), new(0.52f, 0.22f, 0.14f), new(0.56f, 0.58f, 0.62f) };
         private static readonly Color[] JacketPalette =
             { new(0.24f, 0.30f, 0.25f), new(0.20f, 0.22f, 0.26f), new(0.46f, 0.18f, 0.18f), new(0.32f, 0.26f, 0.20f) };
-        private static readonly string[] JacketMeshes =
-            { "G_Chest_Brown_Leather_Jacket", "G_Chest_Swat_Armour", "G_Chest_Plaid_Jacket", "G_Chest_Denim_Jacket" };
-        private static readonly string[] PantsMeshes =
-            { "G_Legs_Camo_Pants", "G_Legs_Police_Pants", "G_Legs_Swat_Pants" };
         private static readonly (string Key, string[] Tokens)[] BoughtWeaponRules =
         {
             ("glock", new[] { "glock", "pistol", "9mm" }), ("revolver", new[] { "revolver", "magnum" }),
@@ -85,7 +81,7 @@ namespace Zombera.GodotSpike.AtlasUiParity
                 Name = string.IsNullOrWhiteSpace(unitId) ? "Survivor" : unitId,
                 IsFemale = (h & 1) == 1, SkinTintIdx = (h / 2) % SkinPalette.Length,
                 HairTintIdx = (h / 10) % HairPalette.Length, JacketIdx = (h / 50) % JacketPalette.Length,
-                PantsIdx = (h / 200) % PantsMeshes.Length
+                PantsIdx = (h / 200) % GodotCharacterCreatorBridge.PantsPresetMeshes.Length
             };
         }
 
@@ -174,12 +170,12 @@ namespace Zombera.GodotSpike.AtlasUiParity
             {
                 var garments = GetSharedGarments(paths);
                 var attached = new List<MeshInstance3D>(4);
-                garments.AttachOutfit(skel, isFemale, new[] { JacketMeshes[Math.Abs(draft.JacketIdx) % JacketMeshes.Length] }, attached);
+                garments.AttachOutfit(skel, isFemale, new[] { GodotCharacterCreatorBridge.ResolveChestMesh(draft.JacketIdx) }, attached);
                 GodotCharacterHairBuilder.EnsureUndershirtAttached(skel, garments, isFemale, attached);
                 TintNonUndershirtGarments(attached, ResolveJacketColor(draft));
                 GodotCharacterHairBuilder.AttachHairToSkeleton(skel, isFemale, ResolveHairColor(draft), out _);
             }
-            ApplySkinTone(actor, ResolveSkinColor(draft));
+            ApplySkinTone(actor, ResolveSkinColor(draft), isFemale);
             return GodotCharacterHairBuilder.TryComputeHeadRestTransform(actor, out var headXf)
                 ? headXf.Origin.Y + 0.06f : (isFemale ? 1.54f : 1.62f);
         }
@@ -193,15 +189,8 @@ namespace Zombera.GodotSpike.AtlasUiParity
             AddPart(host, new CapsuleMesh { Radius = 0.165f, Height = 0.44f }, coat, new(0f, 1.28f, -0.01f), new(0f, 0f, 90f));
         }
 
-        internal static void ApplySkinTone(Node node, Color skin) =>
-            ApplySkinToneRecursive(node, skin, GodotCharacterHairBuilder.ComputeBodyHideMask(node));
-
-        private static void ApplySkinToneRecursive(Node node, Color skin, int hideMask)
-        {
-            if (node is MeshInstance3D mi && mi.Mesh != null && !mi.Name.ToString().StartsWith("G_", StringComparison.OrdinalIgnoreCase))
-                GodotCharacterHairBuilder.ApplyBodySkin(mi, skin, hideMask);
-            for (var i = 0; i < node.GetChildCount(); i++) ApplySkinToneRecursive(node.GetChild(i), skin, hideMask);
-        }
+        internal static void ApplySkinTone(Node node, Color skin, bool isFemale = false) =>
+            GodotCharacterRigPool.ApplyUmaBodySkinAndHide(node, skin, isFemale);
 
         internal static void TintNonUndershirtGarments(List<MeshInstance3D> attached, Color tint)
         {
@@ -210,6 +199,7 @@ namespace Zombera.GodotSpike.AtlasUiParity
             {
                 var mi = attached[i];
                 if (mi?.Mesh == null || GodotCharacterHairBuilder.IsUndershirtMesh(mi)) continue;
+                if (!mi.Name.ToString().StartsWith("G_Chest", StringComparison.OrdinalIgnoreCase)) continue;
                 for (var s = 0; s < mi.Mesh.GetSurfaceCount(); s++)
                     if (mi.GetActiveMaterial(s) is StandardMaterial3D sm)
                     { var clone = (StandardMaterial3D)sm.Duplicate(); clone.AlbedoColor = blended; mi.SetSurfaceOverrideMaterial(s, clone); }
@@ -249,17 +239,27 @@ namespace Zombera.GodotSpike.AtlasUiParity
             var n = (itemName ?? "").ToLowerInvariant();
             return slotKey.ToLowerInvariant() switch
             {
-                "torso" => n.Contains("vest") || n.Contains("armor") || n.Contains("armour") || n.Contains("swat") ? "G_Chest_Swat_Armour"
+                "torso" => n.Contains("singlet") || n.Contains("tank") ? "G_Chest_Singlet_Shirt"
+                    : n.Contains("vest") || n.Contains("armor") || n.Contains("armour") || n.Contains("swat") ? "G_Chest_Swat_Armour"
+                    : n.Contains("hi_vis") || n.Contains("hivis") ? "G_Chest_Hi_Vis_Jacket"
+                    : n.Contains("fur") ? "G_Chest_Fur_Rimmed_Jacket"
                     : n.Contains("denim") ? "G_Chest_Denim_Jacket" : n.Contains("flannel") || n.Contains("plaid") ? "G_Chest_Plaid_Jacket"
-                    : n.Contains("police") ? "G_Chest_Police_Shirt" : n.Contains("shirt") ? "G_Chest_Button_Up_Shirt"
-                    : JacketMeshes[Math.Abs(draft?.JacketIdx ?? 0) % JacketMeshes.Length],
-                "legs" => n.Contains("short") ? "G_Legs_Denim_Shorts" : n.Contains("leather") ? "G_Legs_Leather_Pants"
+                    : n.Contains("long") ? "G_Chest_Long_shirt" : n.Contains("police") ? "G_Chest_Police_Shirt"
+                    : n.Contains("white") ? "G_Chest_White_Shirt" : n.Contains("shirt") ? "G_Chest_Button_Up_Shirt"
+                    : GodotCharacterCreatorBridge.ResolveChestMesh(draft?.JacketIdx ?? 0),
+                "legs" => n.Contains("gym") && n.Contains("short") ? "G_Legs_Gym_Shorts"
+                    : n.Contains("short") ? "G_Legs_Denim_Shorts" : n.Contains("leather") ? "G_Legs_Leather_Pants"
+                    : n.Contains("hi_vis") || n.Contains("hivis") ? "G_Legs_Hi_Vis_Pants" : n.Contains("suit") ? "G_Legs_Suit_Pants"
                     : n.Contains("police") ? "G_Legs_Police_Pants" : n.Contains("swat") || n.Contains("tactical") ? "G_Legs_Swat_Pants"
-                    : n.Contains("camo") || n.Contains("cargo") ? "G_Legs_Camo_Pants" : PantsMeshes[Math.Abs(draft?.PantsIdx ?? 0) % PantsMeshes.Length],
-                "feet" => n.Contains("boot") ? "G_Feet_Swat_Boots" : n.Contains("cowboy") ? "G_Feet_Brown_Cowboy_Boots"
-                    : n.Contains("jog") || n.Contains("sneak") ? "G_Feet_Red_Joggers" : "G_Feet_Black_Canvas_Shoes",
-                "hands" => n.Contains("leather") ? "G_Hands_Brown_Leather_Gloves" : n.Contains("fire") ? "G_Hands_Fire_Mans_Gloves"
-                    : n.Contains("surg") || n.Contains("med") ? "G_Hands_Surgical_Gloves" : "G_Hands_Black_Tactical_Gloves",
+                    : n.Contains("camo") || n.Contains("cargo") ? "G_Legs_Camo_Pants" : GodotCharacterCreatorBridge.ResolvePantsMesh(draft?.PantsIdx ?? 0),
+                "feet" => n.Contains("cowboy") ? "G_Feet_Brown_Cowboy_Boots"
+                    : n.Contains("camo") && n.Contains("boot") ? "G_Feet_Camo_boots" : n.Contains("boot") ? "G_Feet_Swat_Boots"
+                    : n.Contains("dress") ? "G_Feet_Black_Dress_Shoes" : n.Contains("jog") || n.Contains("sneak") ? "G_Feet_Red_Joggers"
+                    : "G_Feet_Black_Canvas_Shoes",
+                "hands" => n.Contains("boxing") ? "G_Hands_Boxing_Gloves" : n.Contains("rubber") ? "G_Hands_Rubber_Gloves"
+                    : n.Contains("swat") ? "G_Hands_Swat_Gloves" : n.Contains("leather") ? "G_Hands_Brown_Leather_Gloves"
+                    : n.Contains("fire") ? "G_Hands_Fire_Mans_Gloves" : n.Contains("surg") || n.Contains("med") ? "G_Hands_Surgical_Gloves"
+                    : "G_Hands_Black_Tactical_Gloves",
                 "head" => n.Contains("fire") ? "G_Helmet_Fire_Man_Helmet" : n.Contains("police") ? "G_Helmet_Police_Hat"
                     : n.Contains("cap") || n.Contains("hat") || n.Contains("camo") ? "G_Helmet_Camo_Hat" : "G_Helmet_Swat_Helmet",
                 "back" => "G_Cape_Backpack",
@@ -391,8 +391,8 @@ namespace Zombera.GodotSpike.AtlasUiParity
             EnsureStudio();
             var resolved = GodotLiveCharacterStudio.ResolvePaths(paths);
             if (_actorRoot == null || _loadedFemale != draft.IsFemale) RebuildBaseBody(draft, resolved);
-            ApplyDnaAndSkin(draft);
             RebuildEquipment(draft, equippedSlots, resolved);
+            ApplyDnaAndSkin(draft);
         }
 
         private void EnsureStudio()
@@ -431,7 +431,7 @@ namespace Zombera.GodotSpike.AtlasUiParity
         private void ApplyDnaAndSkin(GodotSurvivorDraft d)
         {
             if (_actorRoot == null) return;
-            GodotLiveCharacterStudio.ApplySkinTone(_actorRoot, GodotLiveCharacterStudio.ResolveSkinColor(d));
+            GodotLiveCharacterStudio.ApplySkinTone(_actorRoot, GodotLiveCharacterStudio.ResolveSkinColor(d), d.IsFemale);
             var h = d.BodyDna != null && d.BodyDna.Length > 0 ? 0.90f + d.BodyDna[0] * 0.20f : 1f;
             var w = d.BodyDna != null && d.BodyDna.Length > 2 ? 0.86f + (d.BodyDna[1] * 0.6f + d.BodyDna[2] * 0.4f) * 0.26f : 1f;
             _actorRoot.Scale = new Vector3(w, h, w);
@@ -441,6 +441,7 @@ namespace Zombera.GodotSpike.AtlasUiParity
         private void RebuildEquipment(GodotSurvivorDraft draft, IReadOnlyDictionary<string, string> slots, ZomberaAssetPaths paths)
         {
             ClearList(_attachedGarments); ClearList(_attachedWeapons);
+            if (_skeleton != null) GodotCharacterRigPool.StripAllGarmentNodes(_skeleton, includeHairAttachments: false);
             var garments = GodotLiveCharacterStudio.GetSharedGarments(paths);
             if (_skeleton != null)
             {
