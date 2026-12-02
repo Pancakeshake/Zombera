@@ -165,7 +165,7 @@ function Invoke-VideoQaProbeCleanup {
     [CmdletBinding()]
     param([int]$Port, [string]$ProbeId, [hashtable]$Spec)
 
-    if ($ProbeId -in @('combat_hit_ragdoll_gore', 'outbreak_stage1_vs_stage3_horde')) {
+    if ($ProbeId -in @('melee_swing_and_grip', 'combat_hit_ragdoll_gore', 'outbreak_stage1_vs_stage3_horde')) {
         [void](Invoke-GodotQaResetOutbreak -Port $Port -Hour 11.5 -Weather 'clear' -WaitMs 300)
     } elseif ($ProbeId -in @('day_dusk_night_rain_cycle', 'night_headlights_driving', 'house_exterior_windows_night')) {
         [void](Invoke-GodotBridgeJson -Port $Port -Route '/atmosphere' -Method Post -Body @{ hour = 11.5; weather = 'clear'; horde = 0; outbreak = 0.0; hud = $true } -Retries 1)
