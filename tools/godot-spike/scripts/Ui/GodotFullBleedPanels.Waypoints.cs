@@ -1,5 +1,5 @@
 // GodotFullBleedPanels.Waypoints.cs — Milestone G30 [F4] World Map Waypoint sidebar controls:
-// RALLY SQUAD TO WAYPOINT, QUICK-TRAVEL (DEV), CLEAR WAYPOINT, quick G29/G23 landmark target chips,
+// RALLY SQUAD TO WAYPOINT, CLEAR WAYPOINT, quick G29/G23 landmark target chips,
 // and live GPS distance/bearing intel formatting.
 
 using System;
@@ -20,7 +20,7 @@ namespace Zombera.GodotSpike
             ("SAFEHOUSE", "safehouse")
         };
 
-        private Button _wpRallyBtn, _wpClearBtn, _wpQuickTravelBtn;
+        private Button _wpRallyBtn, _wpClearBtn;
 
         private void BuildWaypointSidebarControls(VBoxContainer rightCol)
         {
@@ -32,16 +32,10 @@ namespace Zombera.GodotSpike
             _wpRallyBtn.Pressed += OnRallyToWaypointPressed;
             rightCol.AddChild(_wpRallyBtn);
 
-            var row = new HBoxContainer();
-            row.AddThemeConstantOverride("separation", 6);
-            _wpQuickTravelBtn = CT.MakeCompactButton("QUICK-TRAVEL (DEV)", false, 10, 26);
-            _wpQuickTravelBtn.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-            _wpQuickTravelBtn.Pressed += OnQuickTravelPressed;
             _wpClearBtn = CT.MakeCompactButton("CLEAR WP", false, 10, 26);
+            _wpClearBtn.SizeFlagsHorizontal = SizeFlags.ExpandFill;
             _wpClearBtn.Pressed += OnClearWaypointPressed;
-            row.AddChild(_wpQuickTravelBtn);
-            row.AddChild(_wpClearBtn);
-            rightCol.AddChild(row);
+            rightCol.AddChild(_wpClearBtn);
 
             rightCol.AddChild(CT.MakeLabel("QUICK PLOT TARGETS", 10, CT.Muted));
             var grid = new GridContainer { Columns = 2 };
@@ -95,18 +89,6 @@ namespace Zombera.GodotSpike
             StatusToastRequested?.Invoke(toast);
         }
 
-        private void OnQuickTravelPressed()
-        {
-            var wp = _liveHost?.Waypoints;
-            if (wp == null) return;
-            if (wp.QuickTravelToWaypoint(out var toast))
-            {
-                StatusToastRequested?.Invoke(toast);
-                SyncLiveWorldMapMarkers(_liveHost?.LastFrame);
-            }
-            else StatusToastRequested?.Invoke(toast);
-        }
-
         private void OnClearWaypointPressed()
         {
             _liveHost?.Waypoints?.ClearWaypoint();
@@ -134,7 +116,6 @@ namespace Zombera.GodotSpike
             var wp = _liveHost?.Waypoints;
             var has = wp is { HasWaypoint: true };
             if (_wpRallyBtn != null) _wpRallyBtn.Disabled = !has;
-            if (_wpQuickTravelBtn != null) _wpQuickTravelBtn.Disabled = !has;
             if (_wpClearBtn != null) _wpClearBtn.Disabled = !has;
 
             if (!has)

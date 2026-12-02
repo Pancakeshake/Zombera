@@ -25,12 +25,15 @@ namespace Zombera.GodotSpike.Missions
         private readonly List<MissionContract> _contracts = new(4);
         private readonly Dictionary<string, MissionContract> _byId = new(StringComparer.OrdinalIgnoreCase);
         private readonly List<string> _completedIds = new(8);
+        private readonly List<string> _opsLog = new(16);
 
         private ZomberaMain _host;
         private MissionContract _activeContract;
         private int _totalCashEarned, _totalRepEarned, _totalTakedowns, _totalPickpockets, _totalPickpocketFumbles;
 
         public IReadOnlyList<MissionContract> Contracts => _contracts;
+        public IReadOnlyList<string> OpsLog => _opsLog;
+        public IReadOnlyList<string> CompletedContractIds => _completedIds;
         public MissionContract ActiveContract => _activeContract;
         public int TotalCashEarned => _totalCashEarned;
         public int TotalFactionRepEarned => _totalRepEarned;
@@ -38,9 +41,9 @@ namespace Zombera.GodotSpike.Missions
         public int TotalPickpockets => _totalPickpockets;
         public string LastStatusMessage { get; private set; } = "4 regional contracts available [F5].";
 
-        public void Initialize(ZomberaMain host) { _host = host; BuildWorldAnchoredContracts(); }
+        public void Initialize(ZomberaMain host) { _host = host; BuildWorldAnchoredContracts(); LogOps("OPS BOARD ONLINE — 4 regional contracts posted."); }
 
-        public void Dispose() { _contracts.Clear(); _byId.Clear(); _completedIds.Clear(); _activeContract = null; }
+        public void Dispose() { _contracts.Clear(); _byId.Clear(); _completedIds.Clear(); _opsLog.Clear(); _activeContract = null; }
 
         public void Tick(float dt, Vector3 playerPos)
         {
@@ -69,6 +72,7 @@ namespace Zombera.GodotSpike.Missions
             _activeContract.State = MissionContractState.Active;
             SyncWaypointToActiveStage();
             LastStatusMessage = $"Contract accepted: {contract.Title}";
+            LogOps($"ACCEPTED: {contract.Title} [{FactionRoster.GetDisplayName(contract.FactionId)}]");
             return true;
         }
 
@@ -80,6 +84,7 @@ namespace Zombera.GodotSpike.Missions
             if (stage == null || _host?.Waypoints == null) return false;
             _host.Waypoints.SetWaypointXZ(stage.TargetPos.X, stage.TargetPos.Z, $"[OP] {stage.Title}", "Mission");
             LastStatusMessage = $"GPS Waypoint plotted -> {stage.Title}";
+            LogOps($"GPS PLOTTED: {stage.Title}");
             return true;
         }
 
@@ -128,6 +133,7 @@ namespace Zombera.GodotSpike.Missions
         {
             if (rec == null) return false;
             _completedIds.Clear();
+            _opsLog.Clear();
             _activeContract = null;
             for (var i = 0; i < _contracts.Count; i++) ResetContract(_contracts[i]);
 
@@ -320,6 +326,7 @@ namespace Zombera.GodotSpike.Missions
             {
                 SyncWaypointToActiveStage();
                 LastStatusMessage = $"Stage complete -> Next: {_activeContract.CurrentStage.Title}";
+                LogOps($"STAGE COMPLETE: {stage.Title} -> {_activeContract.CurrentStage.Title}");
                 return true;
             }
 
@@ -339,8 +346,18 @@ namespace Zombera.GodotSpike.Missions
             for (var i = 0; i < done.RewardItems.Count; i++) GrantSimItem(done.RewardItems[i], 1);
             GrantFactionStanding(done.FactionId, done.RewardFactionRep);
             PlayCue("loot_open");
-            LastStatusMessage = $"Contract complete: {done.Title} (+${done.RewardCash}, +{done.RewardFactionRep} {done.FactionId})";
+            LastStatusMessage = $"Contract complete: {done.Title} (+${done.RewardCash}, +{done.RewardFactionRep} {FactionRoster.GetDisplayName(done.FactionId)})";
+            LogOps($"COMPLETED: {done.Title} (+${done.RewardCash}, +{done.RewardFactionRep} Rep)");
             _activeContract = null;
+        }
+
+        private void LogOps(string entry)
+        {
+            if (string.IsNullOrWhiteSpace(entry)) return;
+            var day = _host?.LastFrame?.DayNumber ?? 1;
+            var clk = string.IsNullOrWhiteSpace(_host?.LastFrame?.ClockText) ? "08:30" : _host.LastFrame.ClockText;
+            _opsLog.Add($"[D{day} {clk}] {entry}");
+            if (_opsLog.Count > 16) _opsLog.RemoveAt(0);
         }
 
         private void SyncWaypointToActiveStage()

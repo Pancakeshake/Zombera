@@ -29,10 +29,11 @@ namespace Zombera.GodotSpike
         private readonly Dictionary<string, DialogueNpcProfile> _npcById = new(StringComparer.Ordinal);
         private readonly Dictionary<string, int> _factionRep = new(StringComparer.OrdinalIgnoreCase)
         {
-            [FactionRoster.Government] = 10,
-            [FactionRoster.Ironhaven] = 20,
-            [FactionRoster.Traders] = 25,
-            [FactionRoster.Bandits] = -35
+            [FactionRoster.Government] = -10,
+            [FactionRoster.Ironhaven] = -15,
+            [FactionRoster.Scavengers] = -20,
+            [FactionRoster.Traders] = -5,
+            [FactionRoster.Bandits] = -80
         };
         private readonly List<string> _recruitedSurvivors = new(8);
         private readonly List<string> _activeQuests = new(8);
@@ -81,6 +82,7 @@ namespace Zombera.GodotSpike
             BuildMilitaryOutpostProps(host);
             BuildOutpostMultiMesh(host);
             BuildDefaultNpcRoster();
+            TuneWaryDialogueThresholds();
             SpawnSixRoamingPatrols();
             BuildPatrolMultiMesh(host);
             InitializeOutpostGuardsAndTorches(host);
@@ -98,8 +100,40 @@ namespace Zombera.GodotSpike
             _patrolNode = null; _patrolMm = null;
         }
 
-        public int GetReputation(string factionId) =>
-            !string.IsNullOrEmpty(factionId) && _factionRep.TryGetValue(factionId, out var r) ? r : 0;
+        public int GetReputation(string factionId)
+        {
+            var key = FactionRoster.CanonicalId(factionId);
+            return _factionRep.TryGetValue(key, out var r) ? r : FactionRoster.GetDefaultStanding(key);
+        }
+
+        public bool TryGetOutpostForFaction(string factionId, out FactionOutpostDescriptor outpost)
+        {
+            var key = FactionRoster.CanonicalId(factionId);
+            for (var i = 0; i < _outposts.Count; i++)
+                if (string.Equals(_outposts[i].FactionId, key, StringComparison.OrdinalIgnoreCase))
+                { outpost = _outposts[i]; return true; }
+            outpost = null;
+            return false;
+        }
+
+        public string GetLeaderNpcIdForFaction(string factionId) =>
+            TryGetOutpostForFaction(factionId, out var op) ? op.LeaderNpcId : "";
+
+        private void TuneWaryDialogueThresholds()
+        {
+            // Keep wary starting standings (-5..-20) compatible with opening trade & security contract dialogue.
+            if (_npcs.Count > 2 && _npcs[2].Nodes.TryGetValue("trade_branch", out var tb) && tb.Choices.Length > 0)
+            {
+                tb.Choices[0].RequiredValue = -10;
+                tb.Choices[0].Label = "Negotiate 20% Trade Terms [REP -10+]";
+                tb.Choices[0].FailReason = "Need Free Traders Rep >= -10.";
+            }
+            if (_npcs.Count > 0 && _npcs[0].Nodes.TryGetValue("root", out var govRoot) && govRoot.Choices.Length > 2)
+            {
+                govRoot.Choices[2].RequiredValue = -15;
+                govRoot.Choices[2].Label = "Request Security Contract [REP -15+]";
+            }
+        }
 
         public DialogueNpcProfile GetNpc(string npcId) =>
             !string.IsNullOrEmpty(npcId) && _npcById.TryGetValue(npcId, out var n) ? n : null;
@@ -367,8 +401,9 @@ namespace Zombera.GodotSpike
 
         private void AdjustReputation(string factionId, int delta)
         {
+            var key = FactionRoster.CanonicalId(factionId);
             var step = delta == 0 ? FactionStandingMath.Delta(_standingTuning, StandingEventKind.ZombiesCleared, "other", FactionRank.RankAndFile) : delta;
-            _factionRep[factionId] = Math.Clamp(GetReputation(factionId) + step, -100, 100);
+            _factionRep[key] = Math.Clamp(GetReputation(key) + step, -100, 100);
         }
 
         private void SyncWantedToSimHost(string action, string crime)
