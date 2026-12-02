@@ -169,7 +169,6 @@ namespace Zombera.GodotSpike.AtlasUiParity
 
             host.AddChild(actor);
             PlayIdleIfAvailable(actor);
-            ApplySkinTone(actor, ResolveSkinColor(draft));
             var skel = GodotGlbMeshExtractor.FindFirst<Skeleton3D>(actor);
             if (skel != null)
             {
@@ -180,6 +179,7 @@ namespace Zombera.GodotSpike.AtlasUiParity
                 TintNonUndershirtGarments(attached, ResolveJacketColor(draft));
                 GodotCharacterHairBuilder.AttachHairToSkeleton(skel, isFemale, ResolveHairColor(draft), out _);
             }
+            ApplySkinTone(actor, ResolveSkinColor(draft));
             return GodotCharacterHairBuilder.TryComputeHeadRestTransform(actor, out var headXf)
                 ? headXf.Origin.Y + 0.06f : (isFemale ? 1.54f : 1.62f);
         }
@@ -188,19 +188,19 @@ namespace Zombera.GodotSpike.AtlasUiParity
         {
             var skin = Mat(ResolveSkinColor(d), 0.68f); var hair = Mat(ResolveHairColor(d), 0.56f); var coat = Mat(ResolveJacketColor(d), 0.76f);
             AddPart(host, new SphereMesh { Radius = 0.112f, Height = 0.245f }, skin, new(0f, 1.59f, 0f));
-            AddPart(host, new SphereMesh { Radius = 0.120f, Height = 0.165f }, hair, new(0f, 1.65f, -0.018f));
+            AddPart(host, new SphereMesh { Radius = 0.124f, Height = 0.172f }, hair, new(0f, 1.665f, -0.010f));
             AddPart(host, new CylinderMesh { TopRadius = 0.046f, BottomRadius = 0.056f, Height = 0.11f }, skin, new(0f, 1.45f, 0f));
             AddPart(host, new CapsuleMesh { Radius = 0.165f, Height = 0.44f }, coat, new(0f, 1.28f, -0.01f), new(0f, 0f, 90f));
         }
 
-        internal static void ApplySkinTone(Node node, Color skin)
+        internal static void ApplySkinTone(Node node, Color skin) =>
+            ApplySkinToneRecursive(node, skin, GodotCharacterHairBuilder.ComputeBodyHideMask(node));
+
+        private static void ApplySkinToneRecursive(Node node, Color skin, int hideMask)
         {
             if (node is MeshInstance3D mi && mi.Mesh != null && !mi.Name.ToString().StartsWith("G_", StringComparison.OrdinalIgnoreCase))
-            {
-                var mat = Mat(skin, 0.72f);
-                for (var s = 0; s < mi.Mesh.GetSurfaceCount(); s++) mi.SetSurfaceOverrideMaterial(s, mat);
-            }
-            for (var i = 0; i < node.GetChildCount(); i++) ApplySkinTone(node.GetChild(i), skin);
+                GodotCharacterHairBuilder.ApplyBodySkin(mi, skin, hideMask);
+            for (var i = 0; i < node.GetChildCount(); i++) ApplySkinToneRecursive(node.GetChild(i), skin, hideMask);
         }
 
         internal static void TintNonUndershirtGarments(List<MeshInstance3D> attached, Color tint)

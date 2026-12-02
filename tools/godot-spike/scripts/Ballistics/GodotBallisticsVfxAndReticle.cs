@@ -374,7 +374,7 @@ namespace Zombera.GodotSpike
         private float _coneDeg = 2.0f, _reloadProgress01, _hitFlash;
         private const float HitFlashSec = 0.18f;
         private string _weaponTag = "9MM";
-        private int _magRounds = 15, _reserve = 60;
+        private int _magRounds = 15, _magCap = 15, _reserve = 60;
         private bool _isReloading, _isJammed, _dryFlash;
 
         public bool IsReloading => _isReloading;
@@ -386,7 +386,7 @@ namespace Zombera.GodotSpike
             float coneDeg, string weaponTag, int magRounds, int magCap, int reserve,
             bool isReloading, float reloadProgress01, bool isJammed, bool dryFlash)
         {
-            _coneDeg = coneDeg; _weaponTag = weaponTag; _magRounds = magRounds; _reserve = reserve;
+            _coneDeg = coneDeg; _weaponTag = weaponTag ?? ""; _magRounds = magRounds; _magCap = magCap; _reserve = reserve;
             _isReloading = isReloading; _reloadProgress01 = reloadProgress01; _isJammed = isJammed; _dryFlash = dryFlash;
             if (Visible) QueueRedraw();
         }
@@ -402,15 +402,16 @@ namespace Zombera.GodotSpike
         public override void _Draw()
         {
             var c = GetViewportRect().Size * 0.5f;
-            var gap = Math.Clamp(6f + _coneDeg * 4.8f, 6f, 54f);
-            const float arm = 9f;
-            var stroke = _isJammed || _dryFlash ? CT.CrimsonBright : CT.Bone;
+            var isMeleeMode = _magCap <= 0 || _magRounds < 0 || string.Equals(_weaponTag, "MELEE", StringComparison.OrdinalIgnoreCase);
+            var gap = isMeleeMode ? 7f : Math.Clamp(6f + _coneDeg * 4.8f, 6f, 54f);
+            var arm = isMeleeMode ? 6f : 9f;
+            var stroke = !isMeleeMode && (_isJammed || _dryFlash) ? CT.CrimsonBright : CT.Bone;
             DrawLine(c + new Vector2(-gap - arm, 0f), c + new Vector2(-gap, 0f), stroke, 1.8f, true);
             DrawLine(c + new Vector2(gap, 0f), c + new Vector2(gap + arm, 0f), stroke, 1.8f, true);
             DrawLine(c + new Vector2(0f, -gap - arm), c + new Vector2(0f, -gap), stroke, 1.8f, true);
             DrawLine(c + new Vector2(0f, gap), c + new Vector2(0f, gap + arm), stroke, 1.8f, true);
             DrawCircle(c, 1.8f, CT.CrimsonBright);
-            if (_isReloading) DrawCrimsonReloadArcAndBar(c, gap);
+            if (!isMeleeMode && _isReloading) DrawCrimsonReloadArcAndBar(c, gap);
             if (_hitFlash > 0f)
             {
                 var hc = new Color(CT.CrimsonBright, _hitFlash);
@@ -421,6 +422,12 @@ namespace Zombera.GodotSpike
                 DrawLine(c + new Vector2(d, d), c + new Vector2(d * 0.42f, d * 0.42f), hc, 2f, true);
             }
             if (ThemeDB.FallbackFont == null) return;
+            if (isMeleeMode)
+            {
+                if (!string.IsNullOrEmpty(_weaponTag))
+                    DrawString(ThemeDB.FallbackFont, c + new Vector2(gap + 12f, 5f), _weaponTag, HorizontalAlignment.Left, -1f, 11, CT.Bone);
+                return;
+            }
             var pct = (int)(Math.Clamp(_reloadProgress01, 0f, 1f) * 100f);
             var status = _isJammed ? "JAM [R]" : _isReloading ? $"RELOAD {pct}%" : _magRounds == 0 ? "EMPTY [R]" : $"{_magRounds}/{_reserve}";
             DrawString(ThemeDB.FallbackFont, c + new Vector2(gap + 14f, 5f), $"{_weaponTag} {status}", HorizontalAlignment.Left, -1f, 12, stroke);

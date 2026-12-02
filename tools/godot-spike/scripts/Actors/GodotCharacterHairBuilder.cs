@@ -153,7 +153,8 @@ namespace Zombera.GodotSpike
             var attach = new BoneAttachment3D
             {
                 Name = HairAttachmentName,
-                BoneName = boneName
+                BoneName = boneName,
+                Transform = Transform3D.Identity
             };
             skeleton.AddChild(attach);
 
@@ -164,6 +165,7 @@ namespace Zombera.GodotSpike
                 Name = HairMeshName,
                 Mesh = isFemale ? BuildFemaleLayeredBobMesh() : BuildMaleShortCropMesh(),
                 MaterialOverride = hairMat,
+                Transform = Transform3D.Identity,
                 CastShadow = GeometryInstance3D.ShadowCastingSetting.Off
             };
             attach.AddChild(meshInst);
@@ -331,20 +333,21 @@ namespace Zombera.GodotSpike
             var frontAmt = Math.Clamp((-cosP - 0.12f) / 0.88f, 0f, 1f);
             var sideAmt = MathF.Abs(sinP);
 
-            // Bring the front hairline lower so bangs cover the forehead (no bald stripe).
-            var bottomY = 6.4f + sideAmt * 4.4f + SmoothStep(frontAmt) * 6.8f;
+            // Full crown volume (+~22 mm above bare male skull crown) + fuller frontal fringe (zero pale crown poke-through).
+            var bottomY = 6.2f + sideAmt * 4.0f + SmoothStep(frontAmt) * 5.6f;
             var theta = v * (MathF.PI * 0.56f);
-            var domeY = 13.4f + MathF.Cos(theta) * (12.6f + MathF.Max(0f, -cosP) * 0.55f);
+            var domeY = 15.4f + MathF.Cos(theta) * (13.2f + MathF.Max(0f, -cosP) * 1.05f);
             var y = MathF.Max(bottomY, domeY);
             if (v > 0.65f) y = bottomY + (y - bottomY) * (1f - (v - 0.65f) / 0.35f);
 
-            var ringScale = MathF.Sin(MathF.Min(theta, MathF.PI * 0.5f));
+            var sinT = MathF.Sin(MathF.Min(theta, MathF.PI * 0.5f));
+            var ringScale = sinT > 1e-4f ? MathF.Pow(sinT, 0.78f) : 0f;
             var taper = v > 0.68f ? 1f - ((v - 0.68f) / 0.32f) * 0.08f : 1f;
             var grit = MathF.Sin(phi * 18f + v * 4f) * 0.18f * v;
 
-            // +~13 mm outward skull clearance (1 unit ~= 8.33 mm) so the white UMA scalp never pokes through.
-            var x = sinP * (12.1f * ringScale * taper + grit);
-            var rz = cosP >= 0f ? 13.1f * ringScale * taper : 12.9f * ringScale * taper;
+            // Broadened upper cranium + forward forehead clearance (1 unit ~= 8.33 mm).
+            var x = sinP * (12.6f * ringScale * taper + grit);
+            var rz = cosP >= 0f ? 13.6f * ringScale * taper : 13.8f * ringScale * taper;
             var z = -1.25f + cosP * (rz + grit * 0.5f);
             return new Vector3(x, y, z);
         }

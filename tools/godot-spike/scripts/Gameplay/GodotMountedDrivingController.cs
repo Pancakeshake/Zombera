@@ -34,10 +34,10 @@ namespace Zombera.GodotSpike
         private const float HorseAccel = 9.0f, HorseMaxTrot = 8.5f, HorseMaxGallop = 13.8f;
 
         private bool _active, _isHorse, _initialized, _headlightsOn = true, _isBraking, _isBoosting;
-        private bool _hasRegisteredVehicle;
+        private bool _hasRegisteredVehicle, _hasLastAnchor;
         private float _posX, _posY, _posZ, _yawRad, _pitchRad, _rollRad, _speedMps;
         private float _audioCooldown, _simSyncAccum, _registeredVehicleYawRad;
-        private Vector2 _chaseFocusXZ;
+        private Vector2 _chaseFocusXZ, _lastAnchorXZ;
         private Vector3 _registeredVehiclePos;
 
         public bool IsActive => _active;
@@ -64,9 +64,16 @@ namespace Zombera.GodotSpike
             _hasRegisteredVehicle = true;
             _registeredVehiclePos = worldPos;
             _registeredVehicleYawRad = yawRad;
+            if (!_active) { _initialized = false; _chaseFocusXZ = new Vector2(worldPos.X, worldPos.Z); }
         }
 
-        public void ClearRegisteredVehicle() => _hasRegisteredVehicle = false;
+        public void ClearRegisteredVehicle()
+        {
+            _hasRegisteredVehicle = false;
+            _initialized = false;
+            _speedMps = 0f;
+            if (!_active) _registeredVehiclePos = Vector3.Zero;
+        }
 
         public bool TryFindNearestDrivableVehicle(Vector3 playerPos, float maxDistM, out Vector3 vehPos, out float vehYaw)
         {
@@ -99,8 +106,13 @@ namespace Zombera.GodotSpike
             var inVeh = meta != null && meta.InVehicle;
             var horse = !inVeh && meta != null && meta.MountedHorse;
             var nowActive = inVeh || horse;
-            if (nowActive && (!_active || !_initialized))
+            var anchorTeleported = _hasLastAnchor && (anchorXZ - _lastAnchorXZ).LengthSquared() > 80f * 80f;
+            _lastAnchorXZ = anchorXZ;
+            _hasLastAnchor = true;
+
+            if (nowActive && (!_active || !_initialized || anchorTeleported))
             {
+                // Bind to the registered driveway car ONLY when within 12 m; never jump to an old/faraway coordinate.
                 var useReg = inVeh && _hasRegisteredVehicle && IsWithinRegisteredVehicleRange(anchorXZ, 12f);
                 _posX = useReg ? _registeredVehiclePos.X : anchorXZ.X;
                 _posY = useReg ? _registeredVehiclePos.Y : groundY;
@@ -108,6 +120,12 @@ namespace Zombera.GodotSpike
                 _yawRad = useReg ? _registeredVehicleYawRad : anchorYawRad;
                 _pitchRad = 0f; _rollRad = 0f; _speedMps = 0f;
                 _chaseFocusXZ = new Vector2(_posX, _posZ);
+                if (inVeh && !useReg)
+                {
+                    _hasRegisteredVehicle = true;
+                    _registeredVehiclePos = new Vector3(_posX, _posY, _posZ);
+                    _registeredVehicleYawRad = _yawRad;
+                }
                 _initialized = true;
             }
             else if (!nowActive && _active && !_isHorse)

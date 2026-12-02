@@ -161,10 +161,57 @@ namespace Zombera.GodotSpike
             UpdateAimCone(false, moveRatio, moveRatio > 0.85f, FirearmStance.Upright);
 
             StepProjectiles(stepDt);
+            PushReticleState(stepDt, slot);
+        }
+
+        private void PushReticleState(float stepDt, WeaponSlot slot)
+        {
+            var ov = _host?.LastFrame?.PlaytestOverlay;
+            if (ov != null)
+            {
+                var wName = ov.EquippedWeapon ?? "";
+                var unarmed = string.IsNullOrWhiteSpace(wName)
+                    || wName.Equals("Unarmed", StringComparison.OrdinalIgnoreCase)
+                    || wName.Equals("None", StringComparison.OrdinalIgnoreCase);
+                var melee = !unarmed && (ov.MagCapacity <= 0 || IsLikelyMeleeWeaponName(wName));
+                if (unarmed || melee)
+                {
+                    _vfx.Update(stepDt, 1.2f, melee ? "MELEE" : "", -1, 0, 0, false, 0f, false, false);
+                    return;
+                }
+                var tag = ResolveFirearmShortTag(wName, slot.Profile.ShortTag);
+                _vfx.Update(
+                    stepDt, CurrentConeHalfAngleDeg, tag,
+                    ov.MagRounds, ov.MagCapacity, ov.ReserveRounds,
+                    slot.Reload.IsReloading, slot.Reload.Progress01(_clockSec), slot.IsJammed, _dryFlashTimer > 0f);
+                return;
+            }
             _vfx.Update(
                 stepDt, CurrentConeHalfAngleDeg, slot.Profile.ShortTag,
                 slot.Magazine.Rounds, slot.Magazine.Capacity, slot.Magazine.Reserve,
                 slot.Reload.IsReloading, slot.Reload.Progress01(_clockSec), slot.IsJammed, _dryFlashTimer > 0f);
+        }
+
+        private static bool IsLikelyMeleeWeaponName(string name)
+        {
+            var n = name.ToLowerInvariant();
+            return n.Contains("axe") || n.Contains("hatchet") || n.Contains("machete") || n.Contains("knife")
+                || n.Contains("blade") || n.Contains("katana") || n.Contains("sword") || n.Contains("bat")
+                || n.Contains("club") || n.Contains("crowbar") || n.Contains("spear") || n.Contains("lance")
+                || n.Contains("hammer") || n.Contains("sledge") || n.Contains("pan") || n.Contains("cue")
+                || n.Contains("pipe") || n.Contains("wrench") || n.Contains("shovel") || n.Contains("melee");
+        }
+
+        private static string ResolveFirearmShortTag(string weaponName, string fallbackTag)
+        {
+            var n = (weaponName ?? "").ToLowerInvariant();
+            if (n.Contains("shotgun") || n.Contains("12g")) return "12G";
+            if (n.Contains("sniper") || n.Contains("50") || n.Contains("308") || n.Contains("m14") || n.Contains("rifle")) return ".308";
+            if (n.Contains("smg") || n.Contains("uzi") || n.Contains("mp5")) return "SMG";
+            if (n.Contains("22") || n.Contains("suppressed")) return ".22";
+            if (n.Contains("revolver") || n.Contains("magnum")) return ".357";
+            if (n.Contains("crossbow") || n.Contains("bow")) return "BOLT";
+            return fallbackTag;
         }
 
         public void Dispose() => _vfx.Dispose();
