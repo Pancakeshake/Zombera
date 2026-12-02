@@ -19,8 +19,9 @@ namespace Zombera.GodotSpike
             var cz = _host?.CityCenter.Y ?? 0f;
             var baseOrigin = new Vector3(cx, SampleGroundY(cx, cz) + 1.35f, cz);
 
-            var reloadOk = TestGlockBloomAndReload(baseOrigin);
+            var reloadOk = TestGlockBloomAndReload(baseOrigin, out var reloadAnimTriggered);
             var (shotgunPellets, tracersOk) = TestShotgunSpreadAndTracers(baseOrigin);
+            var visualConvergeOk = TestVisualTracerConvergenceAndJuice(baseOrigin, out var tracerHitDeltaM);
             var penetrationOk = TestCoverPenetrationAndBuildingDamage(baseOrigin);
             var noiseRatioOk = TestSuppressedVsRifleNoiseAggro(baseOrigin);
 
@@ -29,16 +30,22 @@ namespace Zombera.GodotSpike
             Array.Clear(_projectiles, 0, MaxProjectiles);
             ActiveProjectileCount = 0;
             _vfx.ClearTransientPools();
+            ClearShotJuice();
             ResetAllSlots();
             _equippedIdx = savedIdx;
             _clockSec = savedClock;
 
-            var ok = FirearmBallisticsCatalog.WeaponCount == 5 && tracersOk && reloadOk && penetrationOk && shotgunPellets == 8 && noiseRatioOk;
-            return new BallisticsSelfTestResult(ok, FirearmBallisticsCatalog.WeaponCount, tracersOk, reloadOk, penetrationOk, shotgunPellets, noiseRatioOk);
+            GD.Print($"[BallisticsL4] TracerHitDeltaM={tracerHitDeltaM:F3} ReloadAnimTriggered={reloadAnimTriggered} VisualConvergeOk={visualConvergeOk}");
+            var allTracersOk = tracersOk && visualConvergeOk && tracerHitDeltaM < 0.05f;
+            var allReloadOk = reloadOk && reloadAnimTriggered;
+            var ok = FirearmBallisticsCatalog.WeaponCount == 5 && allTracersOk && allReloadOk && penetrationOk && shotgunPellets == 8 && noiseRatioOk;
+            return new BallisticsSelfTestResult(ok, FirearmBallisticsCatalog.WeaponCount, allTracersOk, allReloadOk, penetrationOk, shotgunPellets, noiseRatioOk);
         }
 
-        private bool TestGlockBloomAndReload(Vector3 origin)
+        private bool TestGlockBloomAndReload(Vector3 origin, out bool reloadAnimTriggered)
         {
+            ReloadAnimTriggered = false;
+            ReloadAnimTriggerCount = 0;
             EquipWeapon(FirearmArchetypeId.Glock9mm);
             var slot = _slots[_equippedIdx];
             var r0 = FireShot(origin, Vector3.Forward, forceNoJam: true, injectNoise: false);
@@ -50,6 +57,7 @@ namespace Zombera.GodotSpike
             var reserveBefore = slot.Magazine.Reserve;
             var emptyTrigger = FireShot(origin, Vector3.Forward, forceNoJam: true, injectNoise: false);
             var reloadStarted = emptyTrigger.ReloadTriggered || TryReload();
+            reloadAnimTriggered = ReloadAnimTriggered && ReloadAnimTriggerCount >= 1;
             var elapsed = 0f;
             var sawMidReloadProgress = false;
             while (slot.Reload.IsReloading && elapsed < slot.Profile.ReloadSec + 0.5f)
@@ -64,7 +72,31 @@ namespace Zombera.GodotSpike
 
             _slots[_equippedIdx] = new WeaponSlot(slot.Profile, initialRounds: 0, initialReserve: 0);
             var dryRes = FireShot(origin, Vector3.Forward, forceNoJam: true, injectNoise: false);
-            return bloomGrew && reloadStarted && sawMidReloadProgress && refilled && dryRes.DryClick && !dryRes.Fired;
+            return bloomGrew && reloadStarted && reloadAnimTriggered && sawMidReloadProgress && refilled && dryRes.DryClick && !dryRes.Fired;
+        }
+
+        private bool TestVisualTracerConvergenceAndJuice(Vector3 origin, out float tracerHitDeltaM)
+        {
+            _coverSlabs.Clear();
+            _syntheticZombies.Clear();
+            ClearShotJuice();
+            EquipWeapon(FirearmArchetypeId.Glock9mm);
+
+            // Place target zombie slightly off raw forward aim (Probe 08 scenario): tracer must converge dead-on.
+            var farOrigin = origin + new Vector3(45f, 0f, 45f);
+            var zombieFeet = farOrigin + new Vector3(-2.6f, -1.35f, -11.0f);
+            var expectedTarget = zombieFeet + new Vector3(0f, ZombieAimHeightM, 0f);
+            _syntheticZombies.Add(zombieFeet);
+
+            var burstsBefore = TotalMuzzleBursts;
+            FireVisualShot(farOrigin, Vector3.Forward, 32f);
+            TickShotJuice(0.03f);
+
+            tracerHitDeltaM = LastTracerEnd.DistanceTo(expectedTarget);
+            var hitExact = tracerHitDeltaM < 0.05f && LastTracerHitDeltaM < 0.05f;
+            var juiceOk = TotalMuzzleBursts > burstsBefore && ActiveSmokePuffCount >= 3 && ActiveBrassCasingCount >= 1;
+            _syntheticZombies.Clear();
+            return hitExact && juiceOk;
         }
 
         private (int Pellets, bool TracersOk) TestShotgunSpreadAndTracers(Vector3 origin)
