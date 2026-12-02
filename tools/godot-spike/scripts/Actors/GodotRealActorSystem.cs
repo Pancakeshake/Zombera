@@ -41,8 +41,8 @@ namespace Zombera.GodotSpike
             new[] { "combat/UAL_Sword_Heavy_A", "combat/KI_2H_Swing_3", "combat/KI_1H_Slash_R3", "Sword", "Attack" },
             new[] { "combat/UAL_Sword_Light_B", "combat/KI_2H_Swing_4", "combat/KI_1H_Slash_R4", "Sword", "Attack" }
         };
-        private static readonly string[] PistolShootClips = { "combat/KI_Gun_Shoot", "combat/KI_AR_Shoot", "Shoot" };
-        private static readonly string[] RifleShootClips = { "combat/KI_Rifle_Shoot", "combat/KI_AR_Shoot", "combat/KI_Gun_Shoot", "Shoot" };
+        private static readonly string[] PistolShootClips = { "combat/KI_Gun_Aim", "combat/KI_AR_Aim", "combat/KI_Rifle_Aim", "combat/KI_Gun_Shoot", "combat/KI_AR_Shoot", "Shoot" };
+        private static readonly string[] RifleShootClips = { "combat/KI_Rifle_Aim", "combat/KI_AR_Aim", "combat/KI_Gun_Aim", "combat/KI_Rifle_Shoot", "combat/KI_AR_Shoot", "combat/KI_Gun_Shoot", "Shoot" };
         private static readonly string[] BowShootClips = { "combat/KI_Bow_Release", "combat/KI_Gun_Shoot" };
         private static readonly string[] PistolReloadClips = { "combat/KI_Gun_Reload", "combat/KI_Rifle_Reload", "Reload" };
         private static readonly string[] RifleReloadClips = { "combat/KI_Rifle_Reload", "combat/KI_AR_Reload", "combat/KI_Gun_Reload", "Reload" };
@@ -287,7 +287,7 @@ namespace Zombera.GodotSpike
             switch (kind)
             {
                 case "melee": TriggerOneShotActionClip(MeleeComboClips[Math.Abs(comboIndex) % MeleeComboClips.Length], 0.58f); break;
-                case "fire": TriggerOneShotActionClip(isBow ? BowShootClips : (isRifle ? RifleShootClips : PistolShootClips), 0.34f); break;
+                case "fire": TriggerOneShotActionClip(isBow ? BowShootClips : (isRifle ? RifleShootClips : PistolShootClips), 0.9f); break;
                 case "reload": TriggerOneShotActionClip(isRifle ? RifleReloadClips : PistolReloadClips, 1.10f); break;
                 case "dodge": TriggerOneShotActionClip(DodgeClips, 0.52f); break;
                 case "block": TriggerOneShotActionClip(BlockClips, 0.48f); break;

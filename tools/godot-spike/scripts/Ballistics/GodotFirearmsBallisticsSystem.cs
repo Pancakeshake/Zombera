@@ -139,16 +139,15 @@ namespace Zombera.GodotSpike
 
             slot.Magazine.TryConsumeRound();
             var dirNorm = aimDir.LengthSquared() > 1e-6f ? aimDir.Normalized() : Vector3.Forward;
-            var spawned = SpawnPellets(muzzlePos, dirNorm, p, coneDeg);
+            var exactMuzzle = ResolveLiveMuzzleOrigin(muzzlePos, dirNorm);
+            var spawned = SpawnPellets(exactMuzzle, dirNorm, p, coneDeg);
             slot.Bloom.AddShot(p.RecoilPerShotDeg, p.MaxBloomDeg);
             coneDeg = UpdateAimCone(isAiming, moveSpeedRatio, isSprinting, stance);
 
             var right = dirNorm.Cross(Vector3.Up);
             var ejectDir = (right.LengthSquared() > 1e-4f ? right.Normalized() : Vector3.Right) - dirNorm * 0.25f;
             var groundY = SampleGroundY(muzzlePos.X, muzzlePos.Z);
-            _vfx.TriggerMuzzleFlash(muzzlePos, p.IsSuppressed);
-            _vfx.SpawnShellCasing(muzzlePos, ejectDir, p.Caliber, groundY);
-            SpawnShotJuice(muzzlePos, dirNorm, p.IsSuppressed, groundY);
+            _vfx.SpawnShellCasing(exactMuzzle, ejectDir, p.Caliber, groundY);
 
             var alerted = EmitAcousticImpulse(muzzlePos, p, injectNoise);
             return new BallisticsFireResult(true, spawned, false, false, false, p.NoiseRadiusM, alerted, coneDeg);
