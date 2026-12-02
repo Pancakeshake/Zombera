@@ -39,9 +39,11 @@ namespace Zombera.GodotSpike
         private WorldTerrainSampler _terrain;
         private Vector2 _anchorXZ;
         private Vector3 _visualPos;
-        private int _fxCursor;
+        private int _fxCursor, _constructedBlueprintCount;
         private float _flickerTime, _anchorYawRad, _visualYawRad;
         private bool _inVehicle, _mountedHorse, _visualPoseInitialized;
+
+        public int ConstructedBlueprintCount => _constructedBlueprintCount;
 
         private BoxMesh _unitBoxMesh, _genBoxMesh, _lampHeadMesh, _planterMesh, _fxBeamMesh;
         private CylinderMesh _poleMesh, _cropMesh, _logMesh, _flameMesh;
@@ -446,6 +448,34 @@ namespace Zombera.GodotSpike
             var bob = MathF.Abs(MathF.Sin(_flickerTime * 5.2f)) * 0.04f;
             _mountRoot.Position = new Vector3(_visualPos.X, _visualPos.Y + bob, _visualPos.Z);
             _mountRoot.Rotation = rot;
+        }
+
+        // P7 RimWorld Build Mode: spawns a real grounded wooden/metal constructed piece tinted by BuildQuality with badge.
+        public void AddConstructedBlueprintPiece(string pieceId, Vector3 pos, float yawDeg, BuildQuality quality)
+        {
+            if (_root == null) return;
+            var r = GodotBlueprintCatalog.GetRecipe(pieceId);
+            var baseY = MathF.Abs(pos.Y) > 0.001f ? pos.Y : SampleY(_terrain, pos.X, pos.Z);
+            var sz = r.Size;
+            var node = new Node3D { Name = $"ConstructedBp_{++_constructedBlueprintCount}_{r.PieceId}", Position = new Vector3(pos.X, baseY, pos.Z), Rotation = new Vector3(0f, Mathf.DegToRad(yawDeg), 0f) };
+            var mainMat = MakeMat(BuildQualityInfo.StructureTint(quality, r.UsesMetal), r.UsesMetal ? 0.50f : 0.84f, r.UsesMetal ? 0.42f : 0.05f);
+            var trimMat = MakeMat(BuildQualityInfo.StructureTint(quality, !r.UsesMetal), 0.56f, 0.32f);
+            if (string.Equals(r.PieceId, "watchtower", StringComparison.OrdinalIgnoreCase))
+            {
+                var px = sz.X * 0.42f; var pz = sz.Z * 0.42f;
+                for (var sx = -1; sx <= 1; sx += 2) for (var szs = -1; szs <= 1; szs += 2)
+                    AddBox(node, new Vector3(0.24f, sz.Y, 0.24f), new Vector3(sx * px, sz.Y * 0.5f, szs * pz), mainMat);
+                AddBox(node, new Vector3(sz.X, 0.22f, sz.Z), new Vector3(0f, sz.Y - 0.85f, 0f), mainMat);
+                AddBox(node, new Vector3(sz.X, 0.18f, 0.14f), new Vector3(0f, sz.Y - 0.12f, pz), trimMat);
+                AddBox(node, new Vector3(sz.X, 0.18f, 0.14f), new Vector3(0f, sz.Y - 0.12f, -pz), trimMat);
+            }
+            else
+            {
+                AddBox(node, sz, new Vector3(0f, sz.Y * 0.5f, 0f), mainMat);
+                AddBox(node, new Vector3(sz.X + 0.06f, MathF.Min(0.14f, sz.Y * 0.28f), sz.Z + 0.06f), new Vector3(0f, sz.Y - 0.06f, 0f), trimMat);
+            }
+            node.AddChild(new Label3D { Text = $"[{BuildQualityInfo.BadgeLabel(quality)}]", Position = new Vector3(0f, sz.Y + 0.34f, 0f), Billboard = BaseMaterial3D.BillboardModeEnum.Enabled, FontSize = 18, OutlineSize = 4, Modulate = BuildQualityInfo.BadgeColor(quality), OutlineModulate = new Color(0.04f, 0.05f, 0.07f, 0.92f) });
+            _root.AddChild(node);
         }
 
         private void AddBox(Node3D parent, Vector3 size, Vector3 pos, Material mat, bool shadow = true, Vector3 rot = default) =>
