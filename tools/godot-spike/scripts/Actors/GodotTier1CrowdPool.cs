@@ -275,26 +275,15 @@ namespace Zombera.GodotSpike
         private void WriteGatheredHorde(int count, float focusX, float focusZ, WorldTerrainSampler terrain, GodotWalkableSurfaceSampler surface, float timeSec)
         {
             var clamped = Math.Min(count, MaxTier1Zombies);
-            var fgCount = 0;
+            PrepareSeparatedHordeSlots(clamped, focusX, focusZ, terrain, surface, timeSec);
             for (var k = 0; k < clamped; k++)
             {
                 var id = 20000 + k;
-                ComputeOrganicHordeSlot(k, clamped, focusX, focusZ, timeSec, _nearbyBuildings, out var wx, out var wz, out var yaw);
-                yaw += (Hash01(id * 23 + 7) - 0.5f) * 0.90f; // +/- 0.45 rad deterministic heading variety.
-                var variant = PickVariantIndex(id, wx, wz);
-                var dx = wx - focusX; var dz = wz - focusZ;
-                if (dx * dx + dz * dz < 34f * 34f)
-                {
-                    RepelForegroundZombie(ref wx, ref wz, fgCount, id);
-                    surface?.TryNudgeOffElevatedPaint(terrain, _nearbyBuildings, _fgPos, fgCount, ref wx, ref wz, focusX, focusZ, 0f, 0.055f);
-                    variant = PickNonRepeatingNearbyVariant(variant, wx, wz, fgCount);
-                    if (fgCount < MaxForegroundTracked) { _fgPos[fgCount] = new Vector2(wx, wz); _fgVar[fgCount] = variant; fgCount++; }
-                }
                 var chasing = (k % 5) == 0;
                 var speed = chasing ? 3.1f : 1.55f + (k % 5) * 0.28f;
                 var scaleY = 0.90f + Hash01(k * 19 + 3) * 0.18f;
                 var scaleXZ = 0.90f + Hash01(k * 37 + 9) * 0.18f;
-                WriteZombieToVariant(variant, wx, 0f, wz, yaw, speed, id, scaleXZ, scaleY, terrain, surface, timeSec, PickHordeZombieTint(id, chasing));
+                WriteZombieToVariant(_hordeVar[k], _hordeX[k], 0f, _hordeZ[k], _hordeYaw[k], speed, id, scaleXZ, scaleY, terrain, surface, timeSec, PickHordeZombieTint(id, chasing));
             }
         }
 

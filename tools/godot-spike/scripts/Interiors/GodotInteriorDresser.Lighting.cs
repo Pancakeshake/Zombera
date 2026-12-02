@@ -5,6 +5,7 @@
 // street-facing concrete threshold landing + paved entrance apron/curb, and open-aisle NPC solver.
 
 using System;
+using System.Collections.Generic;
 using Godot;
 
 namespace Zombera.GodotSpike
@@ -15,10 +16,13 @@ namespace Zombera.GodotSpike
         private const float CutawayCeilingLightHeightM = 2.18f;
         private const float CutawayWindowDaylightInsetM = 1.50f;
         private const int MaxTiledFloorRooms = 4;
+        private static readonly Color WorktableWarmOak = new(0.62f, 0.54f, 0.44f);
+        private static readonly Color WorktableEspressoRim = new(0.24f, 0.21f, 0.18f);
 
         private MeshInstance3D _roofShadowProxy, _entryApron, _entryLanding, _entryCurb, _entrySideWalk;
         private readonly MeshInstance3D[] _salesFloorTileMeshes = new MeshInstance3D[MaxTiledFloorRooms];
         private readonly StandardMaterial3D[] _salesFloorTileMats = new StandardMaterial3D[MaxTiledFloorRooms];
+        private readonly HashSet<ulong> _workSurfaceTunedIds = new();
         private int _salesFloorTileCount;
         private readonly OmniLight3D[] _indoorLights = new OmniLight3D[6];
 
@@ -181,6 +185,44 @@ namespace Zombera.GodotSpike
                 _indoorLights[i].Visible = true;
             }
             SyncCutawayEntranceWalkway(groundOrigin, bRot, w, d);
+            CalibrateOverbrightWorkSurfaceProps();
+        }
+
+        // Tones any pure-white / glare-prone GLB worktables, carts, appliances & stools in InteriorRealProps
+        // down to warm oak/birch with espresso trim so tabletops read crisply against lit stone floor tiles (04 #9).
+        private void CalibrateOverbrightWorkSurfaceProps()
+        {
+            var container = _interiorsRoot?.GetNodeOrNull<Node3D>("InteriorRealProps");
+            if (container == null) return;
+            for (var i = 0; i < container.GetChildCount(); i++)
+            {
+                if (container.GetChild(i) is not MultiMeshInstance3D mmi || mmi.Multimesh?.Mesh is not ArrayMesh mesh) continue;
+                if (!_workSurfaceTunedIds.Add(mmi.GetInstanceId())) continue;
+                for (var s = 0; s < mesh.GetSurfaceCount(); s++)
+                {
+                    if (mesh.SurfaceGetMaterial(s) is not StandardMaterial3D sm) continue;
+                    var lum = sm.AlbedoColor.Luminance;
+                    if (sm.AlbedoTexture == null)
+                    {
+                        if (lum <= 0.56f) continue;
+                        sm.AlbedoColor = (s & 1) == 0 ? WorktableWarmOak : WorktableEspressoRim;
+                        sm.Roughness = Math.Clamp(sm.Roughness, 0.74f, 0.90f);
+                        sm.Metallic = MathF.Min(sm.Metallic, 0.14f);
+                        sm.EmissionEnabled = false;
+                        continue;
+                    }
+                    if (lum > 0.68f)
+                    {
+                        sm.AlbedoColor = new Color(
+                            sm.AlbedoColor.R * WorktableWarmOak.R,
+                            sm.AlbedoColor.G * WorktableWarmOak.G,
+                            sm.AlbedoColor.B * WorktableWarmOak.B,
+                            sm.AlbedoColor.A);
+                        sm.Roughness = Math.Clamp(sm.Roughness, 0.72f, 0.88f);
+                        sm.Metallic = MathF.Min(sm.Metallic, 0.15f);
+                    }
+                }
+            }
         }
 
         private void SyncCutawayEntranceWalkway(Vector3 groundOrigin, Basis bRot, float w, float d)

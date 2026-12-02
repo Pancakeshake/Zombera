@@ -54,6 +54,13 @@ namespace Zombera.GodotSpike
             new(4.8f, 11.2f)
         };
 
+        // Compact non-piercing poses (no wide forward/lateral arm reach) preferred when a neighbor is within 1.32 m ahead.
+        private static readonly int[] CompactZombieVariants = { 1, 2, 3, 4, 7, 8 };
+        private readonly float[] _hordeX = new float[MaxTier1Zombies];
+        private readonly float[] _hordeZ = new float[MaxTier1Zombies];
+        private readonly float[] _hordeYaw = new float[MaxTier1Zombies];
+        private readonly int[] _hordeVar = new int[MaxTier1Zombies];
+
         private void BuildClothedCrowdMeshes(
             Node3D maleSourceScene, ZomberaAssetPaths paths, GodotGarmentLibrary garments,
             out ArrayMesh humanMesh, out ArrayMesh squadMesh, out ArrayMesh[] zombieMeshes)
@@ -248,6 +255,125 @@ namespace Zombera.GodotSpike
                 if (!hitAny) break;
             }
             return moved;
+        }
+
+        private void PrepareSeparatedHordeSlots(
+            int count, float focusX, float focusZ, WorldTerrainSampler terrain, GodotWalkableSurfaceSampler surface, float timeSec)
+        {
+            for (var k = 0; k < count; k++)
+            {
+                var id = 20000 + k;
+                ComputeOrganicHordeSlot(k, count, focusX, focusZ, timeSec, _nearbyBuildings, out var wx, out var wz, out var yaw);
+                yaw += (Hash01(id * 23 + 7) - 0.5f) * 0.90f;
+                surface?.TryNudgeOffElevatedPaint(terrain, _nearbyBuildings, null, 0, ref wx, ref wz, focusX, focusZ, 0f, 0.055f);
+                if (surface != null && surface.ResolveParkedVehiclePushout(ref wx, ref wz))
+                {
+                    var slideAng = Hash01(id * 47 + 3) * MathF.Tau;
+                    wx += MathF.Cos(slideAng) * 0.45f; wz += MathF.Sin(slideAng) * 0.45f;
+                    surface.ResolveParkedVehiclePushout(ref wx, ref wz);
+                }
+                _hordeX[k] = wx; _hordeZ[k] = wz; _hordeYaw[k] = yaw;
+            }
+
+            // 3 symmetric pairwise relaxation passes + parked-vehicle/building clearance so zombies fan smoothly around
+            // parked vans without re-entering vehicle OBBs OR overlapping neighbors' shoulders/arms (08 #14).
+            ReadOnlySpan<float> passSeps = stackalloc float[] { 1.14f, 1.06f, 0.98f };
+            for (var pass = 0; pass < passSeps.Length; pass++)
+            {
+                RelaxPairwiseZombieSeparation(count, passSeps[pass]);
+                EnforceHordeObstacles(count, surface);
+            }
+            RelaxPairwiseZombieSeparation(count, 0.94f);
+            EnforceHordeObstacles(count, surface);
+
+            var fgCount = 0;
+            for (var k = 0; k < count; k++)
+            {
+                var wx = _hordeX[k]; var wz = _hordeZ[k];
+                var preferred = PickVariantIndex(20000 + k, wx, wz);
+                var compactOnly = HasForwardCloseNeighbor(k, count, 1.32f);
+                var variant = PickHordeCrowdVariant(preferred, wx, wz, fgCount, compactOnly);
+                _hordeVar[k] = variant;
+                if (fgCount < MaxForegroundTracked) { _fgPos[fgCount] = new Vector2(wx, wz); _fgVar[fgCount] = variant; fgCount++; }
+            }
+        }
+
+        private void RelaxPairwiseZombieSeparation(int count, float minSep)
+        {
+            var minSepSq = minSep * minSep;
+            for (var i = 0; i < count; i++)
+            {
+                var xi = _hordeX[i]; var zi = _hordeZ[i];
+                for (var j = i + 1; j < count; j++)
+                {
+                    var dx = xi - _hordeX[j];
+                    if (MathF.Abs(dx) >= minSep) continue;
+                    var dz = zi - _hordeZ[j];
+                    if (MathF.Abs(dz) >= minSep) continue;
+                    var dSq = dx * dx + dz * dz;
+                    if (dSq >= minSepSq) continue;
+
+                    float nx, nz, dist;
+                    if (dSq > 1e-4f) { dist = MathF.Sqrt(dSq); nx = dx / dist; nz = dz / dist; }
+                    else { dist = 0f; var ang = Hash01(i * 53 + j * 19) * MathF.Tau; nx = MathF.Cos(ang); nz = MathF.Sin(ang); }
+                    var halfPush = (minSep - dist) * 0.52f;
+                    xi += nx * halfPush; zi += nz * halfPush;
+                    _hordeX[j] -= nx * halfPush; _hordeZ[j] -= nz * halfPush;
+                }
+                _hordeX[i] = xi; _hordeZ[i] = zi;
+            }
+        }
+
+        private void EnforceHordeObstacles(int count, GodotWalkableSurfaceSampler surface)
+        {
+            for (var k = 0; k < count; k++)
+            {
+                var wx = _hordeX[k]; var wz = _hordeZ[k];
+                var moved = TryPushOutsideBuildings(_nearbyBuildings, ref wx, ref wz, 1.85f, 20000 + k, 1.2f);
+                if (surface != null && surface.ResolveParkedVehiclePushout(ref wx, ref wz)) moved = true;
+                if (moved) { _hordeX[k] = wx; _hordeZ[k] = wz; }
+            }
+        }
+
+        private bool HasForwardCloseNeighbor(int idx, int count, float radiusM)
+        {
+            var x = _hordeX[idx]; var z = _hordeZ[idx];
+            var fx = MathF.Sin(_hordeYaw[idx]); var fz = MathF.Cos(_hordeYaw[idx]);
+            var rSq = radiusM * radiusM;
+            for (var j = 0; j < count; j++)
+            {
+                if (j == idx) continue;
+                var dx = _hordeX[j] - x;
+                if (MathF.Abs(dx) >= radiusM) continue;
+                var dz = _hordeZ[j] - z;
+                if (MathF.Abs(dz) >= radiusM) continue;
+                var dSq = dx * dx + dz * dz;
+                if (dSq < rSq && dx * fx + dz * fz > 0.25f * MathF.Sqrt(MathF.Max(1e-4f, dSq))) return true;
+            }
+            return false;
+        }
+
+        private int PickHordeCrowdVariant(int preferred, float wx, float wz, int fgCount, bool compactOnly)
+        {
+            if (!compactOnly) return PickNonRepeatingNearbyVariant(preferred, wx, wz, fgCount);
+            for (var v = 0; v < ZombieVariantCount; v++) _nearestVarDistSq[v] = 1e9f;
+            for (var i = 0; i < fgCount; i++)
+            {
+                var dx = wx - _fgPos[i].X; var dz = wz - _fgPos[i].Y;
+                var dSq = dx * dx + dz * dz;
+                var v = _fgVar[i];
+                if (dSq < _nearestVarDistSq[v]) _nearestVarDistSq[v] = dSq;
+            }
+            var best = CompactZombieVariants[preferred % CompactZombieVariants.Length];
+            var bestDistSq = -1f;
+            for (var p = 0; p < CompactZombieVariants.Length; p++)
+            {
+                var cand = CompactZombieVariants[(preferred + p) % CompactZombieVariants.Length];
+                if (_variantCounts[cand] >= MaxZombiesPerVariant) continue;
+                var dSq = _nearestVarDistSq[cand];
+                if (dSq > bestDistSq) { bestDistSq = dSq; best = cand; }
+            }
+            return best;
         }
 
         private static int PickVariantIndex(int id, float wx, float wz)

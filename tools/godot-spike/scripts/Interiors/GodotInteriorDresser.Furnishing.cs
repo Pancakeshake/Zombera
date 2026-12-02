@@ -19,7 +19,7 @@ namespace Zombera.GodotSpike
         private static readonly Color TerrazzoLight = new(0.52f, 0.51f, 0.48f), TerrazzoMid = new(0.46f, 0.45f, 0.43f);
         private static readonly Color CorridorSlate = new(0.29f, 0.31f, 0.35f), BaseboardDark = new(0.17f, 0.18f, 0.20f);
         private static readonly Color OfficeCarpetBlue = new(0.24f, 0.30f, 0.38f), StorageConcrete = new(0.32f, 0.33f, 0.32f), RestroomTileBlue = new(0.30f, 0.39f, 0.43f);
-        private static readonly Color SofaCharcoal = new(0.20f, 0.24f, 0.30f), CushionLinen = new(0.68f, 0.65f, 0.60f), LinenWhite = new(0.74f, 0.73f, 0.70f);
+        private static readonly Color SofaCharcoal = new(0.20f, 0.24f, 0.30f), CushionLinen = new(0.64f, 0.59f, 0.52f), LinenWhite = new(0.62f, 0.54f, 0.44f);
         private static readonly Color DuvetNavy = new(0.18f, 0.27f, 0.39f), CoolerGlass = new(0.18f, 0.28f, 0.36f);
         private static readonly Color ScreenDark = new(0.10f, 0.13f, 0.18f), StockOlive = new(0.28f, 0.32f, 0.24f), CardboardTan = new(0.45f, 0.36f, 0.25f);
 
@@ -360,7 +360,8 @@ namespace Zombera.GodotSpike
             ref int pCount, Basis bRot, Vector3 origin, float tx, float tz, float tw, float th, float td, Color topCol,
             float rCx, float rCz, float rw, float rd, float maxX, float maxZ)
         {
-            EmitPropBox(ref pCount, bRot, origin, tx, th - 0.07f, tz, tw, 0.07f, td, topCol, rCx, rCz, rw, rd, maxX, maxZ);
+            EmitPropBox(ref pCount, bRot, origin, tx, th - 0.095f, tz, tw + 0.03f, 0.030f, td + 0.03f, WoodEspresso, rCx, rCz, rw, rd, maxX, maxZ);
+            EmitPropBox(ref pCount, bRot, origin, tx, th - 0.065f, tz, tw, 0.065f, td, topCol, rCx, rCz, rw, rd, maxX, maxZ);
             var lx = tw * 0.44f; var lz = td * 0.42f; var lh = th - 0.07f;
             for (var sx = -1; sx <= 1; sx += 2)
                 for (var sz = -1; sz <= 1; sz += 2)

@@ -50,7 +50,8 @@ namespace Zombera.GodotSpike
 
         public void Initialize(Node3D parent)
         {
-            _root = new Node3D { Name = "PlaytestWorldVisuals" };
+            var suppressForQa = parent is ZomberaMain main && main.IsQaHudHidden;
+            _root = new Node3D { Name = "PlaytestWorldVisuals", Visible = !suppressForQa };
             parent.AddChild(_root);
             InitSharedAssets();
             InitFxPool();
@@ -67,7 +68,7 @@ namespace Zombera.GodotSpike
 
         public void SyncFromSnapshot(PlaytestStateSnapshot pt, LoadedWorldSimScene scene)
         {
-            if (_root == null || pt == null) return;
+            if (_root == null || pt == null || !_root.Visible) return;
             var terrain = scene?.Terrain;
             _terrain = terrain;
             var b = pt.Base;
