@@ -26,6 +26,7 @@ namespace Zombera.GodotSpike
         private readonly Button[] _sevBtns = new Button[Severities.Length];
         private readonly Button[] _laneBtns = new Button[Lanes.Length];
         private readonly Button[] _tagBtns = new Button[QuickTags.Length];
+        private readonly GodotVideoClipRecorder _clipRecorder = new();
 
         private ZomberaMain _host;
         private GodotAudioBridge _audio;
@@ -35,7 +36,7 @@ namespace Zombera.GodotSpike
         private AnnotationCanvas _canvas;
         private LineEdit _noteEdit;
         private Label _statusLbl, _toastLbl;
-        private Button _hudTriggerBtn;
+        private Button _hudTriggerBtn, _recHudTriggerBtn;
 
         private Image _frozenImage;
         private RedPenWorldContext _capturedCtx;
@@ -46,9 +47,11 @@ namespace Zombera.GodotSpike
         private string _lastSavedFolder = "";
 
         public bool IsOpen => _isOpen;
+        public bool IsRecordingClip => _clipRecorder.IsRecording;
         public int BoxCount => _boxes.Count;
         public string LastSavedFolder => _lastSavedFolder;
         public bool F9DirectMode => _f9DirectMode;
+        public bool TryTriggerClipRecord(float durationSec = 8.0f) => _clipRecorder.ToggleRecording(durationSec);
 
         public void Initialize(Node3D parent, ZomberaMain host, GodotAudioBridge audio, bool f9DirectMode)
         {
@@ -75,14 +78,25 @@ namespace Zombera.GodotSpike
             BuildBottomNoteBar(_root);
             BuildToastOverlay(parent);
             MountTopBarButton(parent);
+            _clipRecorder.Initialize(parent, host, audio, ShowToast);
             RefreshChipThemes();
         }
 
-        public void Shutdown() => ReleaseFrozenFrame();
+        public void Shutdown()
+        {
+            _clipRecorder.Shutdown();
+            ReleaseFrozenFrame();
+        }
 
         public bool HandleKeyInput(InputEventKey key)
         {
             if (key == null || !key.Pressed || key.Echo) return false;
+            if (key.Keycode == Key.F8 && !key.CtrlPressed && !key.AltPressed && !IsTextInputFocused())
+            {
+                if (_isOpen) Close();
+                _clipRecorder.ToggleRecording();
+                return true;
+            }
             if (key.Keycode == Key.F12 || (key.Keycode == Key.F9 && (key.ShiftPressed || _f9DirectMode)))
             {
                 if (_isOpen) Close(); else Open();
@@ -127,8 +141,11 @@ namespace Zombera.GodotSpike
 
         public void Tick(float dt)
         {
+            _clipRecorder.Tick(dt);
             if (_hudTriggerBtn != null && GodotObject.IsInstanceValid(_hudTriggerBtn))
                 _hudTriggerBtn.Visible = _host?.HideHud != true;
+            if (_recHudTriggerBtn != null && GodotObject.IsInstanceValid(_recHudTriggerBtn))
+                _recHudTriggerBtn.Visible = _f9DirectMode && _host?.HideHud != true;
             if (_toastTimer <= 0f) return;
             _toastTimer -= dt;
             if (_toastTimer <= 0f && _toastLayer != null && GodotObject.IsInstanceValid(_toastLayer)) _toastLayer.Visible = false;
@@ -176,6 +193,7 @@ namespace Zombera.GodotSpike
             }
             row1.AddChild(new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill });
 
+            var rec = CT.MakeCompactButton("REC 8s [F8]", false, 10, 26); rec.Pressed += () => { Close(); _clipRecorder.StartRecording(); }; row1.AddChild(rec);
             var undo = CT.MakeCompactButton("UNDO", false, 10, 26); undo.Pressed += UndoLastBox; row1.AddChild(undo);
             var clr = CT.MakeCompactButton("CLEAR", false, 10, 26); clr.Pressed += ClearAllBoxes; row1.AddChild(clr);
             var esc = CT.MakeCompactButton("CANCEL [ESC]", false, 10, 26); esc.Pressed += Close; row1.AddChild(esc);
@@ -228,6 +246,19 @@ namespace Zombera.GodotSpike
             _hudTriggerBtn.Pressed += Open;
             hbox.AddChild(_hudTriggerBtn);
             hbox.MoveChild(_hudTriggerBtn, Math.Max(0, hbox.GetChildCount() - 2));
+            if (_f9DirectMode)
+            {
+                _recHudTriggerBtn = CT.MakeCompactButton("REC 8s [F8]", false, 10, 28);
+                _recHudTriggerBtn.Pressed += () => _clipRecorder.ToggleRecording();
+                hbox.AddChild(_recHudTriggerBtn);
+                hbox.MoveChild(_recHudTriggerBtn, Math.Max(0, hbox.GetChildCount() - 2));
+            }
+        }
+
+        private bool IsTextInputFocused()
+        {
+            var focus = _host?.GetViewport()?.GuiGetFocusOwner();
+            return focus is LineEdit or TextEdit;
         }
 
         private void ToggleTag(string tag)
