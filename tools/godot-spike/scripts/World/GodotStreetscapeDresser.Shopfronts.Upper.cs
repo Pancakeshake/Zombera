@@ -21,8 +21,8 @@ namespace Zombera.GodotSpike
             public readonly List<Color> ShowcaseBackCol = new(256);
         }
 
-        // Mirrors BuildingKitAssigner's commercial 3-tier height stepping (0=1-storey 4.0-5.4m, 1=2-storey 7.4-10.8m,
-        // 2=3-storey 11.4-17.5m) so upper-storey windows NEVER float on 1-storey Tier-0 roofs.
+        // Mirrors BuildingKitAssigner's commercial 3-tier height stepping (0=1-storey 3.7-4.9m, 1=2-storey 7.6-10.6m,
+        // 2=3-storey 12.6-18.8m) so upper-storey windows NEVER float above 1-storey Tier-0 roofs.
         private static int[] ComputeCommercialHeightTiers(IReadOnlyList<WorldSimBuildingMeta> buildings)
         {
             int count = buildings.Count;
@@ -36,8 +36,8 @@ namespace Zombera.GodotSpike
                 bool isComm = IsShopfront(b.Use) && b.Height < BuildingKitMatcher.TowerMinH;
                 if (!isComm) { tiers[i] = 1; continue; }
 
-                CountNearbyCommercialTiers(grid, buildings, tiers, b.X, b.Z, nearby);
-                tiers[i] = PickHeightTier(b.X, b.Z, i, nearby);
+                CountNearbyCommercialTiers(grid, buildings, tiers, b.X, b.Z, nearby, out int nearestTier);
+                tiers[i] = PickHeightTier(b.X, b.Z, nearby, nearestTier);
 
                 long key = TierCellKey(b.X, b.Z);
                 if (!grid.TryGetValue(key, out var list)) grid[key] = list = new List<int>(4);
@@ -48,9 +48,11 @@ namespace Zombera.GodotSpike
 
         private static void CountNearbyCommercialTiers(
             Dictionary<long, List<int>> grid, IReadOnlyList<WorldSimBuildingMeta> all, int[] tiers,
-            float cx, float cz, int[] outCounts)
+            float cx, float cz, int[] outCounts, out int nearestTier)
         {
             Array.Clear(outCounts, 0, 3);
+            nearestTier = -1;
+            float nearestDistSq = 22f * 22f;
             int gx = (int)MathF.Floor(cx / BuildingKitMatcher.NeighborAvoidM);
             int gz = (int)MathF.Floor(cz / BuildingKitMatcher.NeighborAvoidM);
             float avoidSq = BuildingKitMatcher.CommercialAvoidM * BuildingKitMatcher.CommercialAvoidM;
@@ -62,20 +64,26 @@ namespace Zombera.GodotSpike
                 {
                     int ni = bucket[j];
                     float ddx = all[ni].X - cx, ddz = all[ni].Z - cz;
-                    if (ddx * ddx + ddz * ddz <= avoidSq && (uint)tiers[ni] < 3u) outCounts[tiers[ni]]++;
+                    float d2 = ddx * ddx + ddz * ddz;
+                    if (d2 > avoidSq || (uint)tiers[ni] >= 3u) continue;
+                    outCounts[tiers[ni]]++;
+                    if (d2 < nearestDistSq) { nearestDistSq = d2; nearestTier = tiers[ni]; }
                 }
             }
         }
 
-        private static int PickHeightTier(float cx, float cz, int index, int[] nearbyCounts)
+        private static int PickHeightTier(float cx, float cz, int[] nearbyCounts, int nearestTier)
         {
-            int start = (int)((BuildingKitMatcher.SpatialHash(cx * 1.47 - 19.3, cz * 1.83 + 27.1) + (uint)index) % 3u);
-            int best = start, bestCount = nearbyCounts[start];
+            int stride = (int)MathF.Floor(cz / 13.5f) + (int)MathF.Floor(cx / 35f);
+            int start = ((stride % 3) + 3) % 3;
+            int best = start;
+            int bestPenalty = nearbyCounts[start] + (start == nearestTier ? 12 : 0) + (nearestTier >= 1 && start >= 1 ? 5 : 0);
             for (int step = 1; step < 3; step++)
             {
                 int cand = (start + step) % 3;
-                if (nearbyCounts[cand] >= bestCount) continue;
-                bestCount = nearbyCounts[cand];
+                int penalty = nearbyCounts[cand] + (cand == nearestTier ? 12 : 0) + (nearestTier >= 1 && cand >= 1 ? 5 : 0);
+                if (penalty >= bestPenalty) continue;
+                bestPenalty = penalty;
                 best = cand;
             }
             return best;
@@ -85,16 +93,16 @@ namespace Zombera.GodotSpike
             ((long)(int)MathF.Floor(x / BuildingKitMatcher.NeighborAvoidM) << 32)
             ^ (uint)(int)MathF.Floor(z / BuildingKitMatcher.NeighborAvoidM);
 
-        // Exact BuildingKitAssigner 3-tier height estimate (Tier 0 -> 4.0..5.4m, Tier 1 -> 7.4..10.8m, Tier 2 -> 11.4..17.5m).
+        // Exact BuildingKitAssigner 3-tier height estimate (Tier 0 -> 3.7..4.9m, Tier 1 -> 7.6..10.6m, Tier 2 -> 12.6..18.8m).
         private static float EstimateAssignedWallHeight(float rawH, float cx, float cz, int heightTier)
         {
             if (rawH >= 18f) return rawH * BuildingKitAssigner.TowerHeightMod(cx, cz, rawH);
             uint slot = BuildingKitMatcher.SpatialHash(cx * 1.9 + 5.7, cz * 1.4 - 11.3) % 13u;
             float t = slot / 12f;
-            float tierScale = heightTier == 2 ? 1.72f : heightTier == 1 ? 1.15f : 0.68f;
+            float tierScale = heightTier == 2 ? 1.85f : heightTier == 1 ? 1.14f : 0.58f;
             float baseMod = tierScale * (0.94f + t * 0.14f);
-            float tierMinH = heightTier == 2 ? 11.4f : heightTier == 1 ? 7.4f : 4.0f;
-            float tierMaxH = heightTier == 2 ? 17.5f : heightTier == 1 ? 10.8f : 5.4f;
+            float tierMinH = heightTier == 2 ? 12.6f : heightTier == 1 ? 7.6f : 3.7f;
+            float tierMaxH = heightTier == 2 ? 18.8f : heightTier == 1 ? 10.6f : 4.9f;
             return Math.Clamp(rawH * baseMod, tierMinH, tierMaxH);
         }
 
@@ -137,6 +145,9 @@ namespace Zombera.GodotSpike
 
             if (!isFront)
             {
+                // Front-locked rear loading courts step rear walls 4.2..5.8m inward — skip non-front upper bays so they never float over courts!
+                if (BuildingKitAssigner.ComputeCommercialRearLoadingCourt(
+                        b.X, b.Z, b.Width, b.Depth, b.YawRad, 1, useId, b.Height, _scene, out _, out _, out _)) return;
                 float dtx = b.X - townX, dtz = b.Z - townZ;
                 if (dtx * dtx + dtz * dtz > 320f * 320f) return;
                 if (_fields != null && _fields.InsideBuilding(cx + wOut.X * 1.05f, cz + wOut.Z * 1.05f, 0.35f)) return;
@@ -175,7 +186,6 @@ namespace Zombera.GodotSpike
             float cx, float baseY, float cz, float wide, float actualWallH, Vector3 wRight, Vector3 wOut,
             bool isSide, ShopfrontBuffers buf, UpperAndShowcaseBuffers up)
         {
-            EmitParapetCornice(cx, baseY, cz, wide, actualWallH, wRight, wOut, isSide, up);
             float safeSpan = wide * (isSide ? 0.56f : 0.60f);
             int bays = Math.Clamp((int)MathF.Floor(safeSpan / 2.25f), 2, isSide ? 5 : 4);
             float bayStep = safeSpan / bays;
@@ -187,7 +197,7 @@ namespace Zombera.GodotSpike
             AddUpperTrim(up, WallBox(cx, baseY, cz, wRight, wOut, beltSpan, 0.14f, 0.20f, 5.28f, 0.15f), stoneCol);
             EmitSingleUpperWindowRow(cx, baseY, cz, safeSpan, bays, bayStep, winW, ySill: 5.50f, winH: 1.04f, floorIdx: 0, wRight, wOut, buf, up);
 
-            if (actualWallH < 10.6f) return;
+            if (actualWallH < 11.2f) return; // Row 2 strictly on Tier-2 3-storey towers (>= 12.6m), never Tier-1 10.6m roofs
             AddUpperTrim(up, WallBox(cx, baseY, cz, wRight, wOut, beltSpan, 0.12f, 0.18f, 8.14f, 0.14f), stoneCol);
             EmitSingleUpperWindowRow(cx, baseY, cz, safeSpan, bays, bayStep, winW, ySill: 8.35f, winH: 1.00f, floorIdx: 1, wRight, wOut, buf, up);
         }
@@ -197,8 +207,8 @@ namespace Zombera.GodotSpike
             float ySill, float winH, int floorIdx, Vector3 wRight, Vector3 wOut, ShopfrontBuffers buf, UpperAndShowcaseBuffers up)
         {
             // Muted warm limestone/slate trim (replaces stark white) so storm facades blend naturally while catching night spill.
-            var stoneCol = new Color(0.70f, 0.67f, 0.62f);
-            var frameCol = new Color(0.66f, 0.63f, 0.58f);
+            var stoneCol = new Color(0.56f, 0.54f, 0.50f);
+            var frameCol = new Color(0.58f, 0.56f, 0.52f);
             var pierCol = new Color(0.44f, 0.42f, 0.39f);
             var darkGlass = new Color(0.09f, 0.13f, 0.19f);
             float yMid = ySill + winH * 0.5f + 0.04f;
@@ -206,8 +216,8 @@ namespace Zombera.GodotSpike
             for (int k = 0; k < bays; k++)
             {
                 float lat = -safeSpan * 0.5f + (k + 0.5f) * bayStep;
-                AddUpperTrim(up, WallBox(cx, baseY, cz, wRight, wOut, winW + 0.30f, 0.12f, 0.32f, ySill, 0.24f, lat), stoneCol);
-                AddUpperTrim(up, WallBox(cx, baseY, cz, wRight, wOut, winW + 0.30f, 0.13f, 0.26f, ySill + winH + 0.08f, 0.21f, lat), stoneCol);
+                AddUpperTrim(up, WallBox(cx, baseY, cz, wRight, wOut, winW + 0.26f, 0.10f, 0.24f, ySill, 0.17f, lat), frameCol);
+                AddUpperTrim(up, WallBox(cx, baseY, cz, wRight, wOut, winW + 0.28f, 0.11f, 0.20f, ySill + winH + 0.08f, 0.16f, lat), stoneCol);
                 AddUpperTrim(up, WallBox(cx, baseY, cz, wRight, wOut, 0.10f, winH + 0.08f, 0.20f, yMid, 0.15f, lat - winW * 0.5f - 0.045f), frameCol);
                 AddUpperTrim(up, WallBox(cx, baseY, cz, wRight, wOut, 0.10f, winH + 0.08f, 0.20f, yMid, 0.15f, lat + winW * 0.5f + 0.045f), frameCol);
                 AddUpperTrim(up, WallBox(cx, baseY, cz, wRight, wOut, winW - 0.04f, 0.055f, 0.06f, yMid + 0.05f, 0.20f, lat), frameCol);
@@ -230,21 +240,6 @@ namespace Zombera.GodotSpike
 
         private static bool IsExcludedUpperUse(int useId) =>
             useId is 2 or 4 or 9 or 14 or 19 or 20; // warehouse, servo, fire station, substation, park, water tower
-
-        // R38-C4 (02 #5): bold projecting limestone parapet cornice cap + crisp underside shadow moulding wrapping each
-        // exposed face of tall flat-parapet shopfronts (CAFE etc.) so the roofline reads finished, not an unfinished block.
-        private static void EmitParapetCornice(
-            float cx, float baseY, float cz, float wide, float actualWallH,
-            Vector3 wRight, Vector3 wOut, bool isSide, UpperAndShowcaseBuffers up)
-        {
-            if (actualWallH < 6.8f) return;
-            var capCol = new Color(0.62f, 0.60f, 0.56f);
-            var shadowCol = new Color(0.30f, 0.29f, 0.27f);
-            float span = wide * (isSide ? 0.96f : 0.98f);
-            float top = actualWallH - 0.02f;
-            AddUpperTrim(up, WallBox(cx, baseY, cz, wRight, wOut, span, 0.24f, 0.34f, top - 0.12f, 0.26f), capCol);
-            AddUpperTrim(up, WallBox(cx, baseY, cz, wRight, wOut, span - 0.10f, 0.06f, 0.22f, top - 0.27f, 0.17f), shadowCol);
-        }
 
         // R38-C4 (04 #9): grounded concrete threshold landing (1.6 x 0.85 m) + 2 descending steps so a cutaway-neighbour's
         // exterior door meets finished grade instead of floating above the lawn. Batched into ShopUpperTrim (0 extra draws).
