@@ -75,7 +75,7 @@ namespace Zombera.GodotSpike
             AmbientLightSkyContribution = 0.85f,
             TonemapMode = Godot.Environment.ToneMapper.Aces,
             TonemapExposure = 1.05f,
-            SsaoEnabled = true, SsaoRadius = 1.1f, SsaoIntensity = 1.0f,
+            SsaoEnabled = true, SsaoRadius = 0.8f, SsaoIntensity = 0.85f,
             SdfgiEnabled = true, SdfgiUseOcclusion = true, SdfgiReadSkyLight = true, SdfgiBounceFeedback = 0.5f,
             SdfgiCascades = 4, SdfgiMinCellSize = 0.4f, SdfgiEnergy = 1.0f,
             GlowEnabled = true, GlowIntensity = 0.35f, GlowBloom = 0.04f, GlowHdrThreshold = 1.2f,
@@ -174,6 +174,7 @@ namespace Zombera.GodotSpike
         {
             SetRoadWetness("ZomberaRoads", wetness);
             SetRoadWetness("CarparkDriveway", wetness);
+            SetApronWetness(wetness);
         }
 
         private void SetRoadWetness(string nodeName, float wetness)
@@ -182,6 +183,30 @@ namespace Zombera.GodotSpike
                 && mi.GetActiveMaterial(0) is ShaderMaterial mat
                 && (mat.Shader?.ResourcePath.EndsWith("road_asphalt.gdshader") ?? false))
                 mat.SetShaderParameter("rain_wetness", wetness);
+        }
+
+        private readonly System.Collections.Generic.Dictionary<string, (Color Albedo, float Rough, float Metal)> _apronDry = new();
+
+        // Exposed foreground storefront aprons/sidewalks (StandardMaterial3D on MultiMesh) catch rain sheen in
+        // Storm matching the wet street (07 #13); dry values cached once and restored when wetness <= 0.1.
+        private void SetApronWetness(float wetness)
+        {
+            bool wet = wetness > 0.1f;
+            foreach (var name in new[] { "ShopSidewalk", "ShopPlinth", "RoadCurbsAndGutters" })
+            {
+                if (_sceneRoot.FindChild(name, true, false) is not MultiMeshInstance3D mi
+                    || mi.Multimesh?.Mesh is not PrimitiveMesh pm
+                    || pm.Material is not StandardMaterial3D mat)
+                    continue;
+                if (!_apronDry.ContainsKey(name))
+                    _apronDry[name] = (mat.AlbedoColor, mat.Roughness, mat.Metallic);
+                var dry = _apronDry[name];
+                mat.AlbedoColor = wet
+                    ? new Color(dry.Albedo.R * 0.64f, dry.Albedo.G * 0.64f, dry.Albedo.B * 0.64f, dry.Albedo.A)
+                    : dry.Albedo;
+                mat.Roughness = wet ? 0.24f : dry.Rough;
+                mat.Metallic = wet ? 0.06f : dry.Metal;
+            }
         }
 
         private void AimSun(float h, float elev, float sunset, float dim)

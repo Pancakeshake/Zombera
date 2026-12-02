@@ -95,24 +95,28 @@ void fragment() {
 		float seam = 1.0 - smoothstep(0.0, 0.012, abs(pfbm(w * 0.5, 128.0) - 0.5));
 		float tarCrack = clamp(seam * seamMask, 0.0, 1.0) * 0.20;
 
+		// Dry (rain_wetness <= 0.1) smooths medAgg/oilWear/lightFleck contrast by 55% so the corner reads
+		// clean & coherent (05 #10); cK == 1.0 in Storm leaves rain_wetness > 0.1 albedo bit-identical.
+		float cK = 1.0 - 0.55 * (1.0 - step(0.1, rain_wetness));
+		float aggS = coarseAgg * 0.34 + mix(0.5, medAgg, cK) * 0.34 + fineGrit * 0.22 + sparkle * 0.10;
 		// Base asphalt tone + high-definition quartz/basalt mineral flecks at player close-up distance.
 		vec3 aspTone = srgb2lin(vec3(0.255, 0.260, 0.274));
-		vec3 asph = aspTone * (0.84 + 0.34 * aggField);
-		float lightFleck = smoothstep(0.78, 0.94, sparkle) * 0.16;
+		vec3 asph = aspTone * (0.84 + 0.34 * aggS);
+		float lightFleck = smoothstep(0.78, 0.94, sparkle) * 0.16 * cK;
 		float darkPit = smoothstep(0.22, 0.06, fineGrit) * 0.14;
 		asph *= (1.0 + lightFleck - darkPit);
 		asph *= 0.92 + 0.16 * mottle;
 		asph = mix(asph, asph * 0.76, repairPatch);
-		asph = mix(asph, asph * 0.87, oilWear * 0.55);
+		asph = mix(asph, asph * 0.87, oilWear * 0.55 * cK);
 		// Dark bituminous tar-sealant seams along cracks
 		asph = mix(asph, srgb2lin(vec3(0.115, 0.118, 0.126)), tarCrack * 0.72);
 		asph = max(asph, srgb2lin(vec3(0.155)));
 
 		// Per-grain roughness variation + worn tire polish + glossy tar seams -> tactile daylight surface read.
 		// Dry asphalt stays cleanly matte with a flat normal and low spec: ZERO blotchy grazing sky reflection.
-		float r = clamp(0.92 + (0.5 - medAgg) * 0.04, 0.89, 0.97);
-		r = mix(r, 0.74, repairPatch * 0.45);
-		float s = 0.10;
+		// Dry asphalt locked clean & flat (05 #10): no roughness/spec mottle, flat normal, zero metallic.
+		float r = 0.96;
+		float s = 0.04;
 
 
 		if (rain_wetness > 0.1) {
