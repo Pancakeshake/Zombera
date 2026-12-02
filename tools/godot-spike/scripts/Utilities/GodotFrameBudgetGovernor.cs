@@ -1,8 +1,8 @@
-// GodotFrameBudgetGovernor.cs — Lane L12 + W2-L8 zero-allocation adaptive 60 FPS frame-budget governor.
-// Tracks rolling 30-frame avg/p95 frame time via fixed ring buffer, smoothly slews shadow/VFX/weather/cull
-// multipliers without popping, engages dense downtown draw-call relief (SunLight 120m->55m + 2-split,
-// Camera.Far 600m->380m, managed MultiMesh VisibilityRangeEnd scaling, throttled Label3D culling) when
-// AvgFrameMs > 28 ms, enforces <= 1.5 ms steady / <= 2.5 ms spike VFX caps, and provides stack-only 70m + frustum culling.
+// GodotFrameBudgetGovernor.cs — Lane L12 + W2-L8 + W4-A1 zero-allocation adaptive 60 FPS governor.
+// Tracks rolling 30-frame avg/p95 frame time via fixed ring buffer, applies draw-call hysteresis (>520 downshift,
+// <380 upshift, >=2.5s shadow-mode cooldown) with zero Parallel2Splits<->Parallel4Splits thrashing, smoothly slews
+// SunLight shadow distance (55-75m dense city) & Camera.Far (600->380m), runs same-frame post-atmosphere clamps
+// and residential cutaway lawn-apron suppression, and provides stack-only 70m + frustum VFX culling.
 
 using System;
 using System.Diagnostics;
@@ -64,15 +64,16 @@ namespace Zombera.GodotSpike
         public const int WindowFrames = 30;
         public const float TargetFrameMs = 16.667f, SteadyVfxBudgetMs = 1.5f, SpikeVfxBudgetMs = 2.5f, MaxVfxCullDistanceM = 70.0f;
         public const float DenseLoadEnterMs = 28.0f, DenseLoadExitMs = 22.0f, DenseShadowHighM = 120.0f, DenseShadowLowM = 55.0f;
-        public const float DenseCameraFarHighM = 600.0f, DenseCameraFarLowM = 380.0f, DrawCallShadowClampM = 65.0f;
-        private const ulong DrawCallShadowClampCount = 480;
+        public const float DenseCameraFarHighM = 600.0f, DenseCameraFarLowM = 380.0f, DrawCallShadowClampM = 68.0f;
+        public const ulong DrawCallEnterCount = 520, DrawCallExitCount = 380;
+        public const float ShadowModeCooldownSec = 2.5f;
         private const float SignLabelRefreshIntervalSec = 0.25f;
         private const int MaxManagedPools = 128;
 
         private struct ManagedPoolEntry { public MultiMeshInstance3D Node; public float BaseRangeEndM; public bool IsVfxPool; }
 
         private static readonly float[] TierShadowScale = { 1.00f, 0.72f, 0.45f, 0.25f };
-        private static readonly float[] TierShadowMaxM = { 240f, 120f, 82f, 55f };
+        private static readonly float[] TierShadowMaxM = { 160f, 110f, 75f, 55f };
         private static readonly float[] TierVfxScale = { 1.00f, 0.78f, 0.55f, 0.35f };
         private static readonly float[] TierWeatherScale = { 1.00f, 0.75f, 0.50f, 0.25f };
         private static readonly float[] TierFarCullM = { 520f, 400f, 300f, 210f };
@@ -90,16 +91,18 @@ namespace Zombera.GodotSpike
         private ZomberaMain _host;
         private DirectionalLight3D _sunLight;
         private GpuParticles3D _stormRain;
+        private MeshInstance3D _cutawayApronNode;
         private DirectionalLight3D.ShadowMode _baseShadowMode = DirectionalLight3D.ShadowMode.Parallel4Splits;
         private DirectionalLight3D.ShadowMode _lastAppliedShadowMode = DirectionalLight3D.ShadowMode.Parallel4Splits;
-        private int _managedPoolCount, _ringHead, _downgradeStreak, _upgradeStreak, _denseEnterStreak, _denseExitStreak;
-        private float _baseShadowDistance = 320f, _baseCameraFar = 8500f, _cachedAspect = 16f / 9f, _labelCullAccum;
+        private int _managedPoolCount, _ringHead, _downgradeStreak, _upgradeStreak, _denseEnterStreak, _denseExitStreak, _drawEnterStreak, _drawExitStreak;
+        private float _baseShadowDistance = 320f, _baseCameraFar = 8500f, _cachedAspect = 16f / 9f, _labelCullAccum, _shadowModeLockSec;
         private float _lastAppliedShadowDist = -1f, _lastAppliedCamFar = -1f, _lastAppliedRainRatio = -1f, _lastAppliedVfxCull = -1f, _lastAppliedFarScale = -1f;
         private bool _postInitScanned;
         private VfxCullSnapshot _cullSnapshot = VfxCullSnapshot.CreateFallback(Vector2.Zero, MaxVfxCullDistanceM);
 
         public FrameBudgetTier CurrentTier { get; private set; } = FrameBudgetTier.Nominal;
         public bool DenseReliefActive { get; private set; }
+        public bool HeavyDrawClampActive { get; private set; }
         public float AvgFrameMs { get; private set; } = TargetFrameMs;
         public float P95FrameMs { get; private set; } = TargetFrameMs;
         public float LastFrameMs { get; private set; } = TargetFrameMs;
@@ -109,7 +112,7 @@ namespace Zombera.GodotSpike
         public float WeatherDensityScale { get; private set; } = 1.0f;
         public float FarCullDistanceM { get; private set; } = 520f;
         public float VfxCullDistanceM { get; private set; } = MaxVfxCullDistanceM;
-        public float ActiveShadowDistanceM { get; private set; } = 240f;
+        public float ActiveShadowDistanceM { get; private set; } = 160f;
         public float ActiveCameraFarM { get; private set; } = DenseCameraFarHighM;
         public float VfxFrameBudgetUsedMs { get; private set; }
         public float VfxSteadyAvgMs { get; private set; }
@@ -120,7 +123,7 @@ namespace Zombera.GodotSpike
 
         public void AttachHost(ZomberaMain host)
         {
-            _host = host; _managedPoolCount = 0; _sunLight = null; _stormRain = null; _postInitScanned = false;
+            _host = host; _managedPoolCount = 0; _sunLight = null; _stormRain = null; _cutawayApronNode = null; _postInitScanned = false;
             if (host == null) return;
             _sunLight = FindPrimarySunLight(host);
             if (_sunLight != null)
@@ -134,6 +137,7 @@ namespace Zombera.GodotSpike
             if (cam != null && GodotObject.IsInstanceValid(cam) && cam.Far > 100f) _baseCameraFar = cam.Far;
             _stormRain = host.GetNodeOrNull<GpuParticles3D>("StormRain");
             if (_stormRain != null) { _stormRain.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off; _stormRain.VisibilityRangeEnd = VfxCullDistanceM; }
+            _cutawayApronNode = host.GetNodeOrNull<MeshInstance3D>("ZomberaWalkableInteriors/CutawayConcreteApron");
             ScanManagedScenePools(host);
             RefreshCameraCullSnapshot();
             ApplyToSceneNodes();
@@ -142,26 +146,39 @@ namespace Zombera.GodotSpike
         public override void _Process(double delta)
         {
             var clampedDt = Math.Clamp((float)delta, 0.0005f, 0.25f);
-            if (!_postInitScanned && _host != null) { _postInitScanned = true; _managedPoolCount = 0; ScanManagedScenePools(_host); }
+            if (!_postInitScanned && _host != null) { _postInitScanned = true; _managedPoolCount = 0; ScanManagedScenePools(_host); _cutawayApronNode ??= _host.GetNodeOrNull<MeshInstance3D>("ZomberaWalkableInteriors/CutawayConcreteApron"); }
+            UpdateDrawCallHysteresis(RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TotalDrawCallsInFrame), clampedDt);
             SampleFrame(clampedDt);
             BeginVfxBudgetFrame();
             RefreshCameraCullSnapshot();
             ApplyToSceneNodes();
+            _host?.WeatherWater?.EnsurePostAtmosphereClamps();
+            if (_cutawayApronNode != null && GodotObject.IsInstanceValid(_cutawayApronNode) && _cutawayApronNode.Visible) _cutawayApronNode.Visible = false;
             TickThrottledSignLabels(clampedDt);
+        }
+
+        public void UpdateDrawCallHysteresis(ulong totalDrawCalls, float dt)
+        {
+            if (_shadowModeLockSec > 0f) _shadowModeLockSec = MathF.Max(0f, _shadowModeLockSec - dt);
+            if (!HeavyDrawClampActive)
+            {
+                _drawExitStreak = 0;
+                if (totalDrawCalls > DrawCallEnterCount && ++_drawEnterStreak >= 4 && _shadowModeLockSec <= 0f) { HeavyDrawClampActive = true; _drawEnterStreak = 0; }
+                else if (totalDrawCalls <= DrawCallEnterCount) _drawEnterStreak = 0;
+                return;
+            }
+            _drawEnterStreak = 0;
+            if (totalDrawCalls < DrawCallExitCount && ++_drawExitStreak >= 20 && _shadowModeLockSec <= 0f) { HeavyDrawClampActive = false; _drawExitStreak = 0; }
+            else if (totalDrawCalls >= DrawCallExitCount) _drawExitStreak = 0;
         }
 
         public void SampleFrame(float deltaSec)
         {
             var clampedDt = Math.Clamp(deltaSec, 0.0005f, 0.25f);
-            var frameMs = clampedDt * 1000f;
-            LastFrameMs = frameMs;
-            _frameMsRing[_ringHead] = frameMs;
-            _ringHead = (_ringHead + 1) % WindowFrames;
+            var frameMs = clampedDt * 1000f; LastFrameMs = frameMs;
+            _frameMsRing[_ringHead] = frameMs; _ringHead = (_ringHead + 1) % WindowFrames;
             if (SampleCount < WindowFrames) SampleCount++;
-            ComputeRollingStats();
-            UpdateTierWithHysteresis(frameMs);
-            UpdateDenseReliefHysteresis(frameMs);
-            SlewMultipliers(clampedDt);
+            ComputeRollingStats(); UpdateTierWithHysteresis(frameMs); UpdateDenseReliefHysteresis(frameMs); SlewMultipliers(clampedDt);
         }
 
         public void BeginVfxBudgetFrame()
@@ -169,9 +186,8 @@ namespace Zombera.GodotSpike
             var prev = VfxFrameBudgetUsedMs;
             VfxSteadyAvgMs = VfxSteadyAvgMs <= 0.0001f ? prev : VfxSteadyAvgMs * 0.88f + prev * 0.12f;
             VfxSpikePeakMs = prev > VfxSpikePeakMs ? prev : VfxSpikePeakMs * 0.992f;
-            var targetThrottle = 1.0f;
-            if (prev > SpikeVfxBudgetMs || VfxSteadyAvgMs > SteadyVfxBudgetMs)
-                targetThrottle = Math.Clamp(SteadyVfxBudgetMs / MathF.Max(SteadyVfxBudgetMs, MathF.Max(VfxSteadyAvgMs, prev * 0.72f)), 0.35f, 0.92f);
+            var targetThrottle = (prev > SpikeVfxBudgetMs || VfxSteadyAvgMs > SteadyVfxBudgetMs)
+                ? Math.Clamp(SteadyVfxBudgetMs / MathF.Max(SteadyVfxBudgetMs, MathF.Max(VfxSteadyAvgMs, prev * 0.72f)), 0.35f, 0.92f) : 1.0f;
             VfxBudgetThrottle = Mathf.Lerp(VfxBudgetThrottle, targetThrottle, targetThrottle < VfxBudgetThrottle ? 0.25f : 0.06f);
             VfxFrameBudgetUsedMs = 0f;
         }
@@ -188,13 +204,8 @@ namespace Zombera.GodotSpike
         public static float ElapsedMsSince(long startTicks) => (float)((Stopwatch.GetTimestamp() - startTicks) * (1000.0 / Stopwatch.Frequency));
         public bool IsPointVisible(Vector3 worldPos, float radius = 0f) => _cullSnapshot.IsPointVisible(worldPos, radius);
         public void SetCullSnapshot(in VfxCullSnapshot snapshot) => _cullSnapshot = snapshot;
-
-        public int ScalePoolCap(int baseCap, int minCap, bool isWeather)
-        {
-            if (baseCap <= 0) return 0;
-            var mult = (isWeather ? WeatherDensityScale : VfxParticleScale) * VfxBudgetThrottle;
-            return Math.Clamp((int)MathF.Round(baseCap * mult), Math.Min(minCap, baseCap), baseCap);
-        }
+        public int ScalePoolCap(int baseCap, int minCap, bool isWeather) =>
+            baseCap <= 0 ? 0 : Math.Clamp((int)MathF.Round(baseCap * (isWeather ? WeatherDensityScale : VfxParticleScale) * VfxBudgetThrottle), Math.Min(minCap, baseCap), baseCap);
 
         private static DirectionalLight3D FindPrimarySunLight(Node3D root)
         {
@@ -296,6 +307,7 @@ namespace Zombera.GodotSpike
 
             var denseT = DenseReliefActive ? Math.Clamp((AvgFrameMs - DenseLoadEnterMs) / 14f, 0f, 1f) : 0f;
             var targetShadowM = MathF.Min(_baseShadowDistance, TierShadowMaxM[idx]);
+            if (HeavyDrawClampActive) targetShadowM = MathF.Min(targetShadowM, DrawCallShadowClampM);
             if (DenseReliefActive) targetShadowM = MathF.Min(targetShadowM, Mathf.Lerp(DenseShadowHighM, DenseShadowLowM, denseT));
             ActiveShadowDistanceM = MoveSmooth(ActiveShadowDistanceM, targetShadowM, dt, 10f);
 
@@ -349,12 +361,16 @@ namespace Zombera.GodotSpike
         {
             if (_sunLight != null && GodotObject.IsInstanceValid(_sunLight))
             {
-                var heavyDraw = RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TotalDrawCallsInFrame) > DrawCallShadowClampCount;
                 var targetShadow = Math.Clamp(ActiveShadowDistanceM, DenseShadowLowM, _baseShadowDistance);
-                if (heavyDraw) targetShadow = MathF.Min(targetShadow, DrawCallShadowClampM);
                 if (MathF.Abs(targetShadow - _lastAppliedShadowDist) >= 1.5f) { _sunLight.DirectionalShadowMaxDistance = targetShadow; _lastAppliedShadowDist = targetShadow; }
-                var wantMode = (heavyDraw || DenseReliefActive || CurrentTier >= FrameBudgetTier.Performance) ? DirectionalLight3D.ShadowMode.Parallel2Splits : _baseShadowMode;
-                if (wantMode != _lastAppliedShadowMode) { _sunLight.DirectionalShadowMode = wantMode; _lastAppliedShadowMode = wantMode; }
+                var wantMode = (HeavyDrawClampActive || DenseReliefActive || CurrentTier >= FrameBudgetTier.Performance)
+                    ? DirectionalLight3D.ShadowMode.Parallel2Splits : _baseShadowMode;
+                if (wantMode != _lastAppliedShadowMode && _shadowModeLockSec <= 0f)
+                {
+                    _sunLight.DirectionalShadowMode = wantMode;
+                    _lastAppliedShadowMode = wantMode;
+                    _shadowModeLockSec = ShadowModeCooldownSec;
+                }
             }
             var cam = _host?.CameraController?.Camera;
             if (cam == null || !GodotObject.IsInstanceValid(cam)) return;
@@ -406,11 +422,19 @@ namespace Zombera.GodotSpike
 
             for (var i = 0; i < 240; i++) gov.SampleFrame(0.012f);
             var recoveredOk = gov.CurrentTier == FrameBudgetTier.Nominal && !gov.DenseReliefActive
-                              && gov.ShadowDistanceScale > 0.85f && gov.ActiveShadowDistanceM > 180f && gov.ActiveCameraFarM > 560f;
+                              && gov.ShadowDistanceScale > 0.85f && gov.ActiveShadowDistanceM > 130f && gov.ActiveCameraFarM > 560f;
+
+            // Verify draw-call hysteresis: >520 enters clamp, 450 deadband holds steady (no thrashing), <380 clears.
+            for (var i = 0; i < 5; i++) gov.UpdateDrawCallHysteresis(560, 0.016f);
+            var enteredDraw = gov.HeavyDrawClampActive;
+            for (var i = 0; i < 25; i++) gov.UpdateDrawCallHysteresis(450, 0.016f);
+            var heldDeadband = gov.HeavyDrawClampActive;
+            for (var i = 0; i < 22; i++) gov.UpdateDrawCallHysteresis(320, 0.15f);
+            var exitedDraw = !gov.HeavyDrawClampActive;
 
             gov.BeginVfxBudgetFrame();
             var steadyGateOk = gov.TryConsumeVfxBudget(0.8f, false) && gov.TryConsumeVfxBudget(0.6f, false) && !gov.TryConsumeVfxBudget(0.2f, false);
-            return nominalOk && degradedOk && recoveredOk && steadyGateOk;
+            return nominalOk && degradedOk && recoveredOk && enteredDraw && heldDeadband && exitedDraw && steadyGateOk;
         }
 
         private static bool VerifySpikeBudgetAndCulling(GodotFrameBudgetGovernor gov)
@@ -442,6 +466,7 @@ namespace Zombera.GodotSpike
             Vector3 pFront = new(0f, 0f, -24f), pFar = new(0f, 0f, -85f), pBack = new(0f, 0f, 12f);
             for (var i = 0; i < frames; i++)
             {
+                gov.UpdateDrawCallHysteresis(460, 0.0166f);
                 gov.SampleFrame(0.0166f);
                 gov.BeginVfxBudgetFrame();
                 _ = gov.TryConsumeVfxBudget(0.45f, false);

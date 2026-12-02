@@ -166,17 +166,21 @@ namespace Zombera.GodotSpike.WeatherWater
             var skyFillCol = new Color(0.64f, 0.74f, 0.94f).Lerp(
                 (storm || overWater) ? new Color(0.14f, 0.22f, 0.44f) : new Color(0.32f, 0.44f, 0.70f), night);
             var dayFillEnergy = storm ? 0f : (0.34f + 0.08f * dusk);
-            var nightFillEnergy = (storm || overWater) ? 0.04f : 0.17f;
+            var nightFillEnergy = storm ? 0.02f : (overWater ? 0.04f : 0.17f);
             var skyFillEnergy = Mathf.Lerp(dayFillEnergy, nightFillEnergy, night);
 
-            var dayAmbCol = new Color(0.30f, 0.36f, 0.46f).Lerp(new Color(0.56f, 0.52f, 0.54f), dusk * 0.7f);
+            var dayAmbCol = storm
+                ? new Color(0.22f, 0.26f, 0.34f).Lerp(new Color(0.16f, 0.20f, 0.27f), dusk * 0.80f)
+                : new Color(0.30f, 0.36f, 0.46f).Lerp(new Color(0.56f, 0.52f, 0.54f), dusk * 0.7f);
             var nightAmbCol = (storm || overWater) ? new Color(0.045f, 0.075f, 0.155f) : new Color(0.11f, 0.16f, 0.27f);
             var ambCol = dayAmbCol.Lerp(nightAmbCol, night);
 
-            var dayAmbEnergy = Mathf.Lerp(1.02f, storm ? 1.08f : 1.75f, dusk) * (overcast ? 0.92f : 1.0f);
+            var dayAmbEnergy = storm
+                ? Mathf.Lerp(0.84f, 0.62f, dusk)
+                : Mathf.Lerp(1.02f, 1.75f, dusk) * (overcast ? 0.92f : 1.0f);
             var nightAmbEnergy = (storm || overWater) ? 0.40f : 0.82f;
             var ambEnergy = Mathf.Lerp(dayAmbEnergy, nightAmbEnergy, night);
-            var ambSkyContrib = Mathf.Lerp(Mathf.Lerp(0.80f, 0.18f, dusk), (storm || overWater) ? 0.04f : 0.08f, night);
+            var ambSkyContrib = Mathf.Lerp(storm ? Mathf.Lerp(0.45f, 0.14f, dusk) : Mathf.Lerp(0.80f, 0.18f, dusk), (storm || overWater) ? 0.04f : 0.08f, night);
 
             // Constant street clarity across Clear -> Overcast (zero Stage I -> Stage III haze pop on Probe 17).
             var fogDensity = storm ? (night > 0.5f ? 0.00048f : 0.00066f) : overcast ? 0.00022f : (night > 0.5f ? 0.00042f : 0.00018f);
@@ -186,15 +190,15 @@ namespace Zombera.GodotSpike.WeatherWater
             var fogAerial = storm ? 0.18f : (night > 0.5f ? 0.14f : 0.25f);
 
             var dayFogCol = storm
-                ? new Color(0.28f, 0.32f, 0.38f)
+                ? new Color(0.22f, 0.26f, 0.32f).Lerp(new Color(0.14f, 0.17f, 0.23f), dusk * 0.75f)
                 : new Color(0.66f, 0.75f, 0.86f).Lerp(new Color(0.84f, 0.62f, 0.44f), dusk * 0.65f);
             var nightFogCol = (storm || overWater) ? new Color(0.025f, 0.042f, 0.090f) : new Color(0.042f, 0.064f, 0.120f);
             var fogCol = dayFogCol.Lerp(nightFogCol, night);
 
             // Drives water_forward_plus.gdshader sky_color so 06:30 warms, 13:00 reflects crisp sea sky,
-            // 18:00 dusk settles into amber-slate, and 22:30 enters true dark midnight-navy (lum < 0.08 => nightSky = 1.0).
+            // 18:00 dusk storm settles into moody slate (no white-out), and 22:30 enters true midnight-navy.
             var dayWaterSky = storm
-                ? new Color(0.26f, 0.30f, 0.36f).Lerp(new Color(0.30f, 0.25f, 0.28f), dusk)
+                ? new Color(0.18f, 0.22f, 0.28f).Lerp(new Color(0.11f, 0.14f, 0.19f), dusk)
                 : new Color(0.38f, 0.54f, 0.72f).Lerp(new Color(0.76f, 0.56f, 0.40f), dusk * 0.85f);
             var nightWaterSky = new Color(0.032f, 0.058f, 0.125f);
             var waterSkyCol = dayWaterSky.Lerp(nightWaterSky, night);
