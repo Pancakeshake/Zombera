@@ -116,9 +116,22 @@ namespace Zombera.GodotSpike
             {
                 _simHost.ExecutePlaytestAction(new PlaytestActionRequest { Action = "combat.reload", Args = new Dictionary<string, JsonElement>() });
                 res = _simHost.ExecutePlaytestAction(new PlaytestActionRequest { Action = "combat.melee", Args = shotArgs });
+                isMelee = true;
             }
-            if (res.Ok && !isMelee) _main?.Ballistics?.FireVisualShot(_liveShotMuzzlePos, dir, Math.Clamp(dir.Length(), 4f, 48f));
+            if (isMelee) TriggerLiveMeleeSlashRibbon(aimYaw);
+            else if (res.Ok) _main?.Ballistics?.FireVisualShot(_liveShotMuzzlePos, dir, Math.Clamp(dir.Length(), 4f, 48f));
             return res;
+        }
+
+        private void TriggerLiveMeleeSlashRibbon(float aimYaw)
+        {
+            if (_main?.Subsystems?.CombatSystem is not GodotCombatVisualBridge combatBridge) return;
+            var playerPos = _actors?.PlayerRoot != null
+                ? _actors.PlayerRoot.GlobalPosition
+                : new Vector3(_directPosXZ.X, SampleWalkableGroundY(_directPosXZ.X, _directPosXZ.Y), _directPosXZ.Y);
+            var swingSeq = Math.Max(0, _meleeComboSeq - 1);
+            var clipId = combatBridge.NextPlayerMeleeArcClipId(swingSeq);
+            combatBridge.NotifyMeleeSwingStarted(clipId, playerPos, aimYaw, isHeavyOrFinisher: swingSeq % 3 != 2);
         }
 
         private PlaytestActionResult ExecuteCraftItem(Dictionary<string, JsonElement> args)

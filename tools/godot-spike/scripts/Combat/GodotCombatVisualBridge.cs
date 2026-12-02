@@ -18,8 +18,11 @@ namespace Zombera.GodotSpike
     {
         private const int MaxArcSamples = 8;
         private const int MaxTrailSegments = 16;
+        public const float LivePlayerSwingDurationSec = 0.55f;
         private static readonly string[] LiveMeleeClips =
             { "UAL_Sword_Light_A", "UAL_Sword_Regular_A", "UAL_Sword_Heavy_A", "KI_1H_Slash_R1", "KI_2H_Swing_1" };
+        private static readonly string[] PlayerMeleeArcClips =
+            { "UAL_Sword_Heavy_A", "KI_2H_Swing_1", "UAL_Sword_Regular_A" };
 
         private readonly Dictionary<string, string> _weaponPaths = new(StringComparer.OrdinalIgnoreCase);
         private readonly Vector3[] _arcBases = new Vector3[MaxArcSamples];
@@ -61,12 +64,14 @@ namespace Zombera.GodotSpike
         private string _activeLiveClipId = "UAL_Sword_Light_A";
         private float _prevSwingNormT;
         private bool _externalSwingActive;
-        private string _externalSwingClipId = "UAL_Sword_Light_A";
+        private SwingTraceClip _externalSwingClip;
         private float _externalSwingElapsed;
-        private float _externalSwingDuration = 0.55f;
+        private float _externalSwingPrev01;
+        private float _externalSwingDuration = LivePlayerSwingDurationSec;
         private Vector3 _externalSwingActorPos;
         private float _externalSwingYawRad;
         private bool _externalSwingHeavy;
+        private int _externalSwingSeq;
 
         private string _activeShowcase = "";
         private Vector3 _showcaseAnchor;
@@ -129,16 +134,21 @@ namespace Zombera.GodotSpike
             TickLiveSimCombat(frame, dt);
         }
 
+        public string NextPlayerMeleeArcClipId(int comboSeq) =>
+            PlayerMeleeArcClips[Math.Abs(comboSeq) % PlayerMeleeArcClips.Length];
+
         public void NotifyMeleeSwingStarted(string clipId, Vector3 actorWorldPos, float actorYawRad, bool isHeavyOrFinisher)
         {
-            _externalSwingClipId = string.IsNullOrEmpty(clipId) ? "UAL_Sword_Light_A" : clipId;
+            var chosenId = string.IsNullOrEmpty(clipId) ? NextPlayerMeleeArcClipId(_externalSwingSeq++) : clipId;
             _externalSwingActorPos = actorWorldPos;
             _externalSwingYawRad = actorYawRad;
             _externalSwingHeavy = isHeavyOrFinisher;
             _externalSwingElapsed = 0f;
-            _externalSwingDuration = _swingTraces.TryGetClip(_externalSwingClipId, out var c) && c.Duration > 0.08f ? c.Duration : 0.55f;
-            _externalSwingActive = true;
-            _slashRibbon.Clear();
+            _externalSwingPrev01 = 0f;
+            _externalSwingDuration = LivePlayerSwingDurationSec;
+            _swingTraces.TryGetClip(chosenId, out _externalSwingClip);
+            _externalSwingActive = _externalSwingClip != null;
+            _slashRibbon.SeedReleaseOnset(_externalSwingClip, actorWorldPos, actorYawRad, isHeavyOrFinisher);
         }
 
         public SweptHitResult EvaluateSweptHit(
@@ -330,11 +340,14 @@ namespace Zombera.GodotSpike
         private void TickExternalSwing(float dt)
         {
             _externalSwingElapsed += dt;
-            var normT = Math.Clamp(_externalSwingElapsed / MathF.Max(0.08f, _externalSwingDuration), 0f, 1f);
-            _slashRibbon.StepFromTrace(_swingTraces, _externalSwingClipId, normT, _externalSwingActorPos, _externalSwingYawRad, _externalSwingHeavy, dt);
+            var cur01 = Math.Clamp(_externalSwingElapsed / MathF.Max(0.12f, _externalSwingDuration), 0f, 1f);
+            var livePos = _actors?.PlayerRoot != null ? _actors.PlayerRoot.GlobalPosition : _externalSwingActorPos;
+            _slashRibbon.StepActiveSweep(_externalSwingClip, _externalSwingPrev01, cur01, livePos, _externalSwingYawRad, _externalSwingHeavy, dt);
+            _externalSwingPrev01 = cur01;
             if (_externalSwingElapsed >= _externalSwingDuration)
             {
                 _externalSwingActive = false;
+                _externalSwingClip = null;
                 _slashRibbon.Clear();
             }
         }
@@ -359,6 +372,7 @@ namespace Zombera.GodotSpike
                 && _swingTraces.IsInReleaseWindow("KI_2H_Swing_1", 0.45f)
                 && !_swingTraces.IsInReleaseWindow("KI_2H_Swing_1", 0.88f);
             var fallbackOk = _swingTraces.TryGetClip("combat/UAL_Sword_Heavy_A", out var heavy) && heavy.ReachM > 1.0f
+                && _swingTraces.IsInReleaseWindow("UAL_Sword_Regular_A", 0.52f)
                 && _swingTraces.TryGetClip("custom_axe_swing", out var axe) && axe.WeaponKind == "FireAxe2H";
             var sampleOk = _swingTraces.SampleBladeSegment("UAL_Sword_Light_A", 0.55f, out var b, out var t)
                 && (t - b).Length() > 0.35f;
