@@ -57,52 +57,52 @@ namespace Zombera.GodotSpike
             var placed = new List<(Vector2 Xz, float GroundY, float Yaw)>(48);
 
             CollectJunctionSlots(slots, 16, 8.2f, -8.2f, 1);
-            EmitGlbPropBatch("urban-packs", RoadblockGlbs, "G55_RoadblocksGlb", slots, placed, 1.05f, 1.15f, 20f, 240f);
+            EmitGlbPropBatch("urban-packs", RoadblockGlbs, "G55_RoadblocksGlb", slots, placed, 1.05f, 1.15f, 20f, 65f);
 
             CollectJunctionSlots(slots, 12, -8.5f, 8.5f, 2);
-            EmitGlbPropBatch("urban-packs", BarrierAltGlbs, "G55_BarriersGlb", slots, placed, 1.02f, 1.15f, 20f, 240f);
+            EmitGlbPropBatch("urban-packs", BarrierAltGlbs, "G55_BarriersGlb", slots, placed, 1.02f, 1.15f, 20f, 65f);
 
             CollectSignSideSlots(slots, 26, 1.25f);
-            EmitGlbPropBatch("urban-packs", TrafficConeGlbs, "G55_TrafficConesGlb", slots, placed, 0.72f, 0.38f, 24f, 160f);
+            EmitGlbPropBatch("urban-packs", TrafficConeGlbs, "G55_TrafficConesGlb", slots, placed, 0.72f, 0.38f, 24f, 50f);
 
             CollectBuildingSideSlots(slots, 16, sideAxis: true, padM: 2.0f);
-            EmitGlbPropBatch("urban-packs", DumpsterGlbs, "G55_DumpstersGlb", slots, placed, 1.45f, 1.85f, 18f, 280f);
+            EmitGlbPropBatch("urban-packs", DumpsterGlbs, "G55_DumpstersGlb", slots, placed, 1.45f, 1.85f, 18f, 65f);
 
             CollectJunctionSlots(slots, 20, 7.6f, 7.6f, 1);
-            EmitGlbPropBatch("urban-packs", TrashCanGlbs, "G55_TrashCansGlb", slots, placed, 1.05f, 0.55f, 22f, 185f);
+            EmitGlbPropBatch("urban-packs", TrashCanGlbs, "G55_TrashCansGlb", slots, placed, 1.05f, 0.55f, 22f, 50f);
 
             CollectPoiOffsetSlots(slots, 18, 2.2f, ParkWildernessPoiKind.CityParkBench, ParkWildernessPoiKind.PicnicShelter);
-            EmitGlbPropBatch("urban-packs", TrashBinGlbs, "G55_ParkBinsGlb", slots, placed, 0.82f, 0.45f, 22f, 185f);
+            EmitGlbPropBatch("urban-packs", TrashBinGlbs, "G55_ParkBinsGlb", slots, placed, 0.82f, 0.45f, 22f, 50f);
 
             CollectPoleAndWallUtilitySlots(slots, 20);
-            EmitGlbPropBatch("urban-packs", UtilityBoxGlbs, "G55_UtilityBoxesGlb", slots, placed, 1.05f, 0.85f, 20f, 210f);
+            EmitGlbPropBatch("urban-packs", UtilityBoxGlbs, "G55_UtilityBoxesGlb", slots, placed, 1.05f, 0.85f, 20f, 50f);
 
             CollectBuildingSideSlots(slots, 18, sideAxis: false, padM: 1.8f);
-            EmitGlbPropBatch("prop-packs", PropPackCrateGlbs, "G55_PropPackCratesGlb", slots, placed, 0.68f, 0.60f, 20f, 190f);
+            EmitGlbPropBatch("prop-packs", PropPackCrateGlbs, "G55_PropPackCratesGlb", slots, placed, 0.68f, 0.60f, 20f, 50f);
 
             CollectPoiOffsetSlots(slots, 16, 2.0f, ParkWildernessPoiKind.PicnicShelter, ParkWildernessPoiKind.CampsiteClearing);
-            EmitGlbPropBatch("urban-packs", WoodBoxGlbs, "G55_WoodCratesGlb", slots, placed, 0.64f, 0.58f, 20f, 190f);
+            EmitGlbPropBatch("urban-packs", WoodBoxGlbs, "G55_WoodCratesGlb", slots, placed, 0.64f, 0.58f, 20f, 50f);
 
             CollectBuildingSideSlots(slots, 16, sideAxis: true, padM: 1.5f);
-            EmitGlbPropBatch("urban-packs", AlleyBoxGlbs, "G55_AlleyClutterGlb", slots, placed, 0.86f, 0.85f, 20f, 190f);
+            EmitGlbPropBatch("urban-packs", AlleyBoxGlbs, "G55_AlleyClutterGlb", slots, placed, 0.86f, 0.85f, 20f, 50f);
 
             CollectJunctionSlots(slots, 10, 16.5f, 14.5f, 2);
-            EmitGlbPropBatch("urban-packs", ContainerGlbs, "G55_ShipContainersGlb", slots, placed, 2.55f, 3.25f, 16f, 420f);
+            EmitGlbPropBatch("urban-packs", ContainerGlbs, "G55_ShipContainersGlb", slots, placed, 2.55f, 3.25f, 16f, 65f);
 
             CollectPoiAndJunctionLandmarkSlots(slots, 10);
-            EmitGlbPropBatch("urban-packs", FloodlightGlbs, "G55_FloodlightsGlb", slots, placed, 5.20f, 1.35f, 18f, 360f);
+            EmitGlbPropBatch("urban-packs", FloodlightGlbs, "G55_FloodlightsGlb", slots, placed, 5.20f, 1.35f, 18f, 65f);
 
             CollectPoiOffsetSlots(slots, 16, 3.4f, ParkWildernessPoiKind.RangerWatchtower, ParkWildernessPoiKind.CampsiteClearing);
-            EmitGlbPropBatch("urban-packs", FenceGlbs, "G55_PerimeterFencesGlb", slots, placed, 1.30f, 0.85f, 22f, 220f);
+            EmitGlbPropBatch("urban-packs", FenceGlbs, "G55_PerimeterFencesGlb", slots, placed, 1.30f, 0.85f, 22f, 65f);
 
             CollectPoiOffsetSlots(slots, 8, 4.5f, ParkWildernessPoiKind.RangerWatchtower, ParkWildernessPoiKind.PicnicShelter);
-            EmitGlbPropBatch("urban-packs", PoiShelterGlbs, "G55_PoiSheltersGlb", slots, placed, 2.60f, 2.95f, 16f, 380f);
+            EmitGlbPropBatch("urban-packs", PoiShelterGlbs, "G55_PoiSheltersGlb", slots, placed, 2.60f, 2.95f, 16f, 65f);
 
             CollectPoiOffsetSlots(slots, 14, 2.6f, ParkWildernessPoiKind.CampsiteClearing, ParkWildernessPoiKind.FootpathTrail);
-            EmitGlbPropBatch("urban-packs", CampPropGlbs, "G55_CampDressingGlb", slots, placed, 1.55f, 0.95f, 22f, 210f);
+            EmitGlbPropBatch("urban-packs", CampPropGlbs, "G55_CampDressingGlb", slots, placed, 1.55f, 0.95f, 22f, 50f);
 
             CollectJunctionSlots(slots, 12, -10.5f, -9.5f, 2);
-            EmitGlbPropBatch("urban-packs", TireStackGlbs, "G55_TireStacksGlb", slots, placed, 0.80f, 0.65f, 22f, 185f);
+            EmitGlbPropBatch("urban-packs", TireStackGlbs, "G55_TireStacksGlb", slots, placed, 0.80f, 0.65f, 22f, 50f);
 
             PopulateStreetFurnitureAccents();
         }
@@ -137,6 +137,13 @@ namespace Zombera.GodotSpike
                 mm.SetInstanceTransform(i, xf);
             }
             GodotPackGlbCache.FinalizeGroundedBatch(mm, inst, asset.Value.Bounds, resolved.Count, visRangeM);
+            if (inst != null && GodotObject.IsInstanceValid(inst))
+            {
+                inst.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
+                inst.VisibilityRangeEnd = visRangeM;
+                inst.VisibilityRangeEndMargin = MathF.Min(6f, visRangeM * 0.10f);
+                inst.Visible = resolved.Count > 0;
+            }
             RealGlbBatchesCount++;
             RealPackPropInstances += resolved.Count;
             return resolved.Count;
@@ -145,13 +152,19 @@ namespace Zombera.GodotSpike
         private void PopulateStreetFurnitureAccents()
         {
             const int maxParts = 260;
-            var mm = CreateBatchedPool("StreetFurnitureAccents", maxParts, 0.66f, false, out var inst, null, 220f);
+            const float furnitureCullM = 50f;
+            var mm = CreateBatchedPool("StreetFurnitureAccents", maxParts, 0.66f, false, out var inst, null, furnitureCullM);
             var idx = 0;
             EmitFireHydrants(mm, ref idx, maxParts);
             EmitMailboxes(mm, ref idx, maxParts);
             EmitBusStopShelters(mm, ref idx, maxParts);
             EmitPorchAndParkBenches(mm, ref idx, maxParts);
-            GodotPackGlbCache.FinalizeGroundedBatch(mm, inst, new Aabb(new Vector3(-0.5f, -0.5f, -0.5f), Vector3.One), idx, 220f);
+            GodotPackGlbCache.FinalizeGroundedBatch(mm, inst, new Aabb(new Vector3(-0.5f, -0.5f, -0.5f), Vector3.One), idx, furnitureCullM);
+            if (inst != null && GodotObject.IsInstanceValid(inst))
+            {
+                inst.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
+                inst.Visible = idx > 0;
+            }
         }
 
         private void EmitFireHydrants(MultiMesh mm, ref int idx, int cap)

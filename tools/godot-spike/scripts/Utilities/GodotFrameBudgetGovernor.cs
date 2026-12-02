@@ -1,7 +1,8 @@
-// GodotFrameBudgetGovernor.cs — Lane L12 zero-allocation adaptive 60 FPS frame-budget governor.
+// GodotFrameBudgetGovernor.cs — Lane L12 + W2-L8 zero-allocation adaptive 60 FPS frame-budget governor.
 // Tracks rolling 30-frame avg/p95 frame time via fixed ring buffer, smoothly slews shadow/VFX/weather/cull
-// multipliers without popping, enforces <= 1.5 ms steady / <= 2.5 ms spike VFX caps, and provides
-// stack-only 70m + perspective camera frustum culling for ShadersVfx and WeatherWater pools.
+// multipliers without popping, engages dense downtown draw-call relief (SunLight 120m->55m + 2-split,
+// Camera.Far 600m->380m, managed MultiMesh VisibilityRangeEnd scaling, throttled Label3D culling) when
+// AvgFrameMs > 28 ms, enforces <= 1.5 ms steady / <= 2.5 ms spike VFX caps, and provides stack-only 70m + frustum culling.
 
 using System;
 using System.Diagnostics;
@@ -29,7 +30,6 @@ namespace Zombera.GodotSpike
             var limit = MaxDistM + radius;
             if (!HasCamera) return dx * dx + dz * dz <= limit * limit;
             if (dx * dx + dy * dy + dz * dz > limit * limit) return false;
-
             var z = dx * CamForward.X + dy * CamForward.Y + dz * CamForward.Z;
             if (z < -radius) return false;
             if (z <= 0.01f) return true;
@@ -42,9 +42,8 @@ namespace Zombera.GodotSpike
             var fwd = forward.LengthSquared() > 1e-6f ? forward.Normalized() : Vector3.Forward;
             var right = fwd.Cross(up);
             right = right.LengthSquared() > 1e-6f ? right.Normalized() : Vector3.Right;
-            var trueUp = right.Cross(fwd).Normalized();
             var tanY = MathF.Tan(Mathf.DegToRad(Math.Clamp(fovDeg, 20f, 120f) * 0.5f));
-            return new VfxCullSnapshot(pos, fwd, right, trueUp, maxDistM, tanY, tanY * Math.Clamp(aspect, 0.5f, 4.0f), true);
+            return new VfxCullSnapshot(pos, fwd, right, right.Cross(fwd).Normalized(), maxDistM, tanY, tanY * Math.Clamp(aspect, 0.5f, 4.0f), true);
         }
 
         public static VfxCullSnapshot CreateFallback(Vector2 focusXZ, float maxDistM) =>
@@ -63,15 +62,20 @@ namespace Zombera.GodotSpike
     public partial class GodotFrameBudgetGovernor : Node
     {
         public const int WindowFrames = 30;
-        public const float TargetFrameMs = 16.667f;
-        public const float SteadyVfxBudgetMs = 1.5f;
-        public const float SpikeVfxBudgetMs = 2.5f;
-        public const float MaxVfxCullDistanceM = 70.0f;
+        public const float TargetFrameMs = 16.667f, SteadyVfxBudgetMs = 1.5f, SpikeVfxBudgetMs = 2.5f, MaxVfxCullDistanceM = 70.0f;
+        public const float DenseLoadEnterMs = 28.0f, DenseLoadExitMs = 22.0f, DenseShadowHighM = 120.0f, DenseShadowLowM = 55.0f;
+        public const float DenseCameraFarHighM = 600.0f, DenseCameraFarLowM = 380.0f;
+        private const float SignLabelRefreshIntervalSec = 0.25f;
+        private const int MaxManagedPools = 128;
 
-        private static readonly float[] TierShadowScale = { 1.00f, 0.80f, 0.62f, 0.45f };
+        private struct ManagedPoolEntry { public MultiMeshInstance3D Node; public float BaseRangeEndM; public bool IsVfxPool; }
+
+        private static readonly float[] TierShadowScale = { 1.00f, 0.72f, 0.45f, 0.25f };
+        private static readonly float[] TierShadowMaxM = { 240f, 120f, 82f, 55f };
         private static readonly float[] TierVfxScale = { 1.00f, 0.78f, 0.55f, 0.35f };
         private static readonly float[] TierWeatherScale = { 1.00f, 0.75f, 0.50f, 0.25f };
         private static readonly float[] TierFarCullM = { 520f, 400f, 300f, 210f };
+        private static readonly float[] TierCameraFarM = { 600f, 540f, 460f, 380f };
         private static readonly float[] TierVfxCullM = { 70f, 62f, 54f, 45f };
         private static readonly float[] DownAvgMs = { 16.3f, 19.0f, 23.0f };
         private static readonly float[] DownP95Ms = { 18.8f, 22.5f, 28.0f };
@@ -80,17 +84,21 @@ namespace Zombera.GodotSpike
 
         private readonly float[] _frameMsRing = new float[WindowFrames];
         private readonly float[] _sortScratch = new float[WindowFrames];
-        private readonly MultiMeshInstance3D[] _managedVfxNodes = new MultiMeshInstance3D[16];
+        private readonly ManagedPoolEntry[] _managedPools = new ManagedPoolEntry[MaxManagedPools];
 
         private ZomberaMain _host;
         private DirectionalLight3D _sunLight;
         private GpuParticles3D _stormRain;
-        private int _managedVfxCount, _ringHead, _downgradeStreak, _upgradeStreak;
-        private float _baseShadowDistance = 320f, _lastAppliedShadowDist = -1f, _lastAppliedRainRatio = -1f, _lastAppliedVfxCull = -1f;
-        private float _cachedAspect = 16f / 9f;
+        private DirectionalLight3D.ShadowMode _baseShadowMode = DirectionalLight3D.ShadowMode.Parallel4Splits;
+        private DirectionalLight3D.ShadowMode _lastAppliedShadowMode = DirectionalLight3D.ShadowMode.Parallel4Splits;
+        private int _managedPoolCount, _ringHead, _downgradeStreak, _upgradeStreak, _denseEnterStreak, _denseExitStreak;
+        private float _baseShadowDistance = 320f, _baseCameraFar = 8500f, _cachedAspect = 16f / 9f, _labelCullAccum;
+        private float _lastAppliedShadowDist = -1f, _lastAppliedCamFar = -1f, _lastAppliedRainRatio = -1f, _lastAppliedVfxCull = -1f, _lastAppliedFarScale = -1f;
+        private bool _postInitScanned;
         private VfxCullSnapshot _cullSnapshot = VfxCullSnapshot.CreateFallback(Vector2.Zero, MaxVfxCullDistanceM);
 
         public FrameBudgetTier CurrentTier { get; private set; } = FrameBudgetTier.Nominal;
+        public bool DenseReliefActive { get; private set; }
         public float AvgFrameMs { get; private set; } = TargetFrameMs;
         public float P95FrameMs { get; private set; } = TargetFrameMs;
         public float LastFrameMs { get; private set; } = TargetFrameMs;
@@ -100,6 +108,8 @@ namespace Zombera.GodotSpike
         public float WeatherDensityScale { get; private set; } = 1.0f;
         public float FarCullDistanceM { get; private set; } = 520f;
         public float VfxCullDistanceM { get; private set; } = MaxVfxCullDistanceM;
+        public float ActiveShadowDistanceM { get; private set; } = 240f;
+        public float ActiveCameraFarM { get; private set; } = DenseCameraFarHighM;
         public float VfxFrameBudgetUsedMs { get; private set; }
         public float VfxSteadyAvgMs { get; private set; }
         public float VfxSpikePeakMs { get; private set; }
@@ -109,32 +119,34 @@ namespace Zombera.GodotSpike
 
         public void AttachHost(ZomberaMain host)
         {
-            _host = host; _managedVfxCount = 0; _sunLight = null; _stormRain = null;
+            _host = host; _managedPoolCount = 0; _sunLight = null; _stormRain = null; _postInitScanned = false;
             if (host == null) return;
-
-            _sunLight = host.GetNodeOrNull<DirectionalLight3D>("SunLight");
-            if (_sunLight != null && _sunLight.DirectionalShadowMaxDistance > 10f)
-                _baseShadowDistance = _sunLight.DirectionalShadowMaxDistance;
-
-            _stormRain = host.GetNodeOrNull<GpuParticles3D>("StormRain");
-            if (_stormRain != null)
+            _sunLight = FindPrimarySunLight(host);
+            if (_sunLight != null)
             {
-                _stormRain.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
-                _stormRain.VisibilityRangeEnd = VfxCullDistanceM;
+                if (_sunLight.DirectionalShadowMaxDistance > 10f) _baseShadowDistance = _sunLight.DirectionalShadowMaxDistance;
+                _baseShadowMode = _sunLight.DirectionalShadowMode;
+                _lastAppliedShadowMode = _baseShadowMode;
+                ActiveShadowDistanceM = MathF.Min(_baseShadowDistance, TierShadowMaxM[0]);
             }
-
-            CacheManagedVfxChildren(host.GetNodeOrNull<Node3D>("FireVfxBatchRoot"));
-            CacheManagedVfxChildren(host.GetNodeOrNull<Node3D>("ZomberaBallisticsVfx"));
+            var cam = host.CameraController?.Camera;
+            if (cam != null && GodotObject.IsInstanceValid(cam) && cam.Far > 100f) _baseCameraFar = cam.Far;
+            _stormRain = host.GetNodeOrNull<GpuParticles3D>("StormRain");
+            if (_stormRain != null) { _stormRain.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off; _stormRain.VisibilityRangeEnd = VfxCullDistanceM; }
+            ScanManagedScenePools(host);
             RefreshCameraCullSnapshot();
             ApplyToSceneNodes();
         }
 
         public override void _Process(double delta)
         {
-            SampleFrame((float)delta);
+            var clampedDt = Math.Clamp((float)delta, 0.0005f, 0.25f);
+            if (!_postInitScanned && _host != null) { _postInitScanned = true; _managedPoolCount = 0; ScanManagedScenePools(_host); }
+            SampleFrame(clampedDt);
             BeginVfxBudgetFrame();
             RefreshCameraCullSnapshot();
             ApplyToSceneNodes();
+            TickThrottledSignLabels(clampedDt);
         }
 
         public void SampleFrame(float deltaSec)
@@ -145,9 +157,9 @@ namespace Zombera.GodotSpike
             _frameMsRing[_ringHead] = frameMs;
             _ringHead = (_ringHead + 1) % WindowFrames;
             if (SampleCount < WindowFrames) SampleCount++;
-
             ComputeRollingStats();
             UpdateTierWithHysteresis(frameMs);
+            UpdateDenseReliefHysteresis(frameMs);
             SlewMultipliers(clampedDt);
         }
 
@@ -156,14 +168,9 @@ namespace Zombera.GodotSpike
             var prev = VfxFrameBudgetUsedMs;
             VfxSteadyAvgMs = VfxSteadyAvgMs <= 0.0001f ? prev : VfxSteadyAvgMs * 0.88f + prev * 0.12f;
             VfxSpikePeakMs = prev > VfxSpikePeakMs ? prev : VfxSpikePeakMs * 0.992f;
-
             var targetThrottle = 1.0f;
             if (prev > SpikeVfxBudgetMs || VfxSteadyAvgMs > SteadyVfxBudgetMs)
-            {
-                var denom = MathF.Max(SteadyVfxBudgetMs, MathF.Max(VfxSteadyAvgMs, prev * 0.72f));
-                targetThrottle = Math.Clamp(SteadyVfxBudgetMs / denom, 0.35f, 0.92f);
-            }
-
+                targetThrottle = Math.Clamp(SteadyVfxBudgetMs / MathF.Max(SteadyVfxBudgetMs, MathF.Max(VfxSteadyAvgMs, prev * 0.72f)), 0.35f, 0.92f);
             VfxBudgetThrottle = Mathf.Lerp(VfxBudgetThrottle, targetThrottle, targetThrottle < VfxBudgetThrottle ? 0.25f : 0.06f);
             VfxFrameBudgetUsedMs = 0f;
         }
@@ -171,19 +178,15 @@ namespace Zombera.GodotSpike
         public bool TryConsumeVfxBudget(float estimatedMs, bool isBurstSpike = false)
         {
             if (estimatedMs <= 0f) return true;
-            var cap = isBurstSpike ? SpikeVfxBudgetMs : SteadyVfxBudgetMs;
-            if (VfxFrameBudgetUsedMs + estimatedMs > cap) return false;
+            if (VfxFrameBudgetUsedMs + estimatedMs > (isBurstSpike ? SpikeVfxBudgetMs : SteadyVfxBudgetMs)) return false;
             VfxFrameBudgetUsedMs += estimatedMs;
             return true;
         }
 
-        public void RecordVfxWorkMs(float actualMs)
-        {
-            if (actualMs > 0f) VfxFrameBudgetUsedMs += actualMs;
-        }
-
-        public static float ElapsedMsSince(long startTicks) =>
-            (float)((Stopwatch.GetTimestamp() - startTicks) * (1000.0 / Stopwatch.Frequency));
+        public void RecordVfxWorkMs(float actualMs) { if (actualMs > 0f) VfxFrameBudgetUsedMs += actualMs; }
+        public static float ElapsedMsSince(long startTicks) => (float)((Stopwatch.GetTimestamp() - startTicks) * (1000.0 / Stopwatch.Frequency));
+        public bool IsPointVisible(Vector3 worldPos, float radius = 0f) => _cullSnapshot.IsPointVisible(worldPos, radius);
+        public void SetCullSnapshot(in VfxCullSnapshot snapshot) => _cullSnapshot = snapshot;
 
         public int ScalePoolCap(int baseCap, int minCap, bool isWeather)
         {
@@ -192,20 +195,41 @@ namespace Zombera.GodotSpike
             return Math.Clamp((int)MathF.Round(baseCap * mult), Math.Min(minCap, baseCap), baseCap);
         }
 
-        public bool IsPointVisible(Vector3 worldPos, float radius = 0f) => _cullSnapshot.IsPointVisible(worldPos, radius);
-        public void SetCullSnapshot(in VfxCullSnapshot snapshot) => _cullSnapshot = snapshot;
-
-        private void CacheManagedVfxChildren(Node3D container)
+        private static DirectionalLight3D FindPrimarySunLight(Node3D root)
         {
-            if (container == null) return;
-            var count = container.GetChildCount();
-            for (var i = 0; i < count && _managedVfxCount < _managedVfxNodes.Length; i++)
+            var direct = root.GetNodeOrNull<DirectionalLight3D>("SunLight");
+            if (direct != null) return direct;
+            for (var i = 0; i < root.GetChildCount(); i++)
+                if (root.GetChild(i) is DirectionalLight3D dl && dl.ShadowEnabled) return dl;
+            return null;
+        }
+
+        private void ScanManagedScenePools(Node node, int depth = 0, bool inVfxBranch = false)
+        {
+            if (node == null || depth > 3 || _managedPoolCount >= MaxManagedPools) return;
+            var count = node.GetChildCount();
+            for (var i = 0; i < count && _managedPoolCount < MaxManagedPools; i++)
             {
-                if (container.GetChild(i) is not MultiMeshInstance3D mmi) continue;
+                var child = node.GetChild(i);
+                var name = child.Name.ToString();
+                if (name == "_RigTemplates" || child.ProcessMode == ProcessModeEnum.Disabled) continue;
+                var isVfx = inVfxBranch || name == "FireVfxBatchRoot" || name == "ZomberaBallisticsVfx" || name == "G48PooledDecalVfx";
+                if (child is MultiMeshInstance3D mmi) RegisterManagedPool(mmi, isVfx);
+                else if (child is Node3D) ScanManagedScenePools(child, depth + 1, isVfx);
+            }
+        }
+
+        private void RegisterManagedPool(MultiMeshInstance3D mmi, bool isVfx)
+        {
+            if (isVfx)
+            {
                 mmi.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
                 mmi.VisibilityRangeEnd = VfxCullDistanceM;
-                _managedVfxNodes[_managedVfxCount++] = mmi;
+                _managedPools[_managedPoolCount++] = new ManagedPoolEntry { Node = mmi, BaseRangeEndM = VfxCullDistanceM, IsVfxPool = true };
+                return;
             }
+            if (mmi.VisibilityRangeEnd > 1f)
+                _managedPools[_managedPoolCount++] = new ManagedPoolEntry { Node = mmi, BaseRangeEndM = mmi.VisibilityRangeEnd, IsVfxPool = false };
         }
 
         private void ComputeRollingStats()
@@ -243,6 +267,23 @@ namespace Zombera.GodotSpike
             _upgradeStreak = 0;
         }
 
+        private void UpdateDenseReliefHysteresis(float lastMs)
+        {
+            if (AvgFrameMs > DenseLoadEnterMs || lastMs > 42.0f)
+            {
+                _denseExitStreak = 0;
+                if (++_denseEnterStreak >= 3 || AvgFrameMs > 32.0f) DenseReliefActive = true;
+                return;
+            }
+            _denseEnterStreak = 0;
+            if (DenseReliefActive && AvgFrameMs < DenseLoadExitMs)
+            {
+                if (++_denseExitStreak >= 20) { DenseReliefActive = false; _denseExitStreak = 0; }
+                return;
+            }
+            _denseExitStreak = 0;
+        }
+
         private void SlewMultipliers(float dt)
         {
             var idx = (int)CurrentTier;
@@ -251,6 +292,14 @@ namespace Zombera.GodotSpike
             WeatherDensityScale = MoveSmooth(WeatherDensityScale, TierWeatherScale[idx], dt, 0.08f);
             FarCullDistanceM = MoveSmooth(FarCullDistanceM, TierFarCullM[idx], dt, 24f);
             VfxCullDistanceM = MathF.Min(MaxVfxCullDistanceM, MoveSmooth(VfxCullDistanceM, TierVfxCullM[idx], dt, 4f));
+
+            var denseT = DenseReliefActive ? Math.Clamp((AvgFrameMs - DenseLoadEnterMs) / 14f, 0f, 1f) : 0f;
+            var targetShadowM = MathF.Min(_baseShadowDistance, TierShadowMaxM[idx]);
+            if (DenseReliefActive) targetShadowM = MathF.Min(targetShadowM, Mathf.Lerp(DenseShadowHighM, DenseShadowLowM, denseT));
+            ActiveShadowDistanceM = MoveSmooth(ActiveShadowDistanceM, targetShadowM, dt, 10f);
+
+            var targetCamFarM = DenseReliefActive ? MathF.Min(TierCameraFarM[idx], Mathf.Lerp(DenseCameraFarHighM, DenseCameraFarLowM, denseT)) : TierCameraFarM[idx];
+            ActiveCameraFarM = MoveSmooth(ActiveCameraFarM, targetCamFarM, dt, 18f);
         }
 
         private static float MoveSmooth(float current, float target, float dt, float maxStep)
@@ -264,16 +313,8 @@ namespace Zombera.GodotSpike
         {
             var camCtrl = _host?.CameraController;
             var cam = camCtrl?.Camera;
-            if (cam == null || !GodotObject.IsInstanceValid(cam))
-            {
-                _cullSnapshot = VfxCullSnapshot.CreateFallback(camCtrl?.TargetXZ ?? Vector2.Zero, VfxCullDistanceM);
-                return;
-            }
-            if (cam.IsInsideTree())
-            {
-                var sz = cam.GetViewport()?.GetVisibleRect().Size ?? Vector2.Zero;
-                if (sz.Y > 1f) _cachedAspect = sz.X / sz.Y;
-            }
+            if (cam == null || !GodotObject.IsInstanceValid(cam)) { _cullSnapshot = VfxCullSnapshot.CreateFallback(camCtrl?.TargetXZ ?? Vector2.Zero, VfxCullDistanceM); return; }
+            if (cam.IsInsideTree()) { var sz = cam.GetViewport()?.GetVisibleRect().Size ?? Vector2.Zero; if (sz.Y > 1f) _cachedAspect = sz.X / sz.Y; }
             var xf = cam.GlobalTransform;
             var tanY = MathF.Tan(Mathf.DegToRad(Math.Clamp(cam.Fov, 20f, 120f) * 0.5f));
             _cullSnapshot = new VfxCullSnapshot(xf.Origin, -xf.Basis.Z, xf.Basis.X, xf.Basis.Y, VfxCullDistanceM, tanY, tanY * _cachedAspect, true);
@@ -281,21 +322,49 @@ namespace Zombera.GodotSpike
 
         private void ApplyToSceneNodes()
         {
-            if (_sunLight != null && GodotObject.IsInstanceValid(_sunLight))
-            {
-                var targetShadow = Math.Clamp(_baseShadowDistance * ShadowDistanceScale, 90f, _baseShadowDistance);
-                if (MathF.Abs(targetShadow - _lastAppliedShadowDist) >= 1.5f) { _sunLight.DirectionalShadowMaxDistance = targetShadow; _lastAppliedShadowDist = targetShadow; }
-            }
+            ApplySunAndCameraBudget();
             if (_stormRain != null && GodotObject.IsInstanceValid(_stormRain))
             {
                 var targetRatio = Math.Clamp(WeatherDensityScale * VfxBudgetThrottle, 0.20f, 1.0f);
                 if (MathF.Abs(targetRatio - _lastAppliedRainRatio) >= 0.02f) { _stormRain.AmountRatio = targetRatio; _lastAppliedRainRatio = targetRatio; }
             }
-            if (MathF.Abs(VfxCullDistanceM - _lastAppliedVfxCull) < 1.0f) return;
-            _lastAppliedVfxCull = VfxCullDistanceM;
-            if (_stormRain != null && GodotObject.IsInstanceValid(_stormRain)) _stormRain.VisibilityRangeEnd = VfxCullDistanceM;
-            for (var i = 0; i < _managedVfxCount; i++)
-                if (_managedVfxNodes[i] != null && GodotObject.IsInstanceValid(_managedVfxNodes[i])) _managedVfxNodes[i].VisibilityRangeEnd = VfxCullDistanceM;
+            var vfxDirty = MathF.Abs(VfxCullDistanceM - _lastAppliedVfxCull) >= 1.0f;
+            var farScale = Math.Clamp(FarCullDistanceM / 520f, 0.38f, 1.0f);
+            var farDirty = MathF.Abs(farScale - _lastAppliedFarScale) >= 0.02f;
+            if (!vfxDirty && !farDirty) return;
+
+            if (vfxDirty) { _lastAppliedVfxCull = VfxCullDistanceM; if (_stormRain != null && GodotObject.IsInstanceValid(_stormRain)) _stormRain.VisibilityRangeEnd = VfxCullDistanceM; }
+            if (farDirty) _lastAppliedFarScale = farScale;
+            for (var i = 0; i < _managedPoolCount; i++)
+            {
+                ref readonly var entry = ref _managedPools[i];
+                if (entry.Node == null || !GodotObject.IsInstanceValid(entry.Node)) continue;
+                if (entry.IsVfxPool && vfxDirty) entry.Node.VisibilityRangeEnd = VfxCullDistanceM;
+                else if (!entry.IsVfxPool && farDirty) entry.Node.VisibilityRangeEnd = MathF.Max(32f, entry.BaseRangeEndM * farScale);
+            }
+        }
+
+        private void ApplySunAndCameraBudget()
+        {
+            if (_sunLight != null && GodotObject.IsInstanceValid(_sunLight))
+            {
+                var targetShadow = Math.Clamp(ActiveShadowDistanceM, DenseShadowLowM, _baseShadowDistance);
+                if (MathF.Abs(targetShadow - _lastAppliedShadowDist) >= 1.5f) { _sunLight.DirectionalShadowMaxDistance = targetShadow; _lastAppliedShadowDist = targetShadow; }
+                var wantMode = (DenseReliefActive || CurrentTier >= FrameBudgetTier.Performance) ? DirectionalLight3D.ShadowMode.Parallel2Splits : _baseShadowMode;
+                if (wantMode != _lastAppliedShadowMode) { _sunLight.DirectionalShadowMode = wantMode; _lastAppliedShadowMode = wantMode; }
+            }
+            var cam = _host?.CameraController?.Camera;
+            if (cam == null || !GodotObject.IsInstanceValid(cam)) return;
+            var wantCamFar = (DenseReliefActive || CurrentTier >= FrameBudgetTier.Balanced) ? Math.Clamp(ActiveCameraFarM, DenseCameraFarLowM, DenseCameraFarHighM) : _baseCameraFar;
+            if (MathF.Abs(wantCamFar - _lastAppliedCamFar) >= 4.0f) { cam.Far = wantCamFar; _lastAppliedCamFar = wantCamFar; }
+        }
+
+        private void TickThrottledSignLabels(float dt)
+        {
+            _labelCullAccum += dt;
+            if (_labelCullAccum < SignLabelRefreshIntervalSec) return;
+            _labelCullAccum = 0f;
+            _host?.LivingStreetscape?.UpdateSignLabelVisibility(_cullSnapshot.CamPos, FarCullDistanceM / 520f);
         }
 
         public static FrameGovernorSelfTestResult RunHeadlessSelfTest()
@@ -318,22 +387,23 @@ namespace Zombera.GodotSpike
             for (var i = 0; i < 30; i++) gov.SampleFrame(0.016f);
             steadyAvg = gov.AvgFrameMs;
             var nominalOk = MathF.Abs(gov.AvgFrameMs - 16f) < 0.2f && gov.CurrentTier == FrameBudgetTier.Nominal
-                            && gov.ShadowDistanceScale >= 0.99f && gov.VfxParticleScale >= 0.99f;
+                            && gov.ShadowDistanceScale >= 0.99f && gov.VfxParticleScale >= 0.99f && !gov.DenseReliefActive;
 
             var maxJump = 0f;
-            for (var i = 0; i < 40; i++)
+            for (var i = 0; i < 45; i++)
             {
                 var prevShadow = gov.ShadowDistanceScale;
-                gov.SampleFrame(0.025f);
+                gov.SampleFrame(0.042f);
                 maxJump = MathF.Max(maxJump, MathF.Abs(gov.ShadowDistanceScale - prevShadow));
             }
             spikeP95 = gov.P95FrameMs;
-            var degradedOk = gov.CurrentTier >= FrameBudgetTier.Performance && maxJump <= 0.085f
-                             && gov.ShadowDistanceScale < 0.85f && gov.VfxParticleScale < 0.78f
-                             && gov.WeatherDensityScale < 0.75f && gov.FarCullDistanceM < 450f;
+            var degradedOk = gov.CurrentTier >= FrameBudgetTier.Performance && gov.DenseReliefActive && maxJump <= 0.085f
+                             && gov.ActiveShadowDistanceM <= 70f && gov.ActiveCameraFarM <= 420f
+                             && gov.VfxParticleScale < 0.78f && gov.WeatherDensityScale < 0.75f && gov.FarCullDistanceM < 450f;
 
-            for (var i = 0; i < 160; i++) gov.SampleFrame(0.012f);
-            var recoveredOk = gov.CurrentTier == FrameBudgetTier.Nominal && gov.ShadowDistanceScale > 0.85f;
+            for (var i = 0; i < 240; i++) gov.SampleFrame(0.012f);
+            var recoveredOk = gov.CurrentTier == FrameBudgetTier.Nominal && !gov.DenseReliefActive
+                              && gov.ShadowDistanceScale > 0.85f && gov.ActiveShadowDistanceM > 180f && gov.ActiveCameraFarM > 560f;
 
             gov.BeginVfxBudgetFrame();
             var steadyGateOk = gov.TryConsumeVfxBudget(0.8f, false) && gov.TryConsumeVfxBudget(0.6f, false) && !gov.TryConsumeVfxBudget(0.2f, false);
