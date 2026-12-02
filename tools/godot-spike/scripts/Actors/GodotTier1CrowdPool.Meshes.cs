@@ -54,7 +54,16 @@ namespace Zombera.GodotSpike
             new(4.8f, 11.2f)
         };
 
-        // Compact non-piercing poses (no wide forward/lateral arm reach) preferred when a neighbor is within 1.32 m ahead.
+        // 6 staggered alternating-lane wave pockets along the urban avenue (along=(0.34,0.94), across=(0.94,-0.34))
+        // spreading all 260 horde zombies +35% longitudinally down the open street so the central pack never knots (08 #14).
+        private static readonly Vector2[] AvenueHordePockets =
+        {
+            new(-12.5f, -3.6f), new(-8.0f,  3.2f),
+            new( -1.0f, -4.4f), new( 4.5f,  2.6f),
+            new( 13.5f, -3.8f), new(21.5f,  2.8f)
+        };
+
+        // Compact non-piercing poses (no wide forward/lateral arm reach) preferred when any neighbor is within 1.65 m.
         private static readonly int[] CompactZombieVariants = { 1, 2, 3, 4, 7, 8 };
         private readonly float[] _hordeX = new float[MaxTier1Zombies];
         private readonly float[] _hordeZ = new float[MaxTier1Zombies];
@@ -143,23 +152,35 @@ namespace Zombera.GodotSpike
             // scatter naturally into the open street center instead of lining up along a wall edge!
             wx = focusX; wz = focusZ;
             var hasBldgs = nearbyBuildings != null && nearbyBuildings.Count > 0;
+            var useAvenueWave = total >= 100;
             for (var attempt = 0; attempt < 5; attempt++)
             {
                 var seed = k * 37 + attempt * 1013 + 11;
-                var pocketIdx = (int)(HashU(seed + 3) % (uint)HordePocketOffsets.Length);
-                var pocket = HordePocketOffsets[pocketIdx];
                 var u1 = Hash01(seed * 31 + 7);
                 var u2 = Hash01(seed * 53 + 19);
-
                 var shrink = 1f - attempt * 0.14f;
-                var spreadX = (pocketIdx == 0 ? 7.5f : 8.8f) * shrink;
-                var spreadZ = (pocketIdx == 0 ? 11.5f : 13.8f) * shrink;
-                var r = MathF.Sqrt(0.05f + u1 * 0.95f);
                 var ang = u2 * MathF.PI * 2f + (k / MathF.Max(1f, total)) * 0.85f;
                 var drift = MathF.Sin(timeSec * (0.32f + (k % 5) * 0.06f) + k * 0.57f) * 0.38f;
 
-                wx = focusX + pocket.X * shrink + MathF.Cos(ang) * (r * spreadX + drift);
-                wz = focusZ + pocket.Y * shrink + MathF.Sin(ang) * (r * spreadZ + drift);
+                if (useAvenueWave)
+                {
+                    var pocket = AvenueHordePockets[(int)(HashU(seed + 3) % (uint)AvenueHordePockets.Length)];
+                    var r = MathF.Sqrt(0.16f + u1 * 0.84f);
+                    var along = pocket.X * shrink + MathF.Cos(ang) * (r * 8.4f * shrink + drift);
+                    var across = pocket.Y * shrink + MathF.Sin(ang) * (r * 5.8f * shrink + drift * 0.5f);
+                    wx = focusX + 0.34f * along + 0.94f * across;
+                    wz = focusZ + 0.94f * along - 0.34f * across;
+                }
+                else
+                {
+                    var pocketIdx = (int)(HashU(seed + 3) % (uint)HordePocketOffsets.Length);
+                    var pocket = HordePocketOffsets[pocketIdx];
+                    var spreadX = (pocketIdx == 0 ? 7.5f : 8.8f) * shrink;
+                    var spreadZ = (pocketIdx == 0 ? 11.5f : 13.8f) * shrink;
+                    var r = MathF.Sqrt(0.05f + u1 * 0.95f);
+                    wx = focusX + pocket.X * shrink + MathF.Cos(ang) * (r * spreadX + drift);
+                    wz = focusZ + pocket.Y * shrink + MathF.Sin(ang) * (r * spreadZ + drift);
+                }
                 if (!hasBldgs || !IsInsideAnyBuilding(nearbyBuildings, wx, wz, 2.2f)) break;
             }
 
@@ -275,15 +296,15 @@ namespace Zombera.GodotSpike
                 _hordeX[k] = wx; _hordeZ[k] = wz; _hordeYaw[k] = yaw;
             }
 
-            // 3 symmetric pairwise relaxation passes + parked-vehicle/building clearance so zombies fan smoothly around
-            // parked vans without re-entering vehicle OBBs OR overlapping neighbors' shoulders/arms (08 #14).
-            ReadOnlySpan<float> passSeps = stackalloc float[] { 1.14f, 1.06f, 0.98f };
+            // 6 symmetric pairwise relaxation passes (1.44 -> 1.32 m) interleaved with parked-vehicle/building clearance
+            // so all 260 zombies keep unmistakable individual silhouettes even in the dense central pack (08 #14).
+            ReadOnlySpan<float> passSeps = stackalloc float[] { 1.44f, 1.42f, 1.40f, 1.38f, 1.35f, 1.32f };
             for (var pass = 0; pass < passSeps.Length; pass++)
             {
                 RelaxPairwiseZombieSeparation(count, passSeps[pass]);
                 EnforceHordeObstacles(count, surface);
             }
-            RelaxPairwiseZombieSeparation(count, 0.94f);
+            RelaxPairwiseZombieSeparation(count, 1.28f);
             EnforceHordeObstacles(count, surface);
 
             var fgCount = 0;
@@ -291,7 +312,7 @@ namespace Zombera.GodotSpike
             {
                 var wx = _hordeX[k]; var wz = _hordeZ[k];
                 var preferred = PickVariantIndex(20000 + k, wx, wz);
-                var compactOnly = HasForwardCloseNeighbor(k, count, 1.32f);
+                var compactOnly = HasCloseNeighbor(k, count, 1.65f);
                 var variant = PickHordeCrowdVariant(preferred, wx, wz, fgCount, compactOnly);
                 _hordeVar[k] = variant;
                 if (fgCount < MaxForegroundTracked) { _fgPos[fgCount] = new Vector2(wx, wz); _fgVar[fgCount] = variant; fgCount++; }
@@ -335,10 +356,9 @@ namespace Zombera.GodotSpike
             }
         }
 
-        private bool HasForwardCloseNeighbor(int idx, int count, float radiusM)
+        private bool HasCloseNeighbor(int idx, int count, float radiusM)
         {
             var x = _hordeX[idx]; var z = _hordeZ[idx];
-            var fx = MathF.Sin(_hordeYaw[idx]); var fz = MathF.Cos(_hordeYaw[idx]);
             var rSq = radiusM * radiusM;
             for (var j = 0; j < count; j++)
             {
@@ -347,8 +367,7 @@ namespace Zombera.GodotSpike
                 if (MathF.Abs(dx) >= radiusM) continue;
                 var dz = _hordeZ[j] - z;
                 if (MathF.Abs(dz) >= radiusM) continue;
-                var dSq = dx * dx + dz * dz;
-                if (dSq < rSq && dx * fx + dz * fz > 0.25f * MathF.Sqrt(MathF.Max(1e-4f, dSq))) return true;
+                if (dx * dx + dz * dz < rSq) return true;
             }
             return false;
         }

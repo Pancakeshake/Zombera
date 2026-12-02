@@ -110,6 +110,10 @@ namespace Zombera.GodotSpike
                 HideBaselineShellForCutaway(closestIdx);
                 RenderActiveBuildingCutaway(closestIdx);
             }
+            else if (_forceCutaway)
+            {
+                _world.SetBuildingRoofCutaway(closestIdx, _forcedMaxFloor);
+            }
         }
 
         private void BuildBatchedPools()
@@ -359,7 +363,7 @@ namespace Zombera.GodotSpike
         private void ClearCutawayIfActive()
         {
             if (ActiveCutawayBuildingIndex < 0) return;
-            _world.SetBuildingRoofCutaway(ActiveCutawayBuildingIndex, -1);
+            _world.SetBuildingRoofCutaway(ActiveCutawayBuildingIndex, int.MaxValue);
             RestoreBaselineShellIfHidden(); ActiveCutawayBuildingIndex = -1;
             if (_propMesh != null) _propMesh.VisibleInstanceCount = 0;
             ClearRealPropsVisible();

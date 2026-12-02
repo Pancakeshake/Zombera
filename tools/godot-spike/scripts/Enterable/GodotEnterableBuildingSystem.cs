@@ -355,9 +355,12 @@ namespace Zombera.GodotSpike
         private void SetProxyRoofCutaway(EnterableBuildingProxy proxy, bool active)
         {
             proxy.RoofCutawayActive = active;
+            if (_host?.IsQaHudHidden == true) return;
             var dresser = _host?.Subsystems?.InteriorSystem as GodotInteriorDresser;
-            if (!active && dresser != null && dresser.ActiveCutawayBuildingIndex == proxy.BuildingIndex) return;
-            _host?.Subsystems?.WorldBuilder?.SetBuildingRoofCutaway(proxy.BuildingIndex, active ? 0 : -1);
+            if (dresser != null && dresser.ActiveCutawayBuildingIndex >= 0
+                && (!active || dresser.ActiveCutawayBuildingIndex != proxy.BuildingIndex))
+                return;
+            _host?.Subsystems?.WorldBuilder?.SetBuildingRoofCutaway(proxy.BuildingIndex, active ? 0 : int.MaxValue);
         }
 
         private void EnsureInteriorLootContainer(EnterableBuildingProxy proxy)

@@ -373,7 +373,7 @@ namespace Zombera.GodotSpike
             }
         }
 
-        private static Vector3 ResolvePolearmHandWorldPos(Skeleton3D skel, Vector3 fallbackWorld)
+        private static Vector3 ResolvePolearmHandWorldPos(Skeleton3D skel, Vector3 targetWorld, Vector3 fallbackWorld)
         {
             if (skel == null || !skel.IsInsideTree()) return fallbackWorld;
             var rIdx = skel.FindBone("RightHand");
@@ -381,12 +381,16 @@ namespace Zombera.GodotSpike
             if (rIdx < 0 && lIdx < 0) return fallbackWorld;
 
             var xf = skel.GlobalTransform;
-            var grip = (rIdx >= 0 && lIdx >= 0)
-                ? (xf * skel.GetBoneGlobalPose(rIdx).Origin).Lerp(xf * skel.GetBoneGlobalPose(lIdx).Origin, 0.42f)
-                : xf * skel.GetBoneGlobalPose(rIdx >= 0 ? rIdx : lIdx).Origin;
+            Vector3 lead;
+            if (rIdx >= 0 && lIdx >= 0)
+            {
+                var rPos = xf * skel.GetBoneGlobalPose(rIdx).Origin; var lPos = xf * skel.GetBoneGlobalPose(lIdx).Origin;
+                lead = rPos.DistanceSquaredTo(targetWorld) <= lPos.DistanceSquaredTo(targetWorld) ? rPos : lPos;
+            }
+            else lead = xf * skel.GetBoneGlobalPose(rIdx >= 0 ? rIdx : lIdx).Origin;
+            var grip = lead + new Vector3(0f, -0.020f, 0f);
             var delta = grip - fallbackWorld;
-            if (delta.LengthSquared() > 0.36f * 0.36f) return fallbackWorld + delta.Normalized() * 0.36f;
-            return grip;
+            return delta.LengthSquared() > 0.85f * 0.85f ? fallbackWorld + delta.Normalized() * 0.85f : grip;
         }
 
         private void RebuildKatanaShowcaseArc(Vector3 hiltPos, Vector3 bladeDir, Vector3 contactPos, float phase01)
