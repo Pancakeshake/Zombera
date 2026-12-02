@@ -56,7 +56,7 @@ namespace Zombera.GodotSpike
         private ulong _uiSweepStartMsec;
         private string _activeSeedId = "seed-1";
         private string _repoRoot = @"A:\Zombera";
-        private Vector2? _pendingLoadedFocusXZ;
+        private Vector2? _pendingLoadedFocusXZ, _pendingDeployedSpawnXZ;
         private GodotTacticalSaveState _pendingLoadedTactical;
 
         public GodotGameScreen CurrentScreen => _screen;
@@ -64,6 +64,7 @@ namespace Zombera.GodotSpike
         public GodotNewWorldConfig WorldConfig => _worldConfig;
         public GodotSettingsState Settings => _settings;
         public event Action CoopLobbyRequested;
+        public event Action<Vector2> DeployedIntoWorld;
 
         public void Initialize(Node3D parent, GodotCrimsonUiController hud, GodotAudioBridge audio = null)
         {
@@ -90,29 +91,14 @@ namespace Zombera.GodotSpike
         {
             switch (_screen)
             {
-                case GodotGameScreen.Playing:
-                    OpenPauseMenu();
-                    return true;
-                case GodotGameScreen.Paused:
-                    TransitionTo(GodotGameScreen.Playing);
-                    return true;
-                case GodotGameScreen.Settings:
-                    TransitionTo(_settingsReturn);
-                    return true;
-                case GodotGameScreen.LoadWorld:
-                    TransitionTo(_loadReturnToPause ? GodotGameScreen.Paused : GodotGameScreen.MainMenu);
-                    return true;
-                case GodotGameScreen.NewWorldScenario:
-                    TransitionTo(GodotGameScreen.MainMenu);
-                    return true;
-                case GodotGameScreen.NewWorldSeed:
-                    TransitionTo(GodotGameScreen.NewWorldScenario);
-                    return true;
-                case GodotGameScreen.CharacterCreator:
-                    TransitionTo(GodotGameScreen.NewWorldSeed);
-                    return true;
-                default:
-                    return true;
+                case GodotGameScreen.Playing: OpenPauseMenu(); return true;
+                case GodotGameScreen.Paused: TransitionTo(GodotGameScreen.Playing); return true;
+                case GodotGameScreen.Settings: TransitionTo(_settingsReturn); return true;
+                case GodotGameScreen.LoadWorld: TransitionTo(_loadReturnToPause ? GodotGameScreen.Paused : GodotGameScreen.MainMenu); return true;
+                case GodotGameScreen.NewWorldScenario: TransitionTo(GodotGameScreen.MainMenu); return true;
+                case GodotGameScreen.NewWorldSeed: TransitionTo(GodotGameScreen.NewWorldScenario); return true;
+                case GodotGameScreen.CharacterCreator: TransitionTo(GodotGameScreen.NewWorldSeed); return true;
+                default: return true;
             }
         }
 
@@ -237,7 +223,8 @@ namespace Zombera.GodotSpike
                 _activeSeedId = cfg.SeedId;
                 _hud?.ConfigureAssets(_repoRoot, cfg.SeedId, cfg);
                 ApplyPlayerDraftFromConfig(cfg);
-                _host?.ApplyNewWorldGameStart(cfg);
+                var applied = _host?.ApplyNewWorldGameStart(cfg);
+                _pendingDeployedSpawnXZ = applied != null ? new Vector2(applied.SpawnX, applied.SpawnZ) : null;
                 BeginDeployIntoWorld($"Deploying {cfg.ScenarioTitle} into {cfg.SpawnPinName} ({cfg.SeedId})...");
             };
 
@@ -253,7 +240,12 @@ namespace Zombera.GodotSpike
             _pauseAndLoad.LoadArchiveSlotRequested += slot =>
             {
                 var res = _host?.WorldSaveArchive?.LoadSlot(slot);
-                if (res is { Ok: true }) TransitionTo(GodotGameScreen.Playing);
+                if (res is not { Ok: true }) return;
+                var lp = _host?.LastFrame?.Player;
+                var xz = lp != null ? new Vector2(lp.X, lp.Z) : (_host?.CameraController?.TargetXZ ?? Vector2.Zero);
+                SyncPlayerAndCameraAtDeploy(xz);
+                TransitionTo(GodotGameScreen.Playing);
+                DeployedIntoWorld?.Invoke(xz);
             };
 
             _settingsView.BackRequested += () => TransitionTo(_settingsReturn);
@@ -347,21 +339,23 @@ namespace Zombera.GodotSpike
             _settingsView.Visible = next == GodotGameScreen.Settings;
             _pauseAndLoad.Visible = next is GodotGameScreen.Paused or GodotGameScreen.LoadWorld or GodotGameScreen.LoadingWorld;
 
+            if (inMenu)
+            {
+                _host?.CameraController?.ReleaseMouseCapture();
+                if (_host?.Subsystems?.ActorSystem?.PlayerRoot != null) _host.Subsystems.ActorSystem.PlayerRoot.Visible = true;
+            }
             if (_hud != null)
             {
                 var opts = GodotRuntimeOptions.Parse(OS.GetCmdlineUserArgs());
                 var hideForQa = opts.HideHud || opts.SmokeTest || !string.IsNullOrWhiteSpace(opts.ShotsDir) || opts.BenchmarkFrames > 0;
                 _hud.SetVisible(!inMenu && !hideForQa);
             }
-
-            if (_host != null && !inMenu)
-                _host.SetHudVisible(_settings.ShowDebugTelemetry);
+            if (_host != null && !inMenu) _host.SetHudVisible(_settings.ShowDebugTelemetry);
         }
 
         private void BeginDeployIntoWorld(string subtitle)
         {
-            _loadingClock = 0f;
-            _isLoading = true;
+            _loadingClock = 0f; _isLoading = true;
             _pauseAndLoad.ShowLoading("DEPLOYING SURVIVAL SECTOR", subtitle, 0.15f);
             TransitionTo(GodotGameScreen.LoadingWorld);
         }
@@ -374,46 +368,37 @@ namespace Zombera.GodotSpike
                 : (p < 0.70f ? "Initializing Jolt Physics, NavMesh & in-process simulation..."
                     : "Spawning household squad & active threat sectors...");
             _pauseAndLoad.ShowLoading("DEPLOYING SURVIVAL SECTOR", stage, p);
-            if (p >= 1f)
-            {
-                _isLoading = false;
-                ApplyPlayerDraftFromConfig(_worldConfig);
-                if (_pendingLoadedTactical != null)
-                {
-                    _hud?.ApplyTacticalState(_pendingLoadedTactical);
-                    _pendingLoadedTactical = null;
-                }
-                var focusXZ = _pendingLoadedFocusXZ ?? ComputeDeployFocusXZ(_worldConfig);
-                _pendingLoadedFocusXZ = null;
-                if (_host != null) _host.CameraController?.JumpTo(focusXZ, 68f);
-                TransitionTo(GodotGameScreen.Playing);
-            }
+            if (p < 1f) return;
+            _isLoading = false;
+            ApplyPlayerDraftFromConfig(_worldConfig);
+            if (_pendingLoadedTactical != null) { _hud?.ApplyTacticalState(_pendingLoadedTactical); _pendingLoadedTactical = null; }
+            var focusXZ = ResolveDeployFocusXZ();
+            _pendingLoadedFocusXZ = null; _pendingDeployedSpawnXZ = null;
+            SyncPlayerAndCameraAtDeploy(focusXZ);
+            TransitionTo(GodotGameScreen.Playing);
+            DeployedIntoWorld?.Invoke(focusXZ);
         }
 
         public bool QuickSaveWorld()
         {
             var f = _host?.LastFrame;
-            var xz = _host?.CameraController?.TargetXZ ?? Vector2.Zero;
+            var xz = f?.Player != null ? new Vector2(f.Player.X, f.Player.Z) : (_host?.CameraController?.TargetXZ ?? Vector2.Zero);
             var tactical = _hud?.CaptureTacticalState() ?? new GodotTacticalSaveState();
             tactical.CameraFocusX = xz.X; tactical.CameraFocusZ = xz.Y; tactical.HasCameraFocus = true;
-            if (!_pauseAndLoad.SaveCurrentWorld(_activeSeedId, _worldConfig.ScenarioTitle, f?.DayNumber ?? 1, f?.ClockText ?? "10:30", xz, out var file, tactical))
-                return false;
+            if (!_pauseAndLoad.SaveCurrentWorld(_activeSeedId, _worldConfig.ScenarioTitle, f?.DayNumber ?? 1, f?.ClockText ?? "10:30", xz, out var file, tactical)) return false;
             _pauseAndLoad.ShowPause(_activeSeedId, f?.ClockText ?? "10:30", f?.DayNumber ?? 1, $"Saved -> {file}");
             return true;
         }
 
         private void LoadFromSaveOrDefault(string seedId, string saveFile, string subtitle)
         {
-            _pendingLoadedFocusXZ = null; _pendingLoadedTactical = null;
+            _pendingLoadedFocusXZ = null; _pendingDeployedSpawnXZ = null; _pendingLoadedTactical = null;
             if (!string.IsNullOrWhiteSpace(saveFile) && _pauseAndLoad.TryLoadSaveState(saveFile, out var loaded, out var savedSeed, out var savedScenario))
             {
-                _activeSeedId = savedSeed;
-                _worldConfig.SeedId = savedSeed;
-                _worldConfig.ScenarioTitle = savedScenario;
+                _activeSeedId = savedSeed; _worldConfig.SeedId = savedSeed; _worldConfig.ScenarioTitle = savedScenario;
                 _pendingLoadedTactical = loaded;
                 if (loaded.HasCameraFocus) _pendingLoadedFocusXZ = new Vector2(loaded.CameraFocusX, loaded.CameraFocusZ);
-                _hud?.ConfigureAssets(_repoRoot, _activeSeedId, _worldConfig);
-                _hud?.ApplyTacticalState(loaded);
+                _hud?.ConfigureAssets(_repoRoot, _activeSeedId, _worldConfig); _hud?.ApplyTacticalState(loaded);
                 BeginDeployIntoWorld($"Restoring {savedScenario} ({savedSeed})...");
                 return;
             }
@@ -426,8 +411,32 @@ namespace Zombera.GodotSpike
         private void ApplyPlayerDraftFromConfig(GodotNewWorldConfig cfg)
         {
             if (cfg?.Household == null || cfg.Household.Count == 0) return;
-            GodotCharacterCreatorBridge.ApplyDraftToLiveRig(
-                cfg.Household[0], _host?.Subsystems?.ActorSystem, cfg, _hud);
+            GodotCharacterCreatorBridge.ApplyDraftToLiveRig(cfg.Household[0], _host?.Subsystems?.ActorSystem, cfg, _hud);
+        }
+
+        private Vector2 ResolveDeployFocusXZ()
+        {
+            if (_pendingLoadedFocusXZ.HasValue) return _pendingLoadedFocusXZ.Value;
+            if (_pendingDeployedSpawnXZ.HasValue) return _pendingDeployedSpawnXZ.Value;
+            var lp = _host?.LastFrame?.Player;
+            if (lp != null && (MathF.Abs(lp.X) > 0.01f || MathF.Abs(lp.Z) > 0.01f)) return new Vector2(lp.X, lp.Z);
+            return ComputeDeployFocusXZ(_worldConfig);
+        }
+
+        private void SyncPlayerAndCameraAtDeploy(Vector2 focusXZ)
+        {
+            if (_host == null) return;
+            _host.SimHost?.Step(new GameSimStepRequest { Ticks = 1, FocusMode = "player", FocusX = focusXZ.X, FocusZ = focusXZ.Y, TeleportPlayerX = focusXZ.X, TeleportPlayerZ = focusXZ.Y });
+            if (_host.LastFrame?.Player is { } lp) { lp.X = focusXZ.X; lp.Z = focusXZ.Y; }
+            _host.Subsystems?.WorldBuilder?.UpdateStreaming(focusXZ, 0f);
+            if (_host.Subsystems?.ActorSystem?.PlayerRoot is { } pr)
+            {
+                var y = (_host.Subsystems.ActorSystem as GodotRealActorSystem)?.WalkableSurface?.SampleGroundY(_host.WorldScene?.Terrain, focusXZ.X, focusXZ.Y)
+                    ?? (_host.WorldScene?.Terrain?.Sample(focusXZ.X, focusXZ.Y) ?? 0f);
+                pr.GlobalPosition = new Vector3(focusXZ.X, y, focusXZ.Y);
+                pr.Visible = true;
+            }
+            _host.CameraController?.SetControlMode(GodotCameraControlMode.DirectThirdPerson, focusXZ, 13.5f, 28f);
         }
 
         private Vector2 ComputeDeployFocusXZ(GodotNewWorldConfig cfg)
@@ -443,36 +452,24 @@ namespace Zombera.GodotSpike
 
         private void ApplySettingsLive(GodotSettingsState st)
         {
-            _settings.HighGraphics = st.HighGraphics;
-            _settings.Vsync = st.Vsync;
-            _settings.Fullscreen = st.Fullscreen;
+            _settings.HighGraphics = st.HighGraphics; _settings.Vsync = st.Vsync; _settings.Fullscreen = st.Fullscreen;
             _settings.ResolutionIndex = Math.Clamp(st.ResolutionIndex, 0, Resolutions.Length - 1);
-            _settings.MasterVolume = st.MasterVolume;
-            _settings.SfxVolume = st.SfxVolume;
-            _settings.MusicVolume = st.MusicVolume;
-            _settings.CameraSensitivity = st.CameraSensitivity;
-            _settings.EdgeScroll = st.EdgeScroll;
-            _settings.ShowDebugTelemetry = st.ShowDebugTelemetry;
-            _settings.ReducedGlitch = st.ReducedGlitch;
-            _settings.UiScale = st.UiScale;
+            _settings.MasterVolume = st.MasterVolume; _settings.SfxVolume = st.SfxVolume; _settings.MusicVolume = st.MusicVolume;
+            _settings.CameraSensitivity = st.CameraSensitivity; _settings.EdgeScroll = st.EdgeScroll;
+            _settings.ShowDebugTelemetry = st.ShowDebugTelemetry; _settings.ReducedGlitch = st.ReducedGlitch; _settings.UiScale = st.UiScale;
 
             _host?.Subsystems?.WorldBuilder?.ApplyGraphicsPreset(_settings.HighGraphics);
             DisplayServer.WindowSetVsyncMode(_settings.Vsync ? DisplayServer.VSyncMode.Enabled : DisplayServer.VSyncMode.Disabled);
             DisplayServer.WindowSetMode(_settings.Fullscreen ? DisplayServer.WindowMode.Fullscreen : DisplayServer.WindowMode.Windowed);
             if (!_settings.Fullscreen) DisplayServer.WindowSetSize(Resolutions[_settings.ResolutionIndex]);
             if (_audio != null) _audio.ApplySettings(_settings);
-            else
-            {
-                var db = _settings.MasterVolume <= 0.01f ? -80f : Mathf.LinearToDb(_settings.MasterVolume);
-                if (AudioServer.BusCount > 0) AudioServer.SetBusVolumeDb(0, db);
-            }
+            else if (AudioServer.BusCount > 0) AudioServer.SetBusVolumeDb(0, _settings.MasterVolume <= 0.01f ? -80f : Mathf.LinearToDb(_settings.MasterVolume));
         }
 
         private static string ParseArgValue(string[] args, string flag)
         {
             for (var i = 0; i < args.Length - 1; i++)
-                if (string.Equals(args[i], flag, StringComparison.OrdinalIgnoreCase))
-                    return args[i + 1];
+                if (string.Equals(args[i], flag, StringComparison.OrdinalIgnoreCase)) return args[i + 1];
             return "";
         }
 
