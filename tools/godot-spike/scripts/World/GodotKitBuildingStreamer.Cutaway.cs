@@ -14,15 +14,36 @@ namespace Zombera.GodotSpike
         private const float CutawayWaistHeightM = 1.28f; // cleanly above desks/counters (~1.1 m), opens all right-hand tiled rooms
         private const float GroundFloorMaxModelY = 2.60f; // strips 3.00..3.50 m street-side canopies & upper slabs cleanly
         private readonly Dictionary<int, ArrayMesh> _cutMeshes = new();
+        private int _cutMaxFloor = int.MaxValue;
 
-        // sceneBuildingIndex indexes LoadedWorldSimScene.Buildings; int.MaxValue or a negative index restores.
+        // sceneBuildingIndex indexes LoadedWorldSimScene.Buildings; maxVisibleFloor < 0 / int.MaxValue or negative index restores.
+        // Restoring a specific building index is owner-scoped so closing building B never clobbers building A's active cutaway.
         public void SetRoofCutaway(LoadedWorldSimScene scene, int sceneBuildingIndex, int maxVisibleFloor)
         {
+            var hasBuilding = scene?.Buildings != null && sceneBuildingIndex >= 0 && sceneBuildingIndex < scene.Buildings.Count;
+            var restore = maxVisibleFloor < 0 || maxVisibleFloor == int.MaxValue || !hasBuilding;
+            if (restore)
+            {
+                if (hasBuilding && _cutIndex >= 0)
+                {
+                    var ownerIdx = FindRecord(scene.Buildings[sceneBuildingIndex].X, scene.Buildings[sceneBuildingIndex].Z);
+                    if (ownerIdx != _cutIndex) return;
+                }
+                if (_cutIndex < 0 && _cutNode == null) return;
+                _cutNode?.QueueFree();
+                _cutNode = null;
+                _cutIndex = -1;
+                _cutMaxFloor = int.MaxValue;
+                Update(_lastFocus, force: true);
+                return;
+            }
+
+            var targetIdx = FindRecord(scene.Buildings[sceneBuildingIndex].X, scene.Buildings[sceneBuildingIndex].Z);
+            if (targetIdx == _cutIndex && _cutNode != null && _cutMaxFloor == maxVisibleFloor) return;
             _cutNode?.QueueFree();
             _cutNode = null;
-            var restore = maxVisibleFloor == int.MaxValue || sceneBuildingIndex < 0 || scene?.Buildings == null
-                          || sceneBuildingIndex >= scene.Buildings.Count;
-            _cutIndex = restore ? -1 : FindRecord(scene.Buildings[sceneBuildingIndex].X, scene.Buildings[sceneBuildingIndex].Z);
+            _cutIndex = targetIdx;
+            _cutMaxFloor = maxVisibleFloor;
             if (_cutIndex >= 0 && _assign[_cutIndex].Kit >= 0) ShowCut(_cutIndex, maxVisibleFloor);
             Update(_lastFocus, force: true);
         }
