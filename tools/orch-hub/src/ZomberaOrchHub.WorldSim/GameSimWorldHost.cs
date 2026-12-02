@@ -41,7 +41,7 @@ namespace ZomberaOrchHub.WorldSim
         private sealed class ActiveZombie
         {
             public int Id;
-            public float X, Z, Yaw, Speed;
+            public float X, Z, Vx, Vz, Yaw, Speed;
             public string State = "wandering";
             public float WanderAngle;
             public float Health = 80f;
@@ -78,6 +78,7 @@ namespace ZomberaOrchHub.WorldSim
 
         private bool _hasGraph;
         private float _graphCenterX, _graphCenterZ;
+        private float _epicenterX, _epicenterZ;
         private bool _warmed;
         private bool _playerInitialized;
         private float _playerX, _playerZ, _playerYaw, _playerSpeed;
@@ -130,6 +131,7 @@ namespace ZomberaOrchHub.WorldSim
 
             _traffic = new TrafficSimulation(_trafficGraph, Array.Empty<RoadPolyline>(), _trafficSettings, _scene.Seed, 48);
             _crowd = new CrowdSimulation(_sidewalkGraph, _crowdSettings, _scene.Seed + 17, _scene.Terrain.SampleVec2);
+            ResolveOutbreakEpicenter(out _epicenterX, out _epicenterZ);
         }
 
         public GameSimTuning GetTuning() { lock (_gate) return CloneTuning(_tuning); }
@@ -258,17 +260,22 @@ namespace ZomberaOrchHub.WorldSim
                 _crowd.Step(0.28f, f2, true, _outbreak);
                 _traffic.Step(0.28f, f3, false, Vector3.zero, _outbreak);
             }
-            if (_outbreak >= 0.25f) SeedInitialOutbreakZombies(focusX, focusZ);
+            if (ComputeLocalOutbreakIntensity(focusX, focusZ) >= 0.25f) SeedInitialOutbreakZombies(focusX, focusZ);
         }
 
         private void SeedInitialOutbreakZombies(float fx, float fz)
         {
-            var want = Math.Min(_tuning.MaxZombies, (int)MathF.Round(_outbreak * 26f));
+            var localOutbreak = ComputeLocalOutbreakIntensity(fx, fz);
+            if (localOutbreak < 0.25f) return;
+            var want = Math.Min(_tuning.MaxZombies, (int)MathF.Round(localOutbreak * 26f));
             for (var i = _zombies.Count; i < want; i++)
             {
                 var ang = (float)(_rng.NextDouble() * Math.PI * 2.0);
                 var rad = 28f + (float)(_rng.NextDouble() * 95.0);
-                _zombies.Add(new ActiveZombie { Id = _nextZombieId++, X = fx + MathF.Cos(ang) * rad, Z = fz + MathF.Sin(ang) * rad, Yaw = ang, WanderAngle = ang });
+                var zx = fx + MathF.Cos(ang) * rad;
+                var zz = fz + MathF.Sin(ang) * rad;
+                if (!HasSpawnClearance(zx, zz, 2.2f)) { zx += MathF.Cos(i * 2.39996f) * 3.2f; zz += MathF.Sin(i * 2.39996f) * 3.2f; }
+                _zombies.Add(new ActiveZombie { Id = _nextZombieId++, X = zx, Z = zz, Yaw = ang, WanderAngle = ang });
             }
         }
 
@@ -344,11 +351,16 @@ namespace ZomberaOrchHub.WorldSim
         private void StepTurningAndZombies(float dt, float focusX, float focusZ)
         {
             var simSec = _fixedTick * (double)_tuning.FixedDeltaSeconds;
-            var phase = ResolveOutbreakPhase(_outbreak);
-            var frac = CollapseBudget.FractionForPhase(phase, _tuning.OutbreakIncipientFraction, _tuning.OutbreakEscalatingFraction, _tuning.OutbreakSaturatedFraction);
+            var localOutbreak = ComputeLocalOutbreakIntensity(focusX, focusZ);
+            var localCap = ResolveLocalAmbientZombieCap(localOutbreak);
+            var phase = ResolveOutbreakPhase(localOutbreak);
+            var frac = localOutbreak <= 0.01f ? 0f : CollapseBudget.FractionForPhase(phase, _tuning.OutbreakIncipientFraction, _tuning.OutbreakEscalatingFraction, _tuning.OutbreakSaturatedFraction);
             var civs = _crowd.Civilians;
 
-            if (frac > 0f && _zombies.Count + _turnScheduler.Count < _tuning.MaxZombies && civs.Count > 0)
+            if (localOutbreak <= 0.01f && _turnScheduler.Count > 0 && _zombies.Count == 0)
+                _turnScheduler = new TurnScheduler();
+
+            if (frac > 0f && _zombies.Count + _turnScheduler.Count < localCap && civs.Count > 0)
             {
                 var owed = CollapseBudget.Owed(Math.Max(12, civs.Count * 2), frac, 1f, _simHours / 24f, _collapsesToday);
                 if (owed > 0 && (_fixedTick % 12 == 0))
@@ -370,7 +382,7 @@ namespace ZomberaOrchHub.WorldSim
 
             _dueTurns.Clear();
             var risen = _turnScheduler.CollectDue(simSec, _dueTurns);
-            for (var i = 0; i < risen && _zombies.Count < _tuning.MaxZombies; i++)
+            for (var i = 0; i < risen && _zombies.Count < localCap; i++)
             {
                 var turn = _dueTurns[i];
                 _zombies.Add(new ActiveZombie { Id = _nextZombieId++, X = turn.Position.x, Z = turn.Position.z, Yaw = turn.Yaw * Mathf.Deg2Rad, State = "rising" });
@@ -378,10 +390,12 @@ namespace ZomberaOrchHub.WorldSim
                 LogEvent("turn", $"Collapsed victim rose as Zombie #{_nextZombieId - 1}");
             }
 
-            StepZombiePursuit(dt, focusX, focusZ, simSec, civs);
+            StepZombiePursuit(dt, focusX, focusZ, simSec, civs, localOutbreak, localCap);
         }
 
-        private void StepZombiePursuit(float dt, float focusX, float focusZ, double simSec, IReadOnlyList<CrowdSimCivilian> civs)
+        private void StepZombiePursuit(
+            float dt, float focusX, float focusZ, double simSec,
+            IReadOnlyList<CrowdSimCivilian> civs, float localOutbreak, int localCap)
         {
             var threat2 = _tuning.ZombieThreatRadius * _tuning.ZombieThreatRadius;
             var bite2 = _tuning.ZombieBiteRadius * _tuning.ZombieBiteRadius;
@@ -390,41 +404,19 @@ namespace ZomberaOrchHub.WorldSim
                 var z = _zombies[i];
                 if ((z.X - focusX) * (z.X - focusX) + (z.Z - focusZ) * (z.Z - focusZ) > 260f * 260f) { _zombies.RemoveAt(i); continue; }
 
-                float bestD2 = 42f * 42f; float tx = z.X, tz = z.Z; int targetCivId = -1; bool hasTarget = false;
-                for (var c = 0; c < civs.Count; c++)
-                {
-                    var cv = civs[c];
-                    var d2 = (cv.Position.x - z.X) * (cv.Position.x - z.X) + (cv.Position.z - z.Z) * (cv.Position.z - z.Z);
-                    if (d2 <= threat2 && !cv.IsFleeing) _crowd.SetFleeing(cv.Id, true);
-                    if (d2 < bestD2) { bestD2 = d2; tx = cv.Position.x; tz = cv.Position.z; targetCivId = cv.Id; hasTarget = true; }
-                }
-                if (_focusMode == "player")
-                {
-                    var pd2 = (_playerX - z.X) * (_playerX - z.X) + (_playerZ - z.Z) * (_playerZ - z.Z);
-                    if (pd2 < bestD2) { bestD2 = pd2; tx = _playerX; tz = _playerZ; targetCivId = -1; hasTarget = true; }
-                }
+                var hasTarget = TryAcquireZombieTarget(z, civs, threat2, out var tx, out var tz, out var targetCivId, out var bestD2);
+                ComputeZombieSeparation(i, out var sepVx, out var sepVz);
+                StepSmoothZombieMotion(z, hasTarget, tx, tz, sepVx, sepVz, dt);
 
-                if (hasTarget)
+                if (hasTarget && localOutbreak > 0.01f && targetCivId >= 0 && bestD2 <= bite2 && _zombies.Count + _turnScheduler.Count < localCap)
                 {
-                    var dx = tx - z.X; var dz = tz - z.Z; var d = MathF.Sqrt(dx * dx + dz * dz);
-                    if (d > 0.6f) { z.Yaw = MathF.Atan2(dx, dz); z.Speed = _tuning.ZombieChaseSpeed; z.X += (dx / d) * z.Speed * dt; z.Z += (dz / d) * z.Speed * dt; }
-                    z.State = "chasing";
-                    if (targetCivId >= 0 && bestD2 <= bite2 && _zombies.Count + _turnScheduler.Count < _tuning.MaxZombies)
-                    {
-                        var uid = "bite-" + targetCivId;
-                        var delay = TurnRules.DelaySeconds(uid, _scene.Seed, _tuning.TurnDelayMinSeconds, _tuning.TurnDelayMaxSeconds);
-                        if (_turnScheduler.Schedule(new PendingTurn(uid, simSec + delay, new Zombera.Sim.SimVec3(tx, 0f, tz), 0f, "civilian", -1)))
-                            LogEvent("bite", $"Zombie #{z.Id} bit Civilian #{targetCivId} (turns in {delay:F1}s)");
-                    }
-                }
-                else
-                {
-                    z.WanderAngle += ((float)_rng.NextDouble() - 0.5f) * 1.4f * dt;
-                    z.Yaw = z.WanderAngle; z.Speed = 0.85f;
-                    z.X += MathF.Sin(z.Yaw) * z.Speed * dt; z.Z += MathF.Cos(z.Yaw) * z.Speed * dt;
-                    z.State = "wandering";
+                    var uid = "bite-" + targetCivId;
+                    var delay = TurnRules.DelaySeconds(uid, _scene.Seed, _tuning.TurnDelayMinSeconds, _tuning.TurnDelayMaxSeconds);
+                    if (_turnScheduler.Schedule(new PendingTurn(uid, simSec + delay, new Zombera.Sim.SimVec3(tx, 0f, tz), 0f, "civilian", -1)))
+                        LogEvent("bite", $"Zombie #{z.Id} bit Civilian #{targetCivId} (turns in {delay:F1}s)");
                 }
             }
+            ResolveZombieOverlapPass();
         }
     }
 }

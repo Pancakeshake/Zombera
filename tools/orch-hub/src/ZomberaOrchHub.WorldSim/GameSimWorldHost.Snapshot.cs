@@ -5,6 +5,7 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 using Zombera.Systems;
+using Zombera.World.Crowd;
 using Zombera.World.Population;
 
 namespace ZomberaOrchHub.WorldSim
@@ -251,6 +252,165 @@ namespace ZomberaOrchHub.WorldSim
             };
             AppendPlaytestSystemStatuses(list);
             return list;
+        }
+
+        private void ResolveOutbreakEpicenter(out float ex, out float ez)
+        {
+            ex = 0f; ez = 0f;
+            if (_scene?.Cities != null && _scene.Cities.Count > 0)
+            {
+                var best = _scene.Cities[0];
+                for (var i = 1; i < _scene.Cities.Count; i++)
+                    if (_scene.Cities[i].ResidentCount > best.ResidentCount) best = _scene.Cities[i];
+                ex = best.Settlement.CenterX; ez = best.Settlement.CenterZ;
+                return;
+            }
+            if (_scene?.Buildings == null || _scene.Buildings.Count == 0) return;
+            double sx = 0, sz = 0;
+            for (var i = 0; i < _scene.Buildings.Count; i++) { sx += _scene.Buildings[i].X; sz += _scene.Buildings[i].Z; }
+            ex = (float)(sx / _scene.Buildings.Count); ez = (float)(sz / _scene.Buildings.Count);
+        }
+
+        private float ComputeLocalOutbreakIntensity(float fx, float fz)
+        {
+            if (_outbreak <= 0.01f) return 0f;
+            var phase = ResolveOutbreakPhase(_outbreak);
+            if (phase == OutbreakPhase.Escalating || phase == OutbreakPhase.Saturated) return _outbreak;
+            // STAGE I / Incipient: Day 1 pre-outbreak towns stay peaceful; distant towns (>800m from Ground Zero) have 0 ambient zombies.
+            if (_dayNumber <= 1 && _outbreak < 0.25f) return 0f;
+            var dx = fx - _epicenterX; var dz = fz - _epicenterZ;
+            return dx * dx + dz * dz <= 800f * 800f ? _outbreak : 0f;
+        }
+
+        private int ResolveLocalAmbientZombieCap(float localOutbreak)
+        {
+            if (localOutbreak <= 0.01f) return 0;
+            if (ResolveOutbreakPhase(localOutbreak) == OutbreakPhase.Incipient) return Math.Min(_tuning.MaxZombies, 4);
+            return _tuning.MaxZombies;
+        }
+
+        private bool HasSpawnClearance(float x, float z, float minDist)
+        {
+            var minSq = minDist * minDist;
+            for (var i = 0; i < _zombies.Count; i++)
+            {
+                var dx = _zombies[i].X - x; var dz = _zombies[i].Z - z;
+                if (dx * dx + dz * dz < minSq) return false;
+            }
+            return true;
+        }
+
+        private bool TryAcquireZombieTarget(
+            ActiveZombie z, IReadOnlyList<CrowdSimCivilian> civs, float threat2,
+            out float tx, out float tz, out int targetCivId, out float bestD2)
+        {
+            bestD2 = 42f * 42f; tx = z.X; tz = z.Z; targetCivId = -1;
+            var found = false;
+            for (var c = 0; c < civs.Count; c++)
+            {
+                var cv = civs[c];
+                var d2 = (cv.Position.x - z.X) * (cv.Position.x - z.X) + (cv.Position.z - z.Z) * (cv.Position.z - z.Z);
+                if (d2 <= threat2 && !cv.IsFleeing) _crowd.SetFleeing(cv.Id, true);
+                if (d2 < bestD2) { bestD2 = d2; tx = cv.Position.x; tz = cv.Position.z; targetCivId = cv.Id; found = true; }
+            }
+            if (_focusMode == "player")
+            {
+                var pd2 = (_playerX - z.X) * (_playerX - z.X) + (_playerZ - z.Z) * (_playerZ - z.Z);
+                if (pd2 < bestD2) { bestD2 = pd2; tx = _playerX; tz = _playerZ; targetCivId = -1; found = true; }
+            }
+            return found;
+        }
+
+        private void ComputeZombieSeparation(int selfIdx, out float sepVx, out float sepVz)
+        {
+            const float minSep = 1.05f, minSepSq = minSep * minSep, maxPush = 2.6f;
+            sepVx = 0f; sepVz = 0f;
+            var z = _zombies[selfIdx];
+            for (var j = 0; j < _zombies.Count; j++)
+            {
+                if (j == selfIdx) continue;
+                var o = _zombies[j];
+                var dx = z.X - o.X; var dz = z.Z - o.Z;
+                if (MathF.Abs(dx) >= minSep || MathF.Abs(dz) >= minSep) continue;
+                var d2 = dx * dx + dz * dz;
+                if (d2 >= minSepSq) continue;
+                float nx, nz, dist;
+                if (d2 < 1e-5f) { var ang = (z.Id * 2.39996f) + j * 0.7f; nx = MathF.Cos(ang); nz = MathF.Sin(ang); dist = 0.05f; }
+                else { dist = MathF.Sqrt(d2); nx = dx / dist; nz = dz / dist; }
+                var push = ((minSep - dist) / minSep) * 2.4f;
+                sepVx += nx * push; sepVz += nz * push;
+            }
+            var mag2 = sepVx * sepVx + sepVz * sepVz;
+            if (mag2 > maxPush * maxPush) { var inv = maxPush / MathF.Sqrt(mag2); sepVx *= inv; sepVz *= inv; }
+        }
+
+        private void StepSmoothZombieMotion(ActiveZombie z, bool hasTarget, float tx, float tz, float sepVx, float sepVz, float dt)
+        {
+            float desVx = 0f, desVz = 0f;
+            var maxSpd = hasTarget ? _tuning.ZombieChaseSpeed : 0.85f;
+            if (hasTarget)
+            {
+                // Spread pack around a 1.15 m surround ring instead of collapsing onto a single point.
+                var rawDx = tx - z.X; var rawDz = tz - z.Z;
+                var rawD = MathF.Sqrt(rawDx * rawDx + rawDz * rawDz);
+                var ring = rawD < 5.5f ? 1.15f : 0f;
+                var slotAng = z.Id * 2.399963f;
+                var dx = (tx + MathF.Cos(slotAng) * ring) - z.X;
+                var dz = (tz + MathF.Sin(slotAng) * ring) - z.Z;
+                var d = MathF.Sqrt(dx * dx + dz * dz);
+                if (d > 0.35f) { var spd = maxSpd * Math.Clamp((d - 0.25f) * 1.2f, 0.25f, 1f); desVx = (dx / d) * spd; desVz = (dz / d) * spd; }
+                z.State = "chasing";
+            }
+            else
+            {
+                z.WanderAngle += ((float)_rng.NextDouble() - 0.5f) * 1.1f * dt;
+                desVx = MathF.Sin(z.WanderAngle) * 0.85f; desVz = MathF.Cos(z.WanderAngle) * 0.85f;
+                z.State = "wandering";
+            }
+
+            desVx += sepVx; desVz += sepVz;
+            var cap = maxSpd * 1.15f;
+            var desSq = desVx * desVx + desVz * desVz;
+            if (desSq > cap * cap) { var inv = cap / MathF.Sqrt(desSq); desVx *= inv; desVz *= inv; }
+
+            var blend = 1f - MathF.Exp(-7.5f * Math.Clamp(dt, 0.005f, 0.2f));
+            z.Vx += (desVx - z.Vx) * blend; z.Vz += (desVz - z.Vz) * blend;
+            z.X += z.Vx * dt; z.Z += z.Vz * dt;
+            z.Speed = MathF.Sqrt(z.Vx * z.Vx + z.Vz * z.Vz);
+            if (z.Speed > 0.15f)
+            {
+                var targetYaw = MathF.Atan2(z.Vx, z.Vz);
+                var delta = WrapAngleRad(targetYaw - z.Yaw);
+                var maxTurn = 5.5f * dt;
+                z.Yaw = WrapAngleRad(z.Yaw + Math.Clamp(delta, -maxTurn, maxTurn));
+            }
+        }
+
+        private void ResolveZombieOverlapPass()
+        {
+            const float hardSep = 0.78f, hardSepSq = hardSep * hardSep;
+            for (var i = 0; i < _zombies.Count; i++)
+                for (var j = i + 1; j < _zombies.Count; j++)
+                {
+                    var a = _zombies[i]; var b = _zombies[j];
+                    var dx = b.X - a.X; var dz = b.Z - a.Z;
+                    if (MathF.Abs(dx) >= hardSep || MathF.Abs(dz) >= hardSep) continue;
+                    var d2 = dx * dx + dz * dz;
+                    if (d2 >= hardSepSq) continue;
+                    float nx, nz, dist;
+                    if (d2 < 1e-5f) { var ang = (a.Id + j) * 2.39996f; nx = MathF.Cos(ang); nz = MathF.Sin(ang); dist = 0.02f; }
+                    else { dist = MathF.Sqrt(d2); nx = dx / dist; nz = dz / dist; }
+                    var halfPush = MathF.Min(0.16f, (hardSep - dist) * 0.5f);
+                    a.X -= nx * halfPush; a.Z -= nz * halfPush;
+                    b.X += nx * halfPush; b.Z += nz * halfPush;
+                }
+        }
+
+        private static float WrapAngleRad(float a)
+        {
+            while (a > MathF.PI) a -= MathF.PI * 2f;
+            while (a < -MathF.PI) a += MathF.PI * 2f;
+            return a;
         }
 
         private static OutbreakPhase ResolveOutbreakPhase(float p) =>
