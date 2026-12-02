@@ -21,6 +21,8 @@ namespace Zombera.GodotSpike
         private const float CellSizeM = 48f, DoorSwingSpeedRad = 7.5f, CutawayBlendSpeed = 6.5f;
         private const float OpenDoorAngleRad = -Mathf.Pi * 0.5f, CutawaySwitchDebounceSec = 0.18f;
         private const float ProximityRefreshIntervalSec = 0.25f, ProximityMoveRefreshDistSq = 2.5f * 2.5f;
+        private const float OpenDoorwayHalfGapM = 0.72f; // >= 1.44 m walkable pass-through through any open door
+        private const float InteriorSpawnWallClearM = 1.8f; // keep the bedroom spawn this far clear of exterior walls
 
         private readonly Dictionary<long, List<int>> _spatialGrid = new(2048);
         private readonly Dictionary<int, EnterableBuildingProxy> _activeByIdx = new(16);
@@ -30,6 +32,7 @@ namespace Zombera.GodotSpike
         private readonly List<(int Idx, float DistSq)> _candidateBuf = new(48);
         private readonly List<int> _evictBuf = new(16);
         private readonly List<WallCollisionSegment> _wallSegScratch = new(64);
+        private readonly List<WallCollisionSegment> _passGapScratch = new(16);
         private readonly GodotEnterableBuildingVisuals _visuals = new();
 
         private ZomberaMain _host;
@@ -171,7 +174,9 @@ namespace Zombera.GodotSpike
                 float rdx = bx - px, rdz = bz - pz;
                 if (rdx * rdx + rdz * rdz > reach * reach) continue;
 
+                var firstSeg = outWalls.Count;
                 BuildingWallSegmentBuilder.AppendExteriorWallsForBuilding(b, proxy, outWalls);
+                if (hasProxy) WidenOpenDoorways(proxy, firstSeg, outWalls);
                 var innerReach = MathF.Max(w, d) * 0.65f + 3.0f;
                 if (dresser != null && ((hasProxy && proxy.RoofCutawayActive) || rdx * rdx + rdz * rdz <= innerReach * innerReach))
                     dresser.AppendInteriorPartitionWalls(b, outWalls, hasBounds ? kb : null);
