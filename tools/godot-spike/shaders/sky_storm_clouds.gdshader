@@ -58,6 +58,12 @@ void sky() {
 	// Diagonal storm front: darkens one side, drives silver breaks on the other.
 	float front = 0.5 + 0.5 * (EYEDIR.x * 0.7 + EYEDIR.z * 0.3);
 
+	// Sun/moon sits opposite the light travel vector; drives golden-hour warmth, Mie silver lining, Rayleigh.
+	vec3 sun_dir = -LIGHT0_DIRECTION;
+	float sun_cos = max(dot(EYEDIR, sun_dir), 0.0);
+	float golden = smoothstep(0.32, 0.015, sun_dir.y); // warm low-sun golden hour
+	float mie = pow(sun_cos, 7.0);                     // forward Mie silver lining
+
 	// Heavy thunderhead belly deck, punchy silver break shafts, and broad overhead billows.
 	float belly = smoothstep(coverage, coverage + 0.30, low) * (0.5 + 0.5 * front);
 	float breaks = smoothstep(0.56, 0.92, high) * front;
@@ -73,6 +79,11 @@ void sky() {
 	vec3 col = mix(sky_grad, cloud, deck);
 	col = mix(col, cloud_edge, breaks * vis * 0.55);
 
+	// Golden-hour warms sunward cloud bases; Mie silvers the sunward edges; Rayleigh deepens the anti-sun zenith to blue.
+	col = mix(col, col * vec3(1.35, 1.05, 0.72), golden * deck * (0.4 + 0.6 * sun_cos));
+	col += vec3(1.0, 0.92, 0.78) * mie * (breaks + billow * 0.4) * vis * 0.6;
+	col = mix(col, col * vec3(0.86, 0.94, 1.12), (1.0 - sun_cos) * smoothstep(0.1, 0.6, up) * 0.25 * (1.0 - deck));
+
 	// Rain-curtain virga hanging below the densest thunderheads on the -x side.
 	float virga_side = smoothstep(0.0, -0.45, EYEDIR.x);
 	float virga = smoothstep(0.06, 0.0, up) * virga_side * smoothstep(0.55, 0.85, low);
@@ -86,5 +97,14 @@ void sky() {
 	// with a noise-modulated falloff: no straight bright stripe, no dark horizon seam. up=0 -> horizon_color.
 	float horizon_fall = smoothstep(0.0, 0.22 + 0.12 * low, up);
 	col = mix(horizon_color, col, horizon_fall);
+
+	// Night: crisp starfield in cloud breaks + soft moon halo (LIGHT0_DIRECTION.y < 0).
+	float night = smoothstep(0.02, -0.12, LIGHT0_DIRECTION.y);
+	if (night > 0.001) {
+		vec2 sgrid = EYEDIR.xz / (up + 0.03);
+		float star = smoothstep(0.986, 1.0, hash(floor(sgrid * 95.0)));
+		float moon = pow(sun_cos, 260.0) + pow(sun_cos, 6.0) * 0.07;
+		col += (vec3(0.80, 0.86, 1.0) * star * vis * (1.0 - deck) + vec3(0.72, 0.76, 0.88) * moon) * night;
+	}
 	COLOR = col;
 }

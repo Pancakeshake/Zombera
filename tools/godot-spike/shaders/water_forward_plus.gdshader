@@ -52,6 +52,10 @@ void fragment() {
 	// Rain dimples + flow-aligned river ripple perturb the crest normal.
 	float r = rain * (noise2(wp * 6.0 + t * 3.0) - 0.5) * 0.35;
 	vec3 n_world = normalize(vec3((-(hx - h) * 1.6 + r) * distFade, 1.0, (-(hz - h) * 1.6 + r) * distFade));
+	// Dual-direction wind capillary ripple: two fine cross-scrolls add micro crest chop to the normal.
+	vec2 cap = vec2(noise2(wp * 9.0 + vec2(t * 1.1, 0.0)) - 0.5, noise2(wp * 11.0 + vec2(0.0, -t * 0.9)) - 0.5);
+	n_world.xz += cap * 0.12 * distFade;
+	n_world = normalize(n_world);
 	NORMAL = normalize((VIEW_MATRIX * vec4(n_world, 0.0)).xyz);
 	// Screen-depth thickness drives shoreline foam and absorption falloff.
 	float depth_raw = texture(depth_tex, SCREEN_UV).r;
@@ -62,6 +66,9 @@ void fragment() {
 	float deep = clamp(thickness / depth_fade, 0.0, 1.0);
 	vec3 col = mix(shallow_color, mid_color, smoothstep(0.0, 0.35, deep));
 	col = mix(col, deep_color, smoothstep(0.35, 1.0, deep));
+	// Optical clarity gradient: sandy-teal bank shelf -> slate-emerald deep column.
+	col = mix(vec3(0.34, 0.46, 0.40), col, smoothstep(0.0, 0.10, deep));
+	col = mix(col, col * vec3(0.90, 1.06, 1.0), deep * 0.30);
 	// Subsurface scattering: wave crests glow back the shallow tint.
 	float crest = smoothstep(0.55, 1.1, h);
 	col += shallow_color * crest * 0.35;
@@ -82,8 +89,8 @@ void fragment() {
 	float foam = clamp(shore_foam + crest_foam + rain * 0.25, 0.0, 1.0);
 	col = mix(col, foam_color, foam);
 	ALBEDO = col;
-	ROUGHNESS = clamp(mix(0.14, 0.4, rain) - fres * 0.1, 0.04, 0.9);
+	ROUGHNESS = clamp(mix(0.14, 0.4, rain) - fres * 0.1 - sparkle * 0.6 * distFade, 0.02, 0.9);
 	METALLIC = 0.0;
-	SPECULAR = 0.3 + fres * 0.5;
+	SPECULAR = clamp(0.3 + fres * 0.5 + sparkle * 0.7 * distFade, 0.0, 1.0);
 	ALPHA = clamp(mix(0.5, 0.95, deep) + foam * 0.4 + fres * 0.2, 0.0, 1.0);
 }

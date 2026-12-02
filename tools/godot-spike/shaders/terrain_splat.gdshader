@@ -115,6 +115,10 @@ void fragment() {
 		float sand_mask = clamp(max(shore * (0.75 + 0.35 * mid), 1.0 - smoothstep(-1.5, 2.5, v_world_pos.y)), 0.0, 1.0);
 		// Grass: lush meadow in sheltered low-frequency pockets, dry golden pasture on exposed ones, earthy verge on slope.
 		vec3 grass = mix(grass_color_a, grass_color_b, macro);
+		// Broad countryside patchwork (~30-120 m): clover-green flushes and rich-loam drift across open hillsides.
+		float patch = fbm_tile(u * 3.0 + 11.0, vec2(3.0));
+		grass = mix(grass, grass_lush * 1.08, smoothstep(0.58, 0.90, patch) * 0.35);
+		grass = mix(grass, mix(grass, dirt_color, 0.4), smoothstep(0.42, 0.10, patch) * 0.30);
 		grass = mix(grass, grass_lush, smoothstep(0.55, 0.86, biome) * 0.85);
 		grass = mix(grass, grass_lush, smoothstep(0.12, 0.6, shore) * 0.25); // moist lush verge near the waterline
 		grass = mix(grass, grass_dry, smoothstep(0.52, 0.16, biome) * 0.70);
@@ -126,6 +130,10 @@ void fragment() {
 		float bands = triplanar_rock(mod(v_world_pos, 256.0), v_world_norm, 3.0);
 		vec3 rock = rock_color * (0.60 + 0.55 * strata + 0.20 * bands * bands);
 		col = mix(col, rock, rock_mask);
+		// Crisp scree/talus gravel apron on the grass->cliff transition (slope 0.34..0.68).
+		float scree = smoothstep(0.34, 0.50, slope) * (1.0 - smoothstep(0.58, 0.68, slope)) * (1.0 - rock_mask * 0.5);
+		vec3 gravel = mix(dirt_color, rock_color, 0.5) * (0.7 + 0.5 * mid + 0.2 * micro);
+		col = mix(col, gravel, scree * 0.6);
 		// High-altitude alpine crag strata & treeline mottling strictly above town plateau (y > 185 m, source_color linear).
 		float alpine = smoothstep(185.0, 320.0, v_world_pos.y);
 		vec3 treeline = alpine_treeline * (0.72 + 0.50 * biome);
@@ -142,7 +150,7 @@ void fragment() {
 		float wet = max(wetness * 0.65, wet_sand * 0.45);
 		// Rain puddles collect in flat low-frequency hollows.
 		float hollow = smoothstep(0.52, 0.62, fbm_tile(u * 12.0 + 7.0, vec2(12.0))) * (1.0 - smoothstep(0.015, 0.05, slope));
-		float puddle = wetness * hollow * (1.0 - rock_mask);
+		float puddle = smoothstep(0.35, 0.55, wetness) * hollow * (1.0 - rock_mask);
 		col *= mix(1.0, 0.62, wet);
 		col = mix(col, col * 0.45 + vec3(0.02, 0.025, 0.03), puddle);
 		ALBEDO = col;
