@@ -225,9 +225,12 @@ namespace Zombera.GodotSpike
             if (_host == null || _reticle == null) return;
             var pt = _host.Subsystems?.GameplaySystem as GodotPlaytestController;
             var rts = _host.CameraController?.ControlMode == GodotCameraControlMode.RtsTactical;
-            var hidden = rts || _host.IsQaHudHidden || !_host.IsHudVisible || pt?.IsMenuActive == true
+            var hardHidden = _host.IsQaHudHidden || !_host.IsHudVisible || pt?.IsMenuActive == true
                 || (pt?.CrimsonUi != null && pt.CrimsonUi.ActivePanelIndex >= 0);
-            _reticle.Visible = !hidden;
+            // RTS only hides the crosshair + ammo tag; the lower-center reload bar must still render
+            // (Probe 07 unlocks the close-up camera with Mode='rts', which used to hide the whole reticle).
+            _reticle.HideCrosshair = rts;
+            _reticle.Visible = !hardHidden && (!rts || _reticle.IsReloading);
         }
 
         private void TickMuzzleFlash(float dt)
@@ -386,6 +389,7 @@ namespace Zombera.GodotSpike
 
         public bool IsReloading => _isReloading;
         public float ReloadProgress01 => _reloadProgress01;
+        public bool HideCrosshair { get; set; }
 
         public BallisticsReticleOverlay() { Name = "BallisticsAimReticle"; MouseFilter = MouseFilterEnum.Ignore; SetAnchorsPreset(LayoutPreset.FullRect); }
 
@@ -411,6 +415,12 @@ namespace Zombera.GodotSpike
             var c = GetViewportRect().Size * 0.5f;
             var isMeleeMode = _magCap <= 0 || _magRounds < 0 || string.Equals(_weaponTag, "MELEE", StringComparison.OrdinalIgnoreCase);
             var gap = isMeleeMode ? 7f : Math.Clamp(6f + _coneDeg * 4.8f, 6f, 54f);
+            // RTS/close-up: suppress crosshair + ammo tag, but still render the crimson reload arc + bar.
+            if (HideCrosshair)
+            {
+                if (!isMeleeMode && _isReloading) DrawCrimsonReloadArcAndBar(c, gap);
+                return;
+            }
             var arm = isMeleeMode ? 6f : 9f;
             var stroke = !isMeleeMode && (_isJammed || _dryFlash) ? CT.CrimsonBright : CT.Bone;
             DrawLine(c + new Vector2(-gap - arm, 0f), c + new Vector2(-gap, 0f), stroke, 1.8f, true);

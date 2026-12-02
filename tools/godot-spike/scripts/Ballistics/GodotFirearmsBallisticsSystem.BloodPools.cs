@@ -21,11 +21,13 @@ namespace Zombera.GodotSpike
         private const float BloodPoolLifeSec = 45.0f;
         private const float CorpseLifeSec = 18.0f;
 
-        private static readonly Color ColBloodFresh = new(0.62f, 0.045f, 0.055f, 0.94f);
-        private static readonly Color ColBloodCoag = new(0.30f, 0.020f, 0.028f, 0.92f);
+        private static readonly Color ColBloodFresh = new(0.34f, 0.020f, 0.024f, 0.84f);
+        private static readonly Color ColBloodCoag = new(0.24f, 0.015f, 0.018f, 0.80f);   // rich dark coagulated arterial blood
+        private static readonly Color ColBloodRing = new(0.22f, 0.014f, 0.016f, 0.42f);   // softer translucent feathered outer ring
         private static readonly Color ColBloodSpray = new(0.72f, 0.055f, 0.065f, 0.96f);
-        private static readonly Color ColCorpseCloth = new(0.11f, 0.10f, 0.11f, 1.0f);
-        private static readonly Color ColCorpseSkin = new(0.64f, 0.58f, 0.52f, 1.0f);
+        private static readonly Color ColCorpseJacket = new(0.12f, 0.13f, 0.10f, 1.0f);   // tattered charcoal-olive jacket torso
+        private static readonly Color ColCorpseJeans = new(0.20f, 0.26f, 0.38f, 1.0f);    // slate-blue jeans legs
+        private static readonly Color ColCorpseSkin = new(0.62f, 0.64f, 0.56f, 1.0f);     // pale zombie head & bare arms
 
         private struct GroundBloodPool { public bool Active; public Vector3 Pos; public float StartR, TargetR, ExpandSec, Age, Yaw; }
         private struct BloodSprayDrop { public bool Active; public Vector3 Pos, Vel; public float GroundY, Radius, Age; }
@@ -49,7 +51,7 @@ namespace Zombera.GodotSpike
         {
             if (_juiceRoot == null) return;
             _bloodPoolMm = BuildJuicePool(
-                "BallisticsBloodPools", MaxBloodPools,
+                "BallisticsBloodPools", MaxBloodPools * 2,
                 new CylinderMesh { TopRadius = 0.5f, BottomRadius = 0.54f, Height = 0.022f, RadialSegments = 16 },
                 unshaded: false, alpha: true, metallic: 0.08f, rough: 0.16f);
             _bloodSprayMm = BuildJuicePool(
@@ -178,7 +180,7 @@ namespace Zombera.GodotSpike
             var surfaceY = SampleWalkableGroundY(feetPos.X, feetPos.Z);
             var fwdXZ = new Vector2(dirNorm.X, dirNorm.Z);
             var yaw = fwdXZ.LengthSquared() > 1e-5f ? MathF.Atan2(dirNorm.X, dirNorm.Z) : NextJuiceFloat() * Mathf.Tau;
-            _corpses[slot] = new FallenCorpse { Active = true, Pos = new Vector3(feetPos.X, surfaceY + 0.09f, feetPos.Z), Yaw = yaw, Age = 0f };
+            _corpses[slot] = new FallenCorpse { Active = true, Pos = new Vector3(feetPos.X, surfaceY + 0.08f, feetPos.Z), Yaw = yaw, Age = 0f };
         }
 
         private void TickCorpses(float dt)
@@ -201,12 +203,12 @@ namespace Zombera.GodotSpike
         {
             var fwd = new Vector3(MathF.Sin(c.Yaw), 0f, MathF.Cos(c.Yaw));
             var side = fwd.Cross(Vector3.Up).Normalized();
-            vis = WriteCorpsePart(vis, c.Pos, fwd, 1.5f, 1.1f, ColCorpseCloth);                                  // torso
-            vis = WriteCorpsePart(vis, c.Pos + fwd * 0.42f, fwd, 1.1f, 0.5f, ColCorpseSkin);                     // head
-            vis = WriteCorpsePart(vis, c.Pos + fwd * 0.12f + side * 0.24f, fwd * 0.35f + side, 0.55f, 1.1f, ColCorpseCloth);   // left arm
-            vis = WriteCorpsePart(vis, c.Pos + fwd * 0.12f - side * 0.24f, fwd * 0.35f - side, 0.55f, 1.1f, ColCorpseCloth);   // right arm
-            vis = WriteCorpsePart(vis, c.Pos - fwd * 0.42f + side * 0.13f, -fwd + side * 0.3f, 0.7f, 1.2f, ColCorpseCloth);     // left leg
-            vis = WriteCorpsePart(vis, c.Pos - fwd * 0.42f - side * 0.13f, -fwd - side * 0.3f, 0.7f, 1.2f, ColCorpseCloth);     // right leg
+            vis = WriteCorpsePart(vis, c.Pos, fwd, 1.5f, 1.1f, ColCorpseJacket);                                 // tattered charcoal-olive jacket torso
+            vis = WriteCorpsePart(vis, c.Pos + fwd * 0.42f, fwd, 1.1f, 0.5f, ColCorpseSkin);                     // pale zombie head
+            vis = WriteCorpsePart(vis, c.Pos + fwd * 0.12f + side * 0.24f, fwd * 0.35f + side, 0.55f, 1.1f, ColCorpseSkin);    // pale outstretched left arm
+            vis = WriteCorpsePart(vis, c.Pos + fwd * 0.12f - side * 0.24f, fwd * 0.35f - side, 0.55f, 1.1f, ColCorpseSkin);    // pale outstretched right arm
+            vis = WriteCorpsePart(vis, c.Pos - fwd * 0.42f + side * 0.13f, -fwd + side * 0.3f, 0.7f, 1.2f, ColCorpseJeans);     // slate-blue jeans left leg
+            vis = WriteCorpsePart(vis, c.Pos - fwd * 0.42f - side * 0.13f, -fwd - side * 0.3f, 0.7f, 1.2f, ColCorpseJeans);     // slate-blue jeans right leg
             return vis;
         }
 
@@ -235,7 +237,7 @@ namespace Zombera.GodotSpike
 
         private void TickBloodPools(float dt)
         {
-            var vis = 0;
+            var vis = 0; var pools = 0;
             for (var i = 0; i < MaxBloodPools; i++)
             {
                 if (!_bloodPools[i].Active) continue;
@@ -246,11 +248,16 @@ namespace Zombera.GodotSpike
                 var eased = 1f - (1f - t) * (1f - t);
                 var rad = Mathf.Lerp(p.StartR, p.TargetR, eased);
                 var col = ColBloodFresh.Lerp(ColBloodCoag, Math.Clamp(p.Age / 6.0f, 0f, 1f));
+                // Feathered translucent outer ring (slightly lower, wider) so asphalt grain & lane markings read through the edge.
+                var ringBasis = new Basis(Vector3.Up, p.Yaw) * Basis.FromScale(new Vector3(rad * 2.36f, 1f, rad * 2.18f));
+                _bloodPoolMm.SetInstanceTransform(vis, new Transform3D(ringBasis, new Vector3(p.Pos.X, p.Pos.Y - 0.004f, p.Pos.Z)));
+                _bloodPoolMm.SetInstanceColor(vis++, ColBloodRing.SrgbToLinear());
                 var basis = new Basis(Vector3.Up, p.Yaw) * Basis.FromScale(new Vector3(rad * 2f, 1f, rad * 1.85f));
                 _bloodPoolMm.SetInstanceTransform(vis, new Transform3D(basis, p.Pos));
                 _bloodPoolMm.SetInstanceColor(vis++, col.SrgbToLinear());
+                pools++;
             }
-            ActiveBloodPoolCount = vis;
+            ActiveBloodPoolCount = pools;
             _bloodPoolMm.VisibleInstanceCount = vis;
         }
 
@@ -288,5 +295,8 @@ namespace Zombera.GodotSpike
         }
 
         private void ResetBloodJuiceRefs() { _bloodPoolMm = null; _bloodSprayMm = null; _corpseMm = null; }
+
+        // Lane W6-A1: clear Probe 08's corpse/blood pools during POST /qa/reset-outbreak before Probes 09 & 11.
+        public void ClearCorpseAndBloodPools() => ClearBloodJuice();
     }
 }

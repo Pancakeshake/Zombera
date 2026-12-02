@@ -341,8 +341,9 @@ namespace Zombera.GodotSpike
             var sum = res.Summary ?? "";
             if (_hasLiveShotResult)
             {
-                if (!isMelee) _combatFeedback.SpawnBulletTracer(_liveShotMuzzlePos, _liveShotImpactPos, _liveShotHitEnemy);
-                else _combatFeedback.SpawnImpactPuff(_liveShotImpactPos, _liveShotHitEnemy);
+                // Ranged muzzle flash + thin tracer are owned by GodotFirearmsBallisticsSystem at the live Glock barrel; the old
+                // eye-height CombatFeedback orb/beam duplicated it (Probe 07). Keep only the melee impact puff here.
+                if (isMelee) _combatFeedback.SpawnImpactPuff(_liveShotImpactPos, _liveShotHitEnemy);
                 if (!_liveShotHitEnemy) return;
                 if (sum.Contains("block", StringComparison.OrdinalIgnoreCase)) { _combatFeedback.SpawnDefense(_liveShotHitEnemyHeadPos, blocked: true); return; }
                 var liveCrit = isMelee || (_combatFeedback.TotalPopupsSpawned % 2 == 1);
