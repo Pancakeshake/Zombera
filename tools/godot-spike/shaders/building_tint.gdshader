@@ -155,6 +155,16 @@ void fragment() {
 		float rib = abs(fract(rmod.x * 1.4) - 0.5) * 2.0; // triangular corrugation profile across the slope
 		rough = mix(rough, clamp(rough + (rib - 0.5) * 0.22, 0.2, 1.0), sloped_roof);
 		albedo *= 1.0 + (rib - 0.5) * 0.08 * sloped_roof; // seam highlight/shadow
+		// S1-PASS12: smooth overlapping horizontal shingle/standing-seam courses down the slope (continuous fract+smoothstep
+		// profile, zero hash blocks) — each lap edge casts a soft tonal step so roofs read as crisp tiled rows from above.
+		float course = fract(mod(v_wpos.y, 256.0) * 3.2 + rmod.x * 0.015);
+		float courseStep = smoothstep(0.0, 0.12, course) * smoothstep(1.0, 0.82, course); // lit course body, shaded lap edge
+		albedo *= 1.0 + (courseStep - 0.6) * 0.07 * sloped_roof;
+		rough = mix(rough, clamp(rough + (0.6 - courseStep) * 0.18, 0.38, 0.68), sloped_roof * 0.6);
+		// S1-PASS12: faint lichen/weathering warmth creeping up from the lower eaves (+/-0.05 albedo, warmer & rougher).
+		float eave = smoothstep(5.0, 3.6, v_localY) * sloped_roof;
+		albedo = mix(albedo, albedo * vec3(1.05, 1.03, 0.93), eave * 0.5);
+		rough = mix(rough, min(rough + 0.12, 0.68), eave * 0.6);
 		float ridge = smoothstep(0.92, 1.0, v_up);        // ridge caps near the roof crest
 		float weather = hash31(vec3(floor(rmod * 2.0), 5.0));
 		albedo *= 1.0 - ridge * weather * 0.10 * sloped_roof;

@@ -143,6 +143,10 @@ void fragment() {
 		float crown = smoothstep(0.40, 0.70, pfbm(w * vec2(0.05, 0.5) + vec2(13.0, 8.0), 128.0));
 		asph *= 1.0 + crown * 0.05;
 		r = mix(r, clamp(r - 0.10, 0.70, 0.94), tire);
+		// S1-PASS12: faint warm gravel-dust accumulation along the dusty crown/verge shoulders (dry daylight only,
+		// +/-0.03) so paved street edges read as real weathered tarmac meeting the kerb -- continuous, zero speckle.
+		float dust = crown * (1.0 - rain_wetness) * (1.0 - tire);
+		asph = mix(asph, asph * vec3(1.06, 1.02, 0.93), dust * 0.30);
 		// S1-PASS4: view-angle sunlit mineral aggregate micro-glint (<24 m) + aged patch tonal drift across long
 		// avenues. Both scaled by dryK so Storm (rain_wetness >= 0.65) stays bit-identical and dry stays matte.
 		float glintClose = smoothstep(24.0, 2.0, cdist);
