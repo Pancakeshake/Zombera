@@ -102,14 +102,25 @@ void sky() {
 	float belt = smoothstep(0.34, 0.0, up) * smoothstep(0.10, 0.70, sun_cos);
 	col = mix(col, col + vec3(0.42, 0.20, 0.06), belt * golden * 0.60);
 	col = mix(col, col * vec3(0.72, 0.80, 1.08), smoothstep(0.20, 0.75, up) * 0.22);
-	float cirrus = smoothstep(0.55, 0.95, fbm(EYEDIR.xz / (up + 0.18) * vec2(1.4, 3.0) + 4.0)) * smoothstep(0.10, 0.35, up);
-	col = mix(col, col + vec3(0.14, 0.13, 0.12), cirrus * (1.0 - coverage) * 0.50);
+	// S1-PASS11: warm golden-amber Rayleigh horizon band at sunrise/sunset easing up into deep twilight indigo zenith.
+	float rayleigh = smoothstep(0.26, 0.0, up) * smoothstep(0.0, 0.5, sun_cos) * golden;
+	col = mix(col, col * vec3(1.38, 1.02, 0.6) + vec3(0.26, 0.11, 0.03), rayleigh * (1.0 - deck) * 0.5);
+	col = mix(col, col * vec3(0.68, 0.74, 1.12), smoothstep(0.30, 0.85, up) * golden * 0.25);
+	// S1-PASS11: high cirrus veil drifting above the cumulus deck — domain-warped value noise, zero banding.
+	vec2 cir_uv = EYEDIR.xz / (up + 0.18) * vec2(1.3, 3.2) + vec2(TIME * 0.008, 4.0);
+	cir_uv += vec2(fbm(cir_uv * 0.5), fbm(cir_uv * 0.5 + 7.0)) * 0.6;
+	float cirrus = smoothstep(0.52, 0.95, fbm(cir_uv)) * smoothstep(0.10, 0.40, up);
+	col = mix(col, col + vec3(0.14, 0.13, 0.12), cirrus * (1.0 - coverage) * 0.55);
 
 	// Night: crisp starfield in cloud breaks + soft moon halo (LIGHT0_DIRECTION.y < 0).
 	float night = smoothstep(0.02, -0.12, LIGHT0_DIRECTION.y);
 	if (night > 0.001) {
 		vec2 sgrid = EYEDIR.xz / (up + 0.03);
 		float star = smoothstep(0.986, 1.0, hash(floor(sgrid * 95.0)));
+		// S1-PASS11: crisp pinpoint zenith starlight, clear skies only, gently twinkling (faded out by day/overcast).
+		float zstar = smoothstep(0.992, 1.0, hash(floor(sgrid * 150.0)));
+		float twinkle = 0.65 + 0.35 * sin(TIME * 2.3 + hash(floor(sgrid * 150.0)) * 40.0);
+		col += vec3(0.9, 0.93, 1.0) * zstar * twinkle * smoothstep(0.25, 0.7, up) * (1.0 - deck) * (1.0 - coverage) * night;
 		float moon = pow(sun_cos, 260.0) + pow(sun_cos, 6.0) * 0.07 + pow(sun_cos, 1.5) * 0.05; // crisp disc + tight halo + broad soft moon glow
 		// S1-PASS8: faint cool airglow lifts the low horizon so night reads as atmospheric depth, not flat navy.
 		vec3 airglow = vec3(0.04, 0.05, 0.09) * smoothstep(0.35, 0.0, up) * (1.0 - deck);

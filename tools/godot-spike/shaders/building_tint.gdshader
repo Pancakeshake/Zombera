@@ -120,6 +120,13 @@ void fragment() {
 		float course = sin(mod(v_wpos.y, 256.0) * 14.0); // smooth continuous timber/stucco clapboard band
 		rough = clamp(rough + closeW * course * 0.035, 0.2, 1.0);
 		albedo *= 1.0 + closeW * course * 0.035;
+		// S1-PASS11: facade sun-aspect micro-warmth -- sunlit aspects warmer ivory/ochre, shaded/north walls cooler slate (+/-3%, palette-safe).
+		vec3 aspV = normalize(vec3(v_wnorm.x, 0.0, v_wnorm.z) + vec3(0.0001, 0.0, 0.0));
+		float aspect = dot(aspV, vec3(0.6, 0.0, -0.8)) * 0.5 + 0.5;
+		albedo *= mix(vec3(0.97, 0.985, 1.02), vec3(1.03, 1.01, 0.97), aspect);
+		// S1-PASS11: fascia/gutter contact weathering -- thin grimy drip band right along the roofline eave transition.
+		float fascia = smoothstep(4.4, 5.0, v_localY) * (0.65 + 0.35 * hash31(vec3(floor(mod(v_wpos.x, 256.0) * 3.0), 7.0, 0.0)));
+		albedo *= 1.0 - fascia * 0.10;
 	}
 	// Calibrated linear-PBR commercial flat-roof finishes (float32-safe mod 256 m coordinates).
 	float flat_roof = smoothstep(0.70, 0.90, v_up) * (1.0 - glass) * (1.0 - COLOR.a) * step(0.02, v_roof_style);
