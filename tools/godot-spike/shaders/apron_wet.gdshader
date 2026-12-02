@@ -70,7 +70,7 @@ void fragment() {
 	float cdist = distance(CAMERA_POSITION_WORLD, v_wpos);
 	float close = smoothstep(38.0, 4.0, cdist);
 	float pit = pnoise(w * 40.0, 10240.0);
-	col *= 1.0 - close * smoothstep(0.78, 0.95, pit) * 0.16;
+	col *= 1.0 - close * smoothstep(0.78, 0.95, pit) * 0.05; // S1-PASS7: gentle foreground pit shading, no static speckle
 
 	// Subtle finished-concrete micro-grain (+/-4% luminance) + faint recessed expansion-joint lines on a 2 m grid,
 	// so dry plinths/sidewalks read as architectural concrete, never flat plaster (02 #4); night stays dark (08 #13).
@@ -121,14 +121,8 @@ void fragment() {
 		spec = mix(spec, mix(0.5, 0.85, puddle), storm);
 	}
 
-	// Close-range tangent-free micro-relief so foreground concrete grain reads tactile under the player.
-	float aggH = (grain + pit) * 0.5 + pnoise(w * 18.0, 4608.0) * 0.5;
-	vec3 dpx = dFdx(v_wpos);
-	vec3 dpy = dFdy(v_wpos);
-	float det = dot(dpx, cross(dpy, v_wnorm));
-	vec3 grad = abs(det) > 1e-6 ? (dFdx(aggH) * cross(dpy, v_wnorm) + dFdy(aggH) * cross(v_wnorm, dpx)) / det : vec3(0.0);
-	vec3 pn = normalize(v_wnorm - close * 0.7 * grad);
-	NORMAL = normalize((VIEW_MATRIX * vec4(pn, 0.0)).xyz);
+	// S1-PASS7: silky matte concrete — removed the dFdx/dFdy micro-relief (it ran on high-freq pnoise pits and
+	// aliased to black/white static on plinths up close). Gentle albedo grain above carries the tactile read instead.
 	ALBEDO = col;
 	EMISSION = vec3(0.0); // never emit: emission was what made wet paving glow snow-white (07 #12, 08 #13)
 	ROUGHNESS = rough;

@@ -113,9 +113,10 @@ void fragment() {
 		float lightFleck = smoothstep(0.78, 0.94, sparkle) * 0.16 * cK * (1.0 - dryK);
 		float darkPit = smoothstep(0.22, 0.06, fineGrit) * 0.14;
 		asph *= (1.0 + lightFleck - darkPit);
-		// Close-range crisp quartz sparkle + fine aggregate pit variation (dry-safe, no wet flecks).
-		asph *= 1.0 + close * smoothstep(0.85, 0.98, sparkle) * 0.18;
-		asph *= 1.0 - close * smoothstep(0.18, 0.04, fineGrit) * 0.12;
+		// S1-PASS7: close-range aggregate tonal grain kept gentle (±0.03 smooth interpolated noise2) so foreground
+		// tarmac reads silky, never salt-and-pepper sparkle. Was ±0.18/±0.12 of high-freq pnoise = pixel static.
+		asph *= 1.0 + close * smoothstep(0.85, 0.98, sparkle) * 0.03;
+		asph *= 1.0 - close * smoothstep(0.18, 0.04, fineGrit) * 0.03;
 		asph *= 0.92 + mix(0.16, 0.04, dryK) * mottle;
 		asph = mix(asph, asph * 0.76, repairPatch);
 		asph = mix(asph, asph * 0.87, oilWear * 0.55 * cK);
@@ -128,7 +129,7 @@ void fragment() {
 		// Dry/Overcast asphalt (05 #11): soft broad low-contrast roughness 0.84..0.94, matte so no specular glint
 		// blobs survive at grazing foreground range. Storm reassigns r/s in the wet branch below, so these dry
 		// values never reach rain_wetness >= 0.65 (bit-identical Storm preserved).
-		float r = clamp(0.84 + 0.10 * mottle, 0.84, 0.94);
+		float r = clamp(0.84 + 0.10 * mottle, 0.84, 0.92); // S1-PASS7: matte ceiling 0.92 (no glossy foreground flecks)
 		float s = 0.025;
 		// Burnished tire-wear tracks: anisotropic bands run with the lane, slightly darker and smoother than the
 		// surrounding grit (dry read — the wet branch below reassigns r/s so Storm stays bit-identical).
@@ -185,12 +186,7 @@ void fragment() {
 	ROUGHNESS = rough;
 	SPECULAR = spec;
 	METALLIC = metal;
-	// Close-range tangent-free micro-relief from the aggregate heightfield so foreground tarmac grain catches light.
-	float aggH = aggField * 0.6 + sparkle * 0.4;
-	vec3 dpx = dFdx(v_wpos);
-	vec3 dpy = dFdy(v_wpos);
-	float det = dot(dpx, cross(dpy, nWorld));
-	vec3 grad = abs(det) > 1e-6 ? (dFdx(aggH) * cross(dpy, nWorld) + dFdy(aggH) * cross(nWorld, dpx)) / det : vec3(0.0);
-	nWorld = normalize(nWorld - close * 0.8 * grad * isAsphalt);
+	// S1-PASS7: silky matte tarmac — removed the dFdx/dFdy aggregate-heightfield normal relief (it ran on high-freq
+	// pnoise and aliased to salt-and-pepper white/black static). Keep only the puddle-flattened normal from the wet branch.
 	NORMAL = normalize((VIEW_MATRIX * vec4(nWorld, 0.0)).xyz);
 }

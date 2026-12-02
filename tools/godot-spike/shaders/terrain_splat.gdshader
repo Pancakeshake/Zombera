@@ -195,12 +195,14 @@ void fragment() {
 		SPECULAR = mix(0.25, 0.65, max(wet, puddle));
 		// Tactile tangent-free micro-relief: perturb the shading normal from the aggregate heightfield via screen-space
 		// derivatives (no tangent/UV needed) so grass tufts, gravel grain and cliff ledges catch raking sunlight.
-		float hgt = mid * 0.55 + micro * 0.30 + strata * 0.15 + close * (blades * 0.12 + pebble * 0.10);
+		// S1-PASS7: heightfield for the derivative uses ONLY smooth continuous fbm_tile fields (mid, strata). The old
+		// high-freq noise2_tile terms (micro 320x, blades 1400x, pebble 2200x) aliased under dFdx into pixel static.
+		float hgt = mid * 0.55 + strata * 0.20;
 		vec3 dpx = dFdx(v_world_pos);
 		vec3 dpy = dFdy(v_world_pos);
 		float det = dot(dpx, cross(dpy, v_world_norm));
 		vec3 surfGrad = abs(det) > 1e-6
-			? (dFdx(hgt) * cross(dpy, v_world_norm) + dFdy(hgt) * cross(v_world_norm, dpx)) / det : vec3(0.0);
+			? clamp((dFdx(hgt) * cross(dpy, v_world_norm) + dFdy(hgt) * cross(v_world_norm, dpx)) / det, vec3(-0.08), vec3(0.08)) : vec3(0.0);
 		float bumpAmt = mix(0.6, 1.5, max(rock_mask, alpine * 0.6)) * (1.0 - puddle);
 		vec3 pn = normalize(v_world_norm - bumpAmt * surfGrad);
 		pn = normalize(mix(pn, vec3(0.0, 1.0, 0.0), puddle * 0.9));

@@ -92,18 +92,14 @@ void fragment() {
 		float wetWall = rain_wetness * smoothstep(1.5, 3.2, v_localY);
 		albedo *= 1.0 - wetWall * 0.25;
 		rough = mix(rough, max(rough - 0.12, 0.2), wetWall);
-		// S1-PASS3: close-range (<32 m) tangent-free horizontal siding/brick course micro-relief + mortar-groove
-		// roughening so walls read tactile up close; fades with distance, distant silhouette colour unchanged.
+		// S1-PASS7: close-range (<32 m) clapboard/course shading as gentle CONTINUOUS albedo+roughness micro-modulation.
+		// The old S1-PASS3 dFdx/dFdy relief ran on hash-based `micro` and produced ±extreme normal spikes = black/white
+		// TV-static zebra on walls & plinths. Replaced with a smooth sin clapboard (no hash, no derivatives, ±0.035 max).
 		float cdist = distance(CAMERA_POSITION_WORLD, v_wpos);
 		float closeW = smoothstep(32.0, 4.0, cdist);
-		float course = 0.5 * sin(mod(v_wpos.y, 256.0) * 9.0) + 0.5 * micro;
-		float groove = smoothstep(0.46, 0.5, abs(fract(mod(v_wpos.y, 256.0) * 2.0) - 0.5));
-		rough = clamp(rough + closeW * groove * 0.14, 0.2, 1.0);
-		albedo *= 1.0 - closeW * groove * 0.08;
-		float det = dot(dFdx(v_wpos), cross(dFdy(v_wpos), v_wnorm));
-		vec3 grad = abs(det) > 1e-6 ? (dFdx(course) * cross(dFdy(v_wpos), v_wnorm) + dFdy(course) * cross(v_wnorm, dFdx(v_wpos))) / det : vec3(0.0);
-		vec3 wn = normalize(v_wnorm - closeW * 0.6 * grad);
-		NORMAL = normalize((VIEW_MATRIX * vec4(wn, 0.0)).xyz);
+		float course = sin(mod(v_wpos.y, 256.0) * 14.0); // smooth continuous timber/stucco clapboard band
+		rough = clamp(rough + closeW * course * 0.035, 0.2, 1.0);
+		albedo *= 1.0 + closeW * course * 0.035;
 	}
 	// Calibrated linear-PBR commercial flat-roof finishes (float32-safe mod 256 m coordinates).
 	float flat_roof = smoothstep(0.70, 0.90, v_up) * (1.0 - glass) * (1.0 - COLOR.a) * step(0.02, v_roof_style);
