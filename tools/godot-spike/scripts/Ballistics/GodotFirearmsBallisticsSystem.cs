@@ -78,6 +78,7 @@ namespace Zombera.GodotSpike
                 _slots[i] = new WeaponSlot(FirearmBallisticsCatalog.All[i]);
             _equippedIdx = 0;
             _vfx.Initialize(host);
+            InitShotJuicePools(host);
             UpdateAimCone(false, 0f, false, FirearmStance.Upright);
         }
 
@@ -100,7 +101,13 @@ namespace Zombera.GodotSpike
         {
             var slot = _slots[_equippedIdx];
             if (slot.IsJammed) { slot.IsJammed = false; return true; }
-            return slot.Reload.TryStart(_clockSec, slot.Profile.ReloadSec);
+            var ov = _host?.LastFrame?.PlaytestOverlay;
+            if (slot.Magazine.IsFull && ov != null && ov.MagCapacity > 0 && ov.MagRounds < ov.MagCapacity)
+                slot.Magazine.TryConsumeRound();
+            var dur = Math.Clamp(slot.Profile.ReloadSec, 1.6f, 2.0f);
+            if (!slot.Reload.TryStart(_clockSec, dur)) return false;
+            NotifyReloadStarted(slot.Profile, dur);
+            return true;
         }
 
         public BallisticsFireResult FireShot(
@@ -138,8 +145,10 @@ namespace Zombera.GodotSpike
 
             var right = dirNorm.Cross(Vector3.Up);
             var ejectDir = (right.LengthSquared() > 1e-4f ? right.Normalized() : Vector3.Right) - dirNorm * 0.25f;
+            var groundY = SampleGroundY(muzzlePos.X, muzzlePos.Z);
             _vfx.TriggerMuzzleFlash(muzzlePos, p.IsSuppressed);
-            _vfx.SpawnShellCasing(muzzlePos, ejectDir, p.Caliber, SampleGroundY(muzzlePos.X, muzzlePos.Z));
+            _vfx.SpawnShellCasing(muzzlePos, ejectDir, p.Caliber, groundY);
+            SpawnShotJuice(muzzlePos, dirNorm, p.IsSuppressed, groundY);
 
             var alerted = EmitAcousticImpulse(muzzlePos, p, injectNoise);
             return new BallisticsFireResult(true, spawned, false, false, false, p.NoiseRadiusM, alerted, coneDeg);
@@ -154,6 +163,7 @@ namespace Zombera.GodotSpike
 
             var slot = _slots[_equippedIdx];
             slot.Reload.Tick(_clockSec);
+            SyncExternalReloadFromOverlay(slot, stepDt);
             slot.Bloom.Decay(stepDt, slot.Profile.BloomRecoveryDegPerSec);
 
             var player = _host?.LastFrame?.Player;
@@ -161,6 +171,7 @@ namespace Zombera.GodotSpike
             UpdateAimCone(false, moveRatio, moveRatio > 0.85f, FirearmStance.Upright);
 
             StepProjectiles(stepDt);
+            TickShotJuice(stepDt);
             PushReticleState(stepDt, slot);
         }
 
@@ -214,60 +225,18 @@ namespace Zombera.GodotSpike
             return fallbackTag;
         }
 
-        public void Dispose() => _vfx.Dispose();
-
-        public void FireVisualShot(Vector3 muzzlePos, Vector3 aimDir, float rangeM = 32f)
+        public void Dispose()
         {
-            if (_slots == null) return;
-            var p = _slots[_equippedIdx].Profile;
-            var dirNorm = aimDir.LengthSquared() > 1e-6f ? aimDir.Normalized() : Vector3.Forward;
-            var maxRange = Math.Clamp(rangeM, 2f, 64f);
-            var endPos = muzzlePos + dirNorm * maxRange;
-            if (TryResolveVisualZombieHit(muzzlePos, ref dirNorm, maxRange, out var hitPos, out var zombieId))
-            {
-                endPos = hitPos; TotalZombieHits++; LastHitDamage = p.BaseDamage; LastHitZone = HitZoneKind.Torso;
-                var lethal = (TotalZombieHits % 3) == 0;
-                _vfx.SpawnHitmarker();
-                _vfx.SpawnImpactBurst(hitPos, -dirNorm, CoverMaterialKind.None);
-                _host?.GoreSystem?.ApplyHitGore(zombieId, hitPos, dirNorm, p.BaseDamage, lethal ? GoreZone.Head : GoreZone.LeftArm, false, lethal);
-            }
-            var right = dirNorm.Cross(Vector3.Up);
-            var ejectDir = (right.LengthSquared() > 1e-4f ? right.Normalized() : Vector3.Right) - dirNorm * 0.25f;
-            _vfx.TriggerMuzzleFlash(muzzlePos, p.IsSuppressed);
-            _vfx.SpawnTracer(muzzlePos, endPos, p.IsSuppressed);
-            _vfx.SpawnShellCasing(muzzlePos, ejectDir, p.Caliber, SampleGroundY(muzzlePos.X, muzzlePos.Z));
-        }
-
-        private bool TryResolveVisualZombieHit(Vector3 muzzlePos, ref Vector3 dirNorm, float maxRange, out Vector3 hitPos, out int zombieId)
-        {
-            hitPos = Vector3.Zero; zombieId = -1;
-            var zombies = _host?.LastFrame?.Zombies;
-            var aimXZ = new Vector2(dirNorm.X, dirNorm.Z);
-            if (zombies == null || zombies.Count == 0 || aimXZ.LengthSquared() < 1e-6f) return false;
-            aimXZ = aimXZ.Normalized();
-            float bestScore = float.MaxValue, capRange = MathF.Min(maxRange, 24f);
-            for (var i = 0; i < zombies.Count; i++)
-            {
-                var z = zombies[i];
-                var toXZ = new Vector2(z.X - muzzlePos.X, z.Z - muzzlePos.Z);
-                var dist = toXZ.Length();
-                if (dist < 0.4f || dist > capRange) continue;
-                var dot = aimXZ.Dot(toXZ / dist);
-                if (dot < 0.65f) continue;
-                var score = dist * (1.35f - dot);
-                if (score >= bestScore) continue;
-                bestScore = score; zombieId = z.Id; hitPos = new Vector3(z.X, SampleGroundY(z.X, z.Z) + 1.32f, z.Z);
-            }
-            if (zombieId < 0) return false;
-            var delta = hitPos - muzzlePos;
-            if (delta.LengthSquared() > 1e-6f) dirNorm = delta.Normalized();
-            return true;
+            DisposeShotJuice();
+            _vfx.Dispose();
         }
 
         private BallisticsFireResult HandleEmptyTrigger(WeaponSlot slot, float coneDeg)
         {
             var attempt = EmptyMagazineResponse.ShouldAttemptReload(true, slot.Magazine.IsFull, slot.Reload.IsReloading, slot.Magazine.Reserve);
-            var reloaded = attempt && slot.Reload.TryStart(_clockSec, slot.Profile.ReloadSec);
+            var dur = Math.Clamp(slot.Profile.ReloadSec, 1.6f, 2.0f);
+            var reloaded = attempt && slot.Reload.TryStart(_clockSec, dur);
+            if (reloaded) NotifyReloadStarted(slot.Profile, dur);
             var dry = EmptyMagazineResponse.ShouldPublishDryFire(reloaded, slot.Reload.IsReloading);
             if (dry) { DryClickCount++; _dryFlashTimer = 0.25f; }
             return new BallisticsFireResult(false, 0, dry, false, reloaded, 0f, 0, coneDeg);
