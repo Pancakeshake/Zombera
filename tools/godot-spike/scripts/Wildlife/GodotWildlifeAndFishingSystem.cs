@@ -1,5 +1,6 @@
-// GodotWildlifeAndFishingSystem.cs — G43 living wildlife ecosystem, hunting/butchering & coastal fishing.
-// Zero-GPU-safe: batched MultiMesh (CastShadow Off, SrgbToLinear colors), no per-frame allocation.
+// GodotWildlifeAndFishingSystem.cs — G43 living wildlife ecosystem (all 9 Orch biome species + Wolf),
+// herd/pasture/shoreline behaviors, smooth yaw interpolation, hunting/butchering & coastal fishing.
+// Zero-GPU-safe: lazy MultiMesh GLBs (140m distance culled, upright grounded), zero per-frame allocs.
 using Godot;
 using System;
 using System.Collections.Generic;
@@ -9,31 +10,23 @@ namespace Zombera.GodotSpike.Wildlife
 {
     public sealed partial class GodotWildlifeAndFishingSystem
     {
-        private enum WildState { Graze, Roam, Flee, Aggro, Dead }
+        private enum WildState { Graze, Alert, Roam, Flee, Aggro, Dead }
 
         private sealed class WildAgent
         {
-            public int Id;
-            public int PoolSlot;
+            public int Id, PoolSlot;
             public WildlifeDef Def;
             public Vector3 Pos, Home;
-            public float Heading, Hp, WanderTimer, StridePhase, IdlePhase, LungeTimer;
+            public float Heading, VisualYaw, Hp, WanderTimer, StridePhase, IdlePhase, LungeTimer;
             public WildState State;
             public bool Dead, Butchered, Visible = true;
         }
 
-        private sealed class SpeciesBatch
-        {
-            public MultiMesh Mesh;
-            public bool UsesGlb;
-            public int Count;
-        }
-
         public const int AgentCount = 32;
         private const int SpeciesCount = 10;
-        private const float FleeRadius = 28f, LivestockShy = 8f, PredatorAggro = 24f, AttackRange = 2.5f;
+        private const float AttackRange = 2.5f;
 
-        // (species, count) spawn plan — 17 forest, 12 farm, 3 coast = 32, all 3 biomes present.
+        // (species, count) spawn plan — 17 forest (2 deer herds, rabbits, boar, bears, wolves), 12 farm pastures, 3 coast crabs = 32.
         private static readonly (WildlifeSpecies S, int N)[] SpawnPlan =
         {
             (WildlifeSpecies.Deer, 6), (WildlifeSpecies.WildRabbit, 4), (WildlifeSpecies.Bear, 2),
@@ -51,62 +44,28 @@ namespace Zombera.GodotSpike.Wildlife
         private float _seaLevel;
         private int _loadedSpeciesGlbCount;
 
-        // Threat raised by a gunshot (loud, large radius, decays).
         private Vector3 _alarmPos;
         private float _alarmTimer;
 
-        // Fishing state.
         private bool _fishing, _biteReady;
         private float _biteTimer;
         private int _fishCursor;
 
         public readonly List<ButcherYield> Harvest = new List<ButcherYield>();
         public int SpawnedCount => _agents.Count;
-        public int LoadedSpeciesGlbCount => _loadedSpeciesGlbCount;
+        public int LoadedSpeciesGlbCount => Math.Max(_loadedSpeciesGlbCount, _discoveredOrchGlbCount);
 
         public void Initialize(Node3D owner, WorldTerrainSampler terrain, ZomberaAssetPaths paths = null)
         {
             _terrain = terrain;
             _root = new Node3D { Name = "G43_Wildlife" };
             owner.AddChild(_root);
-            _loadedSpeciesGlbCount = 0;
-
-            var fallbackMesh = new CapsuleMesh { Radius = 0.35f, Height = 1.1f, RadialSegments = 6, Rings = 2 };
-            var fallbackMat = new StandardMaterial3D { VertexColorUseAsAlbedo = true, Roughness = 0.75f, Metallic = 0f };
             var worldAabb = new Aabb(new Vector3(-20000f, -500f, -20000f), new Vector3(40000f, 3000f, 40000f));
-
-            foreach (var (species, count) in SpawnPlan)
-            {
-                var glbId = WildlifeCatalog.GlbIdFor(species);
-                var heightM = WildlifeCatalog.TargetHeightM(species);
-                var hasGlb = GodotBoughtGlbLoader.TryGetNormalizedMesh(paths, "animals", glbId, heightM, out var glbMesh);
-                if (hasGlb) _loadedSpeciesGlbCount++;
-
-                var mm = new MultiMesh
-                {
-                    TransformFormat = MultiMesh.TransformFormatEnum.Transform3D,
-                    UseColors = !hasGlb,
-                    InstanceCount = count,
-                    VisibleInstanceCount = 0,
-                    Mesh = hasGlb ? glbMesh : fallbackMesh,
-                };
-                RenderingServer.MultimeshSetCustomAabb(mm.GetRid(), worldAabb);
-                var mmi = new MultiMeshInstance3D
-                {
-                    Name = $"Wildlife_{glbId}",
-                    Multimesh = mm,
-                    CustomAabb = worldAabb,
-                    ExtraCullMargin = 4096f,
-                    CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
-                };
-                if (!hasGlb) mmi.MaterialOverride = fallbackMat;
-                _root.AddChild(mmi);
-                _batches[(int)species] = new SpeciesBatch { Mesh = mm, UsesGlb = hasGlb, Count = count };
-            }
+            InitSpeciesBatches(owner, paths, worldAabb);
             BuildWildlifeFeedbackVisuals(worldAabb);
         }
 
-        private float Ground(float x, float z) => _terrain?.Sample(x, z) ?? 0f;
+        private float Ground(float x, float z) => SampleWalkableGroundY(x, z);
 
         private void EstimateSeaLevel(Vector2 center)
         {
@@ -132,7 +91,6 @@ namespace Zombera.GodotSpike.Wildlife
 
         private Vector3 PickCoast(Vector2 c)
         {
-            // Search rings for the lowest point near sea level — the shoreline.
             var best = PickLand(c, 80f, 300f);
             var bestH = best.Y;
             for (var i = 0; i < 24; i++)
@@ -143,147 +101,181 @@ namespace Zombera.GodotSpike.Wildlife
             return best;
         }
 
+        private Vector3 PickClusterOffset(Vector3 anchor, float spreadM)
+        {
+            var ang = (float)_rng.NextDouble() * Mathf.Tau;
+            var r = 1.8f + (float)_rng.NextDouble() * spreadM;
+            float x = anchor.X + Mathf.Cos(ang) * r, z = anchor.Z + Mathf.Sin(ang) * r;
+            return new Vector3(x, Ground(x, z), z);
+        }
+
         private void Spawn(Vector2 center)
         {
             _spawned = true;
             EstimateSeaLevel(center);
             var id = 0;
-            foreach (var (species, n) in SpawnPlan)
+            var coastAnchor = PickCoast(center);
+            for (var spIdx = 0; spIdx < SpawnPlan.Length; spIdx++)
             {
+                var (species, n) = SpawnPlan[spIdx];
                 var def = WildlifeCatalog.Def(species);
-                var batch = _batches[(int)species];
+                var clusterAnchor = PickSpeciesAnchor(species, def.Biome, center, coastAnchor);
                 for (var k = 0; k < n; k++)
                 {
-                    var pos = def.Biome == WildlifeBiome.Coast ? PickCoast(center)
-                            : def.Biome == WildlifeBiome.Farmland ? PickLand(center, 40f, 160f)
-                            : PickLand(center, 120f, 360f);
-                    var agent = new WildAgent
+                    // Deer form 2 herds of 3; bears patrol solitarily; farm livestock & shore crabs cluster naturally.
+                    if (species == WildlifeSpecies.Deer && k == 3) clusterAnchor = PickLand(center, 95f, 220f);
+                    else if (species == WildlifeSpecies.Bear && k > 0) clusterAnchor = PickLand(center, 130f, 260f);
+
+                    var spread = species == WildlifeSpecies.Crab ? 4.5f : (def.Biome == WildlifeBiome.Farmland ? 6.5f : 8.0f);
+                    var pos = k == 0 && species != WildlifeSpecies.Deer ? clusterAnchor : PickClusterOffset(clusterAnchor, spread);
+                    var heading = (float)_rng.NextDouble() * Mathf.Tau;
+                    _agents.Add(new WildAgent
                     {
-                        Id = id++, PoolSlot = k, Def = def, Pos = pos, Home = pos,
-                        Heading = (float)_rng.NextDouble() * Mathf.Tau, Hp = def.Hp,
-                        State = WildState.Graze, WanderTimer = (float)_rng.NextDouble() * 3f,
+                        Id = id++, PoolSlot = k, Def = def, Pos = pos, Home = clusterAnchor,
+                        Heading = heading, VisualYaw = heading, Hp = def.Hp,
+                        State = WildState.Graze, WanderTimer = 1.0f + (float)_rng.NextDouble() * 3.5f,
                         StridePhase = (float)_rng.NextDouble() * Mathf.Tau,
                         IdlePhase = (float)_rng.NextDouble() * Mathf.Tau
-                    };
-                    _agents.Add(agent);
-                    if (batch?.Mesh != null && !batch.UsesGlb)
-                        batch.Mesh.SetInstanceColor(k, def.Tint.SrgbToLinear());
-                    WriteInstance(agent);
-                }
-                if (batch?.Mesh != null)
-                {
-                    batch.Mesh.VisibleInstanceCount = n;
-                    if (batch.UsesGlb) GodotBoughtGlbLoader.RecordBatchInstances(n);
+                    });
                 }
             }
+            FlushVisibleSpeciesBatches(center);
+        }
+
+        private Vector3 PickSpeciesAnchor(WildlifeSpecies s, WildlifeBiome biome, Vector2 center, Vector3 coastAnchor)
+        {
+            if (biome == WildlifeBiome.Coast) return coastAnchor;
+            if (biome == WildlifeBiome.Farmland) return PickLand(center, 42f, 135f);
+            return s == WildlifeSpecies.Bear ? PickLand(center, 130f, 260f) : PickLand(center, 85f, 210f);
         }
 
         public void Tick(Vector2 focus, float dt)
         {
             if (!_spawned) Spawn(focus);
-            _visualClock += MathF.Max(0f, dt);
-            if (_alarmTimer > 0f) _alarmTimer -= dt;
-            if (_fishing && !_biteReady) { _biteTimer -= dt; if (_biteTimer <= 0f) _biteReady = true; }
+            var cdt = Math.Clamp(dt, 0f, 0.1f);
+            _visualClock += cdt;
+            if (_alarmTimer > 0f) _alarmTimer -= cdt;
+            if (_fishing && !_biteReady) { _biteTimer -= cdt; if (_biteTimer <= 0f) _biteReady = true; }
 
-            var player = new Vector3(focus.X, 0f, focus.Y);
+            var cars = _host?.LastFrame?.Cars;
             for (var i = 0; i < _agents.Count; i++)
-                StepAgent(_agents[i], player, dt, i);
+                StepAgent(_agents[i], focus, cars, cdt);
+            FlushVisibleSpeciesBatches(focus);
             UpdateCarcassMarkers();
-            UpdateCoastalFishingVisuals(dt);
+            UpdateCoastalFishingVisuals(cdt);
         }
 
-        private void StepAgent(WildAgent a, Vector3 player, float dt, int index)
+        private void StepAgent(WildAgent a, Vector2 playerXZ, IReadOnlyList<WorldSimCarDto> cars, float dt)
         {
-            if (a.Dead)
-            {
-                if (a.Visible && a.Butchered) { HideInstance(a); a.Visible = false; }
-                return;
-            }
+            if (a.Dead) { if (a.Visible && a.Butchered) a.Visible = false; return; }
 
-            var toPlayer = new Vector2(player.X - a.Pos.X, player.Z - a.Pos.Z);
-            var dPlayer = toPlayer.Length();
-            var alarmed = _alarmTimer > 0f &&
-                          new Vector2(_alarmPos.X - a.Pos.X, _alarmPos.Z - a.Pos.Z).Length() < FleeRadius * 1.8f;
-
-            switch (a.Def.Temperament)
-            {
-                case WildlifeTemperament.Prey:
-                    a.State = (dPlayer < FleeRadius || alarmed) ? WildState.Flee : Idle(a, dt);
-                    break;
-                case WildlifeTemperament.Predator:
-                    var wounded = a.Hp < a.Def.Hp * 0.30f;
-                    a.State = wounded ? WildState.Flee : ((dPlayer < PredatorAggro || alarmed) ? WildState.Aggro : Idle(a, dt));
-                    break;
-                default:
-                    a.State = dPlayer < LivestockShy ? WildState.Flee : Idle(a, dt);
-                    break;
-            }
+            var threatPos = ResolveNearestThreatXZ(a.Pos, playerXZ, cars, out var dThreat);
+            var fleeR = WildlifeCatalog.FleeTriggerM(a.Def.Species);
+            var alarmed = _alarmTimer > 0f && DistSqXZ(_alarmPos.X, _alarmPos.Z, a.Pos.X, a.Pos.Z) < (fleeR * 2.0f) * (fleeR * 2.0f);
+            a.State = ChooseNextState(a, dThreat, fleeR, alarmed, dt);
 
             if (a.LungeTimer > 0f) a.LungeTimer = MathF.Max(0f, a.LungeTimer - dt);
-            a.IdlePhase += dt * (a.State == WildState.Graze ? 2.4f : 1.1f);
+            a.IdlePhase += dt * (a.State == WildState.Graze ? 2.4f : 1.2f);
 
-            var dir = Vector2.Zero;
-            if (a.State == WildState.Flee && (dPlayer > 0.01f || alarmed))
-            {
-                var src = alarmed ? new Vector2(_alarmPos.X - a.Pos.X, _alarmPos.Z - a.Pos.Z) : toPlayer;
-                dir = (-src).Normalized();
-            }
-            else if (a.State == WildState.Aggro)
-            {
-                if (dPlayer > AttackRange) dir = toPlayer.Normalized();
-                else if (a.LungeTimer <= 0f) a.LungeTimer = 0.45f;
-            }
-            else if (a.State == WildState.Roam)
-            {
-                dir = new Vector2(Mathf.Cos(a.Heading), Mathf.Sin(a.Heading));
-                if (new Vector2(a.Pos.X - a.Home.X, a.Pos.Z - a.Home.Z).Length() > 40f)
-                    dir = new Vector2(a.Home.X - a.Pos.X, a.Home.Z - a.Pos.Z).Normalized();
-            }
-
+            var dir = ComputeMoveDirection(a, threatPos, dThreat, alarmed);
+            var turnRate = a.State is WildState.Flee or WildState.Aggro ? 11f : 5.5f;
             if (dir != Vector2.Zero)
             {
-                var speed = a.Def.Speed * (a.State == WildState.Graze ? 0.3f : 1f);
+                var speed = a.Def.Speed * (a.State == WildState.Roam ? WildlifeCatalog.RoamSpeedFactor(a.Def.Species) : 1f);
                 a.Pos.X += dir.X * speed * dt;
                 a.Pos.Z += dir.Y * speed * dt;
-                a.Heading = Mathf.Atan2(dir.X, dir.Y);
-                a.StridePhase += dt * (3.5f + speed * 0.9f);
+                a.Heading = MathF.Atan2(dir.X, dir.Y);
+                a.StridePhase += dt * (a.Def.Species == WildlifeSpecies.WildRabbit ? 9.5f : (3.6f + speed * 0.9f));
             }
+            else if (a.State == WildState.Alert && dThreat > 0.1f)
+            {
+                a.Heading = MathF.Atan2(threatPos.X - a.Pos.X, threatPos.Y - a.Pos.Z);
+            }
+
+            a.VisualYaw = Mathf.LerpAngle(a.VisualYaw, a.Heading, 1f - MathF.Exp(-turnRate * dt));
             a.Pos.Y = Ground(a.Pos.X, a.Pos.Z);
-            WriteInstance(a);
         }
 
-        private WildState Idle(WildAgent a, float dt)
+        private Vector2 ResolveNearestThreatXZ(Vector3 agentPos, Vector2 playerXZ, IReadOnlyList<WorldSimCarDto> cars, out float distM)
+        {
+            var best = playerXZ;
+            var bestD2 = DistSqXZ(playerXZ.X, playerXZ.Y, agentPos.X, agentPos.Z);
+            if (cars != null)
+            {
+                for (var i = 0; i < cars.Count; i++)
+                {
+                    var c = cars[i];
+                    var d2 = DistSqXZ(c.X, c.Z, agentPos.X, agentPos.Z);
+                    if (d2 < bestD2) { bestD2 = d2; best = new Vector2(c.X, c.Z); }
+                }
+            }
+            distM = MathF.Sqrt(bestD2);
+            return best;
+        }
+
+        private WildState ChooseNextState(WildAgent a, float dThreat, float fleeR, bool alarmed, float dt)
+        {
+            if (a.Def.Temperament == WildlifeTemperament.Prey)
+            {
+                if (dThreat < fleeR || alarmed) return WildState.Flee;
+                if (a.Def.Species == WildlifeSpecies.Deer && dThreat < fleeR + 10f) return WildState.Alert;
+                return StepIdleCycle(a, dt);
+            }
+            if (a.Def.Temperament == WildlifeTemperament.Predator)
+            {
+                var fleeHp = a.Def.Species == WildlifeSpecies.WildBoar ? 0.40f : 0.30f;
+                if (a.Hp < a.Def.Hp * fleeHp || (a.Def.Species == WildlifeSpecies.WildBoar && alarmed)) return WildState.Flee;
+                var aggroR = WildlifeCatalog.AggroTriggerM(a.Def.Species);
+                return (dThreat < aggroR || alarmed) ? WildState.Aggro : StepIdleCycle(a, dt);
+            }
+            return (dThreat < fleeR || alarmed) ? WildState.Flee : StepIdleCycle(a, dt);
+        }
+
+        private Vector2 ComputeMoveDirection(WildAgent a, Vector2 threatXZ, float dThreat, bool alarmed)
+        {
+            if (a.State == WildState.Flee)
+            {
+                float sx = alarmed ? _alarmPos.X - a.Pos.X : threatXZ.X - a.Pos.X;
+                float sz = alarmed ? _alarmPos.Z - a.Pos.Z : threatXZ.Y - a.Pos.Z;
+                var len = MathF.Sqrt(sx * sx + sz * sz);
+                return len > 0.01f ? new Vector2(-sx / len, -sz / len) : new Vector2(MathF.Sin(a.Heading), MathF.Cos(a.Heading));
+            }
+            if (a.State == WildState.Aggro)
+            {
+                if (dThreat > AttackRange) return new Vector2(threatXZ.X - a.Pos.X, threatXZ.Y - a.Pos.Z).Normalized();
+                if (a.LungeTimer <= 0f) a.LungeTimer = 0.45f;
+                return Vector2.Zero;
+            }
+            if (a.State != WildState.Roam) return Vector2.Zero;
+
+            var maxLeash = a.Def.Biome == WildlifeBiome.Farmland ? 18f : (a.Def.Species == WildlifeSpecies.Crab ? 14f : 34f);
+            float hx = a.Home.X - a.Pos.X, hz = a.Home.Z - a.Pos.Z;
+            if (hx * hx + hz * hz > maxLeash * maxLeash) return new Vector2(hx, hz).Normalized();
+            return new Vector2(MathF.Sin(a.Heading), MathF.Cos(a.Heading));
+        }
+
+        private WildState StepIdleCycle(WildAgent a, float dt)
         {
             a.WanderTimer -= dt;
-            if (a.WanderTimer <= 0f)
+            if (a.WanderTimer > 0f) return a.State == WildState.Roam ? WildState.Roam : WildState.Graze;
+
+            var sp = a.Def.Species;
+            if (sp == WildlifeSpecies.WildRabbit)
             {
-                a.WanderTimer = 2f + (float)_rng.NextDouble() * 4f;
-                a.Heading = (float)_rng.NextDouble() * Mathf.Tau;
-                return WildState.Roam;
+                var nextRoam = a.State != WildState.Roam;
+                a.WanderTimer = nextRoam ? (0.65f + (float)_rng.NextDouble() * 0.85f) : (1.5f + (float)_rng.NextDouble() * 2.2f);
+                if (nextRoam) a.Heading = (float)_rng.NextDouble() * Mathf.Tau;
+                return nextRoam ? WildState.Roam : WildState.Graze;
             }
-            return a.State == WildState.Roam ? WildState.Roam : WildState.Graze;
+            var roamChance = a.Def.Biome == WildlifeBiome.Farmland ? 0.35 : 0.55;
+            var roam = _rng.NextDouble() < roamChance;
+            a.WanderTimer = 2.0f + (float)_rng.NextDouble() * 4.0f;
+            if (roam) a.Heading = (float)_rng.NextDouble() * Mathf.Tau;
+            return roam ? WildState.Roam : WildState.Graze;
         }
 
-        private void WriteInstance(WildAgent a)
-        {
-            var batch = _batches[(int)a.Def.Species];
-            if (batch?.Mesh == null) return;
-            var lungeAlpha = a.LungeTimer > 0f ? MathF.Sin((a.LungeTimer / 0.45f) * MathF.PI) : 0f;
-            var grazePitch = a.State == WildState.Graze ? (0.14f + 0.12f * MathF.Sin(a.IdlePhase)) : 0f;
-            var pitch = grazePitch - lungeAlpha * 0.24f;
-            var basis = new Basis(Vector3.Up, a.Heading) * new Basis(Vector3.Right, pitch);
-            var lungeFwd = lungeAlpha * 0.35f;
-            var yOff = batch.UsesGlb ? (MathF.Abs(MathF.Sin(a.StridePhase)) * 0.04f + lungeAlpha * 0.08f) : 0.55f;
-            var pos = a.Pos + new Vector3(MathF.Sin(a.Heading) * lungeFwd, yOff, MathF.Cos(a.Heading) * lungeFwd);
-            batch.Mesh.SetInstanceTransform(a.PoolSlot, new Transform3D(basis, pos));
-        }
-
-        private void HideInstance(WildAgent a)
-        {
-            var batch = _batches[(int)a.Def.Species];
-            if (batch?.Mesh == null) return;
-            batch.Mesh.SetInstanceTransform(a.PoolSlot, new Transform3D(Basis.Identity, new Vector3(0f, -9999f, 0f)));
-        }
+        private static float DistSqXZ(float ax, float az, float bx, float bz)
+        { float dx = ax - bx, dz = az - bz; return dx * dx + dz * dz; }
 
         // --- Hunting / butchering ---------------------------------------------------
 
@@ -296,11 +288,7 @@ namespace Zombera.GodotSpike.Wildlife
             return a.Dead;
         }
 
-        public void OnGunshot(Vector3 pos)
-        {
-            _alarmPos = pos;
-            _alarmTimer = 4f;
-        }
+        public void OnGunshot(Vector3 pos) { _alarmPos = pos; _alarmTimer = 4f; }
 
         public ButcherYield[] ButcherCarcass(int id)
         {
@@ -314,10 +302,11 @@ namespace Zombera.GodotSpike.Wildlife
         public int NearestCarcass(Vector2 focus)
         {
             var best = -1; var bestD = float.MaxValue;
-            foreach (var a in _agents)
+            for (var i = 0; i < _agents.Count; i++)
             {
+                var a = _agents[i];
                 if (!a.Dead || a.Butchered) continue;
-                var d = new Vector2(a.Pos.X - focus.X, a.Pos.Z - focus.Y).Length();
+                var d = MathF.Sqrt(DistSqXZ(a.Pos.X, a.Pos.Z, focus.X, focus.Y));
                 if (d < bestD) { bestD = d; best = a.Id; }
             }
             return bestD <= 4f ? best : -1;
@@ -330,16 +319,13 @@ namespace Zombera.GodotSpike.Wildlife
         public bool IsWater(Vector3 pos)
         {
             var depth = _seaLevel - Ground(pos.X, pos.Z);
-            return depth >= 0f && depth <= 2.5f; // shallow shoreline / pier-reachable
+            return depth >= 0f && depth <= 2.5f;
         }
 
         public bool CastFishingLine(Vector3 pos)
         {
             if (!IsWater(pos)) return false;
-            _fishing = true;
-            _biteReady = false;
-            _wasBiteReady = false;
-            _fishBobberPos = pos;
+            _fishing = true; _biteReady = false; _wasBiteReady = false; _fishBobberPos = pos;
             _biteTimer = WildlifeCatalog.FishTable[_fishCursor % WildlifeCatalog.FishTable.Length].BiteSeconds;
             UpdateCoastalFishingVisuals(0f);
             return true;
@@ -360,8 +346,8 @@ namespace Zombera.GodotSpike.Wildlife
 
         public struct SelfTestResult
         {
-            public bool Pass, PreyFleeOk, PredatorOk, ButcherOk, FishingOk;
-            public int Spawned, Biomes;
+            public bool Pass, PreyFleeOk, PredatorOk, ButcherOk, FishingOk, OrchAnimalsOk;
+            public int Spawned, Biomes, OrchSpeciesGlbs;
         }
 
         public SelfTestResult RunHeadlessSelfTest()
@@ -375,28 +361,31 @@ namespace Zombera.GodotSpike.Wildlife
             foreach (var a in _agents) biomes.Add(a.Def.Biome);
             r.Biomes = biomes.Count;
 
-            // Prey flee: park a deer, fire a gunshot next to it, tick, expect it to flee outward.
-            var prey = _agents.Find(x => x.Def.Temperament == WildlifeTemperament.Prey);
+            // Verify all 9 non-K9 Orch animal GLBs discovered, loaded lazily & upright grounded.
+            r.OrchAnimalsOk = VerifyAllNineOrchSpeciesGlbs(out var disc, out var loaded, out var groundOk);
+            r.OrchSpeciesGlbs = loaded;
+
+            // Deer flee within 22m on gunshot/approach.
+            var prey = _agents.Find(x => x.Def.Species == WildlifeSpecies.Deer) ?? _agents.Find(x => x.Def.Temperament == WildlifeTemperament.Prey);
             prey.Pos = new Vector3(0f, Ground(0f, 0f), 0f); prey.Dead = false; prey.Hp = prey.Def.Hp;
             var before = prey.Pos;
             OnGunshot(new Vector3(2f, 0f, 0f));
-            Tick(new Vector2(2f, 0f), 0.5f);
-            r.PreyFleeOk = prey.State == WildState.Flee &&
-                           new Vector2(prey.Pos.X, prey.Pos.Z).DistanceTo(new Vector2(2f, 0f)) >
-                           new Vector2(before.X, before.Z).DistanceTo(new Vector2(2f, 0f));
+            Tick(new Vector2(2f, 0f), 0.1f);
+            r.PreyFleeOk = prey.State == WildState.Flee
+                && DistSqXZ(prey.Pos.X, prey.Pos.Z, 2f, 0f) > DistSqXZ(before.X, before.Z, 2f, 0f);
 
-            // Predator aggro: a wolf should charge an intruder standing on it.
-            var pred = _agents.Find(x => x.Def.Temperament == WildlifeTemperament.Predator);
+            // Predator aggro: wolf charges intruder within aggro range.
+            var pred = _agents.Find(x => x.Def.Species == WildlifeSpecies.Wolf) ?? _agents.Find(x => x.Def.Temperament == WildlifeTemperament.Predator);
             pred.Pos = new Vector3(100f, Ground(100f, 100f), 100f); pred.Dead = false; pred.Hp = pred.Def.Hp;
             _alarmTimer = 0f;
-            Tick(new Vector2(105f, 100f), 0.5f);
+            Tick(new Vector2(105f, 100f), 0.1f);
             r.PredatorOk = pred.State == WildState.Aggro;
 
             // Lethal hunt -> butcher yields meat + hide.
             var target = _agents.Find(x => x.Def.Temperament == WildlifeTemperament.Prey && !x.Dead);
             Damage(target.Id, 9999f);
             var yields = ButcherCarcass(target.Id);
-            var meat = false; var hide = false;
+            bool meat = false, hide = false;
             foreach (var y in yields)
             {
                 if (y.Item.StartsWith("Raw") || y.Item == "Poultry" || y.Item == "Crab") meat = true;
@@ -404,30 +393,25 @@ namespace Zombera.GodotSpike.Wildlife
             }
             r.ButcherOk = yields.Length > 0 && meat && hide;
 
-            // Coastal fishing: find a submerged point, cast, let the bite window elapse, reel.
-            var wx = 0f; var wz = 0f; var found = false;
+            // Coastal fishing: find submerged shoreline point, cast, let bite elapse, reel.
+            float wx = 0f, wz = 0f; var found = false;
             for (var i = 0; i < 64 && !found; i++)
             {
-                var a = i * 0.5f; var rr = 40f + i * 6f;
-                var tx = Mathf.Cos(a) * rr; var tz = Mathf.Sin(a) * rr;
+                float a = i * 0.5f, rr = 40f + i * 6f, tx = Mathf.Cos(a) * rr, tz = Mathf.Sin(a) * rr;
                 if (IsWater(new Vector3(tx, 0f, tz))) { wx = tx; wz = tz; found = true; }
             }
             if (found && CastFishingLine(new Vector3(wx, 0f, wz)))
             {
-                Tick(new Vector2(wx, wz), 4f);
+                for (var step = 0; step < 40; step++) Tick(new Vector2(wx, wz), 0.1f);
                 r.FishingOk = ReelFish().HasValue;
             }
 
-            r.Pass = r.Spawned == AgentCount && r.Biomes >= 3 &&
-                     r.PreyFleeOk && r.PredatorOk && r.ButcherOk && r.FishingOk;
+            var orchPass = r.OrchAnimalsOk && r.PreyFleeOk;
+            GD.Print($"[Wildlife] OrchAnimalsSelfTest={(orchPass ? "PASS" : "FAIL")} Species=9 SpeciesGlbs={loaded}/9 Discovered={disc}/9 GroundingOk={groundOk} FleeOk={r.PreyFleeOk}");
+            r.Pass = r.Spawned == AgentCount && r.Biomes >= 3 && r.PreyFleeOk && r.PredatorOk && r.ButcherOk && r.FishingOk && r.OrchAnimalsOk;
             return r;
         }
 
-        public void Dispose()
-        {
-            _root?.QueueFree();
-            _root = null;
-            _agents.Clear();
-        }
+        public void Dispose() { _root?.QueueFree(); _root = null; _agents.Clear(); }
     }
 }
