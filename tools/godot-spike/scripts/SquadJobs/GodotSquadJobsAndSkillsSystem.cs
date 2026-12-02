@@ -26,9 +26,32 @@ namespace Zombera.GodotSpike
             public readonly Dictionary<SquadJobType, int> Priority = new();   // 0=off,1=highest..4
             public readonly Dictionary<SquadSkill, float> Xp = new();
             public readonly HashSet<SquadPerk> Perks = new();
+            public readonly int[] DraftLevels = new int[15];
+            public readonly int[] DraftInspirations = new int[15];
+            public readonly float[] DraftExtraXp = new float[15];
+            public string DraftSignature = "";
             public SquadJobType? Active;
             public float Progress;
         }
+
+        private static readonly SquadSkill?[] DraftSkillToSquadSkill =
+        {
+            SquadSkill.Athletics,   // 0 Strength
+            SquadSkill.Scavenging,  // 1 Perception
+            SquadSkill.Athletics,   // 2 Agility
+            SquadSkill.Athletics,   // 3 Endurance
+            SquadSkill.Firearms,    // 4 Firearms
+            SquadSkill.Melee,       // 5 Melee
+            SquadSkill.Stealth,     // 6 Stealth
+            SquadSkill.Medical,     // 7 Medical
+            SquadSkill.Crafting,    // 8 Crafting
+            SquadSkill.Crafting,    // 9 Construction
+            SquadSkill.Farming,     // 10 Farming
+            SquadSkill.Farming,     // 11 Cooking
+            SquadSkill.Mechanics,   // 12 Mechanics
+            SquadSkill.Mechanics,   // 13 Electronics
+            SquadSkill.Leadership   // 14 Riding / Field Command
+        };
 
         private sealed class CampState { public float Fuel = 1f; public int Crops; public int Wounded; public int Loot; }
 
@@ -51,7 +74,62 @@ namespace Zombera.GodotSpike
             if (_members.ContainsKey(unitId)) return;
             var m = new Member();
             foreach (SquadJobType j in System.Enum.GetValues(typeof(SquadJobType))) m.Priority[j] = 2; // default normal
+            for (var i = 0; i < m.DraftLevels.Length; i++) m.DraftLevels[i] = 1;
             _members[unitId] = m;
+        }
+
+        // Seeds a survivor's 15 starting skills + passion multipliers from GodotSurvivorDraft (idempotent per draft signature)
+        // so F1 Squad Dossier and F7 Kenshi bars stay synced and never collapse to flat Lv 15.0 defaults.
+        public void SeedMemberFromDraft(string unitId, GodotSurvivorDraft draft)
+        {
+            if (string.IsNullOrWhiteSpace(unitId) || draft == null) return;
+            AddMember(unitId);
+            var m = _members[unitId];
+            var sig = BuildDraftSkillSignature(draft);
+            var wasSeeded = !string.IsNullOrEmpty(m.DraftSignature);
+            if (m.DraftSignature == sig) return;
+            m.DraftSignature = sig;
+
+            for (var i = 0; i < m.DraftLevels.Length; i++)
+            {
+                var lvl = draft.SkillLevels != null && i < draft.SkillLevels.Length ? Mathf.Clamp(draft.SkillLevels[i], 1, 20) : 1;
+                var insp = draft.SkillInspirations != null && i < draft.SkillInspirations.Length ? Mathf.Clamp(draft.SkillInspirations[i], 0, 2) : 0;
+                m.DraftLevels[i] = lvl;
+                m.DraftInspirations[i] = insp;
+                if (!wasSeeded) m.DraftExtraXp[i] = 0f;
+                var mapped = DraftSkillToSquadSkill[i];
+                if (!mapped.HasValue) continue;
+                var floorXp = SquadJobsCatalog.CumulativeXpForLevel(lvl);
+                if (m.Xp.GetValueOrDefault(mapped.Value) < floorXp) m.Xp[mapped.Value] = floorXp;
+            }
+        }
+
+        public void GetMemberSkillReadout(
+            string unitId, int skillIndex, out int level, out float earnedXp, out float progress01, out int inspiration)
+        {
+            level = 1; earnedXp = 0f; progress01 = 0f; inspiration = 0;
+            if (skillIndex < 0 || skillIndex >= 15 || !_members.TryGetValue(unitId, out var m)) return;
+            var baseLvl = Mathf.Clamp(m.DraftLevels[skillIndex], 1, SquadJobsCatalog.MaxLevel);
+            inspiration = Mathf.Clamp(m.DraftInspirations[skillIndex], 0, 2);
+            var baseXp = SquadJobsCatalog.CumulativeXpForLevel(baseLvl);
+            var liveGain = Mathf.Max(0f, m.DraftExtraXp[skillIndex]);
+            var totalXp = baseXp + liveGain;
+            level = SquadJobsCatalog.LevelForXp(totalXp);
+            earnedXp = liveGain;
+            if (level >= SquadJobsCatalog.MaxLevel) { progress01 = 1f; return; }
+            var curFloor = SquadJobsCatalog.CumulativeXpForLevel(level);
+            var nextFloor = SquadJobsCatalog.CumulativeXpForLevel(level + 1);
+            progress01 = nextFloor > curFloor ? Mathf.Clamp((totalXp - curFloor) / (nextFloor - curFloor), 0f, 1f) : 0f;
+        }
+
+        private static string BuildDraftSkillSignature(GodotSurvivorDraft d)
+        {
+            var h = 17;
+            h = h * 31 + (d.Name?.GetHashCode(System.StringComparison.Ordinal) ?? 0);
+            h = h * 31 + (d.Role?.GetHashCode(System.StringComparison.Ordinal) ?? 0);
+            if (d.SkillLevels != null) for (var i = 0; i < d.SkillLevels.Length; i++) h = h * 31 + d.SkillLevels[i];
+            if (d.SkillInspirations != null) for (var i = 0; i < d.SkillInspirations.Length; i++) h = h * 31 + d.SkillInspirations[i];
+            return h.ToString();
         }
 
         public void SetPriority(string unitId, SquadJobType job, int priority)
@@ -121,19 +199,31 @@ namespace Zombera.GodotSpike
         public IReadOnlyCollection<SquadPerk> Perks(string unitId) =>
             _members.TryGetValue(unitId, out var m) ? m.Perks : System.Array.Empty<SquadPerk>();
 
-        // Real learn-by-doing: award XP, roll level, unlock milestone perks.
+        // Real learn-by-doing: award XP (scaled by passion multiplier), roll level, unlock milestone perks.
         public void AwardSkillXp(string unitId, SquadSkill skill, float amount)
         {
             if (amount <= 0f || !_members.TryGetValue(unitId, out var m)) return;
+            var passionMult = ResolvePassionMultiplier(m, skill);
+            var scaled = amount * passionMult;
             int oldLevel = SquadJobsCatalog.LevelForXp(m.Xp.GetValueOrDefault(skill));
-            float xp = m.Xp.GetValueOrDefault(skill) + amount;
+            float xp = m.Xp.GetValueOrDefault(skill) + scaled;
             m.Xp[skill] = xp;
+            for (var i = 0; i < DraftSkillToSquadSkill.Length; i++)
+                if (DraftSkillToSquadSkill[i] == skill) m.DraftExtraXp[i] += scaled;
             int newLevel = SquadJobsCatalog.LevelForXp(xp);
             if (newLevel > oldLevel)
             {
                 var perk = SquadJobsCatalog.PerkFor(skill, newLevel, oldLevel);
                 if (perk.HasValue) m.Perks.Add(perk.Value);
             }
+        }
+
+        private static float ResolvePassionMultiplier(Member m, SquadSkill skill)
+        {
+            var maxInsp = 0;
+            for (var i = 0; i < DraftSkillToSquadSkill.Length; i++)
+                if (DraftSkillToSquadSkill[i] == skill && m.DraftInspirations[i] > maxInsp) maxInsp = m.DraftInspirations[i];
+            return maxInsp >= 2 ? 2.25f : (maxInsp == 1 ? 1.5f : 1.0f);
         }
 
         private void CompleteJob(string unitId, SquadJobType job)
