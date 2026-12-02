@@ -93,6 +93,11 @@ void fragment() {
 	float jBevel = max(smoothstep(0.1, 0.0, abs(fract(w.x * 0.5) - 0.5)),
 					   smoothstep(0.1, 0.0, abs(fract(w.y * 0.5) - 0.5)));
 	col *= 1.0 - up * (jBevel - joint) * 0.08;
+	// S1-PASS13: faint oil/rubber tire-polish wear on up-facing paving — smooth low-freq patches read as
+	// trafficked driveway centres. Dry paving stays matte (EMISSION=0 + COLOR.rgb multiply kept above).
+	float wear = smoothstep(0.55, 0.78, pnoise(w * 0.9 + vec2(5.0, 19.0), 256.0));
+	col *= 1.0 - up * wear * 0.06;
+	rough = mix(rough, clamp(rough - 0.06, 0.78, 0.95), up * wear * 0.5);
 	// R43-C3 (02 #4): vertical cast-concrete formwork on plinth side faces (abs(v_wnorm.y) < 0.5) so exposed
 	// faces read as architectural concrete, not blank. Grain uses height v_wpos.y to break the flat wall in 2D.
 	float faceV = 1.0 - smoothstep(0.42, 0.5, abs(v_wnorm.y));
@@ -114,6 +119,8 @@ void fragment() {
 	if (storm > 0.0) {
 		float field = pfbm(w * 0.6 + vec2(11.0, 7.0), 64.0);
 		float puddle = smoothstep(0.56, 0.63, field); // irregular standing-water patches, crisp edges (~25-35% of paving)
+		// S1-PASS13: low-roughness mirror puddles only form once rain is solid (> 0.35); lighter wetting below.
+		float pud = puddle * smoothstep(0.35, 0.6, rain_wetness);
 		float damp = clamp(rain_wetness, 0.0, 1.0);
 		float fres = pow(1.0 - max(dot(NORMAL, VIEW), 0.0), 3.0);
 
@@ -121,8 +128,8 @@ void fragment() {
 		vec3 wetCol = col * mix(0.68, 0.44, damp);
 		vec3 puddleCol = mix(wetCol, vec3(0.24, 0.28, 0.33), puddle * fres * 0.45);
 		col = mix(col, puddleCol, storm);
-		rough = mix(rough, mix(0.55, 0.05, puddle), storm); // near-mirror only inside standing water
-		spec = mix(spec, mix(0.5, 0.85, puddle), storm);
+		rough = mix(rough, mix(0.55, 0.05, pud), storm); // near-mirror only inside deep standing water
+		spec = mix(spec, mix(0.5, 0.85, pud), storm);
 	}
 
 	// S1-PASS7: silky matte concrete — removed the dFdx/dFdy micro-relief (it ran on high-freq pnoise pits and

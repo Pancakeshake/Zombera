@@ -104,8 +104,10 @@ void fragment() {
 	col = mix(col, foam_color, foam);
 	ALBEDO = col;
 	// S1-PASS5: broad drifting wind-gust patches ruffle calm vs breeze-ruffled bands (slow low-freq scroll, wrapped mod 256).
-	float gust = noise2(mod(wp, 256.0) * 0.012 + vec2(t * 0.013, -t * 0.009));
-	float gustRough = smoothstep(0.45, 0.85, gust) * 0.14 * distFade;
+	float gust = noise2(mod(wp, 256.0) * 0.012 + vec2(t * 0.013, -t * 0.009)) * 0.6
+			   + noise2(mod(wp, 256.0) * 0.045 + vec2(-t * 0.021, t * 0.017)) * 0.4;
+	// S1-PASS13: smooth 0.04..0.14 roughness band — calm glassy slicks break up into breezy wind-rippled patches.
+	float gustRough = (0.04 + smoothstep(0.35, 0.75, gust) * 0.10) * distFade;
 	ROUGHNESS = clamp(mix(0.14, 0.4, rain) + gustRough - fres * 0.1 - sparkle * 0.6 * distFade, 0.02, 0.9);
 	METALLIC = 0.0;
 	// S1-PASS8: moonlit silver glade on night water. Night inferred from a darkened sky_color; near-vertical crest facets (sparkle) catch the zenith moon's directional specular for a cool silver glade path.
