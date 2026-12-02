@@ -114,6 +114,17 @@ function Invoke-GodotQaCameraMode {
     return Invoke-GodotBridgeJson -Port $Port -Route '/qa/camera-mode' -Method Post -Body @{ mode = $Mode } -TimeoutSec 3 -Retries 1
 }
 
+function Invoke-GodotQaVault {
+    [CmdletBinding()]
+    param([int]$Port = 8794, [Nullable[double]]$FaceX = $null, [Nullable[double]]$FaceZ = $null)
+    $body = @{}
+    if ($null -ne $FaceX -and $null -ne $FaceZ) {
+        $body['faceX'] = [math]::Round([double]$FaceX, 2)
+        $body['faceZ'] = [math]::Round([double]$FaceZ, 2)
+    }
+    return Invoke-GodotBridgeJson -Port $Port -Route '/qa/vault' -Method Post -Body $body -TimeoutSec 3 -Retries 1
+}
+
 function Start-GodotInProcessClip {
     [CmdletBinding()]
     param(
