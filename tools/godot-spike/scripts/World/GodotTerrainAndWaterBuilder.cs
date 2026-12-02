@@ -197,10 +197,14 @@ namespace Zombera.GodotSpike
             float g0 = 1f - MathF.Abs(Noise2(x * (1f / 300f), z * (1f / 300f)) * 2f - 1f);
             float g1 = 1f - MathF.Abs(Noise2(x * (1f / 150f), z * (1f / 150f)) * 2f - 1f);
             float gully = -(g0 * g0 * 0.6f + g1 * g1 * 0.4f) * 28f;
-            // R35-C1 Defect #9: bold secondary summit + deep carved saddle so the far crest
-            // reads as two peaks with a clear notch even through golden-hour haze.
-            float crest = 1f - MathF.Abs(Noise2(sa * (1f / 430f), (x - z) * (1f / 480f)) * 2f - 1f);
-            float summitSaddle = (crest * crest - 0.33f) * 96f;
+            // R39-C1 Defect #11: the lone 'sa' saddle axis misses the far-right dome, leaving it a smooth bell.
+            // Cross it with a second saddle on a near-perpendicular axis and keep the deeper notch, so a crisp
+            // V-notch col reliably splits each far peak into two asymmetric horns; cube sharpens the col walls.
+            float crestA = 1f - MathF.Abs(Noise2(sa * (1f / 430f), (x - z) * (1f / 480f)) * 2f - 1f);
+            float ca = -x * 0.866f + z * 0.50f;
+            float crestB = 1f - MathF.Abs(Noise2(ca * (1f / 330f), (x + z) * (1f / 560f)) * 2f - 1f);
+            float crest = MathF.Min(crestA, crestB);
+            float summitSaddle = (crest * crest * crest - 0.40f) * 120f; // col ~-48 m drop, horns ~+72 m
             // Stepped sunlit spur jutting camera-left: floor() gives crisp buttress steps, so the
             // low sun catches a bright ridge above the shaded gully face.
             float spurAxis = x * 0.866f + z * 0.50f;
