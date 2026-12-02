@@ -250,7 +250,7 @@ namespace Zombera.GodotSpike
                     AddLocalBox(_pitchedPrisms, origin, rot, new Vector3(px, 2.91f + capH * 0.5f, pz), new Vector3(pw + 0.30f, capH, pd + 0.30f), coastalSlate);
                     AddLocalBox(_penthouseBoxes, origin, rot, new Vector3(rx, 0.92f, rz), new Vector3(rw, 1.74f, rd), masonryTone * 0.88f);
                     AddLocalBox(_pitchedPrisms, origin, rot90, new Vector3(-rz, 1.79f + capH * 0.36f, rx), new Vector3(rd + 0.24f, capH * 0.72f, rw + 0.24f), terracotta);
-                    AddLocalBox(_hvacBoxes, origin, rot, new Vector3(-sideSign * fw * 0.30f, 1.92f, fd * 0.26f), new Vector3(0.16f, 3.40f, 0.16f), silver);
+                    AddLocalBox(_hvacBoxes, origin, rot, new Vector3(-sideSign * fw * 0.16f, 0.52f, fd * 0.16f), new Vector3(1.35f, 0.78f, 1.15f), metalTone);
                     break;
                 }
             }
@@ -451,8 +451,8 @@ namespace Zombera.GodotSpike
             float pw = MathF.Min(safeW * 1.02f, 14.0f), pd = MathF.Min(safeD * 0.94f, 12.2f), baseH = 0.95f, capH = Math.Clamp(MathF.Min(pw, pd) * 0.24f, 1.95f, 2.95f);
             AddLocalBox(_penthouseBoxes, origin, rot, new Vector3(0f, baseH * 0.5f, 0f), new Vector3(pw, baseH, pd), masonryTone);
             AddLocalBox(_pitchedPrisms, origin, rot, new Vector3(0f, baseH + capH * 0.5f, 0f), new Vector3(pw + 0.36f, capH, pd + 0.36f), cladTone);
-            AddLocalBox(_hvacBoxes, origin, rot, new Vector3(sideSign * safeW * 0.36f, 1.65f, -safeD * 0.34f), new Vector3(0.16f, 3.30f, 0.16f), new Color(0.45f, 0.48f, 0.52f));
-            AddLocalBox(_hvacBoxes, origin, rot, new Vector3(-sideSign * safeW * 0.30f, 0.36f, safeD * 0.28f), new Vector3(1.25f, 0.72f, 1.05f), metalTone);
+            AddLocalBox(_hvacBoxes, origin, rot, new Vector3(sideSign * safeW * 0.26f, 0.42f, -safeD * 0.24f), new Vector3(1.15f, 0.68f, 0.95f), metalTone * 0.92f);
+            AddLocalBox(_hvacBoxes, origin, rot, new Vector3(-sideSign * safeW * 0.26f, 0.38f, safeD * 0.24f), new Vector3(1.25f, 0.72f, 1.05f), metalTone);
         }
 
         private static readonly Color[] MasonryTones = { new(0.56f, 0.36f, 0.28f), new(0.60f, 0.53f, 0.44f), new(0.38f, 0.42f, 0.46f), new(0.45f, 0.48f, 0.42f) };
