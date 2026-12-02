@@ -1,8 +1,6 @@
-// GodotStreetscapeDresser.Shopfronts.cs — R26-A2 production commercial shopfronts:
-// distinct per-business architecture (MARKET/CLINIC/BAKERY/CAFE/TOOLS/CHEMIST/DELI/HARDWARE)
-// via .ShopfrontDetails.cs + .AbandonedCurb.cs, wall-to-curb continuous paved pedestrian promenade
-// clearing +0.31m green verges (kills 05 grass strip), zero detached cutaway slab (kills 04 #9),
-// vivid un-bleached interior window displays, and whole-polyline profileY-aligned urban road edges.
+// GodotStreetscapeDresser.Shopfronts.cs — R26-A2 production commercial shopfronts: distinct per-business
+// architecture via .ShopfrontDetails.cs + .AbandonedCurb.cs, wall-to-curb continuous paved promenade,
+// side/service-door Juliet stoops (04 #9), and whole-polyline profileY-aligned urban road edges.
 using System;
 using System.Collections.Generic;
 using Godot;
@@ -75,7 +73,6 @@ namespace Zombera.GodotSpike
             var heightTiers = ComputeCommercialHeightTiers(_scene.Buildings);
             var abandonedAnchors = new List<Vector2>(16);
             var cartAnchors = new List<Vector2>(8);
-            // Cutaway building already has its own entrance porch meeting the continuous gray sidewalk (kills 04 #9 detached slab!).
 
             int signSeq = 0;
             for (int bIdx = 0; bIdx < _scene.Buildings.Count; bIdx++)
@@ -138,6 +135,7 @@ namespace Zombera.GodotSpike
 
                     float awnAttachY = Mathf.Min(2.74f, signY - signH * 0.5f - 0.16f);
                     EmitSlopedAwning(cx, gy, cz, wRight, wOut, signW + 0.24f, awnDepth, awnAttachY, in arch, buf);
+                    if (isSide) EmitSideServiceStoop(cx, gy, cz, wRight, wOut, buf);
                     if (!isFront) continue;
 
                     EmitBusinessEntrance(cx, gy, cz, wRight, wOut, word, in arch, buf);
@@ -157,9 +155,7 @@ namespace Zombera.GodotSpike
             FlushShopfrontPools(buf, signQuads, tex, doorLiteXf, doorLiteCol, up, stock);
         }
 
-        // R29-C4 (05 #9): Crisp pale cream/brushed-aluminum outer door frame + center mullion, warm amber backlit
-        // upper door glass lites, bright brushed-steel push-bars & brass levers at 1.02m, and pale granite sill
-        // so CAFE and all recessed storefront entrances above steps read clearly even under awning shade.
+        // R29-C4 (05 #9): crisp pale cream/aluminum door frame, mullion, amber lites, steel bars/brass levers and granite sill.
         private static void EmitBrightEntranceOverlay(
             float cx, float gy, float cz, Vector3 wRight, Vector3 wOut, in ShopArchetype arch,
             ShopfrontBuffers buf, List<Transform3D> doorLiteXf, List<Color> doorLiteCol)
@@ -213,6 +209,18 @@ namespace Zombera.GodotSpike
             // Crisp pale stone/granite threshold sill at the top of the entrance stairs
             buf.Step.Add(WallBox(cx, gy, cz, wRight, wOut, dw + 0.44f, 0.13f, 0.54f, 0.065f, 0.30f));
             buf.StepCol.Add(new Color(0.76f, 0.75f, 0.71f));
+        }
+
+        // R43-C4 #9: a modest grounded steel Juliet safety rail + thin concrete threshold sill beneath a side/service
+        // door overlooking a side gap (no front sidewalk on this wall) so it never opens onto a bare wall cap.
+        private void EmitSideServiceStoop(float cx, float gy, float cz, Vector3 wRight, Vector3 wOut, ShopfrontBuffers buf)
+        {
+            if (_fields != null && _fields.InsideBuilding(cx + wOut.X * 0.5f, cz + wOut.Z * 0.5f, 0.9f)) return;
+            buf.Step.Add(WallBox(cx, gy, cz, wRight, wOut, 1.5f, 0.12f, 0.34f, 0.02f, 0.18f));
+            buf.StepCol.Add(new Color(0.64f, 0.63f, 0.60f));
+            AddTrim(buf, WallBox(cx, gy, cz, wRight, wOut, 1.42f, 0.05f, 0.05f, 1.02f, 0.28f), new Color(0.30f, 0.33f, 0.36f));
+            for (int s = -1; s <= 1; s += 2)
+                AddTrim(buf, WallBox(cx, gy, cz, wRight, wOut, 0.05f, 1.02f, 0.05f, 0.51f, 0.28f, s * 0.68f), new Color(0.26f, 0.28f, 0.31f));
         }
 
         private void FlushShopfrontPools(
