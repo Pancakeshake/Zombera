@@ -65,15 +65,93 @@ namespace Zombera.GodotSpike
                 windowSmashOk = smashed && w.State == EnterableWindowState.Barricaded && !w.GlassShardDanger && w.PlankCount == 1;
             }
 
+            // W11-C2: interior bedroom spawn inside bounds + open-doorway pass-through gap.
+            var interiorSpawnOk = false;
+            var doorwayGapOk = false;
+            if (hasProxy && proxy.Doors.Count > 0)
+            {
+                interiorSpawnOk = TryResolveInteriorBedroomSpawn(probeIdx, out var bedSpawn, out var clearM)
+                    && clearM >= 1.8f && proxy.ContainsXZ(new Vector2(bedSpawn.X, bedSpawn.Z), -1.8f);
+
+                var fd = proxy.Doors[0];
+                fd.State = EnterableDoorState.Open; fd.TargetAngleRad = OpenDoorAngleRad;
+                _passGapScratch.Clear();
+                BuildingWallSegmentBuilder.AppendExteriorWallsForBuilding(b, proxy, _passGapScratch);
+                WidenOpenDoorways(proxy, 0, _passGapScratch);
+                var minGap = float.MaxValue;
+                for (var i = 0; i < _passGapScratch.Count; i++)
+                {
+                    var s = _passGapScratch[i];
+                    if (s.IsDoorwayOpen) continue;
+                    var g = DistPointToSeg(fd.WorldPos.X, fd.WorldPos.Z, s);
+                    if (g < minGap) minGap = g;
+                }
+                doorwayGapOk = minGap >= 0.69f; // >= 1.38 m total walkable pass-through (2 * 0.69)
+            }
+
             RefreshProximity(insidePos + new Vector3(120f, 0f, 120f));
             var evictOk = _activeList.Count == 0 && ActiveCutawayCount == 0;
             _persisted.Remove(probeIdx);
             _visuals.ResetEffects();
             _visuals.SyncProxies(_activeList);
 
-            var ok = cutawayOk && doorStatesOk && barricadeOk && windowSmashOk && evictOk && planksOk && shardBurstOk;
+            var ok = cutawayOk && doorStatesOk && barricadeOk && windowSmashOk && evictOk && planksOk && shardBurstOk
+                && interiorSpawnOk && doorwayGapOk;
             return new EnterableBuildingsSelfTestResult(
                 ok, buildings.Count, cutawayOk, doorStatesOk, barricadeOk, windowSmashOk, evictOk, planksOk, shardBurstOk);
+        }
+
+        // W11-C2: a grounded interior point in a bedroom corner, kept >= InteriorSpawnWallClearM clear of exterior walls.
+        public bool TryResolveInteriorBedroomSpawn(int buildingIndex, out Vector3 pos, out float clearanceM)
+        {
+            pos = Vector3.Zero; clearanceM = 0f;
+            if (!TryGetResolvedBuildingBounds(buildingIndex, out var kb)) return false;
+            float lx = MathF.Max(0f, kb.WidthM * 0.5f - InteriorSpawnWallClearM) * 0.6f;
+            float lz = MathF.Max(0f, kb.DepthM * 0.5f - InteriorSpawnWallClearM) * 0.6f;
+            float cos = MathF.Cos(kb.YawRad), sin = MathF.Sin(kb.YawRad);
+            pos = new Vector3(kb.Origin.X + cos * lx + sin * lz, kb.Origin.Y, kb.Origin.Z - sin * lx + cos * lz);
+            clearanceM = MathF.Min(kb.WidthM * 0.5f - lx, kb.DepthM * 0.5f - lz);
+            return true;
+        }
+
+        // W11-C2: an open (or broken) door carves a >= 1.44 m gap by pulling the flanking exterior wall
+        // endpoints clear of the door centre, so the player can walk straight in and out.
+        internal void WidenOpenDoorways(EnterableBuildingProxy proxy, int firstSeg, List<WallCollisionSegment> walls)
+        {
+            for (var k = 0; k < proxy.Doors.Count; k++)
+            {
+                var dr = proxy.Doors[k];
+                if (dr.State != EnterableDoorState.Open && dr.State != EnterableDoorState.Broken) continue;
+                for (var i = firstSeg; i < walls.Count; i++)
+                    if (!walls[i].IsDoorwayOpen) walls[i] = TrimSegmentClearOfDoor(walls[i], dr.WorldPos.X, dr.WorldPos.Z);
+            }
+        }
+
+        private static WallCollisionSegment TrimSegmentClearOfDoor(WallCollisionSegment s, float dx, float dz)
+        {
+            float abx = s.Bx - s.Ax, abz = s.Bz - s.Az, len2 = abx * abx + abz * abz;
+            if (len2 < 1e-6f) return s;
+            var inv = 1f / MathF.Sqrt(len2); float ux = abx * inv, uz = abz * inv, h = OpenDoorwayHalfGapM;
+            float dA2 = (s.Ax - dx) * (s.Ax - dx) + (s.Az - dz) * (s.Az - dz);
+            float dB2 = (s.Bx - dx) * (s.Bx - dx) + (s.Bz - dz) * (s.Bz - dz);
+            if (dA2 <= dB2)
+            {
+                if (dA2 >= h * h) return s;
+                var sign = (s.Ax - dx) * ux + (s.Az - dz) * uz >= 0f ? 1f : -1f;
+                return new WallCollisionSegment(dx + ux * h * sign, dz + uz * h * sign, s.Bx, s.Bz, s.HalfThickness, s.IsDoorwayOpen);
+            }
+            if (dB2 >= h * h) return s;
+            var signB = (s.Bx - dx) * ux + (s.Bz - dz) * uz >= 0f ? 1f : -1f;
+            return new WallCollisionSegment(s.Ax, s.Az, dx + ux * h * signB, dz + uz * h * signB, s.HalfThickness, s.IsDoorwayOpen);
+        }
+
+        private static float DistPointToSeg(float px, float pz, WallCollisionSegment s)
+        {
+            float abx = s.Bx - s.Ax, abz = s.Bz - s.Az, len2 = abx * abx + abz * abz;
+            if (len2 < 1e-6f) return MathF.Sqrt((px - s.Ax) * (px - s.Ax) + (pz - s.Az) * (pz - s.Az));
+            var t = Math.Clamp(((px - s.Ax) * abx + (pz - s.Az) * abz) / len2, 0f, 1f);
+            float cx = s.Ax + abx * t, cz = s.Az + abz * t;
+            return MathF.Sqrt((px - cx) * (px - cx) + (pz - cz) * (pz - cz));
         }
 
         private void SaveSnapshot(EnterableBuildingProxy p)
