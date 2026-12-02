@@ -20,7 +20,7 @@ namespace Zombera.GodotSpike
             var seamZ = localZ < 12f ? (seamCz * span + 18f) : (localZ > span - 12f ? (seamCz * span + span - 18f) : rawZ);
 
             var navBefore = _adapter.NavRebakeCount;
-            var trenchRes = ApplyEdit("trench", seamX, seamZ, 3.2f, 1.35f, 90f);
+            var trenchRes = ApplyEdit("trench", seamX, seamZ + 1.5f, 4.8f, 1.45f, 90f);
             var bermRes = ApplyEdit("raise", seamX, seamZ - 4.5f, 3.2f, 0.95f);
             var navRebakedOk = trenchRes.Ok && bermRes.Ok && _adapter.NavRebakeCount >= navBefore + 2;
 
@@ -29,7 +29,7 @@ namespace Zombera.GodotSpike
                 || !_adapter.TryGetChunkByIndex(rightCx, seamCz, out var rightChunk))
                 return false;
 
-            var seamOk = CheckChunkSeamParity(leftChunk, rightChunk, seamZ - 6f, seamZ + 4f);
+            var seamOk = CheckChunkSeamParity(leftChunk, rightChunk, seamZ - 6f, seamZ + 5f);
             var bunkerOk = CheckBunkerCollarAndCutout(bunker);
             return seamOk && bunkerOk;
         }

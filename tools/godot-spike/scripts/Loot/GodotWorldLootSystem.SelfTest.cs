@@ -147,6 +147,8 @@ namespace Zombera.GodotSpike
             cEmptyNear.LootGenerated = true; // empty container closer than full crate
             var cFullNear = RegisterContainer("st_ctx_full", "Fresh Crate", ContainerKind.Crate, "stockroom", "warehouse",
                 anchor + new Vector3(2.1f, 0f, 0f), -1, ItemOwner.None, TheftDecision.NotTheft);
+            cFullNear.LootGenerated = true;
+            cFullNear.Container.TryAdd(factory.Create("med_bandage", 1), out _);
 
             var farRejected = !IsContainerContextReachable(cFar, anchor, 5.0f, playerBuildingIndex: -1, includeEmpty: true);
             var indoorBlockedOutside = !IsContainerContextReachable(cIndoor, anchor, DefaultInteractRadiusM, playerBuildingIndex: -1, includeEmpty: false);
