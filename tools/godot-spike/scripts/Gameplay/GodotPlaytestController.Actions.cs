@@ -36,6 +36,7 @@ namespace Zombera.GodotSpike
                 "craft_item" => ExecuteCraftItem(args),
                 "loot_container" or "inventory.loot" => ExecuteLootContainer(args),
                 "equip_weapon" => ExecuteEquipWeapon(args),
+                "inventory.equip" => ExecuteInventoryEquip(args),
                 "npc_talk" => ExecuteNpcTalk(args),
                 "trade_buy_sell" => ExecuteTradeBuySell(args),
                 "wanted_escalate_clear" => ExecuteWantedEscalateClear(args),
@@ -84,7 +85,7 @@ namespace Zombera.GodotSpike
                 FaceTowardWorldPoint(new Vector3(ax, SampleWalkableGroundY(ax, az), az));
             }
             var snap = _simHost.GetPlaytestState();
-            var isMelee = snap?.Combat?.IsMelee == true;
+            var isMelee = snap?.Combat?.IsMelee == true || IsLikelyMeleeWeapon(snap?.Combat?.EquippedWeaponId, snap?.Combat?.EquippedWeaponName);
             var targetAction = isMelee ? "combat.melee" : "combat.fire";
             var res = _simHost.ExecutePlaytestAction(new PlaytestActionRequest { Action = targetAction, Args = args });
             if (!res.Ok && !isMelee)
@@ -148,40 +149,55 @@ namespace Zombera.GodotSpike
             var snap = _simHost.GetPlaytestState();
             var requestedId = ReadStrArg(args, "itemId", "");
             var requestedInst = ReadLongArg(args, "instanceId", 0L);
-
-            if (requestedInst > 0L)
-                return _simHost.ExecutePlaytestAction(new PlaytestActionRequest { Action = "inventory.equip", Args = Args(("instanceId", requestedInst)) });
-
             var items = snap?.Inventory?.Items;
-            var activeWeaponId = snap?.Combat?.EquippedWeaponId ?? "";
-            var activeItemId = ResolveActiveWeaponItemId(snap?.Inventory?.EquippedSlots);
-            var target = ResolveTargetWeaponItem(items, requestedId, activeItemId, activeWeaponId);
+            if (requestedInst > 0L)
+            {
+                var byInst = FindInventoryItem(items, requestedInst, "");
+                return byInst != null
+                    ? EquipWeaponAndActivateSlot(byInst)
+                    : _simHost.ExecutePlaytestAction(new PlaytestActionRequest { Action = "inventory.equip", Args = Args(("instanceId", requestedInst)) });
+            }
+
+            var target = ResolveTargetWeaponItem(items, requestedId, ResolveActiveWeaponItemId(snap?.Inventory?.EquippedSlots), snap?.Combat?.EquippedWeaponId ?? "");
             if (target == null)
                 return new PlaytestActionResult { Ok = false, Action = "equip_weapon", Summary = "No alternate weapon in inventory", State = snap };
-
             return EquipWeaponAndActivateSlot(target);
+        }
+
+        private PlaytestActionResult ExecuteInventoryEquip(Dictionary<string, JsonElement> args)
+        {
+            var snap = _simHost.GetPlaytestState();
+            var target = FindInventoryItem(snap?.Inventory?.Items, ReadLongArg(args, "instanceId", 0L), ReadStrArg(args, "itemId", ""));
+            if (target != null && (target.IsWeapon || IsLikelyMeleeWeapon(target.ItemId, target.DisplayName)))
+                return EquipWeaponAndActivateSlot(target);
+            return _simHost.ExecutePlaytestAction(new PlaytestActionRequest { Action = "inventory.equip", Args = args });
         }
 
         private PlaytestActionResult EquipWeaponAndActivateSlot(PlaytestInventoryItemDto target)
         {
-            var isMeleeCandidate = IsLikelyMeleeWeapon(target.ItemId, target.DisplayName);
-            if (isMeleeCandidate)
+            if (IsLikelyMeleeWeapon(target.ItemId, target.DisplayName))
             {
                 _simHost.ExecutePlaytestAction(new PlaytestActionRequest { Action = "inventory.unequip", Args = Args(("slot", "Primary")) });
                 _simHost.ExecutePlaytestAction(new PlaytestActionRequest { Action = "inventory.unequip", Args = Args(("slot", "Secondary")) });
                 _simHost.ExecutePlaytestAction(new PlaytestActionRequest { Action = "inventory.unequip", Args = Args(("slot", "Holster")) });
             }
-            else if (string.Equals(target.ItemId, "weapon_glock", StringComparison.OrdinalIgnoreCase))
+            else if (IsHolsterSidearm(target.ItemId, target.DisplayName))
             {
-                // Glock equips to Holster; unequip Primary so Holster becomes the active firearm.
                 _simHost.ExecutePlaytestAction(new PlaytestActionRequest { Action = "inventory.unequip", Args = Args(("slot", "Primary")) });
+                _simHost.ExecutePlaytestAction(new PlaytestActionRequest { Action = "inventory.unequip", Args = Args(("slot", "Secondary")) });
             }
+            return _simHost.ExecutePlaytestAction(new PlaytestActionRequest { Action = "inventory.equip", Args = Args(("instanceId", target.InstanceId)) });
+        }
 
-            return _simHost.ExecutePlaytestAction(new PlaytestActionRequest
+        private static PlaytestInventoryItemDto FindInventoryItem(List<PlaytestInventoryItemDto> items, long instId, string itemId)
+        {
+            if (items == null) return null;
+            for (var i = 0; i < items.Count; i++)
             {
-                Action = "inventory.equip",
-                Args = Args(("instanceId", target.InstanceId))
-            });
+                if (instId > 0L && items[i].InstanceId == instId) return items[i];
+                if (instId <= 0L && !string.IsNullOrEmpty(itemId) && string.Equals(items[i].ItemId, itemId, StringComparison.OrdinalIgnoreCase)) return items[i];
+            }
+            return null;
         }
 
         private PlaytestActionResult ExecuteSaveAndReload(Dictionary<string, JsonElement> args)
@@ -203,7 +219,7 @@ namespace Zombera.GodotSpike
                 "wanted_escalate_clear" or "wanted.commit" => "wanted_alert",
                 "combat.melee" => "melee_hit",
                 "combat.fire" => "gunshot",
-                "combat_attack" => res.State?.Combat?.IsMelee == true ? "melee_hit" : "gunshot",
+                "combat_attack" => (_isMeleeWeaponEquipped || res.State?.Combat?.IsMelee == true) ? "melee_hit" : "gunshot",
                 _ => "ui_click"
             };
             var isSpatial = cue is "build_place" or "loot_open" or "fire_extinguish" or "melee_hit" or "gunshot";
@@ -228,7 +244,7 @@ namespace Zombera.GodotSpike
             {
                 case "combat_attack" or "combat.melee" or "combat.fire":
                     EmitCombatAttackPopup(headPos, res);
-                    _unitBars.TriggerLeaderAction(res.State?.Combat?.IsMelee == true ? "STRIKE" : "FIRING", 1.8f, new Color(0.98f, 0.44f, 0.24f, 0.96f));
+                    _unitBars.TriggerLeaderAction((_isMeleeWeaponEquipped || res.State?.Combat?.IsMelee == true) ? "STRIKE" : "FIRING", 1.8f, new Color(0.98f, 0.44f, 0.24f, 0.96f));
                     break;
                 case "combat.block":
                     _combatFeedback.SpawnDefense(headPos + new Vector3(1.5f, 0.2f, 0f), blocked: true);
@@ -267,7 +283,7 @@ namespace Zombera.GodotSpike
 
         private void EmitCombatAttackPopup(Vector3 headPos, PlaytestActionResult res)
         {
-            var isMelee = res.State?.Combat?.IsMelee == true;
+            var isMelee = _isMeleeWeaponEquipped || res.State?.Combat?.IsMelee == true;
             var sum = res.Summary ?? "";
             if (_hasLiveShotResult)
             {
@@ -302,6 +318,7 @@ namespace Zombera.GodotSpike
             {
                 _cachedPlaytest = res.State;
                 AlignCombatRecentFxToLiveShot(_cachedPlaytest.RecentFx);
+                SyncActiveWeaponStateFromSnapshot(_cachedPlaytest);
                 SyncCameraProfileFromMeta(_cachedPlaytest.WorldMeta, true);
                 _worldRenderer.SyncFromSnapshot(_cachedPlaytest, _scene);
             }
@@ -365,17 +382,19 @@ namespace Zombera.GodotSpike
             return fallback;
         }
 
-        private static bool IsLikelyMeleeWeapon(string itemId, string displayName)
+        private static readonly string[] MeleeKeywords = { "axe", "knife", "spear", "bat", "machete", "crowbar", "sword", "katana", "sledge", "hammer", "cue", "pan", "club" };
+        private static readonly string[] HolsterSidearmKeywords = { "glock", "pistol", "revolver", "9mm", "handgun" };
+
+        private static bool ContainsAnyKeyword(string a, string b, string[] keywords)
         {
-            var s = (itemId ?? "") + " " + (displayName ?? "");
-            return s.Contains("axe", StringComparison.OrdinalIgnoreCase)
-                || s.Contains("knife", StringComparison.OrdinalIgnoreCase)
-                || s.Contains("spear", StringComparison.OrdinalIgnoreCase)
-                || s.Contains("bat", StringComparison.OrdinalIgnoreCase)
-                || s.Contains("machete", StringComparison.OrdinalIgnoreCase)
-                || s.Contains("crowbar", StringComparison.OrdinalIgnoreCase)
-                || s.Contains("sword", StringComparison.OrdinalIgnoreCase);
+            var s = $"{a} {b}";
+            for (var i = 0; i < keywords.Length; i++)
+                if (s.Contains(keywords[i], StringComparison.OrdinalIgnoreCase)) return true;
+            return false;
         }
+
+        private static bool IsLikelyMeleeWeapon(string itemId, string displayName) => ContainsAnyKeyword(itemId, displayName, MeleeKeywords);
+        private static bool IsHolsterSidearm(string itemId, string displayName) => ContainsAnyKeyword(itemId, displayName, HolsterSidearmKeywords);
 
         private static Dictionary<string, JsonElement> MergeDefaults(
             Dictionary<string, JsonElement> src, params (string Key, object Val)[] defaults)

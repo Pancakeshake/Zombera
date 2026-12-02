@@ -259,6 +259,8 @@ namespace Zombera.GodotSpike
                     fenceSegments = FenceCollisionSegmentCount,
                     isVaulting = IsPlayerVaulting,
                     jumpOffsetY = MathF.Round(PlayerJumpOffsetY, 2),
+                    equippedWeaponKey = (_actors as GodotRealActorSystem)?.ActiveEquippedWeaponKey ?? "",
+                    isMeleeEquipped = _isMeleeWeaponEquipped,
                     markerActive = _rtsOverlay.MarkerActive
                 },
                 State = _simHost.GetPlaytestState()

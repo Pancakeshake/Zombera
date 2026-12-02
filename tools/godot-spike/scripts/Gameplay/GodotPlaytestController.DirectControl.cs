@@ -17,14 +17,16 @@ namespace Zombera.GodotSpike
         private const float MarqueeDragThresholdPx = 18f;
 
         private int _selectedSquadMask = 1;
-        private bool _directPoseInitialized, _directMoving, _isAimingRmb, _lmbMarqueePending, _lmbMarqueeDragging;
+        private bool _directPoseInitialized, _directMoving, _isAimingRmb, _lmbMarqueePending, _lmbMarqueeDragging, _isMeleeWeaponEquipped;
         private Vector2 _directPosXZ, _lmbDownPos, _lmbDragPos;
         private Vector2? _directMoveTargetXZ;
         private Vector3 _aimWorldPos;
-        private float _directVisualYaw, _directSpeedMps, _directSimSyncAccum;
+        private float _directVisualYaw, _directSpeedMps, _directSimSyncAccum, _meleeSwingAnimTimer;
         private AnimationPlayer _cachedPlayerAnim;
         private string _directActiveClip = "";
         private Button _cachedCamModeBtn;
+        private static readonly string[] MeleeSwingClips = { "Sword_Attack", "Slash", "Melee", "Punch", "Attack" };
+        private static readonly string[] FirearmShotClips = { "Shoot", "Fire", "Recoil", "Aim" };
 
         private Node3D _aimVisualRoot;
         private MeshInstance3D _aimLineMesh, _aimReticleRing;
@@ -39,8 +41,7 @@ namespace Zombera.GodotSpike
         private void InitializeDirectControl(Node3D parent)
         {
             if (parent == null || _aimVisualRoot != null) return;
-            BuildAimVisuals(parent);
-            BuildDirectHudOverlay(parent);
+            BuildAimVisuals(parent); BuildDirectHudOverlay(parent);
         }
 
         private void OnDeployedIntoWorld(Vector2 spawnXZ)
@@ -52,6 +53,7 @@ namespace Zombera.GodotSpike
             _rtsOverlay.SelectSquadMember(0, _crimsonUi, null); _squadVisuals.NotifySquadSelected(0);
             _camera?.SetControlMode(GodotCameraControlMode.DirectThirdPerson, spawnXZ, 13.5f, 28f);
             if (_actors?.PlayerRoot != null) { _actors.PlayerRoot.GlobalPosition = new Vector3(spawnXZ.X, SampleWalkableGroundY(spawnXZ.X, spawnXZ.Y), spawnXZ.Y); _actors.PlayerRoot.Visible = true; }
+            _cachedPlaytest = TryFetchPlaytestState(); SyncActiveWeaponStateFromSnapshot(_cachedPlaytest);
             SyncCameraModeButtonLabel();
             _lastActionToast = "3RD-PERSON DIRECT: WASD Run | Space Jump/Vault | RMB Aim | Shift+RMB Move | P Pause | V Cam";
         }
@@ -80,11 +82,11 @@ namespace Zombera.GodotSpike
             if (code < Key.Key1 || code > Key.Key4) return false;
             var idx = (int)(code - Key.Key1); var bit = 1 << idx;
             _selectedSquadMask = shiftHeld && (_selectedSquadMask ^ bit) != 0 ? (_selectedSquadMask ^ bit) : bit;
-            _rtsOverlay.SelectSquadMember(idx, _crimsonUi, _audio); _squadVisuals.NotifySquadSelected(idx); SelectHotbarSlot(idx);
+            _rtsOverlay.SelectSquadMember(idx, _crimsonUi, _audio); _squadVisuals.NotifySquadSelected(idx);
+            var equippedHotbar = !shiftHeld && SelectHotbarSlot(idx);
             ExitFirstPersonIfMultiSquad();
-            _lastActionToast = SelectedSquadCount > 1
-                ? $"Squad ({SelectedSquadCount} selected): WASD Pan | RMB Move Squad | ~ Solo"
-                : $"Survivor [{idx + 1}] selected: WASD Direct Move | Space Jump/Vault | RMB Aim | Shift+RMB Move";
+            if (SelectedSquadCount > 1) _lastActionToast = $"Squad ({SelectedSquadCount} selected): WASD Pan | RMB Move Squad | ~ Solo";
+            else if (!equippedHotbar) _lastActionToast = $"Survivor [{idx + 1}] selected: WASD Direct Move | Space Jump/Vault | RMB Aim | Shift+RMB Move";
             return true;
         }
 
@@ -272,8 +274,17 @@ namespace Zombera.GodotSpike
 
         private void ApplyDirectPoseToWorldAndSim(GameSimFrame frame, float dt, bool activeMotion)
         {
+            if (_meleeSwingAnimTimer > 0f) _meleeSwingAnimTimer = MathF.Max(0f, _meleeSwingAnimTimer - dt);
             var y = SampleWalkableGroundY(_directPosXZ.X, _directPosXZ.Y) + _playerJumpOffsetY;
-            if (_actors?.PlayerRoot != null) { _actors.PlayerRoot.GlobalPosition = new Vector3(_directPosXZ.X, y, _directPosXZ.Y); _actors.PlayerRoot.Rotation = new Vector3(0f, _directVisualYaw, 0f); UpdateDirectPlayerAnimation(); }
+            var pitchRad = ComputeVaultBodyPitchRad();
+            var swingYaw = 0f;
+            if (_meleeSwingAnimTimer > 0f && !_isVaulting)
+            {
+                var sw = MathF.Sin((1f - _meleeSwingAnimTimer / 0.36f) * MathF.PI);
+                pitchRad += Mathf.DegToRad(12f * sw);
+                swingYaw = Mathf.DegToRad(24f * sw);
+            }
+            if (_actors?.PlayerRoot != null) { _actors.PlayerRoot.GlobalPosition = new Vector3(_directPosXZ.X, y, _directPosXZ.Y); _actors.PlayerRoot.Rotation = new Vector3(pitchRad, _directVisualYaw + swingYaw, 0f); UpdateDirectPlayerAnimation(); }
             if (frame?.Player != null) { frame.Player.X = _directPosXZ.X; frame.Player.Y = y; frame.Player.Z = _directPosXZ.Y; frame.Player.Yaw = -_directVisualYaw; frame.Player.Moving = _directMoving; frame.Player.Speed = _directSpeedMps; }
             if (!activeMotion || _simHost == null) return;
             if ((_directSimSyncAccum += dt) < DirectSimSyncIntervalSec) return;
@@ -314,12 +325,25 @@ namespace Zombera.GodotSpike
             _lastActionToast = $"Move Survivor -> ({movePos.X:F0}, {movePos.Z:F0}) [Shift+RMB]";
         }
 
+        private void SyncActiveWeaponStateFromSnapshot(ZomberaOrchHub.WorldSim.Playtest.PlaytestStateSnapshot snap)
+        {
+            var combat = snap?.Combat;
+            var wId = !string.IsNullOrWhiteSpace(combat?.EquippedWeaponId) ? combat.EquippedWeaponId : ResolveActiveWeaponItemId(snap?.Inventory?.EquippedSlots);
+            var wName = combat?.EquippedWeaponName ?? "";
+            _isMeleeWeaponEquipped = (combat?.IsMelee == true) || IsLikelyMeleeWeapon(wId, wName);
+            (_actors as GodotRealActorSystem)?.SyncEquippedWeaponVisual(!string.IsNullOrWhiteSpace(wId) ? wId : wName);
+        }
+
         private void ExecuteAimedCombatAttack(Vector3? aimPoint)
         {
-            var isMelee = _cachedPlaytest?.Combat?.IsMelee != false;
+            SyncActiveWeaponStateFromSnapshot(_cachedPlaytest);
+            var isMelee = _isMeleeWeaponEquipped;
             ResolveLiveShotHitscan(aimPoint, isMelee);
             var dir = _liveShotImpactPos - _liveShotMuzzlePos;
             var aimYaw = dir.LengthSquared() > 1e-4f ? MathF.Atan2(dir.X, dir.Z) : _directVisualYaw;
+            var realActors = _actors as GodotRealActorSystem;
+            if (isMelee) { _meleeSwingAnimTimer = 0.36f; realActors?.TriggerOneShotActionClip(MeleeSwingClips, 0.45f); }
+            else realActors?.TriggerOneShotActionClip(FirearmShotClips, 0.28f);
             var action = isMelee ? "combat.melee" : "combat.fire";
             var args = _liveShotHitEnemy
                 ? Args(("aimYaw", aimYaw), ("targetId", _liveShotHitEnemyId), ("aimX", _liveShotImpactPos.X), ("aimZ", _liveShotImpactPos.Z))
@@ -331,8 +355,7 @@ namespace Zombera.GodotSpike
         private bool TryPickWorldAimPoint(Vector2 screenPos, out Vector3 worldPt)
         {
             worldPt = Vector3.Zero;
-            var cam = _camera?.Camera;
-            if (cam == null) return false;
+            var cam = _camera?.Camera; if (cam == null) return false;
             var from = cam.ProjectRayOrigin(screenPos);
             if (_physicsNav.TryRaycastWorld(from, from + cam.ProjectRayNormal(screenPos) * 400f, out var hit, out _, out _))
             { worldPt = new Vector3(hit.X, SampleWalkableGroundY(hit.X, hit.Z), hit.Z); return true; }
@@ -342,11 +365,7 @@ namespace Zombera.GodotSpike
         private bool TryPickFirstPersonCenterGround(out Vector3 worldPt) =>
             TryPickWorldAimPoint((_camera?.Camera?.GetViewport()?.GetVisibleRect().Size ?? new Vector2(1920f, 1080f)) * 0.5f, out worldPt);
 
-        private void FaceTowardWorldPoint(Vector3 worldPt)
-        {
-            float dx = worldPt.X - _directPosXZ.X, dz = worldPt.Z - _directPosXZ.Y;
-            if (dx * dx + dz * dz > 0.01f) _directVisualYaw = MathF.Atan2(dx, dz);
-        }
+        private void FaceTowardWorldPoint(Vector3 worldPt) { float dx = worldPt.X - _directPosXZ.X, dz = worldPt.Z - _directPosXZ.Y; if (dx * dx + dz * dz > 0.01f) _directVisualYaw = MathF.Atan2(dx, dz); }
 
         private void ApplyMarqueeSquadSelection(Vector2 p0, Vector2 p1)
         {
@@ -356,13 +375,13 @@ namespace Zombera.GodotSpike
             if (cam != null && frame?.Squad != null)
                 for (var i = 0; i < Math.Min(frame.Squad.Count, 3); i++)
                     if (rect.HasPoint(cam.UnprojectPosition(new Vector3(frame.Squad[i].X, SampleWalkableGroundY(frame.Squad[i].X, frame.Squad[i].Z) + 0.9f, frame.Squad[i].Z)))) mask |= (1 << (i + 1));
-            _selectedSquadMask = mask == 0 ? 0b1111 : mask;
-            _audio.PlayCue("ui_click");
+            _selectedSquadMask = mask == 0 ? 0b1111 : mask; _audio.PlayCue("ui_click");
             _lastActionToast = SelectedSquadCount > 1 ? $"Box Selected {SelectedSquadCount} Squad Members (RMB Move Order)" : "Selected Lead Survivor (Direct WASD Control)";
         }
 
         private void UpdateDirectPlayerAnimation()
         {
+            if ((_actors as GodotRealActorSystem)?.IsOneShotActionActive == true) { _directActiveClip = ""; return; }
             if (_cachedPlayerAnim == null || !GodotObject.IsInstanceValid(_cachedPlayerAnim))
                 _cachedPlayerAnim = GodotGlbMeshExtractor.FindFirst<AnimationPlayer>(_actors?.PlayerRoot);
             if (_cachedPlayerAnim == null) return;
@@ -374,7 +393,10 @@ namespace Zombera.GodotSpike
 
         private void ApplyPlayerRootVisibilityForMode(bool uiBlocked = false)
         {
-            if (_actors?.PlayerRoot != null) _actors.PlayerRoot.Visible = !(_camera?.ControlMode == GodotCameraControlMode.FirstPerson && !uiBlocked);
+            if (_actors?.PlayerRoot == null) return;
+            var hideFirst = _camera?.ControlMode == GodotCameraControlMode.FirstPerson && !uiBlocked;
+            var hideInCar = _driveCtrl.IsActive && !_driveCtrl.IsHorse;
+            _actors.PlayerRoot.Visible = !hideFirst && !hideInCar;
         }
 
         private bool IsDirectInputBlockedByUi() =>
@@ -383,8 +405,7 @@ namespace Zombera.GodotSpike
         private void CancelTransientDirectInputs()
         {
             _isAimingRmb = false; _lmbMarqueePending = false; _lmbMarqueeDragging = false;
-            SetAimVisualsVisible(false);
-            if (_marqueeRect != null) _marqueeRect.Visible = false;
+            SetAimVisualsVisible(false); if (_marqueeRect != null) _marqueeRect.Visible = false;
             _camera?.ReleaseMouseCapture();
         }
 
@@ -419,13 +440,14 @@ namespace Zombera.GodotSpike
             if (_aimVisualRoot == null) return;
             var start = new Vector3(_directPosXZ.X, SampleWalkableGroundY(_directPosXZ.X, _directPosXZ.Y) + 0.14f, _directPosXZ.Y);
             var delta = new Vector3(_aimWorldPos.X, _aimWorldPos.Y + 0.14f, _aimWorldPos.Z) - start;
-            var len = Math.Clamp(delta.Length(), 0.3f, 36f);
             var dir = delta.LengthSquared() > 1e-4f ? delta.Normalized() : new Vector3(MathF.Sin(_directVisualYaw), 0f, MathF.Cos(_directVisualYaw));
-            _aimVisualRoot.Visible = true; _aimLineMesh.GlobalPosition = start + dir * (len * 0.5f);
+            _aimVisualRoot.Visible = true;
+            if (_isMeleeWeaponEquipped) { _aimLineMesh.Visible = false; _aimReticleRing.GlobalPosition = start + dir * 2.1f; _aimReticleRing.Scale = new Vector3(2.2f, 1f, 2.2f); return; }
+            var len = Math.Clamp(delta.Length(), 0.3f, 36f);
+            _aimLineMesh.Visible = true; _aimLineMesh.GlobalPosition = start + dir * (len * 0.5f);
             _aimLineMesh.Rotation = new Vector3(0f, MathF.Atan2(dir.X, dir.Z), 0f); _aimLineMesh.Scale = new Vector3(1f, 1f, len);
-            _aimReticleRing.GlobalPosition = start + dir * len;
+            _aimReticleRing.GlobalPosition = start + dir * len; _aimReticleRing.Scale = Vector3.One;
         }
-
         private void SetAimVisualsVisible(bool vis) { if (_aimVisualRoot != null) _aimVisualRoot.Visible = vis; }
 
         private void BuildDirectHudOverlay(Node3D parent)
@@ -459,11 +481,6 @@ namespace Zombera.GodotSpike
             _marqueeRect.Position = new Vector2(MathF.Min(p0.X, p1.X), MathF.Min(p0.Y, p1.Y));
             _marqueeRect.Size = new Vector2(MathF.Abs(p1.X - p0.X), MathF.Abs(p1.Y - p0.Y));
         }
-
-        private static ColorRect AddPip(Control parent, float x, float y, float w, float h, Color col)
-        {
-            var r = new ColorRect { Position = new Vector2(x, y), Size = new Vector2(w, h), Color = col, MouseFilter = Control.MouseFilterEnum.Ignore };
-            parent.AddChild(r); return r;
-        }
+        private static ColorRect AddPip(Control parent, float x, float y, float w, float h, Color col) { var r = new ColorRect { Position = new Vector2(x, y), Size = new Vector2(w, h), Color = col, MouseFilter = Control.MouseFilterEnum.Ignore }; parent.AddChild(r); return r; }
     }
 }
