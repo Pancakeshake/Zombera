@@ -77,6 +77,12 @@ namespace Zombera.GodotSpike
 
         private PlaytestActionResult ExecuteCombatAttack(Dictionary<string, JsonElement> args)
         {
+            if (args != null && args.ContainsKey("aimX") && args.ContainsKey("aimZ"))
+            {
+                var ax = ReadFloatArg(args, "aimX", _directPosXZ.X);
+                var az = ReadFloatArg(args, "aimZ", _directPosXZ.Y);
+                FaceTowardWorldPoint(new Vector3(ax, SampleWalkableGroundY(ax, az), az));
+            }
             var snap = _simHost.GetPlaytestState();
             var isMelee = snap?.Combat?.IsMelee == true;
             var targetAction = isMelee ? "combat.melee" : "combat.fire";
@@ -309,6 +315,7 @@ namespace Zombera.GodotSpike
             }
             _lastActionToast = string.IsNullOrWhiteSpace(res?.Summary) ? action : res.Summary;
             _crimsonUi.Refresh(null, _cachedPlaytest, _physicsNav, _buildModeActive, _followPlayerCamera, _lastActionToast);
+            SyncCameraModeButtonLabel();
         }
 
         private Vector2 ResolveActionAnchorXZ()

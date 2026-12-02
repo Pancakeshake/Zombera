@@ -102,6 +102,8 @@ namespace Zombera.GodotSpike
             _combatFeedback.Initialize(parent, hideHud);
             _squadVisuals.Initialize(parent, hideHud);
             InitializeUnitBars(parent, hideHud);
+            InitializeDirectControl(parent);
+            if (_camera != null) _camera.GroundYSampler = SampleWalkableGroundY;
             _crimsonUi.BindOutbreakHeatmap(_main?.OutbreakHeatmap);
             _crimsonUi.BindLiveWorld(_main);
             _coopLobby.Initialize(parent, _main?.CoopSession, () => _main?.LastFrame);
@@ -110,6 +112,7 @@ namespace Zombera.GodotSpike
             _redPen.Initialize(parent, _main, _audio, _main?.RedPenMode == true);
             _lootPanel.Initialize(parent, _main?.WorldLoot, _audio, t => _lastActionToast = t, () => _cachedPlaytest = TryFetchPlaytestState());
             _bootFlow.CoopLobbyRequested += () => _coopLobby.Open();
+            _bootFlow.DeployedIntoWorld += OnDeployedIntoWorld;
             WireUiEvents();
             _cachedPlaytest = TryFetchPlaytestState();
             SyncCameraProfileFromMeta(_cachedPlaytest?.WorldMeta, false);
@@ -118,19 +121,19 @@ namespace Zombera.GodotSpike
 
         public void HandleInput(InputEvent ev)
         {
-            if (ev is InputEventKey rpKey && _redPen.HandleKeyInput(rpKey)) return;
-            if (_redPen.IsOpen) return;
+            if (ev is InputEventKey rpKey && _redPen.HandleKeyInput(rpKey)) { CancelTransientDirectInputs(); return; }
+            if (_redPen.IsOpen) { CancelTransientDirectInputs(); return; }
             if (ev is InputEventKey key && key.Pressed && !key.Echo)
             {
-                if (_diagHelp.HandleKey(key.Keycode)) return;
-                if (key.Keycode == Key.F9) { _coopLobby.Toggle(); return; }
+                if (_diagHelp.HandleKey(key.Keycode)) { CancelTransientDirectInputs(); return; }
+                if (key.Keycode == Key.F9) { _coopLobby.Toggle(); CancelTransientDirectInputs(); return; }
                 if (_coopLobby.IsOpen) { if (key.Keycode == Key.Escape) _coopLobby.Close(); return; }
                 if (_bootFlow.IsMenuActive)
                 {
                     if (key.Keycode == Key.Escape) _bootFlow.HandleEscapeKey();
                     return;
                 }
-                HandleKeyPress(key.Keycode);
+                HandleKeyPress(key.Keycode, key.ShiftPressed);
                 return;
             }
 
@@ -138,15 +141,7 @@ namespace Zombera.GodotSpike
 
             if (!_buildModeActive)
             {
-                if (_crimsonUi.ActivePanelIndex < 0 && _rtsOverlay.TryHandleRightClick(ev, _camera, _physicsNav, SampleWalkableGroundY, out var hitPos))
-                {
-                    _rtsOverlay.IssueMoveOrder(hitPos, "MoveTo", _rtsOverlay.SelectedSquadIndex, _simHost, _audio);
-                    _squadVisuals.NotifyWaypointPulse(hitPos, isAttack: false);
-                    _lastActionToast = $"RTS Move Squad [{_rtsOverlay.SelectedSquadIndex + 1}] -> ({hitPos.X:F0}, {hitPos.Z:F0})";
-                    return;
-                }
-                if (ev is InputEventMouseButton lmb && lmb.Pressed && lmb.ButtonIndex == MouseButton.Left && _crimsonUi.ActivePanelIndex < 0)
-                    ExecuteSimplePlaytestAction(_cachedPlaytest?.Combat?.IsMelee == false ? "combat.fire" : "combat.melee");
+                HandleDirectControlInput(ev);
                 return;
             }
 
@@ -169,6 +164,9 @@ namespace Zombera.GodotSpike
             _radioFeed.Refresh(dt, showRadio);
             if (_bootFlow.IsMenuActive)
             {
+                CancelTransientDirectInputs();
+                ApplyPlayerRootVisibilityForMode(uiBlocked: true);
+                UpdateCrosshairOverlay(false);
                 _audio.Spatial3D?.UpdateEngine(false, false, Vector3.Zero, 0f, dt);
                 _combatFeedback.SetHidden(true);
                 _squadVisuals.SetHidden(true);
@@ -178,7 +176,7 @@ namespace Zombera.GodotSpike
 
             if (_camera != null)
             {
-                UpdateFollowCamera(frame, dt);
+                UpdateDirectSurvivorControl(frame, dt);
                 _physicsNav.UpdateStreaming(_camera.TargetXZ);
             }
             if (_buildModeActive) SyncGhostVisualTransform();
@@ -189,7 +187,7 @@ namespace Zombera.GodotSpike
             _lootPanel.UpdateProximity(new Vector3(anchorXZ.X, anchorY, anchorXZ.Y), showRadio && !_buildModeActive && !_driveCtrl.IsActive);
             var anchorYaw = _actors?.PlayerRoot != null ? _actors.PlayerRoot.Rotation.Y : (_camera != null ? _camera.YawRad + Mathf.Pi : 0f);
             _driveCtrl.SyncMountState(_cachedPlaytest?.WorldMeta, anchorXZ, anchorYaw, SampleWalkableGroundY(anchorXZ.X, anchorXZ.Y));
-            if (_camera != null) _camera.SuppressWasdPan = _driveCtrl.IsActive;
+            if (_camera != null && _driveCtrl.IsActive) _camera.SuppressWasdPan = true;
             var allowDriveInput = !_buildModeActive && _crimsonUi.ActivePanelIndex < 0;
             _driveCtrl.UpdateInteractive(dt, allowDriveInput, _simHost, _scene?.Terrain, (_actors as GodotRealActorSystem)?.WalkableSurface, _camera, _audio);
             _worldRenderer.ApplyDrivenPose(_driveCtrl);
@@ -220,6 +218,7 @@ namespace Zombera.GodotSpike
                 var speedTag = _driveCtrl.BuildHudSpeedTag();
                 var hudToast = string.IsNullOrEmpty(speedTag) ? _lastActionToast : $"{speedTag} · {_lastActionToast}";
                 _crimsonUi.Refresh(frame, _cachedPlaytest, _physicsNav, _buildModeActive, _followPlayerCamera, hudToast);
+                SyncCameraModeButtonLabel();
             }
         }
 
@@ -232,18 +231,11 @@ namespace Zombera.GodotSpike
             _worldRenderer.SyncFromSnapshot(_cachedPlaytest, _scene);
         }
 
-        private void HandleKeyPress(Key code)
+        private void HandleKeyPress(Key code, bool shiftHeld = false)
         {
             if (_lootPanel.HandleOpenKey(code)) return;
-            if (code >= Key.F1 && code <= Key.F8) { _crimsonUi.TogglePanel((int)(code - Key.F1)); return; }
-            if (code >= Key.Key1 && code <= Key.Key4)
-            {
-                var idx = (int)(code - Key.Key1);
-                _lastActionToast = _rtsOverlay.SelectSquadMember(idx, _crimsonUi, _audio);
-                _squadVisuals.NotifySquadSelected(idx);
-                SelectHotbarSlot(idx);
-                return;
-            }
+            if (code >= Key.F1 && code <= Key.F8) { _crimsonUi.TogglePanel((int)(code - Key.F1)); CancelTransientDirectInputs(); return; }
+            if (HandleSquadSelectionKey(code, shiftHeld)) return;
             if (code == Key.Key5) { SelectHotbarSlot(4); return; }
 
             switch (code)
@@ -290,9 +282,10 @@ namespace Zombera.GodotSpike
                 case Key.J: _radioFeed.Toggle(); break;
                 case Key.V: ToggleCameraMode(); break;
                 case Key.U: _lastActionToast = ToggleUnitBars(); break;
-                case Key.T: _crimsonUi.ToggleTradePanel(); break;
+                case Key.T: _crimsonUi.ToggleTradePanel(); CancelTransientDirectInputs(); break;
                 case Key.Escape:
-                    if (_buildModeActive) SetBuildMode(false);
+                    if (_camera?.IsFirstPersonMouseCaptured == true) { CancelTransientDirectInputs(); _lastActionToast = "Cursor Released (LMB/RMB to resume 1ST Look, Esc again for Pause)"; }
+                    else if (_buildModeActive) SetBuildMode(false);
                     else if (_crimsonUi.ActivePanelIndex >= 0) _crimsonUi.ClosePanel();
                     else _bootFlow.HandleEscapeKey();
                     break;
@@ -320,6 +313,7 @@ namespace Zombera.GodotSpike
         private void SetBuildMode(bool active)
         {
             _buildModeActive = active;
+            if (active) CancelTransientDirectInputs();
             if (_ghostMesh != null) _ghostMesh.Visible = active;
             if (active)
             {
@@ -337,13 +331,7 @@ namespace Zombera.GodotSpike
             _lastActionToast = $"Build Piece: {BuildPieceIds[_selectedPieceIdx]}";
         }
 
-        private void ToggleCameraMode()
-        {
-            _followPlayerCamera = !_followPlayerCamera;
-            if (_followPlayerCamera && _cachedPlaytest?.WorldMeta is { } meta && (meta.InVehicle || meta.MountedHorse))
-                ArmCameraProfileBlend(meta);
-            _lastActionToast = _followPlayerCamera ? "Camera: Follow Player" : "Camera: Tactical RTS";
-        }
+        private void ToggleCameraMode() => CycleCameraControlMode();
 
         private void SelectHotbarSlot(int slotIdx)
         {
@@ -446,38 +434,6 @@ namespace Zombera.GodotSpike
             _cameraProfileTargetDist = Math.Clamp(meta.CameraProfileDistance, 10f, 42f);
             _cameraProfileSmoothSpeed = Math.Clamp(meta.CameraProfileSmoothSpeed, 2f, 20f);
             _cameraProfileBlendActive = true;
-        }
-
-        private void UpdateFollowCamera(GameSimFrame frame, float dt)
-        {
-            if (!_followPlayerCamera || _camera == null) return;
-            Vector2 targetXZ;
-            if (_actors?.PlayerRoot != null)
-            {
-                var p = _actors.PlayerRoot.GlobalPosition;
-                targetXZ = new Vector2(p.X, p.Z);
-            }
-            else if (frame?.Player != null)
-                targetXZ = new Vector2(frame.Player.X, frame.Player.Z);
-            else targetXZ = _camera.TargetXZ;
-
-            var dist = _camera.Distance;
-            var distChanged = false;
-            if (_cameraProfileBlendActive)
-            {
-                var blend = 1f - MathF.Exp(-_cameraProfileSmoothSpeed * Math.Clamp(dt, 0.001f, 0.1f));
-                dist = Mathf.Lerp(dist, _cameraProfileTargetDist, blend);
-                if (MathF.Abs(dist - _cameraProfileTargetDist) < 0.05f)
-                {
-                    dist = _cameraProfileTargetDist;
-                    _cameraProfileBlendActive = false;
-                }
-                distChanged = true;
-            }
-
-            if (!distChanged && (targetXZ - _lastFollowXZ).LengthSquared() < 0.0025f) return;
-            _lastFollowXZ = targetXZ;
-            _camera.JumpTo(targetXZ, Mathf.Clamp(dist, 10f, 42f));
         }
 
         private PlaytestStateSnapshot TryFetchPlaytestState()

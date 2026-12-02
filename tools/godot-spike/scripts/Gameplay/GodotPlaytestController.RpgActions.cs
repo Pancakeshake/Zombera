@@ -230,6 +230,7 @@ namespace Zombera.GodotSpike
                 && string.Equals(leadOrder, order, StringComparison.OrdinalIgnoreCase);
             if (ok)
             {
+                if (squadIdx == 0 || (_selectedSquadMask & 1) != 0) _directMoveTargetXZ = new Godot.Vector2(tx, tz);
                 _squadVisuals.NotifySquadSelected(squadIdx);
                 _squadVisuals.NotifyWaypointPulse(new Godot.Vector3(tx, ty, tz), leadOrder.Contains("Attack", StringComparison.OrdinalIgnoreCase));
                 var yaw = MathF.Atan2(tx - anchor.X, tz - anchor.Y);
@@ -252,6 +253,8 @@ namespace Zombera.GodotSpike
                     order = leadOrder,
                     squadIdx,
                     squadCount,
+                    selectedSquadCount = SelectedSquadCount,
+                    cameraMode = ActiveCameraControlMode.ToString(),
                     markerActive = _rtsOverlay.MarkerActive
                 },
                 State = _simHost.GetPlaytestState()
