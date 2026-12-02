@@ -16,6 +16,7 @@ namespace Zombera.GodotSpike
         private readonly GodotVehiclePool _vehicles = new();
         private readonly GodotCharacterRigPool _characters = new();
         private readonly GodotWalkableSurfaceSampler _walkableSurface = new();
+        private readonly GodotZombieCrowdPerfGuard _crowdPerfGuard = new();
         private readonly List<WorldSimBuildingMeta> _nearbyBuildingsScratch = new(32);
         private readonly List<(float Cx, float Cz, float Hx, float Hz)> _sidewalkPropBoxes = new(128);
         private MultiMeshInstance3D _sidewalkPropsNode;
@@ -72,6 +73,7 @@ namespace Zombera.GodotSpike
 
             _vehicles.Initialize(_root, paths);
             _characters.Initialize(_root, paths);
+            _crowdPerfGuard.Initialize(_root);
             GodotOrchWeaponCatalog.RunHeadlessSelfTest(paths, out var orchWeaponsLine);
 
             sw.Stop();
@@ -101,6 +103,7 @@ namespace Zombera.GodotSpike
             StageMarketCloseupSurvivor(frame);
             var playerCrouched = _host?.StealthAudio?.IsCrouched == true;
             _characters.SyncAll(frame, terrain, _walkableSurface, _host?.WorldScene?.Buildings, timeSec, ExtraStressZombies, dt, playerCrouched, IsOneShotActionActive);
+            _crowdPerfGuard.ApplyPostSync(_host?.CameraController?.Camera, frame.FocusX, frame.FocusZ, ExtraStressZombies);
             TickOneShotActionProtection(dt);
             _vehicles.SyncCars(frame.Cars, terrain, _walkableSurface);
         }
@@ -149,7 +152,7 @@ namespace Zombera.GodotSpike
             if (_host == null) return;
             if (_sidewalkPropsNode == null || !GodotObject.IsInstanceValid(_sidewalkPropsNode) || _sidewalkPropsNode.Multimesh == null)
             {
-                if (_sidewalkPropScanTick++ % 8 != 0 && _sidewalkPropScanTick > 2) return;
+                if (_sidewalkPropScanTick++ % 60 != 0 && _sidewalkPropScanTick > 4) return;
                 _sidewalkPropsNode = FindNamedMultiMesh(_host, "ShopSidewalkProps");
                 if (_sidewalkPropsNode?.Multimesh == null) return;
             }

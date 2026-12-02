@@ -34,7 +34,8 @@ function Merge-VideoQaProbeCatalogExtra {
         building = if ($null -ne $h.building) { [int]$h.building } else { 78 }
         nx = [math]::Round($nx, 4); nz = [math]::Round($nz, 4); rx = [math]::Round($rx, 4); rz = [math]::Round($rz, 4)
         startX  = [math]::Round($fx + $nx * 3.8, 2); startZ  = [math]::Round($fz + $nz * 3.8, 2)
-        doorX   = [math]::Round($fx + $nx * 0.45, 2); doorZ  = [math]::Round($fz + $nz * 0.45, 2)
+        porchX  = [math]::Round($fx + $nx * 1.25, 2); porchZ = [math]::Round($fz + $nz * 1.25, 2)
+        doorX   = [math]::Round($fx + $nx * 0.40, 2); doorZ  = [math]::Round($fz + $nz * 0.40, 2)
         entryX  = [math]::Round($fx - $nx * 1.65, 2); entryZ = [math]::Round($fz - $nz * 1.65, 2)
         livingX = [math]::Round($hx + $rx * 1.25, 2); livingZ = [math]::Round($hz + $rz * 1.25, 2)
         room2X  = [math]::Round($hx - $rx * 1.55 - $nx * 1.45, 2); room2Z = [math]::Round($hz - $rz * 1.55 - $nz * 1.45, 2)
@@ -129,35 +130,33 @@ function Invoke-VideoQaProbeStepExtra {
     if ($ProbeId -eq 'house_walkthrough_and_doors') {
         $a = $Spec.Anchor; $hBld = [int]$a.building; $baseYaw = [double]$a.yaw
         if ($StepIndex -eq 0) {
-            # #1: Roof strictly INTACT (floor=99) while walking from front yard toward porch steps!
-            if ($hBld -ge 0) { [void](Invoke-GodotBridgeJson -Port $Port -Route '/qa/cutaway' -Method Post -Body @{ building = $hBld; floor = 99 } -Retries 1) }
-            [void](Invoke-GodotBridgeJson -Port $Port -Route '/playtest/action' -Method Post -Body @{ action = 'rts_move_order'; x = $a.doorX; z = $a.doorZ; order = 'MoveTo'; squadIdx = 0 } -Retries 1)
+            # #1-#2: Roof intact (set in Setup); walk from front lawn toward closed front door & porch steps!
+            [void](Invoke-GodotBridgeJson -Port $Port -Route '/playtest/action' -Method Post -Body @{ action = 'rts_move_order'; x = $a.porchX; z = $a.porchZ; order = 'MoveTo'; squadIdx = 0 } -Retries 1)
             Sync-CloseFollowCamera -Port $Port -X ([double]$a.doorX) -Z ([double]$a.doorZ) -Yaw (($baseYaw + 26.0) % 360.0) -Pitch 38.0 -Dist 12.8
         } elseif ($StepIndex -eq 1) {
-            # #2: Keep exterior roof INTACT (floor=99) as player arrives at porch & hinged front door swings open!
-            if ($hBld -ge 0) { [void](Invoke-GodotBridgeJson -Port $Port -Route '/qa/cutaway' -Method Post -Body @{ building = $hBld; floor = 99 } -Retries 1) }
-            [void](Invoke-GodotBridgeJson -Port $Port -Route '/playtest/action' -Method Post -Body @{ action = 'rts_move_order'; x = $a.entryX; z = $a.entryZ; order = 'MoveTo'; squadIdx = 0 } -Retries 1)
+            # #2-#3: Step onto doorstep (0.40m outside wall, < 1.05m open radius) -> door swings OPEN with roof intact!
+            [void](Invoke-GodotBridgeJson -Port $Port -Route '/playtest/action' -Method Post -Body @{ action = 'rts_move_order'; x = $a.doorX; z = $a.doorZ; order = 'MoveTo'; squadIdx = 0 } -Retries 1)
             Sync-CloseFollowCamera -Port $Port -X ([double]$a.doorX) -Z ([double]$a.doorZ) -Yaw (($baseYaw + 28.0) % 360.0) -Pitch 38.0 -Dist 12.8
         } elseif ($StepIndex -eq 2) {
-            # #3: Enable cutaway (floor=0) ONLY now as player steps through doorway into furnished living room!
+            # #4-#5: Enable cutaway (floor=0) and step through open doorway into furnished living room!
             if ($hBld -ge 0) { [void](Invoke-GodotBridgeJson -Port $Port -Route '/qa/cutaway' -Method Post -Body @{ building = $hBld; floor = 0 } -Retries 1) }
             [void](Invoke-GodotBridgeJson -Port $Port -Route '/playtest/action' -Method Post -Body @{ action = 'rts_move_order'; x = $a.livingX; z = $a.livingZ; order = 'MoveTo'; squadIdx = 0 } -Retries 1)
             $mx = ([double]$a.doorX + [double]$a.x) * 0.5; $mz = ([double]$a.doorZ + [double]$a.z) * 0.5
-            Sync-CloseFollowCamera -Port $Port -X $mx -Z $mz -Yaw (($baseYaw + 33.0) % 360.0) -Pitch 40.0 -Dist 12.5
+            Sync-CloseFollowCamera -Port $Port -X $mx -Z $mz -Yaw (($baseYaw + 33.0) % 360.0) -Pitch 40.0 -Dist 12.4
         } elseif ($StepIndex -eq 3) {
-            # #4-#6: Furnished interior rooms + kitchen + live [E] cupboard prompts!
+            # #5-#6: Deep furnished interior rooms + kitchen + live [E] cupboard/pantry prompts!
             [void](Invoke-GodotBridgeJson -Port $Port -Route '/playtest/action' -Method Post -Body @{ action = 'rts_move_order'; x = $a.room2X; z = $a.room2Z; order = 'MoveTo'; squadIdx = 0 } -Retries 1)
-            Sync-CloseFollowCamera -Port $Port -X ([double]$a.x) -Z ([double]$a.z) -Yaw (($baseYaw + 40.0) % 360.0) -Pitch 42.0 -Dist 12.4
+            Sync-CloseFollowCamera -Port $Port -X ([double]$a.x) -Z ([double]$a.z) -Yaw (($baseYaw + 40.0) % 360.0) -Pitch 42.0 -Dist 12.2
         } elseif ($StepIndex -eq 4) {
-            # #7: Turn cleanly back through front doorway onto front lawn while cutaway still shows exit!
+            # #7: Walk cleanly back through furnished doorway onto porch while cutaway remains open!
             [void](Invoke-GodotBridgeJson -Port $Port -Route '/playtest/action' -Method Post -Body @{ action = 'rts_move_order'; x = $a.exitX; z = $a.exitZ; order = 'MoveTo'; squadIdx = 0 } -Retries 1)
             Sync-CloseFollowCamera -Port $Port -X ([double]$a.doorX) -Z ([double]$a.doorZ) -Yaw (($baseYaw + 30.0) % 360.0) -Pitch 38.0 -Dist 12.8
         } else {
-            # #8-#9: Back on front lawn -> restore intact roof (floor=99) + 400ms settle so roof restoration is crisp!
+            # #8-#9: Back on front lawn -> restore intact roof (floor=99) + 350ms settle so roof restoration is crisp!
             [void](Invoke-GodotBridgeJson -Port $Port -Route '/playtest/action' -Method Post -Body @{ action = 'rts_move_order'; x = $a.exitX; z = $a.exitZ; order = 'MoveTo'; squadIdx = 0 } -Retries 1)
             if ($hBld -ge 0) { [void](Invoke-GodotBridgeJson -Port $Port -Route '/qa/cutaway' -Method Post -Body @{ building = $hBld; floor = 99 } -Retries 1) }
             Sync-CloseFollowCamera -Port $Port -X ([double]$a.doorX) -Z ([double]$a.doorZ) -Yaw (($baseYaw + 26.0) % 360.0) -Pitch 38.0 -Dist 12.8
-            Start-Sleep -Milliseconds 400
+            Start-Sleep -Milliseconds 350
         }
         return $true
     }
