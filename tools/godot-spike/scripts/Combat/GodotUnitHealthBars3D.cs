@@ -192,13 +192,20 @@ namespace Zombera.GodotSpike
             var fx = frame.Player != null ? frame.Player.X : frame.FocusX;
             var fz = frame.Player != null ? frame.Player.Z : frame.FocusZ;
             _zombieScratch.Clear();
+            var fewZombies = zombies.Count <= 2;
+            var closestIdx = -1;
+            var closestDsq = float.MaxValue;
             for (var i = 0; i < zombies.Count; i++)
             {
                 var z = zombies[i];
                 var dSq = (z.X - fx) * (z.X - fx) + (z.Z - fz) * (z.Z - fz);
                 if (dSq > MaxZombieBarRangeSq) continue;
-                if (IsEngagedState(z.State) || z.Health < 79.5f) _zombieScratch.Add((i, dSq));
+                if (dSq < closestDsq) { closestDsq = dSq; closestIdx = i; }
+                if (z.Health < 79.5f || (IsEngagedState(z.State) && fewZombies)) _zombieScratch.Add((i, dSq));
             }
+            // Keep the single closest/targeted zombie's bar even at full health; suppress full-health ambient horde bars.
+            if (closestIdx >= 0 && zombies[closestIdx].Health >= 79.5f && !(IsEngagedState(zombies[closestIdx].State) && fewZombies))
+                _zombieScratch.Add((closestIdx, closestDsq));
             if (_zombieScratch.Count > 1) _zombieScratch.Sort((a, b) => a.DistSq.CompareTo(b.DistSq));
 
             var maxBars = Math.Min(MaxEnemyBars, MaxPoolSize - cursor);
