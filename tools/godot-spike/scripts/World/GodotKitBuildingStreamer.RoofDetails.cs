@@ -126,9 +126,6 @@ namespace Zombera.GodotSpike
             var minDim = MathF.Min(effW, effD);
             var maxDim = MathF.Max(effW, effD);
 
-            // Crisp fitted stone parapet coping cap + underside drip line on rectangular flat-parapet facades (e.g. 02 CAFE).
-            if (!isDeepCutout && wallH >= 6.0f) EmitParapetCoping(origin, rot, effW, effD);
-
             // Large deep L-cutout / recessed-corner kits (and any large 20x17m store in slot 3 like 03's CLINIC) get a compact
             // grounded skylight pavilion (>= 2.2 m clear inside ALL FOUR parapets, ZERO overhanging eaves!).
             if (((isClinicCutout || isDeepCutout) && minDim >= 14.8f) || (b.UseId != 0 && minDim >= 14.8f && maxDim <= 25.0f && slot == 3))
@@ -196,14 +193,14 @@ namespace Zombera.GodotSpike
             }
             switch (slot)
             {
-                case 0: // Tall stepped setback upper terrace penthouse & warm terracotta pitched roof on pale stone deck
+                case 0: // Full-footprint dark-slate pitched gable roof (breaks rectangular parapet outline completely!)
                 {
-                    float pw = fw * 0.64f, pd = fd * 0.58f, ph = 2.65f, rh = Math.Clamp(MathF.Min(pw, pd) * 0.30f, 1.85f, 2.70f);
-                    AddLocalBox(_hvacBoxes, origin, rot, new Vector3(0f, 0.14f, 0f), new Vector3(fw * 0.94f, 0.16f, fd * 0.94f), new Color(0.73f, 0.71f, 0.66f));
-                    AddLocalBox(_penthouseBoxes, origin, rot, new Vector3(0f, 0.22f + ph * 0.5f, fd * 0.08f), new Vector3(pw, ph, pd), masonryTone);
-                    AddLocalBox(_pitchedPrisms, origin, rot, new Vector3(0f, 0.22f + ph + rh * 0.5f, fd * 0.08f), new Vector3(pw + 0.32f, rh, pd + 0.32f), terracotta);
-                    AddLocalBox(_hvacBoxes, origin, rot, new Vector3(0f, 0.22f + ph + rh + 0.04f, fd * 0.08f), new Vector3(0.20f, 0.10f, pd + 0.34f), silver);
-                    AddLocalBox(_hvacBoxes, origin, rot, new Vector3(sideSign * fw * 0.24f, 0.58f, -fd * 0.32f), new Vector3(1.75f, 0.88f, 1.35f), metalTone);
+                    var swap = fw > fd * 1.15f;
+                    var gRot = swap ? rot90 : rot;
+                    float spanW = swap ? fd : fw, spanL = swap ? fw : fd, rh = Math.Clamp(spanW * 0.32f, 2.35f, 3.35f);
+                    AddLocalBox(_pitchedPrisms, origin, gRot, new Vector3(0f, 0.22f + rh * 0.5f, 0f), new Vector3(spanW * 0.98f, rh, spanL * 0.98f), new Color(0.24f, 0.29f, 0.36f));
+                    AddLocalBox(_hvacBoxes, origin, gRot, new Vector3(0f, 0.22f + rh + 0.05f, 0f), new Vector3(0.22f, 0.11f, spanL * 0.99f), silver);
+                    AddLocalBox(_penthouseBoxes, origin, rot, new Vector3(sideSign * fw * 0.30f, 0.22f + rh * 0.65f, -fd * 0.24f), new Vector3(0.72f, 1.95f, 0.72f), new Color(0.54f, 0.31f, 0.24f));
                     break;
                 }
                 case 1: // Low flat-parapet solar-deck shop: bright gravel roof, twin angled dark-blue solar arrays & compact stair bulkhead
@@ -244,14 +241,16 @@ namespace Zombera.GodotSpike
                     AddLocalBox(_penthouseBoxes, origin, rot, new Vector3(sideSign * fw * 0.38f, 1.18f, -fd * 0.34f), new Vector3(0.76f, 2.30f, 0.76f), new Color(0.54f, 0.31f, 0.24f));
                     break;
                 }
-                default: // Asymmetric L-plan stepped setback terrace penthouse + coastal slate roof + tall comms mast
+                default: // Bold asymmetrical L-shaped rear extension wing stepping across back + terracotta pitched crown (zero full-rect base!)
                 {
-                    float pw = fw * 0.60f, pd = fd * 0.58f, px = sideSign * (fw - pw) * 0.5f, pz = (fd - pd) * 0.5f;
-                    var capH = Math.Clamp(MathF.Min(pw, pd) * 0.30f, 1.75f, 2.55f);
-                    AddLocalBox(_penthouseBoxes, origin, rot, new Vector3(px, 1.42f, pz), new Vector3(pw, 2.76f, pd), masonryTone);
-                    AddLocalBox(_pitchedPrisms, origin, rot, new Vector3(px, 2.80f + capH * 0.5f, pz), new Vector3(pw + 0.28f, capH, pd + 0.28f), coastalSlate);
-                    AddLocalBox(_hvacBoxes, origin, rot, new Vector3(-sideSign * fw * 0.12f, 0.24f, -fd * 0.22f), new Vector3(fw * 0.64f, 0.14f, fd * 0.30f), new Color(0.70f, 0.69f, 0.65f));
-                    AddLocalBox(_hvacBoxes, origin, rot, new Vector3(-sideSign * fw * 0.28f, 1.88f, -fd * 0.26f), new Vector3(0.16f, 3.40f, 0.16f), silver);
+                    float pw = fw * 0.62f, pd = fd * 0.66f, px = sideSign * (fw - pw) * 0.5f, pz = (fd - pd) * 0.5f;
+                    float capH = Math.Clamp(MathF.Min(pw, pd) * 0.30f, 1.85f, 2.65f);
+                    float rw = fw * 0.48f, rd = fd * 0.40f, rx = -sideSign * (fw - rw) * 0.46f, rz = -(fd - rd) * 0.46f;
+                    AddLocalBox(_penthouseBoxes, origin, rot, new Vector3(px, 1.48f, pz), new Vector3(pw, 2.86f, pd), masonryTone);
+                    AddLocalBox(_pitchedPrisms, origin, rot, new Vector3(px, 2.91f + capH * 0.5f, pz), new Vector3(pw + 0.30f, capH, pd + 0.30f), coastalSlate);
+                    AddLocalBox(_penthouseBoxes, origin, rot, new Vector3(rx, 0.92f, rz), new Vector3(rw, 1.74f, rd), masonryTone * 0.88f);
+                    AddLocalBox(_pitchedPrisms, origin, rot90, new Vector3(-rz, 1.79f + capH * 0.36f, rx), new Vector3(rd + 0.24f, capH * 0.72f, rw + 0.24f), terracotta);
+                    AddLocalBox(_hvacBoxes, origin, rot, new Vector3(-sideSign * fw * 0.30f, 1.92f, fd * 0.26f), new Vector3(0.16f, 3.40f, 0.16f), silver);
                     break;
                 }
             }
@@ -413,21 +412,6 @@ namespace Zombera.GodotSpike
             AddLocalBox(_monopitchPrisms, origin, pRot, new Vector3(0f, 0.35f + ph * 0.5f, 0f), new Vector3(pw, ph, pd), cladTone);
             AddLocalBox(_hvacBoxes, origin, pRot, new Vector3(-pw * 0.35f, 0.35f + ph + 0.03f, 0f), new Vector3(0.18f, 0.09f, pd + 0.06f), silverFlash);
             AddLocalBox(_hvacBoxes, origin, rot, new Vector3(sideSign * safeW * 0.28f, 0.46f, safeD * 0.26f), new Vector3(1.15f, 0.72f, 1.00f), metalTone);
-        }
-
-        // Crisp shallow projecting stone parapet coping rails (+0.12m overhang, exact effW/effD, ZERO roof-deck covering or floating ends!).
-        private void EmitParapetCoping(Vector3 origin, Basis rot, float effW, float effD)
-        {
-            Color stone = new(0.66f, 0.64f, 0.59f), drip = new(0.22f, 0.25f, 0.29f);
-            float zc = effD * 0.5f - 0.06f, xc = effW * 0.5f - 0.06f;
-            AddLocalBox(_penthouseBoxes, origin, rot, new Vector3(0f, 0.26f, zc), new Vector3(effW + 0.24f, 0.24f, 0.36f), stone);
-            AddLocalBox(_penthouseBoxes, origin, rot, new Vector3(0f, 0.26f, -zc), new Vector3(effW + 0.24f, 0.24f, 0.36f), stone);
-            AddLocalBox(_penthouseBoxes, origin, rot, new Vector3(xc, 0.26f, 0f), new Vector3(0.36f, 0.24f, effD + 0.24f), stone);
-            AddLocalBox(_penthouseBoxes, origin, rot, new Vector3(-xc, 0.26f, 0f), new Vector3(0.36f, 0.24f, effD + 0.24f), stone);
-            AddLocalBox(_hvacBoxes, origin, rot, new Vector3(0f, 0.09f, zc), new Vector3(effW + 0.12f, 0.10f, 0.24f), drip);
-            AddLocalBox(_hvacBoxes, origin, rot, new Vector3(0f, 0.09f, -zc), new Vector3(effW + 0.12f, 0.10f, 0.24f), drip);
-            AddLocalBox(_hvacBoxes, origin, rot, new Vector3(xc, 0.09f, 0f), new Vector3(0.24f, 0.10f, effD + 0.12f), drip);
-            AddLocalBox(_hvacBoxes, origin, rot, new Vector3(-xc, 0.09f, 0f), new Vector3(0.24f, 0.10f, effD + 0.12f), drip);
         }
 
         // Bold 3D roof crowns on distant shell buildings (700..980 m, e.g. top-left coastal strip 01 #1!) so zero dark flat boxes repeat.
