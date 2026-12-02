@@ -189,7 +189,7 @@ namespace Zombera.GodotSpike
             var gTmp = new List<OrchPropGroup>(6); var bTmp = new List<OrchPropBox>(20);
             var iconicOk = TryBuildIconicRoomProps("JailCell", 3.5f, 3.0f, gTmp, bTmp) && gTmp.Count >= 3
                 && TryBuildIconicRoomProps("Vault", 4.5f, 4.0f, gTmp, bTmp) && gTmp.Count >= 3;
-            var boundsOk = AllRectsWithinBounds(polRooms, 22f, 14f) && AllRectsWithinBounds(bankRooms, 18f, 12f) && AllRectsWithinBounds(houseRooms, 11f, 9.5f);
+            var boundsOk = AllRectsWithinBounds(polRooms, 22f, 14f, 0.24f) && AllRectsWithinBounds(bankRooms, 18f, 12f, 0.24f) && AllRectsWithinBounds(houseRooms, 11f, 9.5f, 0.44f);
             var ok = IndexedLayoutCount >= 100 && polOk && cells >= 2 && bankOk && vaults >= 1 && houseOk && houseRooms.Count >= 4 && houseSales == 0 && boundsOk && iconicOk;
             return new(ok, IndexedLayoutCount, HouseLayoutCount, cells, vaults, houseSales,
                 $"Indexed={IndexedLayoutCount} Houses={HouseLayoutCount} PoliceCells={cells} BankVaults={vaults} House={houseId}({houseRooms.Count}r,Sales={houseSales}) IconicOk={iconicOk} BoundsOk={boundsOk}");
@@ -330,9 +330,10 @@ namespace Zombera.GodotSpike
 
         private static void FitRoomsIntoFootprint(ParsedLayout layout, float targetW, float targetD, List<OrchScaledRoom> dest)
         {
+            var margin = layout.Id.StartsWith("house", StringComparison.OrdinalIgnoreCase) ? 0.45f : 0.25f;
             float rawW = MathF.Max(1f, layout.MaxX - layout.MinX), rawD = MathF.Max(1f, layout.MaxZ - layout.MinZ);
-            float s = MathF.Min(MathF.Max(1.5f, targetW - 0.50f) / rawW, MathF.Max(1.5f, targetD - 0.50f) / rawD);
-            float offX = -rawW * s * 0.5f, offZ = -rawD * s * 0.5f, limX = targetW * 0.5f - 0.25f, limZ = targetD * 0.5f - 0.25f;
+            float s = MathF.Min(MathF.Max(1.5f, targetW - margin * 2f) / rawW, MathF.Max(1.5f, targetD - margin * 2f) / rawD);
+            float offX = -rawW * s * 0.5f, offZ = -rawD * s * 0.5f, limX = targetW * 0.5f - margin, limZ = targetD * 0.5f - margin;
             for (var i = 0; i < layout.Rooms.Count; i++)
             {
                 var r = layout.Rooms[i];
@@ -426,9 +427,9 @@ namespace Zombera.GodotSpike
         private static int CountRole(List<OrchScaledRoom> rooms, string role)
         { var c = 0; for (var i = 0; i < rooms.Count; i++) if (string.Equals(rooms[i].Role, role, StringComparison.OrdinalIgnoreCase)) c++; return c; }
 
-        private static bool AllRectsWithinBounds(List<OrchScaledRoom> rooms, float w, float d)
+        private static bool AllRectsWithinBounds(List<OrchScaledRoom> rooms, float w, float d, float margin)
         {
-            float limX = w * 0.5f - 0.24f, limZ = d * 0.5f - 0.24f;
+            float limX = w * 0.5f - margin, limZ = d * 0.5f - margin;
             for (var i = 0; i < rooms.Count; i++) { var r = rooms[i].Rect; if (r.XMin < -limX || r.XMax > limX || r.ZMin < -limZ || r.ZMax > limZ) return false; }
             return true;
         }

@@ -30,22 +30,37 @@ namespace Zombera.GodotSpike
         private readonly List<OrchPropGroup> _orchGroupBuf = new(8);
         private readonly List<OrchPropBox> _orchBoxBuf = new(32);
         private int _shelfCategorySeq;
+        private bool _activeBuildingIsResidential;
 
         public GodotBuildingLayoutLibrary BuildingLayoutLibrary => _orchLayouts;
         public OrchLayoutSelfTestResult LastOrchLayoutSelfTest { get; private set; }
 
         private float GetRoomFloorSurfaceY() => _activeFloorDeckRelY + 0.018f;
         private float GetPropFloorBaseY() => _activeFloorDeckRelY + 0.022f;
+        private float ResolvePropWallInsetM() => _activeBuildingIsResidential ? 0.45f : KitPropWallInsetM;
 
         private static bool IsRetailArchetype(string archetype) =>
             string.Equals(archetype, "corner-shop", StringComparison.OrdinalIgnoreCase);
+
+        private static bool IsResidentialBuilding(string archetype, string buildingUse, string layoutId = "")
+        {
+            if (IsRetailArchetype(archetype)) return false;
+            var s = $"{buildingUse} {archetype} {layoutId}".ToLowerInvariant();
+            if (s.Contains("shop") || s.Contains("store") || s.Contains("market") || s.Contains("retail")
+                || s.Contains("clinic") || s.Contains("hospital") || s.Contains("police") || s.Contains("bank")
+                || s.Contains("prison") || s.Contains("pub") || s.Contains("cafe") || s.Contains("diner")
+                || s.Contains("restaurant") || s.Contains("hotel") || s.Contains("office") || s.Contains("warehouse")) return false;
+            return s.Contains("house") || s.Contains("resid") || s.Contains("home") || s.Contains("apart")
+                || s.Contains("cottage") || s.Contains("bungalow") || s.Contains("duplex") || s.Contains("townhouse") || string.IsNullOrWhiteSpace(s);
+        }
 
         private void EmitFunctionalRoomFloors(ref int cursor, Basis bRot, Vector3 origin, float w, float d, IReadOnlyDictionary<string, InteriorRectXZ[]> rects, Vector2 centerXZ, string archetype)
         {
             HideSalesFloorTiledOverlays();
             ResolveEffectiveOrchRooms(w, d, archetype, rects, centerXZ, out var effRects, out var effCenter, out var roleMap, out var layoutId);
-            float floorY = GetRoomFloorSurfaceY(), edgeInset = _hasKitBounds ? 0.32f : 0.24f, limX = w * 0.5f - edgeInset, limZ = d * 0.5f - edgeInset;
-            var isShop = IsRetailArchetype(archetype) || GodotBuildingLayoutLibrary.IsRetailLayoutOrRole(layoutId, "");
+            var isRes = IsResidentialBuilding(archetype, ResolveActiveBuildingUse(), layoutId);
+            float floorY = GetRoomFloorSurfaceY(), edgeInset = isRes ? 0.45f : (_hasKitBounds ? 0.32f : 0.24f), limX = w * 0.5f - edgeInset, limZ = d * 0.5f - edgeInset;
+            var isShop = !isRes && (IsRetailArchetype(archetype) || GodotBuildingLayoutLibrary.IsRetailLayoutOrRole(layoutId, ""));
             var idx = 0;
             foreach (var kv in effRects)
             {
@@ -109,8 +124,9 @@ namespace Zombera.GodotSpike
 
         private void EmitClampedFloorSlab(ref int cursor, Basis bRot, Vector3 origin, float lx, float ly, float lz, float sx, float sy, float sz, Color col, float limX, float limZ)
         {
-            float minX = _hasKitBounds ? MathF.Max(-limX, _kitMinX + 0.30f) : -limX, maxX = _hasKitBounds ? MathF.Min(limX, _kitMaxX - 0.30f) : limX;
-            float minZ = _hasKitBounds ? MathF.Max(-limZ, _kitMinZ + 0.30f) : -limZ, maxZ = _hasKitBounds ? MathF.Min(limZ, _kitMaxZ - 0.30f) : limZ;
+            var pad = _activeBuildingIsResidential ? 0.45f : 0.30f;
+            float minX = _hasKitBounds ? MathF.Max(-limX, _kitMinX + pad) : -limX, maxX = _hasKitBounds ? MathF.Min(limX, _kitMaxX - pad) : limX;
+            float minZ = _hasKitBounds ? MathF.Max(-limZ, _kitMinZ + pad) : -limZ, maxZ = _hasKitBounds ? MathF.Min(limZ, _kitMaxZ - pad) : limZ;
             float x0 = MathF.Max(minX, lx - sx * 0.5f), x1 = MathF.Min(maxX, lx + sx * 0.5f), z0 = MathF.Max(minZ, lz - sz * 0.5f), z1 = MathF.Min(maxZ, lz + sz * 0.5f);
             if (!TryClipRectToKitFloor(ref x0, ref x1, ref z0, ref z1, sx, sz) || x1 - x0 <= 0.02f || z1 - z0 <= 0.02f) return;
             EmitSlab(ref cursor, bRot, origin, new Vector3((x0 + x1) * 0.5f, ly, (z0 + z1) * 0.5f), new Vector3(x1 - x0, sy, z1 - z0), col);
@@ -151,7 +167,8 @@ namespace Zombera.GodotSpike
         {
             var canonicalCount = _placedFootprintCount;
             ResolveEffectiveOrchRooms(w, d, archetype, rects, centerXZ, out var effRects, out var effCenter, out var roleMap, out var layoutId);
-            var isShop = IsRetailArchetype(archetype) || GodotBuildingLayoutLibrary.IsRetailLayoutOrRole(layoutId, "");
+            var isRes = IsResidentialBuilding(archetype, ResolveActiveBuildingUse(), layoutId);
+            var isShop = !isRes && (IsRetailArchetype(archetype) || GodotBuildingLayoutLibrary.IsRetailLayoutOrRole(layoutId, ""));
             var roomIdx = 0;
             foreach (var kv in effRects)
             {
@@ -164,7 +181,7 @@ namespace Zombera.GodotSpike
                 var fn = ResolveRoomFunctionWithRole(role, kv.Key, r.Width, r.Depth, archetype, roomIdx++, isShop);
                 if (fn == RoomFunction.Corridor) continue;
                 float lcx = r.CenterX - effCenter.X, lcz = -(r.CenterZ - effCenter.Y), rw = MathF.Min(r.Width, w - 0.50f), rd = MathF.Min(r.Depth, d - 0.50f);
-                var roomRetail = isShop && !layoutId.StartsWith("house", StringComparison.OrdinalIgnoreCase);
+                var roomRetail = isShop && !isRes && !layoutId.StartsWith("house", StringComparison.OrdinalIgnoreCase);
 
                 if (TryFurnishIconicOrchRoom(ref pCount, bRot, origin, lcx, lcz, rw, rd, maxX, maxZ, role)) { TryAppendOrchRoomSocket(bRot, origin, lcx, lcz, kv.Key, role, layoutId); continue; }
                 if (roomRetail && (role == "Sales" || (rw >= 4.4f && rd >= 3.6f)))
@@ -367,11 +384,12 @@ namespace Zombera.GodotSpike
         private void EmitPropBox(ref int pCount, Basis bRot, Vector3 origin, float lx, float baseY, float lz, float sx, float sy, float sz, Color col, float rCx, float rCz, float rw, float rd, float maxX, float maxZ)
         {
             if (pCount >= MaxRenderedProps) return;
-            GetInteriorPropBounds(maxX, maxZ, KitPropWallInsetM, out var bMinX, out var bMaxX, out var bMinZ, out var bMaxZ);
+            GetInteriorPropBounds(maxX, maxZ, ResolvePropWallInsetM(), out var bMinX, out var bMaxX, out var bMinZ, out var bMaxZ);
             float rMinX = MathF.Max(rCx - rw * 0.5f + 0.18f, bMinX), rMaxX = MathF.Min(rCx + rw * 0.5f - 0.18f, bMaxX);
             float rMinZ = MathF.Max(rCz - rd * 0.5f + 0.18f, bMinZ), rMaxZ = MathF.Min(rCz + rd * 0.5f - 0.18f, bMaxZ);
             float x = lx, z = lz;
             if (!TryFitPropInsideFloor(ref x, ref z, sx * 0.5f, sz * 0.5f, rCx, rCz, rMinX, rMaxX, rMinZ, rMaxZ, 0.55f)) return;
+            if (x - sx * 0.5f < bMinX - 0.02f || x + sx * 0.5f > bMaxX + 0.02f || z - sz * 0.5f < bMinZ - 0.02f || z + sz * 0.5f > bMaxZ + 0.02f) _lastWallClipViolations++;
             var worldPos = origin + bRot * new Vector3(x, GetPropFloorBaseY() + baseY + sy * 0.5f, z);
             _propMesh.SetInstanceTransform(pCount, new Transform3D(bRot * Basis.FromScale(new Vector3(sx, sy, sz)), worldPos));
             _propMesh.SetInstanceColor(pCount, col.SrgbToLinear());

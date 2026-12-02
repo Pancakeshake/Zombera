@@ -41,11 +41,13 @@ namespace Zombera.GodotSpike
 
         private ZomberaAssetPaths _paths;
         private Node3D _npcRoot, _templatesHost, _maleTemplate, _femaleTemplate;
-        private bool _templatesLoaded;
+        private bool _templatesLoaded, _garmentsReady;
+        private int _warmupStage, _warmupTickGate, _pendingCursor, _pendingBuildingIdx = -1;
         private int _lastBuildingIdx = -1, _lastScheduleBucket = -1, _lastMaxFloor = -1;
 
         public int ActiveIndoorNpcCount { get; private set; }
         public int PooledRigCount => _pool.Count;
+        public bool HasPendingSpawns => _pendingCursor < _scheduleBuf.Count && _pendingBuildingIdx >= 0;
 
         public void Initialize(Node3D parent, ZomberaAssetPaths paths)
         {
@@ -53,6 +55,17 @@ namespace Zombera.GodotSpike
             _paths = paths;
             _npcRoot = new Node3D { Name = "LivingIndoorNpcs", Visible = false };
             parent.AddChild(_npcRoot);
+        }
+
+        // Amortized idle warmup (1 lightweight step every 2 frames after boot settle) + 1-rig/frame
+        // pending cutaway drain so first cutaway transition stays strictly < 20 ms with 0 draw calls outside.
+        public void StepFrame()
+        {
+            if (_npcRoot == null || !GodotObject.IsInstanceValid(_npcRoot)) return;
+            if (HasPendingSpawns) { DrainScheduledSpawns(maxNewRigs: 1); return; }
+            if (_warmupStage >= 6 || Engine.GetProcessFrames() < 10) return;
+            if ((++_warmupTickGate & 1) != 0) return;
+            ExecuteWarmupStage(_warmupStage++);
         }
 
         public void SyncSockets(
@@ -63,30 +76,73 @@ namespace Zombera.GodotSpike
             _lastScheduleBucket = ComputeScheduleBucket(simHours, outbreakLevel);
             if (sockets == null || sockets.Count == 0) { HideAll(); return; }
 
-            _scheduleBuf.Clear();
+            _scheduleBuf.Clear(); _pendingCursor = 0; _pendingBuildingIdx = buildingIdx;
             SelectScheduledSockets(sockets, buildingIdx, buildingUse, simHours, outbreakLevel, maxFloor, _scheduleBuf);
             if (_scheduleBuf.Count == 0) { HideAll(); return; }
 
-            EnsureTemplatesLoaded();
-            if (_maleTemplate == null && _femaleTemplate == null) { HideAll(); return; }
-
             for (var i = 0; i < _pool.Count; i++) _pool[i].InUse = false;
-            var active = 0;
-            for (var i = 0; i < _scheduleBuf.Count && active < MaxIndoorNpcs; i++)
+            ActiveIndoorNpcCount = 0;
+            DrainScheduledSpawns(maxNewRigs: 1);
+            for (var i = 0; i < _pool.Count; i++) if (!_pool[i].InUse) DeactivateSlot(_pool[i]);
+        }
+
+        private void ExecuteWarmupStage(int stage)
+        {
+            EnsureTemplatesHost();
+            if (stage == 0) { EnsureGarmentsReady(); return; }
+            if (stage == 1) { if (_maleTemplate == null) { _maleTemplate = GodotGlbMeshExtractor.LoadScene(_paths?.PlayerGlbPath); if (_maleTemplate != null) _templatesHost.AddChild(_maleTemplate); } return; }
+            if (stage == 2) { if (_femaleTemplate == null) { _femaleTemplate = GodotGlbMeshExtractor.LoadScene(_paths?.FemaleGlbPath); if (_femaleTemplate != null) _templatesHost.AddChild(_femaleTemplate); } _templatesLoaded = true; return; }
+            if (_pool.Count < 3 && (_maleTemplate != null || _femaleTemplate != null))
+                CreateSlot(isFemale: (stage & 1) == 0, seed: stage * 13 + 7);
+        }
+
+        private void DrainScheduledSpawns(int maxNewRigs)
+        {
+            if (!_templatesLoaded)
             {
+                EnsureTemplatesHost(); EnsureGarmentsReady();
+                if (_maleTemplate == null) { _maleTemplate = GodotGlbMeshExtractor.LoadScene(_paths?.PlayerGlbPath); if (_maleTemplate != null) _templatesHost.AddChild(_maleTemplate); }
+                if (_femaleTemplate == null && maxNewRigs > 0) { _femaleTemplate = GodotGlbMeshExtractor.LoadScene(_paths?.FemaleGlbPath); if (_femaleTemplate != null) _templatesHost.AddChild(_femaleTemplate); }
+                _templatesLoaded = _maleTemplate != null || _femaleTemplate != null;
+                if (!_templatesLoaded) { _pendingCursor = _scheduleBuf.Count; return; }
+            }
+            var created = 0;
+            while (_pendingCursor < _scheduleBuf.Count && ActiveIndoorNpcCount < MaxIndoorNpcs)
+            {
+                var i = _pendingCursor;
                 var item = _scheduleBuf[i];
-                var isFemale = ResolveFemaleSex(item.Socket.Sex, buildingIdx, i);
-                var seed = Math.Abs(buildingIdx * 31 + i * 17 + (int)item.Socket.SocketType * 7);
-                var slot = AcquireSlot(isFemale, seed);
+                var isFemale = ResolveFemaleSex(item.Socket.Sex, _pendingBuildingIdx, i);
+                var seed = Math.Abs(_pendingBuildingIdx * 31 + i * 17 + (int)item.Socket.SocketType * 7);
+                var slot = FindIdlePoolSlot(isFemale);
+                if (slot == null)
+                {
+                    if (_pool.Count >= MaxIndoorNpcs) slot = FindIdlePoolSlot(!isFemale);
+                    else if (created < maxNewRigs) { slot = CreateSlot(isFemale, seed); created++; }
+                    else break; // Defer remaining cold rig creations to next frame (< 20 ms cutaway budget).
+                }
+                _pendingCursor++;
                 if (slot == null) continue;
                 slot.InUse = true;
                 PlaceAndAnimateSlot(slot, in item, seed);
-                active++;
+                ActiveIndoorNpcCount++;
             }
-            for (var i = 0; i < _pool.Count; i++) if (!_pool[i].InUse) DeactivateSlot(_pool[i]);
-            ActiveIndoorNpcCount = active;
-            if (_npcRoot != null && GodotObject.IsInstanceValid(_npcRoot)) _npcRoot.Visible = active > 0;
+            if (_npcRoot != null && GodotObject.IsInstanceValid(_npcRoot)) _npcRoot.Visible = ActiveIndoorNpcCount > 0;
         }
+
+        private IndoorNpcSlot FindIdlePoolSlot(bool isFemale)
+        {
+            for (var i = 0; i < _pool.Count; i++) if (!_pool[i].InUse && _pool[i].IsFemale == isFemale) return _pool[i];
+            return null;
+        }
+
+        private void EnsureTemplatesHost()
+        {
+            if (_templatesHost != null || _npcRoot == null) return;
+            _templatesHost = new Node3D { Name = "_IndoorNpcTemplates", Visible = false, ProcessMode = Node.ProcessModeEnum.Disabled };
+            _npcRoot.AddChild(_templatesHost);
+        }
+
+        private void EnsureGarmentsReady() { if (_garmentsReady) return; _garmentsReady = true; _garments.Initialize(_paths); }
 
         public void RefreshScheduleIfChanged(
             IReadOnlyList<GodotResolvedNpcSocket> sockets, int buildingIdx, string buildingUse,
@@ -100,7 +156,7 @@ namespace Zombera.GodotSpike
         public void HideAll()
         {
             for (var i = 0; i < _pool.Count; i++) DeactivateSlot(_pool[i]);
-            ActiveIndoorNpcCount = 0; _lastBuildingIdx = -1; _lastScheduleBucket = -1;
+            ActiveIndoorNpcCount = 0; _lastBuildingIdx = -1; _lastScheduleBucket = -1; _pendingBuildingIdx = -1; _pendingCursor = _scheduleBuf.Count;
             if (_npcRoot != null && GodotObject.IsInstanceValid(_npcRoot)) _npcRoot.Visible = false;
         }
 
@@ -109,7 +165,7 @@ namespace Zombera.GodotSpike
             HideAll(); _pool.Clear(); _scheduleBuf.Clear();
             if (_templatesHost != null && GodotObject.IsInstanceValid(_templatesHost)) _templatesHost.QueueFree();
             if (_npcRoot != null && GodotObject.IsInstanceValid(_npcRoot)) _npcRoot.QueueFree();
-            _templatesHost = null; _maleTemplate = null; _femaleTemplate = null; _npcRoot = null; _templatesLoaded = false;
+            _templatesHost = null; _maleTemplate = null; _femaleTemplate = null; _npcRoot = null; _templatesLoaded = false; _garmentsReady = false; _warmupStage = 0;
         }
 
         public static void SelectScheduledSockets(
@@ -186,29 +242,6 @@ namespace Zombera.GodotSpike
                 GodotInteriorSocketType.Bank_Queue => ("Idle", "IdleTalk"),
                 _ => (isCommercial ? "Idle" : "IdleTalk", "Idle")
             };
-        }
-
-        private void EnsureTemplatesLoaded()
-        {
-            if (_templatesLoaded || _npcRoot == null) return;
-            _templatesLoaded = true;
-            _garments.Initialize(_paths);
-
-            _templatesHost = new Node3D { Name = "_IndoorNpcTemplates", Visible = false, ProcessMode = Node.ProcessModeEnum.Disabled };
-            _npcRoot.AddChild(_templatesHost);
-
-            _maleTemplate = GodotGlbMeshExtractor.LoadScene(_paths?.PlayerGlbPath);
-            if (_maleTemplate != null) _templatesHost.AddChild(_maleTemplate);
-            _femaleTemplate = GodotGlbMeshExtractor.LoadScene(_paths?.FemaleGlbPath);
-            if (_femaleTemplate != null) _templatesHost.AddChild(_femaleTemplate);
-        }
-
-        private IndoorNpcSlot AcquireSlot(bool isFemale, int seed)
-        {
-            for (var i = 0; i < _pool.Count; i++) if (!_pool[i].InUse && _pool[i].IsFemale == isFemale) return _pool[i];
-            if (_pool.Count < MaxIndoorNpcs) return CreateSlot(isFemale, seed);
-            for (var i = 0; i < _pool.Count; i++) if (!_pool[i].InUse) return _pool[i];
-            return null;
         }
 
         private IndoorNpcSlot CreateSlot(bool isFemale, int seed)
