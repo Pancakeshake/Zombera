@@ -240,7 +240,7 @@ namespace Zombera.GodotSpike
             if (move.LengthSquared() > 0.001f)
             {
                 _directMoveTargetXZ = null;
-                var dir = move.Normalized(); var speed = Input.IsKeyPressed(Key.Shift) ? DirectSprintSpeedMps : DirectWalkSpeedMps;
+                var dir = move.Normalized(); var speed = (Input.IsKeyPressed(Key.Shift) ? DirectSprintSpeedMps : DirectWalkSpeedMps) * ResolveStealthSpeedMultiplier();
                 AdvanceDirectPosition(dir * speed * cdt); _directSpeedMps = speed; _directMoving = true;
                 UpdateDirectFacing(dir, mode, cdt); return;
             }
@@ -254,7 +254,7 @@ namespace Zombera.GodotSpike
             if (!_directMoveTargetXZ.HasValue) { _directSpeedMps = 0f; _directMoving = false; return; }
             var delta = _directMoveTargetXZ.Value - _directPosXZ; var dist = delta.Length();
             if (dist <= 0.45f) { _directMoveTargetXZ = null; _directSpeedMps = 0f; _directMoving = false; return; }
-            var dir = delta / dist; var speed = dist > 14f ? DirectSprintSpeedMps : DirectWalkSpeedMps;
+            var dir = delta / dist; var speed = (dist > 14f ? DirectSprintSpeedMps : DirectWalkSpeedMps) * ResolveStealthSpeedMultiplier();
             var before = _directPosXZ;
             AdvanceDirectPosition(dir * MathF.Min(dist, speed * Math.Clamp(dt, 0.001f, 0.1f)));
             if ((_directPosXZ - before).LengthSquared() < 1e-5f) { _directMoveTargetXZ = null; _directSpeedMps = 0f; _directMoving = false; return; }
@@ -284,7 +284,8 @@ namespace Zombera.GodotSpike
                 pitchRad += Mathf.DegToRad(12f * sw);
                 swingYaw = Mathf.DegToRad(24f * sw);
             }
-            if (_actors?.PlayerRoot != null) { _actors.PlayerRoot.GlobalPosition = new Vector3(_directPosXZ.X, y, _directPosXZ.Y); _actors.PlayerRoot.Rotation = new Vector3(pitchRad, _directVisualYaw + swingYaw, 0f); UpdateDirectPlayerAnimation(); }
+            var crouched = _main?.StealthAudio?.IsCrouched == true;
+            if (_actors?.PlayerRoot != null) { var hasCrouchClip = UpdateDirectPlayerAnimation(crouched); var procCrouch = crouched && !hasCrouchClip && !_isVaulting; _actors.PlayerRoot.GlobalPosition = new Vector3(_directPosXZ.X, y, _directPosXZ.Y); _actors.PlayerRoot.Rotation = new Vector3(pitchRad + (procCrouch ? Mathf.DegToRad(15f) : 0f), _directVisualYaw + swingYaw, 0f); _actors.PlayerRoot.Scale = procCrouch ? new Vector3(1.03f, 0.78f, 1.03f) : Vector3.One; }
             if (frame?.Player != null) { frame.Player.X = _directPosXZ.X; frame.Player.Y = y; frame.Player.Z = _directPosXZ.Y; frame.Player.Yaw = -_directVisualYaw; frame.Player.Moving = _directMoving; frame.Player.Speed = _directSpeedMps; }
             if (!activeMotion || _simHost == null) return;
             if ((_directSimSyncAccum += dt) < DirectSimSyncIntervalSec) return;
@@ -379,16 +380,25 @@ namespace Zombera.GodotSpike
             _lastActionToast = SelectedSquadCount > 1 ? $"Box Selected {SelectedSquadCount} Squad Members (RMB Move Order)" : "Selected Lead Survivor (Direct WASD Control)";
         }
 
-        private void UpdateDirectPlayerAnimation()
+        private float ResolveStealthSpeedMultiplier()
         {
-            if ((_actors as GodotRealActorSystem)?.IsOneShotActionActive == true) { _directActiveClip = ""; return; }
-            if (_cachedPlayerAnim == null || !GodotObject.IsInstanceValid(_cachedPlayerAnim))
-                _cachedPlayerAnim = GodotGlbMeshExtractor.FindFirst<AnimationPlayer>(_actors?.PlayerRoot);
-            if (_cachedPlayerAnim == null) return;
-            var clip = !_directMoving ? "Idle" : (_directSpeedMps > 5.0f ? "Sprint" : (_directSpeedMps > 2.4f ? "Jog" : "Walk"));
-            if (_directActiveClip == clip) return;
-            if (_cachedPlayerAnim.HasAnimation(clip)) { _cachedPlayerAnim.Play(clip, 0.14f); _directActiveClip = clip; }
-            else if (_cachedPlayerAnim.HasAnimation("Idle") && _directActiveClip != "Idle") { _cachedPlayerAnim.Play("Idle", 0.14f); _directActiveClip = "Idle"; }
+            var s = _main?.StealthAudio;
+            if (s == null || !s.IsCrouched) return 1f;
+            var sq = _main?.SquadJobs?.Level("player", SquadSkill.Stealth) ?? 0;
+            var sm = _cachedPlaytest?.Combat?.SkillLevels != null && _cachedPlaytest.Combat.SkillLevels.TryGetValue("Stealth", out var v) ? (int)MathF.Round(v) : 0;
+            return s.GetStealthMoveSpeedMultiplier(Math.Max(1, Math.Max(sq, sm)));
+        }
+
+        private bool UpdateDirectPlayerAnimation(bool crouched)
+        {
+            if ((_actors as GodotRealActorSystem)?.IsOneShotActionActive == true) { _directActiveClip = ""; return false; }
+            if (_cachedPlayerAnim == null || !GodotObject.IsInstanceValid(_cachedPlayerAnim)) _cachedPlayerAnim = GodotGlbMeshExtractor.FindFirst<AnimationPlayer>(_actors?.PlayerRoot);
+            if (_cachedPlayerAnim == null) return false;
+            var crouchClip = crouched ? GodotStealthAndAdaptiveAudioSystem.FindCrouchAnimClip(_cachedPlayerAnim, _directMoving) : null;
+            var clip = crouchClip ?? (!_directMoving ? "Idle" : (_directSpeedMps > 5.0f ? "Sprint" : (_directSpeedMps > 2.4f ? "Jog" : "Walk")));
+            if (_directActiveClip != clip && _cachedPlayerAnim.HasAnimation(clip)) { _cachedPlayerAnim.Play(clip, 0.14f); _directActiveClip = clip; }
+            else if (_directActiveClip != clip && _cachedPlayerAnim.HasAnimation("Idle") && _directActiveClip != "Idle") { _cachedPlayerAnim.Play("Idle", 0.14f); _directActiveClip = "Idle"; }
+            return crouchClip != null;
         }
 
         private void ApplyPlayerRootVisibilityForMode(bool uiBlocked = false)

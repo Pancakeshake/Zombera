@@ -100,6 +100,22 @@ public sealed class GodotStealthAndAdaptiveAudioSystem
     public string GetPreferredStealthClipHint(bool isMoving) =>
         IsCrouched ? (isMoving ? "Crouch_Fwd" : "Crouch_Idle") : string.Empty;
 
+    public static string FindCrouchAnimClip(AnimationPlayer ap, bool moving)
+    {
+        if (ap == null) return null;
+        var names = ap.GetAnimationList();
+        var kw = moving ? "walk" : "idle";
+        string fallback = null;
+        for (var i = 0; i < names.Length; i++)
+        {
+            var n = names[i];
+            if (n.IndexOf("crouch", StringComparison.OrdinalIgnoreCase) < 0 && n.IndexOf("sneak", StringComparison.OrdinalIgnoreCase) < 0) continue;
+            if (n.IndexOf(kw, StringComparison.OrdinalIgnoreCase) >= 0 || (moving && n.IndexOf("fwd", StringComparison.OrdinalIgnoreCase) >= 0)) return n;
+            fallback ??= n;
+        }
+        return fallback;
+    }
+
     public void EmitNoisePulse(float radiusM, bool isGunshot = false)
     {
         _pulseRadiusM = MathF.Max(_pulseRadiusM, radiusM);
