@@ -51,6 +51,36 @@ namespace Zombera.GodotSpike
             ["sledgehammer"] = "sledgehammer.glb", ["pool_cue"] = "polearm.glb"
         };
 
+        // Forensically measured post-GodotBoughtGlbLoader (XZ-centered, minY=0, height=TargetHeightM) calibrations
+        // mapping all 14 bought-assets weapon GLBs into canonical weapon space (+Y barrel/shaft, +X slide-up/edge).
+        private static readonly Dictionary<string, WeaponAxisCalibration> BoughtCalibrations = new(StringComparer.OrdinalIgnoreCase)
+        {
+            ["glock"] = new(Vector3.Left, Vector3.Up, new(0.095f, 0.055f, 0f), new(0.092f, 0.234f, 0f), Vector3.Zero, true, false),
+            ["revolver"] = new(Vector3.Left, Vector3.Up, new(0.140f, 0.058f, 0f), new(0.098f, 0.353f, 0f), Vector3.Zero, true, false),
+            ["uzi"] = new(Vector3.Left, Vector3.Up, new(0.040f, 0.075f, 0f), new(0.125f, 0.288f, 0f), Vector3.Zero, true, false),
+            ["shotgun"] = new(Vector3.Left, Vector3.Up, new(0.280f, 0.085f, 0f), new(0.115f, 1.007f, 0f), Vector3.Zero, true, false),
+            ["m14"] = new(Vector3.Left, Vector3.Up, new(0.260f, 0.090f, 0f), new(0.115f, 0.967f, 0f), Vector3.Zero, true, false),
+            ["lmg"] = new(Vector3.Left, Vector3.Up, new(0.160f, 0.140f, 0f), new(0.155f, 0.647f, 0f), Vector3.Zero, true, false),
+            ["50_cal"] = new(Vector3.Left, Vector3.Up, new(0.240f, 0.160f, 0f), new(0.130f, 0.915f, 0f), Vector3.Zero, true, false),
+            ["crossbow"] = new(Vector3.Left, Vector3.Up, new(0.180f, 0.110f, 0f), new(0.095f, 0.662f, 0f), Vector3.Zero, true, false),
+            ["rocket_propelled_rifl"] = new(Vector3.Left, Vector3.Up, new(0.020f, 0.070f, 0f), new(0.125f, 0.840f, 0f), Vector3.Zero, true, false),
+            ["fryingpan"] = new(Vector3.Left, Vector3.Up, new(0.250f, 0.080f, 0f), new(0f, 0.610f, 0f), new(0f, 0.250f, 0f), false, true),
+            ["fire_axe"] = new(Vector3.Up, Vector3.Left, new(0f, 0.280f, 0f), new(0.140f, 0.600f, 0f), new(0f, 0.420f, 0f), false, true),
+            ["katana"] = new(Vector3.Up, Vector3.Back, new(0f, 0.180f, 0f), new(0f, 0.870f, 0f), new(0f, 0.200f, 0f), false, true),
+            ["sledgehammer"] = new(Vector3.Up, Vector3.Right, new(0f, 0.280f, 0f), new(0f, 0.640f, 0f), new(0f, 0.440f, 0f), false, true),
+            ["pool_cue"] = new(new Vector3(0f, 0.794f, -0.608f), Vector3.Right, new(0f, 0.300f, 0.230f), new(0f, 1.150f, 0f), new(0f, 0.700f, 0f), false, true)
+        };
+
+        public static IReadOnlyDictionary<string, WeaponAxisCalibration> AllBoughtCalibrations => BoughtCalibrations;
+
+        public static bool TryGetBoughtCalibration(string weaponId, out WeaponAxisCalibration cal)
+        {
+            var id = ResolveWeaponId(weaponId);
+            if (!string.IsNullOrEmpty(id) && BoughtCalibrations.TryGetValue(id, out cal)) return true;
+            cal = default;
+            return false;
+        }
+
         private static readonly Dictionary<string, BoughtWeaponSpec> SpecById = BuildSpecMap();
         private static readonly Dictionary<string, string> Aliases = new(StringComparer.OrdinalIgnoreCase)
         {
@@ -120,10 +150,16 @@ namespace Zombera.GodotSpike
                 return true;
             }
             if (!SpecById.TryGetValue(id, out var spec)) return false;
-            if (!GodotBoughtGlbLoader.TryInstantiateNormalizedNode(paths, "weapons", spec.Id, spec.TargetHeightM, out node, spec.YawDeg, castShadow)
-                && !TryInstantiateCombatWeaponFallback(paths, spec, out node, castShadow))
+            var usedBought = GodotBoughtGlbLoader.TryInstantiateNormalizedNode(paths, "weapons", spec.Id, spec.TargetHeightM, out var rawNode, spec.YawDeg, castShadow);
+            if (!usedBought && !TryInstantiateCombatWeaponFallback(paths, spec, out rawNode, castShadow))
                 return false;
-            GodotOrchWeaponCatalog.ApplyWeaponPbrMaterials(node, spec.Id);
+            GodotOrchWeaponCatalog.ApplyWeaponPbrMaterials(rawNode, spec.Id);
+            if (usedBought && BoughtCalibrations.TryGetValue(spec.Id, out var boughtCal))
+                node = GodotWeaponGripModifier.WrapCanonicalWeapon(rawNode, $"BoughtWpn_{spec.Id}", boughtCal, 1f);
+            else if (!usedBought && GodotOrchWeaponCatalog.TryGetCalibration(spec.Id, out var orchCal))
+                node = GodotWeaponGripModifier.WrapCanonicalWeapon(rawNode, $"CombatWpn_{spec.Id}", orchCal, 1f);
+            else
+                node = rawNode;
             parent.AddChild(node);
             return true;
         }

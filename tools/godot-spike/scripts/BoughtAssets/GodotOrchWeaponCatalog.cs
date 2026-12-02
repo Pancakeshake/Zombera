@@ -33,9 +33,38 @@ namespace Zombera.GodotSpike
 
         private readonly record struct PbrSlot(Color Albedo, float Metallic, float Roughness, float Specular = 0.55f);
 
-        // Calibrated UMA palm-center offsets in meters (derived from combat-anim-catalog.json * 0.00884).
-        private static readonly Vector3 RightPalmOffset = new(0.0056f, 0.0594f, 0.0032f);
-        private static readonly Vector3 LeftShieldOffset = new(-0.010f, 0.055f, -0.045f);
+        // Calibrated UMA palm-center offsets in meters (measured on UMA_Male_Rig / UMA_Female_Rig hands).
+        private static readonly Vector3 RightMeleePalmOffset = new(0.006f, 0.062f, 0.006f);
+        private static readonly Vector3 RightGunPalmOffset = new(0.008f, 0.064f, 0.012f);
+        private static readonly Vector3 LeftBowPalmOffset = new(-0.006f, 0.060f, 0.004f);
+        private static readonly Vector3 LeftShieldOffset = new(-0.015f, 0.055f, -0.048f);
+
+        // Forensically measured per-GLB raw-axis -> canonical-weapon-space calibrations for all 11 Orch GLBs.
+        // Canonical space: Origin = palm grip, +Y = barrel/shaft forward, +X = top slide / sharp blade / belly / boss.
+        private static readonly Dictionary<string, WeaponAxisCalibration> OrchCalibrations = new(StringComparer.OrdinalIgnoreCase)
+        {
+            ["fire_axe"] = new(Vector3.Up, Vector3.Left, new(-0.015f, 0.120f, 0f), new(0.165f, 0.651f, 0f), new(0f, 0.383f, 0f), false, true),
+            ["katana"] = new(Vector3.Up, Vector3.Back, new(0.012f, 0.000f, 0.024f), new(0f, 0.912f, 0f), new(0f, 0.175f, 0f), false, true),
+            ["sword_1h"] = new(Vector3.Up, Vector3.Back, new(0.010f, 0.000f, 0.020f), new(0f, 0.791f, 0f), new(0f, 0.153f, 0f), false, true),
+            ["sledgehammer"] = new(Vector3.Up, Vector3.Right, new(0f, 0.120f, 0f), new(0f, 0.667f, 0f), new(0f, 0.436f, 0f), false, true),
+            ["polearm"] = new(Vector3.Up, Vector3.Right, new(0f, 0.080f, 0f), new(0f, 1.198f, 0f), new(0f, 0.830f, 0f), false, true),
+            ["pistol"] = new(Vector3.Up, Vector3.Left, new(0.032f, -0.015f, 0f), new(0.090f, 0.218f, 0f), Vector3.Zero, true, false),
+            ["rifle"] = new(Vector3.Up, Vector3.Left, new(0.020f, -0.020f, -0.013f), new(0.080f, 0.733f, 0f), Vector3.Zero, true, false),
+            ["assault_rifle"] = new(Vector3.Up, Vector3.Back, new(-0.013f, -0.020f, -0.010f), new(0.105f, 0.646f, 0f), Vector3.Zero, true, false),
+            ["bow"] = new(Vector3.Up, Vector3.Back, Vector3.Zero, new(0.040f, 0.060f, 0f), Vector3.Zero, true, false),
+            ["shield"] = new(Vector3.Up, Vector3.Back, new(0f, 0f, -0.022f), Vector3.Zero, Vector3.Zero, false, false),
+            ["grenade"] = new(Vector3.Up, Vector3.Back, new(0f, 0.020f, 0f), Vector3.Zero, Vector3.Zero, false, false)
+        };
+
+        public static IReadOnlyDictionary<string, WeaponAxisCalibration> AllOrchCalibrations => OrchCalibrations;
+
+        public static bool TryGetCalibration(string weaponIdOrAlias, out WeaponAxisCalibration cal)
+        {
+            if (TryResolveOrchId(weaponIdOrAlias, out var orchId) && OrchCalibrations.TryGetValue(orchId, out cal))
+                return true;
+            cal = default;
+            return false;
+        }
 
         private static readonly string[] CanonicalIds =
         {
@@ -142,7 +171,7 @@ namespace Zombera.GodotSpike
                 var glbPath = Path.Combine(weaponsDir, id + ".glb");
                 if (!File.Exists(glbPath)) continue;
                 var (lenM, gripFrac) = manifestMeta.TryGetValue(id, out var m) ? m : (0.90f, 0.18f);
-                Entries[id] = new OrchWeaponEntry(id, glbPath, lenM, gripFrac, ResolveGripStyle(id), id == "shield");
+                Entries[id] = new OrchWeaponEntry(id, glbPath, lenM, gripFrac, ResolveGripStyle(id), id is "shield" or "bow");
             }
             return Entries.Count;
         }
@@ -172,8 +201,14 @@ namespace Zombera.GodotSpike
             var shadow = castShadow ? GeometryInstance3D.ShadowCastingSetting.On : GeometryInstance3D.ShadowCastingSetting.Off;
             for (var i = 0; i < meshes.Count; i++) meshes[i].CastShadow = shadow;
 
-            NormalizeOrchMetricScale(scene, meshes, entry.LengthM);
+            var metricScale = ComputeOrchMetricScale(meshes, entry.LengthM);
             ApplyWeaponPbrMaterials(scene, entry.Id);
+            if (OrchCalibrations.TryGetValue(entry.Id, out var cal))
+            {
+                node = GodotWeaponGripModifier.WrapCanonicalWeapon(scene, $"OrchWpn_{entry.Id}", cal, metricScale);
+                return true;
+            }
+            if (MathF.Abs(metricScale - 1f) > 0.001f) scene.Scale = new Vector3(metricScale, metricScale, metricScale);
             scene.Name = $"OrchWpn_{entry.Id}";
             node = scene;
             return true;
@@ -248,39 +283,37 @@ namespace Zombera.GodotSpike
         }
 
         public static bool IsOffhandWeapon(string weaponIdOrAlias) =>
-            TryResolveOrchId(weaponIdOrAlias, out var orchId) && orchId == "shield";
+            TryResolveOrchId(weaponIdOrAlias, out var orchId) && (orchId == "shield" || orchId == "bow");
 
         /// <summary>
-        /// Calibrated local-meter transform under UMA RightHand (or LeftHand for shield) WeaponMetricScaleRoot.
-        /// Aligns weapon +Y shaft forward-outward from the closed right palm (+X thumb-forward, +Y distal, -Z outward)
-        /// so melee blades lead swings cleanly and never drift to the left side or clip behind the torso at rest.
+        /// Forensically calibrated local-meter transform under UMA RightHand (or LeftHand for shield/bow)
+        /// WeaponMetricScaleRoot. Places canonical weapon space (+Y barrel/shaft forward, +X top-slide/cutting-edge)
+        /// into the closed fist so melee heads stay upright/forward and firearms aim level with slides straight up.
         /// </summary>
-        public static Transform3D ComputeHandGripTransform(string weaponIdOrAlias)
+        public static Transform3D ComputeHandGripTransform(string weaponIdOrAlias) =>
+            ComputeHandGripTransformForStyle(ResolveGripStyle(weaponIdOrAlias));
+
+        public static Transform3D ComputeHandGripTransformForStyle(GripStyle style) => style switch
         {
-            var style = ResolveGripStyle(weaponIdOrAlias);
-            if (style == GripStyle.Shield)
-            {
-                var shBasis = GodotWeaponGripModifier.BuildRightHandGripBasis(new Vector3(0.05f, -0.78f, -0.62f), new Vector3(-1f, 0f, 0f));
-                return new Transform3D(shBasis, LeftShieldOffset);
-            }
-            if (style == GripStyle.Pistol)
-            {
-                var b = GodotWeaponGripModifier.BuildRightHandGripBasis(new Vector3(0.88f, 0.38f, -0.28f), new Vector3(0f, -1f, 0f));
-                return new Transform3D(b, RightPalmOffset);
-            }
-            if (style == GripStyle.Rifle)
-            {
-                var b = GodotWeaponGripModifier.BuildRightHandGripBasis(new Vector3(0.86f, 0.42f, -0.28f), new Vector3(0f, -1f, 0f));
-                return new Transform3D(b, new Vector3(0.006f, 0.062f, 0.004f));
-            }
-            if (style == GripStyle.Bow)
-            {
-                var b = GodotWeaponGripModifier.BuildRightHandGripBasis(new Vector3(0.18f, -0.78f, -0.60f), new Vector3(1f, 0f, 0f));
-                return new Transform3D(b, RightPalmOffset);
-            }
-            var dir = style == GripStyle.OneHandBlade ? new Vector3(0.86f, 0.34f, -0.38f) : new Vector3(0.84f, 0.38f, -0.39f);
-            return new Transform3D(GodotWeaponGripModifier.BuildRightHandGripBasis(dir, Vector3.Up), RightPalmOffset);
-        }
+            GripStyle.Shield => new Transform3D(
+                GodotWeaponGripModifier.BuildRightHandGripBasis(new Vector3(-0.68f, -0.56f, 0.48f), new Vector3(-0.75f, 0.46f, -0.46f)),
+                LeftShieldOffset),
+            GripStyle.Bow => new Transform3D(
+                GodotWeaponGripModifier.BuildRightHandGripBasis(new Vector3(-0.92f, 0.25f, 0.30f), new Vector3(-0.05f, 0.76f, -0.64f)),
+                LeftBowPalmOffset),
+            GripStyle.Pistol => new Transform3D(
+                GodotWeaponGripModifier.BuildRightHandGripBasis(new Vector3(-0.08f, 0.75f, -0.66f), new Vector3(0.98f, 0.14f, 0.06f)),
+                RightGunPalmOffset),
+            GripStyle.Rifle => new Transform3D(
+                GodotWeaponGripModifier.BuildRightHandGripBasis(new Vector3(0.00f, 0.75f, -0.66f), new Vector3(0.98f, 0.12f, 0.10f)),
+                new Vector3(0.008f, 0.062f, 0.010f)),
+            GripStyle.OneHandBlade => new Transform3D(
+                GodotWeaponGripModifier.BuildRightHandGripBasis(new Vector3(0.92f, -0.18f, 0.34f), new Vector3(0.10f, 0.90f, -0.42f)),
+                RightMeleePalmOffset),
+            _ => new Transform3D(
+                GodotWeaponGripModifier.BuildRightHandGripBasis(new Vector3(0.92f, -0.22f, 0.32f), new Vector3(0.10f, 0.90f, -0.42f)),
+                RightMeleePalmOffset)
+        };
 
         public static bool RunHeadlessSelfTest(ZomberaAssetPaths paths, out string summaryLine)
         {
@@ -314,18 +347,18 @@ namespace Zombera.GodotSpike
             finally { node.Free(); }
         }
 
-        private static void NormalizeOrchMetricScale(Node3D root, List<MeshInstance3D> meshes, float targetLenM)
+        private static float ComputeOrchMetricScale(List<MeshInstance3D> meshes, float targetLenM)
         {
-            if (targetLenM <= 0.05f || meshes.Count == 0) return;
+            if (targetLenM <= 0.05f || meshes.Count == 0) return 1f;
             var maxExtent = 0f;
             for (var i = 0; i < meshes.Count; i++)
             {
                 var sz = meshes[i].Mesh.GetAabb().Size;
                 maxExtent = MathF.Max(maxExtent, MathF.Max(sz.X, MathF.Max(sz.Y, sz.Z)));
             }
-            if (maxExtent <= 0.01f) return;
+            if (maxExtent <= 0.01f) return 1f;
             var ratio = targetLenM / maxExtent;
-            if (ratio < 0.82f || ratio > 1.22f) root.Scale = new Vector3(ratio, ratio, ratio);
+            return (ratio < 0.82f || ratio > 1.22f) ? ratio : 1f;
         }
 
         private static PbrSlot[] ResolvePalette(string weaponId)
