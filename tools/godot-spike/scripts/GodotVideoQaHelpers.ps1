@@ -341,15 +341,16 @@ function Test-VideoQaTelemetryAnomalies {
     )
     $anomalies = New-Object System.Collections.Generic.List[object]
     $fpsSum = 0.0; $fpsCount = 0; $minFps = [double]::PositiveInfinity
-    $maxFrameMs = 0.0; $maxZombies = 0; $maxGroundSink = 0.0; $maxCutawayMs = $CutawayTransitionMs; $day1Seen = $false
+    $maxFrameMs = 0.0; $maxZombies = 0; $maxPeacefulZombies = 0; $maxGroundSink = 0.0; $maxCutawayMs = $CutawayTransitionMs; $day1Seen = $false
     $posPts = New-Object System.Collections.Generic.List[object]
 
     foreach ($s in $Samples) {
         if ($null -eq $s) { continue }
         if ($null -ne $s.Fps -and [double]$s.Fps -gt 0) { $fv = [double]$s.Fps; $fpsSum += $fv; $fpsCount++; if ($fv -lt $minFps) { $minFps = $fv } }
         if ($null -ne $s.FrameMs -and [double]$s.FrameMs -gt $maxFrameMs) { $maxFrameMs = [double]$s.FrameMs }
+        if ($null -ne $s.Zombies -and [int]$s.Zombies -gt $maxZombies) { $maxZombies = [int]$s.Zombies }
         $isPeace = ($null -eq $s.ExpectPeaceful) -or [bool]$s.ExpectPeaceful
-        if ($isPeace -and $null -ne $s.Zombies -and [int]$s.Zombies -gt $maxZombies) { $maxZombies = [int]$s.Zombies }
+        if ($isPeace -and $null -ne $s.Zombies -and [int]$s.Zombies -gt $maxPeacefulZombies) { $maxPeacefulZombies = [int]$s.Zombies }
         $phaseStr = if ($null -ne $s.OutbreakPhase) { [string]$s.OutbreakPhase } else { '' }
         $dayVal = if ($null -ne $s.Day) { [int]$s.Day } else { 0 }
         if ($isPeace -and ($dayVal -eq 1 -or $phaseStr -match 'INCIPIENT|STAGE\s*I\b')) { $day1Seen = $true }
@@ -369,7 +370,7 @@ function Test-VideoQaTelemetryAnomalies {
 
     if ($fpsCount -gt 0 -and ($avgFps -lt 45.0 -or $minFpsOut -lt 30.0)) { $anomalies.Add([PSCustomObject]@{ code = 'FPS_DROP'; severity = 'HIGH'; value = "avg=$avgFps,min=$minFpsOut"; threshold = 'avg>=45,min>=30'; message = "FPS dropped below budget (avg $avgFps fps, min $minFpsOut fps)" }) }
     if ($maxFrameMs -gt 45.0) { $anomalies.Add([PSCustomObject]@{ code = 'FRAME_HITCH'; severity = 'HIGH'; value = [math]::Round($maxFrameMs, 2); threshold = 45.0; message = "Frame hitch detected ($([math]::Round($maxFrameMs, 2)) ms > 45 ms)" }) }
-    if (($ExpectDay1Peaceful -or $day1Seen) -and $maxZombies -gt 0) { $anomalies.Add([PSCustomObject]@{ code = 'DAY1_HORDE_LEAK'; severity = 'CRITICAL'; value = $maxZombies; threshold = 0; message = "Day 1 peaceful town leaked $maxZombies active zombie(s)" }) }
+    if (($ExpectDay1Peaceful -or $day1Seen) -and $maxPeacefulZombies -gt 0) { $anomalies.Add([PSCustomObject]@{ code = 'DAY1_HORDE_LEAK'; severity = 'CRITICAL'; value = $maxPeacefulZombies; threshold = 0; message = "Day 1 peaceful town leaked $maxPeacefulZombies active zombie(s)" }) }
     if ($maxGroundSink -gt 0.35) { $anomalies.Add([PSCustomObject]@{ code = 'GROUND_SINK'; severity = 'HIGH'; value = [math]::Round($maxGroundSink, 3); threshold = 0.35; message = "PlayerPos.Y sank $([math]::Round($maxGroundSink, 3)) m below terrain Y (> 0.35 m)" }) }
     if (($ExpectCutaway -or $CutawayTransitionMs -gt 0) -and $maxCutawayMs -gt 40.0) { $anomalies.Add([PSCustomObject]@{ code = 'CUTAWAY_SLOW'; severity = 'MEDIUM'; value = [math]::Round($maxCutawayMs, 2); threshold = 40.0; message = "Cutaway transition frame delta $([math]::Round($maxCutawayMs, 2)) ms exceeded 40 ms" }) }
     if ($ExpectMovement -and $dispM -lt 0.5) { $anomalies.Add([PSCustomObject]@{ code = 'STATIC_PLAYER'; severity = 'HIGH'; value = $dispM; threshold = 0.5; message = "Movement probe produced only $dispM m displacement (< 0.5 m)" }) }
