@@ -42,9 +42,10 @@ namespace Zombera.GodotSpike.Crowd
 
     public static class GodotRealisticMovementHabits
     {
-        public const float MinZombiePersonalRadius = 0.85f, MaxZombiePersonalRadius = 1.15f;
+        public const float MinZombiePersonalRadius = 0.95f, MaxZombiePersonalRadius = 1.22f;
         public const float MinCascadeDelaySec = 0.40f, MaxCascadeDelaySec = 1.80f;
         public const float LungeDistanceM = 4.50f, SidewalkCurbOffsetM = 1.35f;
+        public const float MinStage3HordeSpeedMps = 1.30f, MaxStage3HordeSpeedMps = 2.20f;
 
         public static uint HashU(int seed)
         {
@@ -52,6 +53,12 @@ namespace Zombera.GodotSpike.Crowd
         }
 
         public static float Hash01(int seed) => (HashU(seed) & 0x00FFFFFFu) / 16777215f;
+
+        public static float ComputeImmediateHordeSpeed(int seed) =>
+            MinStage3HordeSpeedMps + Hash01(seed * 59 + 13) * (MaxStage3HordeSpeedMps - MinStage3HordeSpeedMps);
+
+        public static float ComputeShoulderHeadSway(float gaitFreq, float phaseOffset, float timeSec) =>
+            MathF.Sin(timeSec * gaitFreq + phaseOffset) * 0.085f + MathF.Sin(timeSec * gaitFreq * 0.5f + phaseOffset * 1.3f) * 0.035f;
 
         public static ZombieGaitProfile BuildZombieGait(int seed) => new(
             SpeedScale: 0.72f + Hash01(seed * 17 + 3) * 0.60f,
@@ -214,6 +221,25 @@ namespace Zombera.GodotSpike.Crowd
             return hitAny;
         }
 
+        public static bool ResolveObstacleHardClearance2D(
+            ref float x, ref float z, ReadOnlySpan<MovementObstacleCircle> obstacles, int count, float actorRadius)
+        {
+            var pushed = false;
+            var limit = Math.Min(count, obstacles.Length);
+            for (var i = 0; i < limit; i++)
+            {
+                var ob = obstacles[i];
+                var minR = ob.Radius + actorRadius;
+                float dx = x - ob.X, dz = z - ob.Z, dSq = dx * dx + dz * dz;
+                if (dSq >= minR * minR) continue;
+                var dist = MathF.Sqrt(MathF.Max(1e-5f, dSq));
+                float nx = dSq > 1e-5f ? dx / dist : 1f, nz = dSq > 1e-5f ? dz / dist : 0f;
+                x = ob.X + nx * (minR + 0.02f); z = ob.Z + nz * (minR + 0.02f);
+                pushed = true;
+            }
+            return pushed;
+        }
+
         public static void EvaluateTimeOfDayRoutine(
             float simHours, out TimeOfDayActivityBand band,
             out float speedMultiplier, out float pauseLikelihood, out float socialLikelihood)
@@ -321,12 +347,22 @@ namespace Zombera.GodotSpike.Crowd
         {
             var flow = new GodotSimdHordeFlowField(128);
             flow.ConfigureArena(0f, 0f, null);
-            flow.SeedCluster(48, 0f, 0f, 2.0f, seed: 707, UndeadHabitState.CascadingAggro);
-            flow.RebuildFlowField(26f, 0f);
-            for (var t = 0; t < 50; t++) flow.Step(0.05f, allowParallel: false);
+            flow.SeedCluster(24, 0f, 0f, 4.2f, seed: 707, UndeadHabitState.CascadingAggro);
+            flow.RebuildFlowField(28f, 0f);
+            Span<float> startX = stackalloc float[24], startZ = stackalloc float[24];
+            for (var i = 0; i < 24; i++) { startX[i] = flow.PosX[i]; startZ[i] = flow.PosZ[i]; }
 
-            float sumNearest = 0f, sumX = 0f;
-            var blockedHits = 0;
+            // Verify immediate 0s-startup displacement across first 0.30s window (all 24 moving, zero frozen!)
+            for (var t = 0; t < 6; t++) flow.Step(0.05f, allowParallel: false);
+            var immediateMovers = 0;
+            for (var i = 0; i < 24; i++)
+            {
+                float dx = flow.PosX[i] - startX[i], dz = flow.PosZ[i] - startZ[i];
+                if (dx * dx + dz * dz >= 0.32f * 0.32f) immediateMovers++;
+            }
+            for (var t = 0; t < 38; t++) flow.Step(0.05f, allowParallel: false);
+
+            float sumNearest = 0f, sumX = 0f; var blockedHits = 0;
             for (var i = 0; i < flow.AgentCount; i++)
             {
                 float xi = flow.PosX[i], zi = flow.PosZ[i], bestSq = float.MaxValue;
@@ -340,7 +376,8 @@ namespace Zombera.GodotSpike.Crowd
                 }
                 sumNearest += MathF.Sqrt(bestSq);
             }
-            return (sumNearest / Math.Max(1, flow.AgentCount)) >= 0.85f && blockedHits == 0 && (sumX / Math.Max(1, flow.AgentCount)) > 2.0f;
+            return immediateMovers == 24 && (sumNearest / flow.AgentCount) >= 0.95f && blockedHits == 0
+                && (sumX / flow.AgentCount) > 2.2f && GodotTier1CrowdPool.VerifyTier1Stage3Travel();
         }
 
         private static bool VerifyCascadingAggro()
@@ -419,20 +456,22 @@ namespace Zombera.GodotSpike.Crowd
             if (MathF.Abs(WrapAnglePi(yaw - MathF.PI)) > 0.12f) return false;
 
             var st = new GodotSquadFormationVisuals.SquadMotionState { Initialized = true, X = 0f, Z = 0f, YawRad = 0f };
-            Span<MovementObstacleCircle> obs = stackalloc MovementObstacleCircle[] { new(0f, 2.2f, 1.30f) };
-            bool sawAvoid = false; float maxLat = 0f;
-            for (var i = 0; i < 36; i++)
+            Span<MovementObstacleCircle> obs = stackalloc MovementObstacleCircle[] { new(0f, 2.2f, 1.15f) };
+            bool sawAvoid = false, clearedCrate = true; float maxLat = 0f;
+            for (var i = 0; i < 40; i++)
             {
                 GodotSquadFormationVisuals.StepMemberKinematics(ref st, 1, 0f, 6.0f, 0f, obs, 1, i * 0.05f, 0.05f);
                 if (st.AvoidanceActive) sawAvoid = true;
                 maxLat = MathF.Max(maxLat, MathF.Abs(st.X));
+                float odx = st.X - obs[0].X, odz = st.Z - obs[0].Z;
+                if (odx * odx + odz * odz < (obs[0].Radius + 0.35f) * (obs[0].Radius + 0.35f)) clearedCrate = false;
             }
             var idleSt = new GodotSquadFormationVisuals.SquadMotionState { Initialized = true, X = 5f, Z = 5f, YawRad = 0.2f };
             for (var i = 0; i < 40; i++)
                 GodotSquadFormationVisuals.StepMemberKinematics(ref idleSt, 2, 5f, 5f, 0.2f, obs, 0, i * 0.05f, 0.05f);
             var idleOk = idleSt.IdleSeconds > 1.0f && MathF.Abs(idleSt.WatchYawOffset) > 0.05f
                 && (MathF.Abs(idleSt.BreathOffsetY) > 1e-4f || MathF.Abs(idleSt.WeightShiftX) > 1e-4f);
-            return sawAvoid && maxLat > 0.20f && idleOk;
+            return sawAvoid && clearedCrate && maxLat > 0.85f && idleOk;
         }
     }
 }

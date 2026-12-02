@@ -14,10 +14,10 @@ namespace Zombera.GodotSpike.Crowd
     public sealed class GodotSimdHordeFlowField
     {
         public const int GridDim = 64, GridCells = GridDim * GridDim, ParallelThreshold = 2000;
-        public const float CellSize = 2.0f, ArenaSize = GridDim * CellSize, SeparationRadius = 0.85f;
+        public const float CellSize = 2.0f, ArenaSize = GridDim * CellSize, SeparationRadius = 0.95f;
         private const int CoarseDim = 16, CoarseCells = CoarseDim * CoarseDim; // 8m cells -> 3x3 covers ~10-14m cascade
-        private const float InvCellSize = 1.0f / CellSize, SoftEnvelopeScale = 1.32f, MaxSepSearchRadius = 1.54f;
-        private const float SeparationStrength = 10.5f, VelocityBlendRate = 6.5f, WallPushWeight = 1.35f;
+        private const float InvCellSize = 1.0f / CellSize, SoftEnvelopeScale = 1.32f, MaxSepSearchRadius = 1.62f;
+        private const float SeparationStrength = 11.2f, VelocityBlendRate = 9.5f, WallPushWeight = 1.35f;
 
         private static readonly int[] DirDx = { 1, -1, 0, 0, 1, -1, 1, -1 };
         private static readonly int[] DirDz = { 0, 0, 1, -1, 1, 1, -1, -1 };
@@ -79,7 +79,7 @@ namespace Zombera.GodotSpike.Crowd
                 float x, z; var tries = 0;
                 do { x = _minX + (float)rng.NextDouble() * (ArenaSize - 1f); z = _minZ + (float)rng.NextDouble() * (ArenaSize - 1f); }
                 while (++tries < 8 && IsCellBlockedWorld(x, z));
-                InitAgent(i, x, z, seed + i * 31, (i % 5 == 0) ? UndeadHabitState.Loiter : UndeadHabitState.CascadingAggro, 2.5f + (float)rng.NextDouble() * 1.1f);
+                InitAgent(i, x, z, seed + i * 31, UndeadHabitState.CascadingAggro, GodotRealisticMovementHabits.ComputeImmediateHordeSpeed(seed + i * 31));
             }
             ZeroPaddingTail();
         }
@@ -90,11 +90,10 @@ namespace Zombera.GodotSpike.Crowd
             var rng = new Random(seed);
             for (var i = 0; i < count; i++)
             {
-                var ang = (float)rng.NextDouble() * MathF.Tau;
-                var rad = MathF.Sqrt((float)rng.NextDouble()) * MathF.Max(0.4f, spreadRadiusM);
-                var x = Math.Clamp(centerX + MathF.Cos(ang) * rad, _minX, _maxX);
-                var z = Math.Clamp(centerZ + MathF.Sin(ang) * rad, _minZ, _maxZ);
-                InitAgent(i, x, z, seed + i * 43, initialState, 2.6f + (float)rng.NextDouble() * 0.9f);
+                float x, z; var tries = 0;
+                do { var ang = (float)rng.NextDouble() * MathF.Tau; var rad = MathF.Sqrt((float)rng.NextDouble()) * MathF.Max(0.4f, spreadRadiusM); x = Math.Clamp(centerX + MathF.Cos(ang) * rad, _minX, _maxX); z = Math.Clamp(centerZ + MathF.Sin(ang) * rad, _minZ, _maxZ); }
+                while (++tries < 8 && IsCellBlockedWorld(x, z));
+                InitAgent(i, x, z, seed + i * 43, initialState, GodotRealisticMovementHabits.ComputeImmediateHordeSpeed(seed + i * 43));
             }
             ZeroPaddingTail();
         }
@@ -164,6 +163,20 @@ namespace Zombera.GodotSpike.Crowd
                 }
             }
             BuildGradientField();
+            PrimeImmediateAdvance();
+        }
+
+        private void PrimeImmediateAdvance()
+        {
+            for (var i = 0; i < _count; i++)
+            {
+                if (_habitState[i] < (byte)UndeadHabitState.CascadingAggro || _velX[i] * _velX[i] + _velZ[i] * _velZ[i] > 0.25f) continue;
+                var cell = (Math.Clamp((int)((_posZ[i] - _originZ) * InvCellSize), 0, GridDim - 1) << 6) | Math.Clamp((int)((_posX[i] - _originX) * InvCellSize), 0, GridDim - 1);
+                float fx = _flowX[cell], fz = _flowZ[cell];
+                if (fx * fx + fz * fz < 0.01f) { float dx = GoalX - _posX[i], dz = GoalZ - _posZ[i], d = MathF.Sqrt(MathF.Max(1e-4f, dx * dx + dz * dz)); fx = dx / d; fz = dz / d; }
+                var ang = _flankBias[i] * 0.16f; float ca = MathF.Cos(ang), sa = MathF.Sin(ang), spd = _speed[i] * 0.95f;
+                _velX[i] = (fx * ca - fz * sa) * spd; _velZ[i] = (fx * sa + fz * ca) * spd; _yaw[i] = MathF.Atan2(_velX[i], _velZ[i]);
+            }
         }
 
         public void Step(float dt, bool allowParallel = false)
@@ -189,32 +202,23 @@ namespace Zombera.GodotSpike.Crowd
             return sum;
         }
 
-        private void PrepareAgentCount(int count)
-        {
-            if (count > _capacity) AllocateAgentBuffers(count);
-            _count = count; var w = Vector<float>.Count;
-            _paddedCount = ((count + w - 1) / w) * w; _preyActive = false;
-        }
+        private void PrepareAgentCount(int count) { if (count > _capacity) AllocateAgentBuffers(count); _count = count; var w = Vector<float>.Count; _paddedCount = ((count + w - 1) / w) * w; _preyActive = false; }
 
         private void InitAgent(int i, float x, float z, int seed, UndeadHabitState state, float baseSpeed)
         {
             var g = GodotRealisticMovementHabits.BuildZombieGait(seed);
             _posX[i] = x; _posZ[i] = z; _velX[i] = _velZ[i] = _aggroDelay[i] = 0f;
-            _speed[i] = _effSpeed[i] = baseSpeed * g.SpeedScale;
+            _speed[i] = _effSpeed[i] = Math.Clamp(baseSpeed, GodotRealisticMovementHabits.MinStage3HordeSpeedMps, GodotRealisticMovementHabits.MaxStage3HordeSpeedMps);
             _yaw[i] = GodotRealisticMovementHabits.WrapAnglePi(g.PhaseOffset);
             _gaitScale[i] = g.SpeedScale; _gaitFreq[i] = g.GaitFreq; _gaitPhase[i] = g.PhaseOffset;
             _lurchAmp[i] = g.LurchAmp; _limpBias[i] = g.LimpBias; _yawSlew[i] = g.YawSlewRadPerSec;
-            _personalRadius[i] = g.PersonalRadius; _flankBias[i] = g.FlankBias;
-            _habitState[i] = (byte)state;
+            _personalRadius[i] = g.PersonalRadius; _flankBias[i] = g.FlankBias; _habitState[i] = (byte)state;
         }
 
         private void ZeroPaddingTail()
         {
             for (var i = _count; i < _paddedCount; i++)
-            {
-                _posX[i] = _minX; _posZ[i] = _minZ; _speed[i] = _effSpeed[i] = 2.5f;
-                _velX[i] = _velZ[i] = _goalFlowX[i] = _goalFlowZ[i] = _sepX[i] = _sepZ[i] = 0f;
-            }
+            { _posX[i] = _minX; _posZ[i] = _minZ; _speed[i] = _effSpeed[i] = 1.75f; _velX[i] = _velZ[i] = _goalFlowX[i] = _goalFlowZ[i] = _sepX[i] = _sepZ[i] = 0f; }
         }
 
         private void AllocateAgentBuffers(int requested)
@@ -339,18 +343,28 @@ namespace Zombera.GodotSpike.Crowd
                             sx += MathF.Cos(a) * SeparationStrength; sz += MathF.Sin(a) * SeparationStrength; continue;
                         }
                         var dist = MathF.Sqrt(d2); var invDist = 1f / dist;
-                        var coreBoost = dist < sepR ? 1.85f : 1.0f;
-                        var push = (outerR * invDist - 1f) * SeparationStrength * coreBoost;
+                        var push = (outerR * invDist - 1f) * SeparationStrength * (dist < sepR ? 1.85f : 1.0f);
                         sx += dx * invDist * push; sz += dz * invDist * push;
                     }
             }
+            float fx = _goalFlowX[i], fz = _goalFlowZ[i], fLenSq = fx * fx + fz * fz;
+            if (fLenSq <= 0.04f) return;
+            var invF = 1f / MathF.Sqrt(fLenSq); float fnx = fx * invF, fnz = fz * invF;
+            float sepFwd = sx * fnx + sz * fnz, minAllowed = -0.05f * _effSpeed[i];
+            if (sepFwd < minAllowed)
+            {
+                var excess = minAllowed - sepFwd;
+                var lat = MathF.Min(excess, 2.2f) * 0.65f * (_flankBias[i] >= 0f ? 1f : -1f);
+                sx += fnx * excess - fnz * lat; sz += fnz * excess + fnx * lat;
+            }
+            var sepSq = sx * sx + sz * sz; var maxSep = _effSpeed[i] * 1.20f;
+            if (sepSq > maxSep * maxSep) { var sc = maxSep / MathF.Sqrt(sepSq); sx *= sc; sz *= sc; }
         }
 
         private bool HasNearbyCoarseAggro(int gx, int gz)
         {
             int cx = gx >> 2, cz = gz >> 2;
-            int minX = Math.Max(0, cx - 1), maxX = Math.Min(CoarseDim - 1, cx + 1);
-            int minZ = Math.Max(0, cz - 1), maxZ = Math.Min(CoarseDim - 1, cz + 1);
+            int minX = Math.Max(0, cx - 1), maxX = Math.Min(CoarseDim - 1, cx + 1), minZ = Math.Max(0, cz - 1), maxZ = Math.Min(CoarseDim - 1, cz + 1);
             for (var z = minZ; z <= maxZ; z++)
                 for (var x = minX; x <= maxX; x++)
                     if (_aggroCoarse[(z << 4) | x] != 0) return true;
@@ -472,19 +486,10 @@ namespace Zombera.GodotSpike.Crowd
             for (var bx = 8; bx <= 48; bx += 16)
                 for (var bz = 8; bz <= 48; bz += 16)
                     if (bx != 24 || bz != 24)
-                        count += StampRect(_originX + bx * CellSize, _originZ + bz * CellSize, _originX + (bx + 6) * CellSize, _originZ + (bz + 5) * CellSize);
+                        for (var gz = bz; gz <= bz + 5; gz++)
+                            for (var gx = bx; gx <= bx + 6; gx++)
+                            { var cell = (gz << 6) | gx; if (_blocked[cell] == 0) { _blocked[cell] = 1; count++; } }
             return count;
-        }
-
-        private int StampRect(float x0, float z0, float x1, float z1)
-        {
-            int gx0 = Math.Clamp((int)((x0 - _originX) * InvCellSize), 0, GridDim - 1), gx1 = Math.Clamp((int)((x1 - _originX) * InvCellSize), 0, GridDim - 1);
-            int gz0 = Math.Clamp((int)((z0 - _originZ) * InvCellSize), 0, GridDim - 1), gz1 = Math.Clamp((int)((z1 - _originZ) * InvCellSize), 0, GridDim - 1);
-            var added = 0;
-            for (var gz = gz0; gz <= gz1; gz++)
-                for (var gx = gx0; gx <= gx1; gx++)
-                { var cell = (gz << 6) | gx; if (_blocked[cell] == 0) { _blocked[cell] = 1; added++; } }
-            return added;
         }
     }
 }

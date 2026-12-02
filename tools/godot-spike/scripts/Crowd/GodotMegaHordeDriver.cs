@@ -244,7 +244,8 @@ namespace Zombera.GodotSpike.Crowd
 
                 var y = _surface.SampleGroundY(terrain, x, z);
                 var bob = MathF.Abs(MathF.Sin(timeSec * freqs[i] * 1.6f + phases[i])) * (0.012f + 0.024f * spdRatio);
-                float yaw = yaws[i], cy = MathF.Cos(yaw), sy = MathF.Sin(yaw);
+                var swayYaw = GodotRealisticMovementHabits.ComputeShoulderHeadSway(freqs[i], phases[i], timeSec);
+                float yaw = yaws[i] + swayYaw, cy = MathF.Cos(yaw), sy = MathF.Sin(yaw);
                 float cz = MathF.Cos(rollLean), sz = MathF.Sin(rollLean);
                 float cx = MathF.Cos(pitchLean), sx = MathF.Sin(pitchLean);
                 float sxz = _scaleXZ[i], syS = _scaleY[i];
