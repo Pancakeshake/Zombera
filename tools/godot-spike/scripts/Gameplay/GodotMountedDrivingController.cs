@@ -34,12 +34,16 @@ namespace Zombera.GodotSpike
         private const float HorseAccel = 9.0f, HorseMaxTrot = 8.5f, HorseMaxGallop = 13.8f;
 
         private bool _active, _isHorse, _initialized, _headlightsOn = true, _isBraking, _isBoosting;
+        private bool _hasRegisteredVehicle;
         private float _posX, _posY, _posZ, _yawRad, _pitchRad, _rollRad, _speedMps;
-        private float _audioCooldown, _simSyncAccum;
+        private float _audioCooldown, _simSyncAccum, _registeredVehicleYawRad;
         private Vector2 _chaseFocusXZ;
+        private Vector3 _registeredVehiclePos;
 
         public bool IsActive => _active;
         public bool IsHorse => _isHorse;
+        public bool IsHorseMounted => _active && _isHorse;
+        public bool ShouldHideSeatedPlayer => IsActive && !IsHorseMounted;
         public bool HeadlightsOn => _headlightsOn;
         public bool IsBraking => _isBraking;
         public bool IsBoosting => _isBoosting;
@@ -49,6 +53,38 @@ namespace Zombera.GodotSpike
         public float YawRad => _yawRad;
         public float PitchRad => _pitchRad;
         public float RollRad => _rollRad;
+        public bool HasRegisteredVehicle => _hasRegisteredVehicle;
+        public Vector3 RegisteredVehiclePos => _registeredVehiclePos;
+        public float RegisteredVehicleYawRad => _registeredVehicleYawRad;
+        public bool JustExitedVehicle { get; private set; }
+        public Vector3 LastExitPosition { get; private set; }
+
+        public void RegisterParkedVehicle(Vector3 worldPos, float yawRad)
+        {
+            _hasRegisteredVehicle = true;
+            _registeredVehiclePos = worldPos;
+            _registeredVehicleYawRad = yawRad;
+        }
+
+        public void ClearRegisteredVehicle() => _hasRegisteredVehicle = false;
+
+        public bool TryFindNearestDrivableVehicle(Vector3 playerPos, float maxDistM, out Vector3 vehPos, out float vehYaw)
+        {
+            if (_hasRegisteredVehicle && maxDistM > 0f)
+            {
+                var dx = _registeredVehiclePos.X - playerPos.X;
+                var dz = _registeredVehiclePos.Z - playerPos.Z;
+                if (dx * dx + dz * dz <= maxDistM * maxDistM)
+                {
+                    vehPos = _registeredVehiclePos;
+                    vehYaw = _registeredVehicleYawRad;
+                    return true;
+                }
+            }
+            vehPos = Vector3.Zero;
+            vehYaw = 0f;
+            return false;
+        }
 
         public bool ToggleHeadlights(GodotAudioBridge audio)
         {
@@ -59,19 +95,40 @@ namespace Zombera.GodotSpike
 
         public void SyncMountState(PlaytestWorldMetaSnapshot meta, Vector2 anchorXZ, float anchorYawRad, float groundY)
         {
+            JustExitedVehicle = false;
             var inVeh = meta != null && meta.InVehicle;
             var horse = !inVeh && meta != null && meta.MountedHorse;
             var nowActive = inVeh || horse;
             if (nowActive && (!_active || !_initialized))
             {
-                _posX = anchorXZ.X; _posY = groundY; _posZ = anchorXZ.Y;
-                _yawRad = anchorYawRad; _pitchRad = 0f; _rollRad = 0f; _speedMps = 0f;
-                _chaseFocusXZ = anchorXZ;
+                var useReg = inVeh && _hasRegisteredVehicle && IsWithinRegisteredVehicleRange(anchorXZ, 12f);
+                _posX = useReg ? _registeredVehiclePos.X : anchorXZ.X;
+                _posY = useReg ? _registeredVehiclePos.Y : groundY;
+                _posZ = useReg ? _registeredVehiclePos.Z : anchorXZ.Y;
+                _yawRad = useReg ? _registeredVehicleYawRad : anchorYawRad;
+                _pitchRad = 0f; _rollRad = 0f; _speedMps = 0f;
+                _chaseFocusXZ = new Vector2(_posX, _posZ);
                 _initialized = true;
+            }
+            else if (!nowActive && _active && !_isHorse)
+            {
+                _hasRegisteredVehicle = true;
+                _registeredVehiclePos = new Vector3(_posX, _posY, _posZ);
+                _registeredVehicleYawRad = _yawRad;
+                // Step player cleanly outside the left (driver-side) door: -right = (-cos(yaw), +sin(yaw)).
+                LastExitPosition = new Vector3(_posX - MathF.Cos(_yawRad) * 1.55f, _posY, _posZ + MathF.Sin(_yawRad) * 1.55f);
+                JustExitedVehicle = true;
             }
             if (!nowActive) { _speedMps = 0f; _isBraking = false; _isBoosting = false; }
             _active = nowActive;
             _isHorse = horse;
+        }
+
+        private bool IsWithinRegisteredVehicleRange(Vector2 xz, float maxDistM)
+        {
+            var dx = _registeredVehiclePos.X - xz.X;
+            var dz = _registeredVehiclePos.Z - xz.Y;
+            return dx * dx + dz * dz <= maxDistM * maxDistM;
         }
 
         public void UpdateInteractive(
@@ -180,6 +237,12 @@ namespace Zombera.GodotSpike
             _posZ += fwdZ * _speedMps * dt;
 
             AlignToGroundSlope(terrain, sampler, fwdX, fwdZ);
+            if (!_isHorse)
+            {
+                _hasRegisteredVehicle = true;
+                _registeredVehiclePos = new Vector3(_posX, _posY, _posZ);
+                _registeredVehicleYawRad = _yawRad;
+            }
             TickMovementAudio(audio, dt);
         }
 

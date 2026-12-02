@@ -13,9 +13,6 @@ namespace Zombera.GodotSpike
 {
     public sealed class GodotGameStartApplier
     {
-        private static readonly Color SedanColor = new(0.24f, 0.36f, 0.52f);
-        private static readonly Color SuvColor = new(0.22f, 0.32f, 0.25f);
-        private static readonly Color Estate4x4Color = new(0.62f, 0.16f, 0.18f);
         private static readonly Color HomeBeaconColor = new(0.20f, 0.94f, 0.58f, 0.92f);
 
         private Node3D _visualRoot;
@@ -82,7 +79,7 @@ namespace Zombera.GodotSpike
             host?.TacticalMinimap?.SetOwnedHomeMarker(
                 start.OwnsHome ? new Vector2(start.OwnedBuildingX, start.OwnedBuildingZ) : null);
 
-            RebuildStartVisuals(start, host);
+            RebuildStartVisuals(start, host, playtestCtrl);
             playtestCtrl?.SyncWorldRendererNow();
             return start;
         }
@@ -93,7 +90,7 @@ namespace Zombera.GodotSpike
             _activeStart = savedStart;
             host?.TacticalMinimap?.SetOwnedHomeMarker(
                 savedStart.OwnsHome ? new Vector2(savedStart.OwnedBuildingX, savedStart.OwnedBuildingZ) : null);
-            RebuildStartVisuals(savedStart, host);
+            RebuildStartVisuals(savedStart, host, playtestCtrl);
             playtestCtrl?.SyncWorldRendererNow();
         }
 
@@ -116,17 +113,19 @@ namespace Zombera.GodotSpike
             }
         }
 
-        private void RebuildStartVisuals(ResolvedGameStart start, ZomberaMain host)
+        private void RebuildStartVisuals(ResolvedGameStart start, ZomberaMain host, GodotPlaytestController playtestCtrl)
         {
             ClearVisuals();
+            playtestCtrl?.WorldRenderer?.ClearStarterVehicles(playtestCtrl?.DriveController);
             if (_visualRoot == null || !GodotObject.IsInstanceValid(_visualRoot)) return;
             _visualRoot.Visible = host?.HideHud != true;
 
             var terrain = host?.WorldScene?.Terrain;
             var sampler = (host?.Subsystems?.ActorSystem as GodotRealActorSystem)?.WalkableSurface;
+            var seedId = playtestCtrl?.WorldConfig?.SeedId ?? host?.SimHost?.GetPlaytestState()?.SeedId ?? "seed-1";
 
             if (start.OwnsHome && start.OwnedBuildingIndex >= 0)
-                SpawnHomeMarker(start, SampleY(terrain, sampler, start.SpawnX, start.SpawnZ, start.SpawnY));
+                SpawnHomeMarker(start, seedId, SampleY(terrain, sampler, start.SpawnX, start.SpawnZ, start.SpawnY));
 
             if (start.OwnedVehicles != null)
             {
@@ -134,7 +133,12 @@ namespace Zombera.GodotSpike
                 {
                     var v = start.OwnedVehicles[i];
                     var vy = SampleY(terrain, sampler, v.X, v.Z, v.Y);
-                    SpawnOwnedVehicleMesh(v, vy);
+                    if (playtestCtrl?.WorldRenderer != null)
+                    {
+                        if (i == 0) playtestCtrl.WorldRenderer.RegisterStarterVehicle(v, vy, playtestCtrl.DriveController);
+                        else playtestCtrl.WorldRenderer.AddExtraParkedVehicle(v, vy);
+                    }
+                    else SpawnFallbackGlbVehicle(host, v, vy);
                 }
             }
 
@@ -146,8 +150,9 @@ namespace Zombera.GodotSpike
             }
         }
 
-        private void SpawnHomeMarker(ResolvedGameStart start, float groundY)
+        private void SpawnHomeMarker(ResolvedGameStart start, string seedId, float groundY)
         {
+            var resolvedTown = GodotTownNameResolver.ResolveDisplayName(seedId, start.TownName, 0);
             var homeRoot = new Node3D { Name = "OwnedHomeBeacon", Position = new Vector3(start.SpawnX, groundY + 0.08f, start.SpawnZ) };
             var mat = new StandardMaterial3D
             {
@@ -160,53 +165,33 @@ namespace Zombera.GodotSpike
                 Mesh = new TorusMesh { InnerRadius = 0.72f, OuterRadius = 0.92f, Rings = 20, RingSegments = 8 },
                 MaterialOverride = mat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off
             });
+            var labelOffX = (start.OwnedBuildingX - start.SpawnX) * 0.35f;
+            var labelOffZ = (start.OwnedBuildingZ - start.SpawnZ) * 0.35f;
             homeRoot.AddChild(new Label3D
             {
-                Name = "HomeLabel", Text = $"OWNED HOME · {start.TownName.ToUpperInvariant()}",
-                Position = new Vector3(0f, 2.75f, 0f), Billboard = BaseMaterial3D.BillboardModeEnum.Enabled,
-                FixedSize = true, PixelSize = 0.00070f, FontSize = 32, OutlineSize = 9,
+                Name = "HomeLabel", Text = $"OWNED HOME · {resolvedTown.ToUpperInvariant()}",
+                Position = new Vector3(labelOffX, 3.85f, labelOffZ), Billboard = BaseMaterial3D.BillboardModeEnum.Enabled,
+                FixedSize = true, PixelSize = 0.00062f, FontSize = 30, OutlineSize = 9,
                 Modulate = new Color(0.24f, 0.96f, 0.62f, 1f), OutlineModulate = new Color(0.04f, 0.04f, 0.06f, 1f),
                 NoDepthTest = true, Shaded = false
             });
             _visualRoot.AddChild(homeRoot);
         }
 
-        private void SpawnOwnedVehicleMesh(ResolvedOwnedVehicle v, float groundY)
+        private void SpawnFallbackGlbVehicle(ZomberaMain host, ResolvedOwnedVehicle v, float groundY)
         {
-            var isSuv = v.VehicleClass.Contains("SUV", StringComparison.OrdinalIgnoreCase);
-            var is4x4 = v.VehicleClass.Contains("4x4", StringComparison.OrdinalIgnoreCase);
-            var bodyCol = is4x4 ? Estate4x4Color : (isSuv ? SuvColor : SedanColor);
-            var len = is4x4 ? 4.85f : (isSuv ? 4.55f : 4.25f);
-            var wid = is4x4 ? 2.02f : (isSuv ? 1.92f : 1.80f);
-            var hgt = is4x4 ? 0.95f : (isSuv ? 0.88f : 0.72f);
-
+            var actorSys = host?.Subsystems?.ActorSystem as GodotRealActorSystem;
+            if (actorSys == null) return;
+            var kind = GodotPlaytestWorldRenderer.ResolveVehicleGlbKind(v.VehicleClass);
+            var mesh = actorSys.GetVehicleMesh(kind, out var bottomY, out _);
+            if (mesh == null) return;
             var root = new Node3D
             {
                 Name = $"OwnedVehicle_{v.VehicleIndex}_{v.VehicleClass}",
                 Position = new Vector3(v.X, groundY, v.Z),
                 Rotation = new Vector3(0f, v.YawRad, 0f)
             };
-            var bodyMat = new StandardMaterial3D { AlbedoColor = bodyCol, Roughness = 0.34f, Metallic = 0.42f };
-            var cabinMat = new StandardMaterial3D { AlbedoColor = new Color(0.10f, 0.13f, 0.18f), Roughness = 0.18f, Metallic = 0.25f };
-            var wheelMat = new StandardMaterial3D { AlbedoColor = new Color(0.08f, 0.08f, 0.09f), Roughness = 0.88f };
-
-            root.AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = new Vector3(wid, hgt, len) }, MaterialOverride = bodyMat, Position = new Vector3(0f, 0.36f + hgt * 0.5f, 0f) });
-            root.AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = new Vector3(wid * 0.86f, 0.62f, len * (isSuv || is4x4 ? 0.64f : 0.48f)) }, MaterialOverride = cabinMat, Position = new Vector3(0f, 0.36f + hgt + 0.28f, -0.15f) });
-            var wheelMesh = new CylinderMesh { TopRadius = 0.36f, BottomRadius = 0.36f, Height = 0.24f, RadialSegments = 12 };
-            float[] wx = { -wid * 0.46f, wid * 0.46f };
-            float[] wz = { -len * 0.31f, len * 0.31f };
-            for (var ix = 0; ix < 2; ix++)
-                for (var iz = 0; iz < 2; iz++)
-                    root.AddChild(new MeshInstance3D { Mesh = wheelMesh, MaterialOverride = wheelMat, Position = new Vector3(wx[ix], 0.36f, wz[iz]), Rotation = new Vector3(0f, 0f, Mathf.Pi * 0.5f) });
-
-            root.AddChild(new Label3D
-            {
-                Text = $"{v.VehicleClass.ToUpperInvariant()} ({v.FuelPct}% FUEL)",
-                Position = new Vector3(0f, 2.25f, 0f), Billboard = BaseMaterial3D.BillboardModeEnum.Enabled,
-                FixedSize = true, PixelSize = 0.00062f, FontSize = 28, OutlineSize = 8,
-                Modulate = new Color(0.98f, 0.84f, 0.34f, 1f), OutlineModulate = new Color(0.04f, 0.04f, 0.06f, 1f),
-                NoDepthTest = true, Shaded = false
-            });
+            root.AddChild(new MeshInstance3D { Mesh = mesh, Position = new Vector3(0f, -bottomY + 0.03f, 0f) });
             _visualRoot.AddChild(root);
         }
 
