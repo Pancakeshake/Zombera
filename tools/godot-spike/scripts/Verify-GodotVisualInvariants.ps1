@@ -307,10 +307,33 @@ if ((Test-Path -LiteralPath $qaTuneInv -PathType Leaf) -and (Test-Path -LiteralP
         $rgOk = ($rcT -match 'ComputeRoadGeomOnlyFingerprint') -and ($rcT -match 'ZRD1-GEOM-v3') -and ($rcT -match 'RoadHairpinFilletPass\*\.cs') -and ($rcT -match 'GodotWorldSceneData\.cs') -and ($rcT -match 'RoadMeshStreamBuilder\*\.cs') -and ($rcT -match 'roadGeomFingerprintPatched')
         if (-not $rgOk) { [void]$failures.Add('[ROAD_CACHE_GEOM_FINGERPRINT] Missing EXP-072 geometry-only road cache SHA256 fingerprint in Ensure-Gate3RoadCache.ps1') }
         [void]$checks.Add([ordered]@{ name = 'road_cache_geom_fingerprint_guard'; ok = $rgOk; present = $true })
+        $hpCacheFile = Join-Path $scriptsDir 'WorldCache\GodotRoadHairpinDiskCache.cs'
+        $hpCacheTxt = if (Test-Path -LiteralPath $hpCacheFile -PathType Leaf) { [System.IO.File]::ReadAllText($hpCacheFile) } else { '' }
+        $hpOk = ($rcT -match 'GodotRoadHairpinDiskCache\.ConditionOrRestore') -and ($rcT -match '\[ROAD_PROFILE\]') -and ($rcT -match 'roadHairpinCachePatched') -and ($hpCacheTxt -match 'ZHP1') -and ($hpCacheTxt -match 'RunFastBridgeHairpins') -and ($hpCacheTxt -match 'RoadHairpinFilletPass\*\.cs')
+        if (-not $hpOk) { [void]$failures.Add('[ROAD_HAIRPIN_DISK_CACHE] Missing EXP-074 GodotRoadHairpinDiskCache O(N) + ZHP1 disk cache or [ROAD_PROFILE] wiring') }
+        [void]$checks.Add([ordered]@{ name = 'road_hairpin_disk_cache_guard'; ok = $hpOk; present = $true })
     } else {
         [void]$checks.Add([ordered]@{ name = 'kit_mesh_res_disk_cache_guard'; ok = $true; present = $false; note = 'Ensure-Gate3RoadCache.ps1 not on this branch' })
         [void]$checks.Add([ordered]@{ name = 'road_cache_geom_fingerprint_guard'; ok = $true; present = $false; note = 'Ensure-Gate3RoadCache.ps1 not on this branch' })
+        [void]$checks.Add([ordered]@{ name = 'road_hairpin_disk_cache_guard'; ok = $true; present = $false; note = 'Ensure-Gate3RoadCache.ps1 not on this branch' })
     }
+    $ciQaOk = ($qtT -match 'cutawaySettleReassertPatched') -and ($qtT -match '_phaseFrame == 1 && _shotIndex < _shots\.Length && _shots\[_shotIndex\]\.CutawayBuilding >= 0') -and ($qtT -match 'phase == Phase\.Measure\) \{ _inThrottleRewarmup = false; if \(_shotIndex < _shots\.Length && _shots\[_shotIndex\]\.CutawayBuilding >= 0\)')
+    $cutCsPath = Join-Path $scriptsDir 'World\GodotKitBuildingStreamer.Cutaway.cs'
+    $entCsPath = Join-Path $scriptsDir 'Enterable\GodotEnterableBuildingSystem.cs'
+    $ciCutPresent = (Test-Path -LiteralPath $cutCsPath -PathType Leaf)
+    $ciCutOk = $true; $ciEntOk = $true
+    if ($ciCutPresent) {
+        $cutCsTxt = [System.IO.File]::ReadAllText($cutCsPath)
+        $ciCutOk = ($cutCsTxt -match 'maxVisibleFloor\s*<\s*0') -and ($cutCsTxt -match '_cutIndex')
+        if (-not $ciCutOk) { [void]$failures.Add('[CUTAWAY_ISOLATION_GUARD] GodotKitBuildingStreamer.Cutaway.cs must treat maxVisibleFloor < 0 as restore and scope _cutIndex') }
+        if (Test-Path -LiteralPath $entCsPath -PathType Leaf) {
+            $entCsTxt = [System.IO.File]::ReadAllText($entCsPath)
+            $ciEntOk = ($entCsTxt -notmatch 'SetBuildingRoofCutaway\([^\r\n]*active\s*\?\s*0\s*:\s*-1\)')
+            if (-not $ciEntOk) { [void]$failures.Add('[CUTAWAY_ISOLATION_GUARD] GodotEnterableBuildingSystem.SetProxyRoofCutaway must not pass -1 when closing roof cutaway') }
+        }
+    }
+    if (-not $ciQaOk) { [void]$failures.Add('[CUTAWAY_ISOLATION_GUARD] Missing Guard #48 cutaway settle/measure re-assert in Ensure-Gate3QaTuning.ps1') }
+    [void]$checks.Add([ordered]@{ name = 'cutaway_isolation_guard'; ok = ($ciQaOk -and $ciCutOk -and $ciEntOk); present = $true; cutawayCsPresent = $ciCutPresent })
 } else {
     [void]$checks.Add([ordered]@{ name = 'per_shot_stream_telemetry'; ok = $true; present = $false; note = 'Lane D critic scripts not on this branch' })
     [void]$checks.Add([ordered]@{ name = 'bimodal_vfx_spike_guard'; ok = $true; present = $false; note = 'Lane D critic scripts not on this branch' })
@@ -327,6 +350,8 @@ if ((Test-Path -LiteralPath $qaTuneInv -PathType Leaf) -and (Test-Path -LiteralP
     [void]$checks.Add([ordered]@{ name = 'kit_mesh_res_disk_cache_guard'; ok = $true; present = $false; note = 'Lane D critic scripts not on this branch' })
     [void]$checks.Add([ordered]@{ name = 'road_cache_geom_fingerprint_guard'; ok = $true; present = $false; note = 'Lane D critic scripts not on this branch' })
     [void]$checks.Add([ordered]@{ name = 'street_cache_scoped_hash_guard'; ok = $true; present = $false; note = 'Lane D critic scripts not on this branch' })
+    [void]$checks.Add([ordered]@{ name = 'road_hairpin_disk_cache_guard'; ok = $true; present = $false; note = 'Lane D critic scripts not on this branch' })
+    [void]$checks.Add([ordered]@{ name = 'cutaway_isolation_guard'; ok = $true; present = $false; note = 'Lane D critic scripts not on this branch' })
 }
 
 # 3d. Guard #43: BuildingKitAssigner.cs zkit1 cache injection line headroom (<=455L unpatched, <=500L patched)

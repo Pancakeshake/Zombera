@@ -390,6 +390,8 @@ function Get-GodotAutonomyGuardsReport([string]$ScriptsDir, [object]$FastLoop) {
         roadCacheGeomFingerprintGuard = ($roadCacheTxt -match 'ComputeRoadGeomOnlyFingerprint') -and ($roadCacheTxt -match 'ZRD1-GEOM-v3') -and ($roadCacheTxt -match 'RoadHairpinFilletPass\*\.cs') -and ($roadCacheTxt -match 'GodotWorldSceneData\.cs') -and ($roadCacheTxt -match 'RoadMeshStreamBuilder\*\.cs') -and ($roadCacheTxt -match 'roadGeomFingerprintPatched') -and ($invScriptTxt -match 'road_cache_geom_fingerprint_guard')
         # Guard #47 + EXP-073: Scoped StreetCache SHA256 hash (tracks true streetscape + BuildingKit deps, excludes terrain/roof/kit-streamer/road)
         streetCacheScopedHashGuard = ($streetCacheTxt -match 'ZSTR1-SCOPED-v3') -and ($streetCacheTxt -match 'IsExcludedFromStreetCache') -and ($streetCacheTxt -match 'ResidentialPodiumGrader\.cs') -and ($streetCacheTxt -match 'BuildingKitAssigner\.cs') -and ($streetCacheTxt -match 'BuildingKitMatcher\.cs') -and ($streetCacheTxt -match 'scopedStreetHashPatched') -and ($invScriptTxt -match 'street_cache_scoped_hash_guard')
+        # Guard #48 + EXP-074: Cutaway isolation settle/measure re-assert + O(N)/ZHP1 road hairpin disk cache + [ROAD_PROFILE]
+        cutawayIsolationGuard = ($qaTuneTxt -match 'cutawaySettleReassertPatched') -and ($invScriptTxt -match 'cutaway_isolation_guard') -and ($roadCacheTxt -match 'GodotRoadHairpinDiskCache\.ConditionOrRestore') -and ($roadCacheTxt -match '\[ROAD_PROFILE\]') -and ($roadCacheTxt -match 'roadHairpinCachePatched') -and ($invScriptTxt -match 'road_hairpin_disk_cache_guard')
     }
     return [pscustomobject]@{ LaneADispatchGuard = $laneADispatchGuard; AutonomyGuards = $autonomyGuards }
 }
