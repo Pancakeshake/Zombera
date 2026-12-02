@@ -105,6 +105,13 @@ void fragment() {
 		float damp = 1.0 - smoothstep(0.0, 1.4, v_localY); // capillary rise from the ground contact line
 		albedo *= 1.0 - damp * 0.22;
 		rough = mix(rough, min(rough + 0.08, 1.0), damp);
+		// S1-PASS16: lower stone-plinth masonry — smooth horizontal block-course mortar shading on the foundation
+		// base (v_localY<0.75, continuous sin/smoothstep, zero hash) so close-up house bases read as dressed stone.
+		float plinth = 1.0 - smoothstep(0.55, 0.75, v_localY);
+		float plinthCourse = 0.5 + 0.5 * sin(mod(v_wpos.y, 256.0) * 24.0);
+		float plinthMortar = smoothstep(0.12, 0.0, abs(plinthCourse - 0.5)); // recessed mortar line between courses
+		albedo *= 1.0 - plinth * plinthMortar * 0.14;
+		rough = mix(rough, clamp(0.88 + (plinthCourse - 0.5) * 0.12, 0.82, 0.94), plinth);
 		float streak = smoothstep(0.55, 1.0, hash31(vec3(floor(mod(v_wpos.xz, 256.0) * 6.0), 2.0)));
 		albedo *= 1.0 - smoothstep(2.6, 4.2, v_localY) * streak * 0.10; // eave weathering streaks
 		albedo *= 1.0 - smoothstep(3.2, 4.6, v_localY) * 0.12; // S1-PASS4: roof-eave overhang contact shadow on top wall edge
