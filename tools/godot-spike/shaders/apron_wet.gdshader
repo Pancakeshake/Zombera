@@ -1,7 +1,9 @@
-// apron_wet.gdshader — lightweight storm puddle breakup + overcast sky gleam for exposed shop aprons/plinths.
-// Dry path (rain_wetness <= 0.05) is bit-identical to the source StandardMaterial3D (albedo_tint/base_roughness/
-// base_metallic). Wet path (> 0.1) pools crisp broken puddles on upward concrete (world-y normal > 0.7) with a
-// cool stormy sky Fresnel highlight and darkened wet rims, so exposed paving matches the glistening street (07 #13).
+// apron_wet.gdshader — per-instance apron/plinth base colour + subtle dry concrete grain + dark rain puddles.
+// albedo_tint carries the material AlbedoColor; COLOR.rgb carries the per-instance concrete/driveway/patio/shed/
+// loam colour for vertex-coloured MultiMeshes (use_vertex_color = 1). Missing the COLOR.rgb multiply in R41 turned
+// every sidewalk/driveway/patio/shed/veg-bed/apron snow-white (01 #2, 02 #4, 06 #10/#11, 07 #12, 08 #13).
+// Dry adds faint concrete micro-grain + joint lines. Storm (> 0.1) makes paving DARKER than dry with ZERO emission,
+// confining a cool grey-blue specular sky sheen to irregular standing-water puddles only — never snow-white.
 shader_type spatial;
 render_mode specular_schlick_ggx;
 
@@ -9,6 +11,7 @@ uniform vec4 albedo_tint : source_color = vec4(0.46, 0.44, 0.41, 1.0);
 uniform float base_roughness : hint_range(0.0, 1.0) = 0.95;
 uniform float base_metallic : hint_range(0.0, 1.0) = 0.0;
 uniform float rain_wetness : hint_range(0.0, 1.0) = 0.0;
+uniform float use_vertex_color = 1.0; // 1 for VertexColorUseAsAlbedo MultiMeshes, 0 for plain-tint plinths
 
 varying vec3 v_wpos;
 varying vec3 v_wnorm;
@@ -52,36 +55,42 @@ void vertex() {
 }
 
 void fragment() {
-	vec3 col = albedo_tint.rgb;
+	// Per-instance base colour: albedo_tint (material AlbedoColor) * COLOR.rgb (per-instance concrete/loam/etc).
+	// use_vertex_color = 0 ignores COLOR so plain-tint plinths keep their exact AlbedoColor.
+	vec3 col = albedo_tint.rgb * mix(vec3(1.0), COLOR.rgb, use_vertex_color);
 	float rough = base_roughness;
 	float spec = 0.5;
 	float metal = base_metallic;
-	vec3 emit = vec3(0.0);
 
-	// Upward-facing exposed paving only; mask is 0 unless rain_wetness > 0.1 so dry shots stay bit-identical.
+	vec2 w = mod(v_wpos.xz, 256.0);
+
+	// Subtle finished-concrete micro-grain (+/-4% luminance) + faint recessed expansion-joint lines on a 2 m grid,
+	// so dry plinths/sidewalks read as architectural concrete, never flat plaster (02 #4); night stays dark (08 #13).
+	float grain = pfbm(w * 3.0, 256.0) - 0.5;
+	float joint = max(smoothstep(0.02, 0.0, abs(fract(w.x * 0.5) - 0.5)),
+					  smoothstep(0.02, 0.0, abs(fract(w.y * 0.5) - 0.5)));
+	col *= 1.0 + grain * 0.08;
+	col *= 1.0 - joint * 0.10;
+	rough = clamp(base_roughness + grain * 0.045, 0.86, 0.95);
+
+	// Upward-facing exposed paving only; mask is 0 unless rain_wetness > 0.1 so dry shots keep the dry look above.
 	float storm = step(0.1, rain_wetness) * smoothstep(0.7, 0.85, v_wnorm.y);
 	if (storm > 0.0) {
-		vec2 w = mod(v_wpos.xz, 256.0);
 		float field = pfbm(w * 0.6 + vec2(11.0, 7.0), 64.0);
-		float puddle = rain_wetness * smoothstep(0.42, 0.60, field); // crisp patchy puddles
-		float rim = smoothstep(0.34, 0.42, field) * (1.0 - smoothstep(0.60, 0.68, field)); // darker wet concrete at rims
+		float puddle = smoothstep(0.54, 0.68, field); // irregular standing-water patches (~25-35% of paving)
+		float damp = clamp(rain_wetness, 0.0, 1.0);
 		float fres = pow(1.0 - max(dot(NORMAL, VIEW), 0.0), 3.0);
-		vec3 skyRefl = vec3(0.50, 0.55, 0.62); // cool stormy overcast-sky reflection
 
-		vec3 wetCol = col * mix(1.0, 0.72, clamp(rim + puddle, 0.0, 1.0));
-		float blend = clamp(puddle * (0.40 + 0.40 * fres), 0.0, 0.5);
-		col = mix(wetCol, skyRefl, blend * storm);
-		emit = skyRefl * puddle * (0.06 + 0.14 * fres) * storm;
-
-		// Crisp puddle roughness 0.04..0.58 with drier matte patches preserved between pools; puddles go near-mirror.
-		float wetRough = mix(0.58, 0.04, puddle);
-		rough = mix(rough, wetRough, storm);
-		spec = mix(spec, 0.85, storm);
-		metal = mix(metal, 0.22 * puddle, storm);
+		// Wet paving is DARKER than dry, never brighter (07 #12). A cool grey-blue sky sheen sits only in puddles.
+		vec3 wetCol = col * mix(0.68, 0.44, damp);
+		vec3 puddleCol = mix(wetCol, vec3(0.24, 0.28, 0.33), puddle * fres * 0.45);
+		col = mix(col, puddleCol, storm);
+		rough = mix(rough, mix(0.55, 0.05, puddle), storm); // near-mirror only inside standing water
+		spec = mix(spec, mix(0.5, 0.85, puddle), storm);
 	}
 
 	ALBEDO = col;
-	EMISSION = emit;
+	EMISSION = vec3(0.0); // never emit: emission was what made wet paving glow snow-white (07 #12, 08 #13)
 	ROUGHNESS = rough;
 	SPECULAR = spec;
 	METALLIC = metal;
