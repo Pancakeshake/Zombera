@@ -1,11 +1,12 @@
-// GodotHttpControlBridge.VideoQa.cs — Video QA & Autonomous Flow HTTP routes (AF-1..W4-A4):
+// GodotHttpControlBridge.VideoQa.cs — Video QA & Autonomous Flow HTTP routes (AF-1..W5-A4):
 // POST /qa/record_clip, GET /qa/record_status, GET /qa/landmarks (house78 curb sightline + real front door,
 // fencedYard, vaultFence, hillsideFence, openWalk, boulevard, commercial, bluff shoreline, buildSpot),
 // POST /qa/camera-mode, POST /qa/cam, POST /qa/drive-chase, POST /qa/reset-outbreak, POST /qa/traffic-rehome,
-// POST /qa/ui-screen, POST /qa/creator-yaw, POST /qa/creator-focus, POST /qa/stage-player, POST /qa/spawn-target, POST /qa/vault.
+// POST /qa/traffic-clear, POST /qa/ui-screen, POST /qa/creator-yaw, POST /qa/creator-focus, POST /qa/stage-player, POST /qa/spawn-target, POST /qa/vault.
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Reflection;
 using System.Text.Json;
 using Godot;
 using ZomberaOrchHub.WorldSim;
@@ -19,6 +20,10 @@ namespace Zombera.GodotSpike
         private static readonly string[] PoleTokens = { "pole", "lamp", "mast", "signal", "trafficlight", "streetlight", "power" };
         private static readonly string[] TreePlacementPats = { "placements-city-trees.json", "placements-city-garden-*.json", "placements-parks.json", "placements-wilderness-nature-*.json" };
         private static readonly string[] PolePlacementPats = { "placements-power-lines.json", "placements-street-lamps.json", "placements-traffic-lights.json", "placements-street-signs.json" };
+        private static MethodInfo _clearTrafficNearMethod;
+        private static bool _clearTrafficNearProbed;
+        private static FieldInfo _fDirectPos, _fDirectInit, _fDirectTarget, _fDirectYaw, _fDirectMoving, _fDirectSpeed;
+        private static bool _directFieldsProbed;
 
         private bool TryHandleVideoQaRoute(PendingRequest req)
         {
@@ -33,6 +38,7 @@ namespace Zombera.GodotSpike
                 case "/qa/drive-chase": HandleQaDriveChase(req); return true;
                 case "/qa/reset-outbreak": HandleQaResetOutbreak(req); return true;
                 case "/qa/traffic-rehome": HandleQaTrafficRehome(req); return true;
+                case "/qa/traffic-clear": HandleQaTrafficClear(req); return true;
                 case "/qa/ui-screen": HandleQaUiScreen(req); return true;
                 case "/qa/creator-yaw": HandleQaCreatorYaw(req); return true;
                 case "/qa/creator-focus": HandleQaCreatorFocus(req); return true;
@@ -70,8 +76,7 @@ namespace Zombera.GodotSpike
             using var doc = JsonDocument.Parse(string.IsNullOrWhiteSpace(req.Body) ? "{}" : req.Body); var r = doc.RootElement;
             var drv = (_host?.Subsystems?.GameplaySystem as GodotPlaytestController)?.DriveController;
             float dist = ReadFloat(r, "dist", 8.2f), pitch = ReadFloat(r, "pitch", 16.0f), pivotY = ReadNullableFloat(r, "pivotY") ?? 1.65f;
-            var fbYaw = ReadNullableFloat(r, "fallbackYawDeg");
-            Vector2 posXZ = (drv != null && drv.IsActive) ? new Vector2(drv.Position.X, drv.Position.Z) : ResolvePlayerAnchorXZ();
+            var fbYaw = ReadNullableFloat(r, "fallbackYawDeg"); Vector2 posXZ = (drv != null && drv.IsActive) ? new Vector2(drv.Position.X, drv.Position.Z) : ResolvePlayerAnchorXZ();
             var pr = _host?.Subsystems?.ActorSystem?.PlayerRoot;
             float headingRad = (drv != null && drv.IsActive) ? drv.YawRad : (fbYaw.HasValue ? Mathf.DegToRad(fbYaw.Value) : (pr != null && GodotObject.IsInstanceValid(pr) ? pr.Rotation.Y : 0f));
             var chaseYawDeg = NormalizeYawDeg(Mathf.RadToDeg(headingRad + MathF.PI));
@@ -93,6 +98,19 @@ namespace Zombera.GodotSpike
             var anchor = ResolvePlayerAnchorXZ(); float x = ReadFloat(r, "x", anchor.X), z = ReadFloat(r, "z", anchor.Y);
             _host?.AutonomousTraffic?.RehomeNearPoint(new Vector2(x, z), _host?.WorldScene?.Terrain, _host?.LastFrame);
             req.CompleteJson(200, JsonSerializer.Serialize(new { ok = _host?.AutonomousTraffic != null, x = R2(x), z = R2(z) }));
+        }
+        private void HandleQaTrafficClear(PendingRequest req)
+        {
+            using var doc = JsonDocument.Parse(string.IsNullOrWhiteSpace(req.Body) ? "{}" : req.Body); var r = doc.RootElement;
+            var anchor = ResolvePlayerAnchorXZ(); float x = ReadFloat(r, "x", anchor.X), z = ReadFloat(r, "z", anchor.Y);
+            float radiusM = Math.Clamp(ReadFloat(r, "radiusM", 55.0f), 10.0f, 180.0f), suppressSec = Math.Clamp(ReadFloat(r, "suppressSec", 6.0f), 0.5f, 30.0f);
+            var traffic = _host?.AutonomousTraffic; var cleared = 0; var supported = false;
+            if (traffic != null)
+            {
+                if (!_clearTrafficNearProbed) { _clearTrafficNearProbed = true; _clearTrafficNearMethod = traffic.GetType().GetMethod("ClearTrafficNear", new[] { typeof(Vector2), typeof(float), typeof(float) }); }
+                if (_clearTrafficNearMethod != null) { supported = true; if (_clearTrafficNearMethod.Invoke(traffic, new object[] { new Vector2(x, z), radiusM, suppressSec }) is int n) cleared = n; }
+            }
+            req.CompleteJson(200, JsonSerializer.Serialize(new { ok = true, supported, cleared, x = R2(x), z = R2(z), radiusM = R2(radiusM), suppressSec = R2(suppressSec) }));
         }
         private void HandleQaLandmarks(PendingRequest req)
         {
@@ -150,11 +168,22 @@ namespace Zombera.GodotSpike
             {
                 using var doc = JsonDocument.Parse(req.Body); var r = doc.RootElement;
                 float? fx = ReadNullableFloat(r, "faceX"), fz = ReadNullableFloat(r, "faceZ"); var pr = _host.Subsystems?.ActorSystem?.PlayerRoot;
-                if (fx.HasValue && fz.HasValue && pr != null && GodotObject.IsInstanceValid(pr))
-                { var yaw = MathF.Atan2(fx.Value - pr.GlobalPosition.X, fz.Value - pr.GlobalPosition.Z); pr.Rotation = new Vector3(0f, yaw, 0f); if (_host.LastFrame?.Player != null) _host.LastFrame.Player.Yaw = -yaw; }
+                if (fx.HasValue && fz.HasValue && pr != null && GodotObject.IsInstanceValid(pr)) { var yaw = MathF.Atan2(fx.Value - pr.GlobalPosition.X, fz.Value - pr.GlobalPosition.Z); pr.Rotation = new Vector3(0f, yaw, 0f); if (_host.LastFrame?.Player != null) _host.LastFrame.Player.Yaw = -yaw; }
             }
             pt.HandleInput(new InputEventKey { Keycode = Key.Space, Pressed = true });
             req.CompleteJson(200, JsonSerializer.Serialize(new { ok = true, vaulting = pt.IsPlayerVaulting, jumpOffsetY = R2(pt.PlayerJumpOffsetY) }));
+        }
+        private static void SyncPlaytestDirectPose(GodotPlaytestController pt, Vector2 xz, float yawRad)
+        {
+            if (pt == null) return;
+            if (!_directFieldsProbed)
+            {
+                _directFieldsProbed = true; var t = typeof(GodotPlaytestController); const BindingFlags bf = BindingFlags.Instance | BindingFlags.NonPublic;
+                _fDirectPos = t.GetField("_directPosXZ", bf); _fDirectInit = t.GetField("_directPoseInitialized", bf); _fDirectTarget = t.GetField("_directMoveTargetXZ", bf);
+                _fDirectYaw = t.GetField("_directVisualYaw", bf); _fDirectMoving = t.GetField("_directMoving", bf); _fDirectSpeed = t.GetField("_directSpeedMps", bf);
+            }
+            _fDirectPos?.SetValue(pt, xz); _fDirectInit?.SetValue(pt, true); _fDirectTarget?.SetValue(pt, null);
+            _fDirectYaw?.SetValue(pt, yawRad); _fDirectMoving?.SetValue(pt, false); _fDirectSpeed?.SetValue(pt, 0f);
         }
         private void HandleQaStagePlayer(PendingRequest req)
         {
@@ -169,6 +198,7 @@ namespace Zombera.GodotSpike
             _host?.SimHost?.Step(new GameSimStepRequest { Ticks = 1, FocusMode = "player", FocusX = x, FocusZ = z, TeleportPlayerX = x, TeleportPlayerZ = z });
             if (realActors?.PlayerRoot != null && GodotObject.IsInstanceValid(realActors.PlayerRoot)) { realActors.PlayerRoot.GlobalPosition = new Vector3(x, y, z); realActors.PlayerRoot.Rotation = new Vector3(0f, yawRad, 0f); realActors.PlayerRoot.Visible = true; }
             if (_host?.LastFrame?.Player is { } p) { p.X = x; p.Y = y; p.Z = z; p.Yaw = -yawRad; p.Moving = false; p.Speed = 0f; }
+            SyncPlaytestDirectPose(_host?.Subsystems?.GameplaySystem as GodotPlaytestController, new Vector2(x, z), yawRad);
             var cam = _host?.CameraController;
             if (cam != null && TryParseCameraMode(modeStr, out var targetMode))
             {
@@ -216,11 +246,7 @@ namespace Zombera.GodotSpike
         private void ApplyCameraModeInternal(ZomberaCameraController cam, GodotCameraControlMode targetMode, Vector2 snapXZ, float? dist, float? pitch, float? yawDeg = null)
         {
             if (_host?.Subsystems?.GameplaySystem is GodotPlaytestController pt)
-            {
-                pt.TrySwitchUiScreen("hud");
-                if (targetMode == GodotCameraControlMode.FirstPerson) pt.HandleInput(new InputEventKey { Keycode = Key.Key1, Pressed = true });
-                for (var attempt = 0; attempt < 3 && cam.ControlMode != targetMode; attempt++) pt.HandleInput(new InputEventKey { Keycode = Key.V, Pressed = true });
-            }
+            { pt.TrySwitchUiScreen("hud"); if (targetMode == GodotCameraControlMode.FirstPerson) pt.HandleInput(new InputEventKey { Keycode = Key.Key1, Pressed = true }); for (var attempt = 0; attempt < 3 && cam.ControlMode != targetMode; attempt++) pt.HandleInput(new InputEventKey { Keycode = Key.V, Pressed = true }); }
             cam.SetControlMode(targetMode, snapXZ, dist, pitch, yawDeg);
             if (targetMode == GodotCameraControlMode.FirstPerson) cam.SetFirstPersonMouseCapture(false);
         }
@@ -230,8 +256,7 @@ namespace Zombera.GodotSpike
             var b = buildings[idx]; var origin = new Vector2(b.X, b.Z); var roadPt = FindNearestRoadPoint(scene, origin);
             var toRoad = (roadPt - origin).LengthSquared() > 1f ? (roadPt - origin).Normalized() : Vector2.Down;
             var best = PickClearHouseSightline(buildings, trees, poles, b, origin, toRoad); resolvedCam = best.Cam;
-            var (doorXZ, doorOut) = ResolveBuildingFrontDoor(idx, b, best.Target, toRoad);
-            var doorYaw = NormalizeYawDeg(Mathf.RadToDeg(MathF.Atan2(doorOut.X, doorOut.Y)));
+            var (doorXZ, doorOut) = ResolveBuildingFrontDoor(idx, b, best.Target, toRoad); var doorYaw = NormalizeYawDeg(Mathf.RadToDeg(MathF.Atan2(doorOut.X, doorOut.Y)));
             return new { x = R2(b.X), z = R2(b.Z), camX = R2(best.Cam.X), camZ = R2(best.Cam.Y), targetX = R2(best.Target.X), targetZ = R2(best.Target.Y), doorX = R2(doorXZ.X), doorZ = R2(doorXZ.Y), doorOutX = R2(doorOut.X), doorOutZ = R2(doorOut.Y), doorYaw = R2(doorYaw), yaw = R2(best.Yaw), building = idx, sightTreeClearM = R2(best.SightClear) };
         }
         private (Vector2 DoorXZ, Vector2 OutXZ) ResolveBuildingFrontDoor(int idx, WorldSimBuildingMeta b, Vector2 fallbackTgt, Vector2 fallbackOut)
@@ -259,8 +284,8 @@ namespace Zombera.GodotSpike
             float bestYaw = NormalizeYawDeg(Mathf.RadToDeg(MathF.Atan2(toRoad.X, toRoad.Y))), bestSight = 0f, bestScore = float.MinValue;
             for (var step = 0; step < 24; step++)
             {
-                var ang = step * (MathF.Tau / 24f); var dir = new Vector2(MathF.Sin(ang), MathF.Cos(ang));
-                var tgt = origin + dir * halfSpan; var cam = tgt + dir * horiz; if (MinBuildingFootprintClearance(buildings, cam) < 3.5f) continue;
+                var ang = step * (MathF.Tau / 24f); var dir = new Vector2(MathF.Sin(ang), MathF.Cos(ang)); var tgt = origin + dir * halfSpan; var cam = tgt + dir * horiz;
+                if (MinBuildingFootprintClearance(buildings, cam) < 3.5f) continue;
                 float camT = MinPointDist(trees, cam), sightT = MinSegmentPointDist(trees, cam, tgt);
                 Vector2 ld = new(MathF.Sin(ang - 0.105f), MathF.Cos(ang - 0.105f)), rd = new(MathF.Sin(ang + 0.105f), MathF.Cos(ang + 0.105f));
                 sightT = MathF.Min(sightT, MathF.Min(MinSegmentPointDist(trees, tgt + ld * horiz, tgt), MinSegmentPointDist(trees, tgt + rd * horiz, tgt)));
@@ -289,8 +314,7 @@ namespace Zombera.GodotSpike
         private static void EvaluateVaultFenceSegment(List<WorldSimBuildingMeta> buildings, List<Vector2> trees, (Vector2 A, Vector2 B, bool IsWood) segInfo, Vector2 house78Pos, ref VaultFenceBest best)
         {
             var seg = segInfo.B - segInfo.A; var len = seg.Length(); if (len < 2.6f) return;
-            var m = (segInfo.A + segInfo.B) * 0.5f; var t = seg / len; var nBase = new Vector2(-t.Y, t.X);
-            var treeM = MinPointDist(trees, m); if (treeM < 5.0f) return; var distH78 = m.DistanceTo(house78Pos);
+            var m = (segInfo.A + segInfo.B) * 0.5f; var t = seg / len; var nBase = new Vector2(-t.Y, t.X); var treeM = MinPointDist(trees, m); if (treeM < 5.0f) return; var distH78 = m.DistanceTo(house78Pos);
             for (var side = -1; side <= 1; side += 2)
             {
                 var n = nBase * side; var app = m - n * 1.6f; var acr = m + n * 1.6f;
@@ -303,11 +327,8 @@ namespace Zombera.GodotSpike
         private static void TryScoreVaultCamera(List<WorldSimBuildingMeta> buildings, List<Vector2> trees, bool isWood, float len, float distH78, Vector2 m, Vector2 t, Vector2 n, Vector2 app, Vector2 acr, float minPairT, int ts, ref VaultFenceBest best)
         {
             var camPos = m + (t * (0.80f * ts) - n * 0.60f) * 6.8f; if (MinBuildingFootprintClearance(buildings, camPos) < 3.5f) return;
-            float treeCam = MinPointDist(trees, camPos), sightT = MathF.Min(MinSegmentPointDist(trees, camPos, app), MinSegmentPointDist(trees, camPos, acr));
-            if (treeCam < 5.2f || sightT < 3.5f) return;
-            var minT = MathF.Min(minPairT, MathF.Min(treeCam, sightT));
-            var score = (isWood ? 800f : 200f) + MathF.Min(minT, 18f) * 45f + MathF.Min(len, 10f) * 18f - distH78 * 2.4f;
-            if (score <= best.Score) return;
+            float treeCam = MinPointDist(trees, camPos), sightT = MathF.Min(MinSegmentPointDist(trees, camPos, app), MinSegmentPointDist(trees, camPos, acr)); if (treeCam < 5.2f || sightT < 3.5f) return;
+            var minT = MathF.Min(minPairT, MathF.Min(treeCam, sightT)); var score = (isWood ? 800f : 200f) + MathF.Min(minT, 18f) * 45f + MathF.Min(len, 10f) * 18f - distH78 * 2.4f; if (score <= best.Score) return;
             best.Found = true; best.Score = score; best.Mid = m; best.App = app; best.Acr = acr; best.Cam = camPos; best.TreeClear = minT;
             best.FenceYaw = NormalizeYawDeg(Mathf.RadToDeg(MathF.Atan2(t.X, t.Y))); best.FaceYaw = NormalizeYawDeg(Mathf.RadToDeg(MathF.Atan2(n.X, n.Y))); best.CamYaw = NormalizeYawDeg(Mathf.RadToDeg(MathF.Atan2(camPos.X - m.X, camPos.Y - m.Y)));
         }
@@ -316,8 +337,7 @@ namespace Zombera.GodotSpike
             var bestPos = fallback; var bestYaw = 42f; var bestScore = float.MinValue;
             for (var i = 0; i < fences.Count; i++)
             {
-                var (a, b, isWood) = fences[i]; var seg = b - a; if (seg.Length() < 3.0f) continue;
-                var m = (a + b) * 0.5f; var t = seg.Normalized(); var n = new Vector2(-t.Y, t.X);
+                var (a, b, isWood) = fences[i]; var seg = b - a; if (seg.Length() < 3.0f) continue; var m = (a + b) * 0.5f; var t = seg.Normalized(); var n = new Vector2(-t.Y, t.X);
                 for (var side = -1; side <= 1; side += 2)
                 {
                     var cam = m + n * (11.0f * side); if (MinBuildingFootprintClearance(buildings, cam) < 4.5f) continue;
@@ -336,10 +356,8 @@ namespace Zombera.GodotSpike
             {
                 var ang = s * (MathF.Tau / 12f); var dir = new Vector2(MathF.Sin(ang), MathF.Cos(ang)); var end = origin + dir * 14f;
                 float bldC = MathF.Min(MinBuildingFootprintClearance(buildings, end), MinBuildingFootprintClearance(buildings, origin + dir * 7f)); if (bldC < 4.5f) continue;
-                var camDir = (-dir * 0.85f + new Vector2(-dir.Y, dir.X) * 0.52f).Normalized();
-                Vector2 camPos = end + camDir * 7.5f, rtsCam = origin + camDir * 16f;
-                float runT = MinSegmentPointDist(trees, origin, end), camT = MathF.Min(MinPointDist(trees, camPos), MinSegmentPointDist(trees, camPos, end));
-                float rtsT = MathF.Min(MinPointDist(trees, rtsCam), MinSegmentPointDist(trees, rtsCam, origin));
+                var camDir = (-dir * 0.85f + new Vector2(-dir.Y, dir.X) * 0.52f).Normalized(); Vector2 camPos = end + camDir * 7.5f, rtsCam = origin + camDir * 16f;
+                float runT = MinSegmentPointDist(trees, origin, end), camT = MathF.Min(MinPointDist(trees, camPos), MinSegmentPointDist(trees, camPos, end)), rtsT = MathF.Min(MinPointDist(trees, rtsCam), MinSegmentPointDist(trees, rtsCam, origin));
                 var score = MathF.Min(runT, 16f) * 85f + MathF.Min(camT, 16f) * 100f + MathF.Min(rtsT, 16f) * 110f + MathF.Min(bldC, 12f) * 25f;
                 if (score > bestScore) { bestScore = score; bestEnd = end; bestCamYaw = NormalizeYawDeg(Mathf.RadToDeg(MathF.Atan2(camDir.X, camDir.Y))); }
             }
@@ -360,19 +378,16 @@ namespace Zombera.GodotSpike
             var bestScore = float.MinValue; var found = false;
             for (var i = 0; i < roads.Count; i++)
             {
-                var r = roads[i]; if (r?.pointsXZ == null || r.pointsXZ.Count < 2 || (!allowService && r.isServiceLane)) continue;
-                var pts = r.pointsXZ;
+                var r = roads[i]; if (r?.pointsXZ == null || r.pointsXZ.Count < 2 || (!allowService && r.isServiceLane)) continue; var pts = r.pointsXZ;
                 for (var k = 0; k < pts.Count - 1; k++)
                 {
                     var a = new Vector2(pts[k].x, pts[k].y); var b = new Vector2(pts[k + 1].x, pts[k + 1].y); var seg = b - a; if (seg.LengthSquared() < 4.0f) continue;
                     var mid = (a + b) * 0.5f; var distDt = mid.DistanceTo(anchor); if (radiusM > 0f && distDt > radiusM) continue;
                     var clearMid = MinBuildingFootprintClearance(buildings, mid); if (clearMid < minClearM) continue;
                     var urban = CountNearbyUrbanBuildings(buildings, mid, 45f); if (urban < minUrban) continue;
-                    int k0 = Math.Max(0, k - 2), k1 = Math.Min(pts.Count - 1, k + 2);
-                    var span = new Vector2(pts[k1].x - pts[k0].x, pts[k1].y - pts[k0].y); var dir = span.LengthSquared() > 1f ? span.Normalized() : seg.Normalized();
+                    int k0 = Math.Max(0, k - 2), k1 = Math.Min(pts.Count - 1, k + 2); var span = new Vector2(pts[k1].x - pts[k0].x, pts[k1].y - pts[k0].y); var dir = span.LengthSquared() > 1f ? span.Normalized() : seg.Normalized();
                     float cBack = MinBuildingFootprintClearance(buildings, mid - dir * 14f), cFwd = MinBuildingFootprintClearance(buildings, mid + dir * 14f);
-                    var minC = MathF.Min(clearMid, MathF.Min(cBack, cFwd)); if (minC < minClearM) continue;
-                    if (cFwd > cBack) dir = -dir;
+                    var minC = MathF.Min(clearMid, MathF.Min(cBack, cFwd)); if (minC < minClearM) continue; if (cFwd > cBack) dir = -dir;
                     var score = urban * 120f + r.widthMeters * 40f + MathF.Min(minC, 18f) * 35f - distDt * 1.2f - (r.isServiceLane ? 500f : 0f);
                     if (score > bestScore) { found = true; bestScore = score; bestPos = mid; bestDir = dir; bestClear = minC; bestUrban = urban; }
                 }
@@ -380,17 +395,13 @@ namespace Zombera.GodotSpike
             return found;
         }
         private object ResolveBuildSpotLandmark(LoadedWorldSimScene scene, List<WorldSimBuildingMeta> buildings, List<Vector2> trees, List<Vector2> poles, Vector2 house78Cam, Vector2 fallback, out Vector2 resolvedSpot)
-        {
-            resolvedSpot = FindOpenGroundPoint(buildings, trees, poles, scene, scene?.Terrain, house78Cam.LengthSquared() > 1f ? house78Cam : fallback, 10.0f, 10.0f, 6.0f, 5.5f, 90f);
-            return new { x = R2(resolvedSpot.X), z = R2(resolvedSpot.Y), yaw = 38f, treeClearM = R2(MinPointDist(trees, resolvedSpot)), poleClearM = R2(MinPointDist(poles, resolvedSpot)) };
-        }
+        { resolvedSpot = FindOpenGroundPoint(buildings, trees, poles, scene, scene?.Terrain, house78Cam.LengthSquared() > 1f ? house78Cam : fallback, 10.0f, 10.0f, 6.0f, 5.5f, 90f); return new { x = R2(resolvedSpot.X), z = R2(resolvedSpot.Y), yaw = 38f, treeClearM = R2(MinPointDist(trees, resolvedSpot)), poleClearM = R2(MinPointDist(poles, resolvedSpot)) }; }
         private object ResolveCommercialLandmark(List<WorldSimBuildingMeta> buildings, Vector2 downtown)
         {
             if (buildings == null || buildings.Count == 0) return new { x = R2(downtown.X), z = R2(downtown.Y), building = -1 };
             var bestIdx = -1; var bestScore = float.MinValue;
             for (var i = 0; i < buildings.Count; i++) { var b = buildings[i]; var d = new Vector2(b.X - downtown.X, b.Z - downtown.Y).Length(); if (d > 520f) continue; var s = (IsCommercialUse(b.Use) ? 2000f : 0f) + MathF.Min(b.Width * b.Depth, 400f) - d * 1.4f; if (s > bestScore) { bestScore = s; bestIdx = i; } }
-            var picked = bestIdx >= 0 ? buildings[bestIdx] : buildings[0];
-            return new { x = R2(picked.X), z = R2(picked.Z), building = bestIdx >= 0 ? bestIdx : 0 };
+            var picked = bestIdx >= 0 ? buildings[bestIdx] : buildings[0]; return new { x = R2(picked.X), z = R2(picked.Z), building = bestIdx >= 0 ? bestIdx : 0 };
         }
         private object ResolveShorelineLandmark(WorldTerrainSampler terrain, Vector2 center)
         {
@@ -401,17 +412,10 @@ namespace Zombera.GodotSpike
                 var ang = step * (MathF.Tau / 36f); Vector2 dir = new(MathF.Cos(ang), MathF.Sin(ang)), left = new(dir.Y, -dir.X);
                 for (var dist = 120f; dist <= 1800f; dist += 65f)
                 {
-                    var p = center + dir * dist; var y = terrain.Sample(p.X, p.Y);
-                    if (y < 3.0f || y > 11.0f || terrain.Sample(p.X + dir.X * 65f, p.Y + dir.Y * 65f) > 0.2f) continue;
-                    // ~30 deg oblique toward coastal bluff so rocky bluff/shoreline frames left ~25% + open ocean/horizon/sky on right 75%!
-                    var viewDir = (dir * 0.866f + left * 0.50f).Normalized();
-                    var vLeft = new Vector2(viewDir.Y, -viewDir.X);
-                    var wt = p + viewDir * 16f;
-                    float yBluffLeft = terrain.Sample(wt.X + vLeft.X * 16f, wt.Y + vLeft.Y * 16f);
-                    float yOceanAhead = terrain.Sample(wt.X + viewDir.X * 36f, wt.Y + viewDir.Y * 36f);
-                    float yOceanRight = terrain.Sample(wt.X - vLeft.X * 18f, wt.Y - vLeft.Y * 18f);
-                    var bluffFramed = yBluffLeft >= 2.2f && yOceanAhead < 0.2f && yOceanRight < 0.3f;
-                    var score = (bluffFramed ? 2200f : (yOceanAhead < 0.2f ? 900f : 0f)) + 2000f - dist - MathF.Abs(y - 6.2f) * 25f;
+                    var p = center + dir * dist; var y = terrain.Sample(p.X, p.Y); if (y < 3.0f || y > 11.0f || terrain.Sample(p.X + dir.X * 65f, p.Y + dir.Y * 65f) > 0.2f) continue;
+                    var viewDir = (dir * 0.866f + left * 0.50f).Normalized(); var vLeft = new Vector2(viewDir.Y, -viewDir.X); var wt = p + viewDir * 16f;
+                    float yBluffLeft = terrain.Sample(wt.X + vLeft.X * 16f, wt.Y + vLeft.Y * 16f), yOceanAhead = terrain.Sample(wt.X + viewDir.X * 36f, wt.Y + viewDir.Y * 36f), yOceanRight = terrain.Sample(wt.X - vLeft.X * 18f, wt.Y - vLeft.Y * 18f);
+                    var score = (yBluffLeft >= 2.2f && yOceanAhead < 0.2f && yOceanRight < 0.3f ? 2200f : (yOceanAhead < 0.2f ? 900f : 0f)) + 2000f - dist - MathF.Abs(y - 6.2f) * 25f;
                     if (score > bestScore) { bestScore = score; bestPos = wt; bestSeaDir = viewDir; }
                     break;
                 }
@@ -427,8 +431,7 @@ namespace Zombera.GodotSpike
         }
         private static void WalkTreeAndPoleMultiMeshes(Node node, Vector2 center, float r2, List<Vector2> trees, List<Vector2> poles)
         {
-            if (node is MultiMeshInstance3D mmi && mmi.Multimesh != null)
-            { var n = mmi.Name.ToString(); var dest = MatchesAnyToken(n, TreeTokens) ? trees : (MatchesAnyToken(n, PoleTokens) ? poles : null); if (dest != null) AppendMultiMeshOrigins(mmi, center, r2, dest); }
+            if (node is MultiMeshInstance3D mmi && mmi.Multimesh != null) { var n = mmi.Name.ToString(); var dest = MatchesAnyToken(n, TreeTokens) ? trees : (MatchesAnyToken(n, PoleTokens) ? poles : null); if (dest != null) AppendMultiMeshOrigins(mmi, center, r2, dest); }
             for (var i = 0; i < node.GetChildCount(); i++) WalkTreeAndPoleMultiMeshes(node.GetChild(i), center, r2, trees, poles);
         }
         private static void AppendMultiMeshOrigins(MultiMeshInstance3D mmi, Vector2 center, float r2, List<Vector2> dest)
@@ -438,15 +441,11 @@ namespace Zombera.GodotSpike
             for (var i = 0; i < count; i++) { var wp = gt * (useBuf ? new Vector3(buf[i * 12 + 3], buf[i * 12 + 7], buf[i * 12 + 11]) : mm.GetInstanceTransform(i).Origin); float dx = wp.X - center.X, dz = wp.Z - center.Y; if (dx * dx + dz * dz <= r2) dest.Add(new Vector2(wp.X, wp.Z)); }
         }
         private static void LoadPlacementItemsNear(string pDir, string[] patterns, Vector2 center, float r2, List<Vector2> dest)
-        {
-            foreach (var pat in patterns) foreach (var fp in Directory.GetFiles(pDir, pat))
-                try { using var doc = JsonDocument.Parse(File.ReadAllBytes(fp)); if (!doc.RootElement.TryGetProperty("items", out var arr) || arr.ValueKind != JsonValueKind.Array) continue; foreach (var e in arr.EnumerateArray()) { if (!e.TryGetProperty("x", out var xe) || !e.TryGetProperty("z", out var ze)) continue; float x = xe.GetSingle(), z = ze.GetSingle(), dx = x - center.X, dz = z - center.Y; if (dx * dx + dz * dz <= r2) dest.Add(new Vector2(x, z)); } } catch { }
-        }
+        { foreach (var pat in patterns) foreach (var fp in Directory.GetFiles(pDir, pat)) try { using var doc = JsonDocument.Parse(File.ReadAllBytes(fp)); if (!doc.RootElement.TryGetProperty("items", out var arr) || arr.ValueKind != JsonValueKind.Array) continue; foreach (var e in arr.EnumerateArray()) { if (!e.TryGetProperty("x", out var xe) || !e.TryGetProperty("z", out var ze)) continue; float x = xe.GetSingle(), z = ze.GetSingle(), dx = x - center.X, dz = z - center.Y; if (dx * dx + dz * dz <= r2) dest.Add(new Vector2(x, z)); } } catch { } }
         private static bool MatchesAnyToken(string name, string[] tokens) { if (string.IsNullOrEmpty(name)) return false; for (var i = 0; i < tokens.Length; i++) if (name.Contains(tokens[i], StringComparison.OrdinalIgnoreCase)) return true; return false; }
         private static List<(Vector2 A, Vector2 B, bool IsWood)> LoadNearbyWoodenFences(string sceneJsonPath, Vector2 center, float radiusM)
         {
-            var list = new List<(Vector2, Vector2, bool)>(256);
-            var fp = string.IsNullOrWhiteSpace(sceneJsonPath) ? "" : Path.Combine(Path.GetDirectoryName(sceneJsonPath) ?? "", "placements", "placements-fences.json");
+            var list = new List<(Vector2, Vector2, bool)>(256); var fp = string.IsNullOrWhiteSpace(sceneJsonPath) ? "" : Path.Combine(Path.GetDirectoryName(sceneJsonPath) ?? "", "placements", "placements-fences.json");
             if (!File.Exists(fp)) return list; var r2 = radiusM * radiusM;
             try
             {
@@ -454,8 +453,7 @@ namespace Zombera.GodotSpike
                 foreach (var line in lines.EnumerateArray())
                 {
                     if (!line.TryGetProperty("points", out var pts) || pts.ValueKind != JsonValueKind.Array) continue;
-                    var pf = line.TryGetProperty("prefab", out var pEl) && pEl.ValueKind == JsonValueKind.String ? (pEl.GetString() ?? "") : "";
-                    var isWood = !pf.Contains("chain", StringComparison.OrdinalIgnoreCase) && !pf.Contains("metal", StringComparison.OrdinalIgnoreCase);
+                    var pf = line.TryGetProperty("prefab", out var pEl) && pEl.ValueKind == JsonValueKind.String ? (pEl.GetString() ?? "") : ""; var isWood = !pf.Contains("chain", StringComparison.OrdinalIgnoreCase) && !pf.Contains("metal", StringComparison.OrdinalIgnoreCase);
                     bool hasPrev = false; Vector2 prev = Vector2.Zero;
                     foreach (var pt in pts.EnumerateArray()) { if (pt.GetArrayLength() < 3) continue; var cur = new Vector2(pt[0].GetSingle(), pt[2].GetSingle()); if (hasPrev && (((prev + cur) * 0.5f) - center).LengthSquared() <= r2 && (cur - prev).LengthSquared() >= 2.25f) list.Add((prev, cur, isWood)); prev = cur; hasPrev = true; }
                 }

@@ -188,7 +188,7 @@ function Get-VideoQaProbeCatalog {
         'firearm_aim_tracer_reload' = @{
             Index = 7; Folder = '07-firearm-aim-tracer-reload'; Group = 'combat'
             Day1 = $true; Move = $false; Cutaway = $false; FollowPlayer = $false; UseThirdPerson = $false; StepCount = 6
-            Anchor = $bs; Cam = @{ x = $bs.x; z = $bs.z; yaw = 322; pitch = 10.5; dist = 3.2 }
+            Anchor = $bs; Cam = @{ x = $bs.x; z = $bs.z; yaw = 322; pitch = 10.5; dist = 3.55 }
             Atm = @{ hour = 12.5; weather = 'clear'; horde = 0; hud = $true }
         }
         'combat_hit_ragdoll_gore' = @{
@@ -275,20 +275,29 @@ function Invoke-VideoQaProbeSetup {
             [void](Invoke-GodotStagePlayer -Port $Port -X ([double]$ow.x) -Z ([double]$ow.z) -YawDeg $cy -CamYawDeg $cy -Mode '3rd' -Dist 9.5 -Pitch 22.0)
         }
         'melee_swing_and_grip' {
+            # Stage explicitly, equip Fire Axe, wait 300ms settle, then read LIVE player XZ & lock 3.6m cam directly on player!
             $mx = [double]$Spec.Anchor.x - 3.5; $mz = [double]$Spec.Anchor.z
-            $ProbeState['sx'] = $mx; $ProbeState['sz'] = $mz
             [void](Invoke-GodotStagePlayer -Port $Port -X $mx -Z $mz -YawDeg 0.0 -CamYawDeg 324.0 -Mode 'rts' -Dist 3.6 -Pitch 13.0 -PivotY 1.28)
             [void](Invoke-GodotBridgeJson -Port $Port -Route '/playtest/action' -Method Post -Body @{ action = 'equip_weapon'; args = @{ itemId = 'weapon_fire_axe' } } -Retries 1)
+            Start-Sleep -Milliseconds 300
+            $lp = Get-GodotLivePlayerPos -Port $Port -FallbackX $mx -FallbackZ $mz
+            $ProbeState['sx'] = $lp.X; $ProbeState['sz'] = $lp.Z
+            Sync-CloseFollowCamera -Port $Port -X $lp.X -Z $lp.Z -Yaw 324.0 -Pitch 13.0 -Dist 3.6 -PivotY 1.28
         }
         'firearm_aim_tracer_reload' {
+            # Pull back +0.35m (dist 3.55m, pivotY 1.32m) so RELOAD XX% sits cleanly below shoes with zero K9-ear overlap!
             $fx = [double]$Spec.Anchor.x + 3.5; $fz = [double]$Spec.Anchor.z
-            $ProbeState['sx'] = $fx; $ProbeState['sz'] = $fz
-            [void](Invoke-GodotStagePlayer -Port $Port -X $fx -Z $fz -YawDeg 0.0 -CamYawDeg 322.0 -Mode 'rts' -Dist 3.2 -Pitch 10.5 -PivotY 1.28)
+            [void](Invoke-GodotStagePlayer -Port $Port -X $fx -Z $fz -YawDeg 0.0 -CamYawDeg 322.0 -Mode 'rts' -Dist 3.55 -Pitch 10.5 -PivotY 1.32)
             [void](Invoke-GodotBridgeJson -Port $Port -Route '/playtest/action' -Method Post -Body @{ action = 'equip_weapon'; args = @{ itemId = 'weapon_glock' } } -Retries 1)
+            Start-Sleep -Milliseconds 220
+            $lp = Get-GodotLivePlayerPos -Port $Port -FallbackX $fx -FallbackZ $fz
+            $ProbeState['sx'] = $lp.X; $ProbeState['sz'] = $lp.Z
+            Sync-CloseFollowCamera -Port $Port -X $lp.X -Z $lp.Z -Yaw 322.0 -Pitch 10.5 -Dist 3.55 -PivotY 1.32
         }
         'combat_hit_ragdoll_gore' {
-            # Strictly centered shooter/target midpoint at 5.0m; lethal shots #2-#3 -> hold steady on collapse & blood pool #5-#9!
+            # Clear passing boulevard traffic (60m, 7s) + strictly centered shooter/target midpoint at 5.0m!
             $bx = [double]$Spec.Anchor.x; $bz = [double]$Spec.Anchor.z; $by = [double]$Spec.Anchor.yaw
+            [void](Invoke-GodotQaTrafficClear -Port $Port -X $bx -Z $bz -RadiusM 60.0 -SuppressSec 7.0)
             [void](Invoke-GodotStagePlayer -Port $Port -X $bx -Z $bz -YawDeg $by -CamYawDeg ($by + 68.0) -Mode 'rts' -Dist 8.6 -Pitch 19.0 -PivotY 1.15)
             [void](Invoke-GodotBridgeJson -Port $Port -Route '/playtest/action' -Method Post -Body @{ action = 'equip_weapon'; args = @{ itemId = 'weapon_glock' } } -Retries 1)
             $tgt = Invoke-GodotSpawnTarget -Port $Port -DistM 5.0 -FallbackX $bx -FallbackZ $bz
@@ -390,9 +399,10 @@ function Invoke-VideoQaProbeStepCore {
         }
         'camera_mode_switch' {
             $ow = $Spec.Anchor; $cy = if ($null -ne $ow.camYaw) { [double]$ow.camYaw } else { 38.0 }
+            $rtsYaw = ($cy + 18.0) % 360.0
             if ($StepIndex -eq 0) { Invoke-GodotSetThirdPersonFollow -Port $Port -Dist 9.5 -Pitch 22.0 }
             elseif ($StepIndex -eq 1) { [void](Invoke-GodotQaCameraMode -Port $Port -Mode '1st') }
-            elseif ($StepIndex -eq 2) { Sync-CloseFollowCamera -Port $Port -X ([double]$ow.x) -Z ([double]$ow.z) -Yaw $cy -Pitch 34.0 -Dist 16.0 }
+            elseif ($StepIndex -eq 2) { Sync-CloseFollowCamera -Port $Port -X ([double]$ow.x) -Z ([double]$ow.z) -Yaw $rtsYaw -Pitch 34.0 -Dist 16.0 }
             else { Invoke-GodotSetThirdPersonFollow -Port $Port -Dist 9.5 -Pitch 22.0 }
         }
         'melee_swing_and_grip' {
@@ -404,7 +414,7 @@ function Invoke-VideoQaProbeStepCore {
             $sx = if ($ProbeState.ContainsKey('sx')) { [double]$ProbeState['sx'] } else { $LiveX }; $sz = if ($ProbeState.ContainsKey('sz')) { [double]$ProbeState['sz'] } else { $LiveZ }
             if ($StepIndex -le 2) { [void](Invoke-GodotBridgeJson -Port $Port -Route '/playtest/action' -Method Post -Body @{ action = 'combat.fire'; args = @{ aimX = [math]::Round($sx, 2); aimZ = [math]::Round($sz + 18.0, 2) } } -Retries 1) }
             elseif ($StepIndex -eq 3) { [void](Invoke-GodotBridgeJson -Port $Port -Route '/playtest/action' -Method Post -Body @{ action = 'combat.reload'; args = @{} } -Retries 1) }
-            Sync-CloseFollowCamera -Port $Port -X $sx -Z $sz -Yaw (322.0 + $StepIndex * 3.2) -Pitch 10.5 -Dist 3.2 -PivotY 1.28
+            Sync-CloseFollowCamera -Port $Port -X $sx -Z $sz -Yaw (322.0 + $StepIndex * 3.2) -Pitch 10.5 -Dist 3.55 -PivotY 1.32
         }
         'combat_hit_ragdoll_gore' {
             $px = if ($ProbeState.ContainsKey('px')) { [double]$ProbeState['px'] } else { $LiveX }; $pz = if ($ProbeState.ContainsKey('pz')) { [double]$ProbeState['pz'] } else { $LiveZ }
