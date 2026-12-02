@@ -112,7 +112,10 @@ namespace Zombera.GodotSpike
             InitializeMeleeImpactJuice();
             TryMountDefaultPlayerWeapon();
             if (IsSmokeOrHeadlessMode())
+            {
                 GD.Print(RunSwingTraceSelfTest().FormatSmokeLine());
+                GD.Print(GodotWeaponGripVerifier.FormatSmokeLine());
+            }
         }
 
         public void Update(GameSimFrame frame, float dt)

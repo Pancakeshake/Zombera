@@ -11,8 +11,9 @@ namespace Zombera.GodotSpike
     public sealed class GodotWeaponSlashRibbon
     {
         public const int MaxRibbonSamples = 10;
-        private const float FadeOutDurationSec = 0.14f;
-        private const float MinArcWidthM = 0.58f;
+        private const float FadeOutDurationSec = 0.22f;
+        private const float MinArcWidthM = 0.22f;
+        private const float MaxArcWidthM = 0.32f;
         private const float ActiveSweepEnd01 = 0.80f;
 
         private readonly Vector3[] _bases = new Vector3[MaxRibbonSamples];
@@ -254,10 +255,11 @@ namespace Zombera.GodotSpike
             if (baseL.Y < 0.32f) baseL.Y = 0.32f;
             var blade = tipL - baseL;
             var len = blade.Length();
-            if (len > 1e-4f && len < MinArcWidthM)
-                tipL = baseL + blade * (MinArcWidthM / len);
-            else if (len > 1e-4f)
-                tipL = baseL + blade * 1.12f;
+            if (len > 1e-4f)
+            {
+                var w = Math.Clamp(len, MinArcWidthM, MaxArcWidthM);
+                tipL = baseL + blade * (w / len);
+            }
 
             baseWorld = GodotSwingTraceLibrary.LocalToWorld(baseL, actorPos, sinY, cosY);
             tipWorld = GodotSwingTraceLibrary.LocalToWorld(tipL, actorPos, sinY, cosY);
@@ -292,8 +294,8 @@ namespace Zombera.GodotSpike
             _mesh.SurfaceBegin(Mesh.PrimitiveType.TriangleStrip);
             var start = (_head - _count + MaxRibbonSamples) % MaxRibbonSamples;
             var denom = MathF.Max(1f, _count - 1);
-            var maxTipAlpha = (_isHeavyOrFinisher ? 0.94f : 0.88f) * _fadeAlpha;
-            var maxBaseAlpha = (_isHeavyOrFinisher ? 0.50f : 0.42f) * _fadeAlpha;
+            var maxTipAlpha = (_isHeavyOrFinisher ? 0.36f : 0.30f) * _fadeAlpha;
+            var maxBaseAlpha = (_isHeavyOrFinisher ? 0.22f : 0.18f) * _fadeAlpha;
 
             for (var i = 0; i < _count; i++)
             {
@@ -315,7 +317,7 @@ namespace Zombera.GodotSpike
             _mesh.SurfaceBegin(Mesh.PrimitiveType.TriangleStrip);
             var start = (_head - _count + MaxRibbonSamples) % MaxRibbonSamples;
             var denom = MathF.Max(1f, _count - 1);
-            var edgeAlpha = (_isHeavyOrFinisher ? 0.96f : 0.90f) * _fadeAlpha;
+            var edgeAlpha = (_isHeavyOrFinisher ? 0.38f : 0.32f) * _fadeAlpha;
 
             for (var i = 0; i < _count; i++)
             {

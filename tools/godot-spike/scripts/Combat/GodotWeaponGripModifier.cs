@@ -168,6 +168,7 @@ namespace Zombera.GodotSpike
             var holder = new Node3D { Name = "WeaponGripHolder", Position = gripOffset ?? new Vector3(0.0056f, 0.0594f, 0.0032f) };
             if (gripDir.HasValue && gripDir.Value.LengthSquared() > 0.01f) holder.Basis = BuildRightHandGripBasis(gripDir.Value.Normalized(), Vector3.Up);
             holder.AddChild(LoadWeaponGlbOrFallback(weaponGlbPath, style));
+            AttachGripSockets(holder, style);
             metric.AddChild(holder);
 
             var mod = FindOrCreateModifier(skel);
@@ -261,6 +262,41 @@ namespace Zombera.GodotSpike
             var created = new GodotWeaponGripModifier { Name = name, Active = true, Influence = 1f };
             skel.AddChild(created);
             return created;
+        }
+
+        /// <summary>Weapon-local socket offsets along the +Y grip/shaft axis built by
+        /// BuildRightHandGripBasis. Firearms expose MuzzleSocket; melee expose
+        /// BladeBaseSocket/BladeTipSocket so downstream VFX (W3-C3, slash ribbon) read exact
+        /// world positions. Lengths are nominal per style; calibrate against the GLB bounds.</summary>
+        public static (string Name, Vector3 Offset)[] GripSocketOffsets(GripStyle style) => style switch
+        {
+            GripStyle.Pistol => new[] { ("MuzzleSocket", new Vector3(0f, 0.12f, 0f)) },
+            GripStyle.Rifle => new[] { ("MuzzleSocket", new Vector3(0f, 0.50f, 0f)) },
+            GripStyle.Polearm => new[]
+            {
+                ("BladeBaseSocket", new Vector3(0f, 0.90f, 0f)),
+                ("BladeTipSocket", new Vector3(0f, 1.15f, 0f)),
+            },
+            GripStyle.TwoHandBlade => new[]
+            {
+                ("BladeBaseSocket", new Vector3(0f, 0.10f, 0f)),
+                ("BladeTipSocket", new Vector3(0f, 0.70f, 0f)),
+            },
+            GripStyle.OneHandBlade => new[]
+            {
+                ("BladeBaseSocket", new Vector3(0f, 0.08f, 0f)),
+                ("BladeTipSocket", new Vector3(0f, 0.30f, 0f)),
+            },
+            _ => Array.Empty<(string, Vector3)>(),
+        };
+
+        private static void AttachGripSockets(Node3D holder, GripStyle style)
+        {
+            foreach (var (name, offset) in GripSocketOffsets(style))
+            {
+                if (holder.GetNodeOrNull<Marker3D>(name) is not null) continue;
+                holder.AddChild(new Marker3D { Name = name, Position = offset });
+            }
         }
 
         private static Node3D LoadWeaponGlbOrFallback(string path, GripStyle style)
