@@ -13,14 +13,22 @@ namespace Zombera.GodotSpike
     {
         private const float MotoWheelRadius = 0.30f;
         private const float MotoCruiseMps = 8f;
-        private const int LightbarPoolCap = 24;
+        private const int LightbarPoolCap = 40;
         private const int RoadblockSmokeCap = 12;
+
+        private static readonly Aabb PoliceBodyAabb = new(new Vector3(-0.93f, 0.26f, -2.15f), new Vector3(1.86f, 1.24f, 4.30f));
+        private static readonly Aabb AmbulanceBodyAabb = new(new Vector3(-1.07f, 0.28f, -2.525f), new Vector3(2.14f, 1.92f, 4.925f));
+        private static readonly Aabb FireBodyAabb = new(new Vector3(-1.175f, 0.225f, -3.40f), new Vector3(2.35f, 1.85f, 6.80f));
+        private static readonly Aabb TruckBodyAabb = new(new Vector3(-1.075f, 0.235f, -2.625f), new Vector3(2.15f, 1.45f, 4.775f));
+        private static readonly Aabb TrailerBodyAabb = new(new Vector3(-0.99f, 0.35f, -1.80f), new Vector3(1.98f, 0.86f, 3.60f));
+        private static readonly Color ColFlushHeadlight = new(1.00f, 0.94f, 0.80f);
+        private static readonly Color ColFlushTaillight = new(0.86f, 0.10f, 0.08f);
 
         private MultiMesh _roadblockMm, _tramMm, _lightbarMm, _roadblockSmokeMm, _fleetBodyMm, _doorMm;
         private MultiMeshInstance3D _heliRotor, _tankTurret, _moto;
         private MeshInstance3D[] _motoWheels;
         private Vector3[] _roadblockWorldPos;
-        private Transform3D _policeXform, _ambulanceXform, _fireXform;
+        private Transform3D _policeXform, _ambulanceXform, _fireXform, _truckXform, _trailerXform;
         private bool _fleetPlaced;
 
         private static readonly Color ColPoliceBody = new(0.08f, 0.09f, 0.12f);
@@ -210,16 +218,16 @@ namespace Zombera.GodotSpike
 
             // Construction Truck + articulated hitch bar + TrailerURP grounded strictly upright
             float truckYaw = MathF.Sin(_trailerDemoPhase * 0.5f) * 0.24f;
-            var truckXf = BuildGroundedTransform(TruckAnchor.X, TruckAnchor.Z, truckYaw, 2.6f, 1.05f, 0.04f, ref _truckSusp, dt);
-            EmitFleetBox(ref idx, truckXf, new Vector3(0f, 0.96f, 0.95f), new Vector3(2.15f, 1.45f, 2.40f), ColTruckYellow);
-            EmitFleetBox(ref idx, truckXf, new Vector3(0f, 0.74f, -1.35f), new Vector3(2.10f, 0.80f, 2.55f), ColTrailerBed);
+            _truckXform = BuildGroundedTransform(TruckAnchor.X, TruckAnchor.Z, truckYaw, 2.6f, 1.05f, 0.04f, ref _truckSusp, dt);
+            EmitFleetBox(ref idx, _truckXform, new Vector3(0f, 0.96f, 0.95f), new Vector3(2.15f, 1.45f, 2.40f), ColTruckYellow);
+            EmitFleetBox(ref idx, _truckXform, new Vector3(0f, 0.74f, -1.35f), new Vector3(2.10f, 0.80f, 2.55f), ColTrailerBed);
 
-            var hitchWorld = truckXf.Origin + truckXf.Basis * new Vector3(0f, 0.52f, -2.75f);
+            var hitchWorld = _truckXform.Origin + _truckXform.Basis * new Vector3(0f, 0.52f, -2.75f);
             float trailerYaw = truckYaw + TrailerArticulationRad;
             var trailerCenterXZ = new Vector2(hitchWorld.X - MathF.Sin(trailerYaw) * 2.15f, hitchWorld.Z - MathF.Cos(trailerYaw) * 2.15f);
-            var trailerXf = BuildGroundedTransform(trailerCenterXZ.X, trailerCenterXZ.Y, trailerYaw, 1.9f, 0.96f, 0.04f, ref _trailerSusp, dt);
-            EmitFleetBox(ref idx, trailerXf, new Vector3(0f, 0.52f, 1.95f), new Vector3(0.18f, 0.14f, 0.85f), ColHitchSteel);
-            EmitFleetBox(ref idx, trailerXf, new Vector3(0f, 0.78f, 0f), new Vector3(1.98f, 0.86f, 3.60f), ColTrailerBed);
+            _trailerXform = BuildGroundedTransform(trailerCenterXZ.X, trailerCenterXZ.Y, trailerYaw, 1.9f, 0.96f, 0.04f, ref _trailerSusp, dt);
+            EmitFleetBox(ref idx, _trailerXform, new Vector3(0f, 0.52f, 1.95f), new Vector3(0.18f, 0.14f, 0.85f), ColHitchSteel);
+            EmitFleetBox(ref idx, _trailerXform, new Vector3(0f, 0.78f, 0f), new Vector3(1.98f, 0.86f, 3.60f), ColTrailerBed);
 
             _fleetBodyMm.VisibleInstanceCount = idx;
         }
@@ -231,7 +239,32 @@ namespace Zombera.GodotSpike
             EmitLightbarForVehicle(ref idx, _policeXform, _policeLights, 1.58f, 0.05f, 0.52f);
             EmitLightbarForVehicle(ref idx, _ambulanceXform, _ambulanceLights, 2.28f, 0.72f, 0.64f);
             EmitLightbarForVehicle(ref idx, _fireXform, _fireLights, 2.18f, 2.45f, 0.74f);
+            EmitFlushFleetLamps(ref idx, _policeXform, PoliceBodyAabb);
+            EmitFlushFleetLamps(ref idx, _ambulanceXform, AmbulanceBodyAabb);
+            EmitFlushFleetLamps(ref idx, _fireXform, FireBodyAabb);
+            EmitFlushFleetLamps(ref idx, _truckXform, TruckBodyAabb);
             _lightbarMm.VisibleInstanceCount = idx;
+        }
+
+        private void EmitFlushFleetLamps(ref int idx, Transform3D xf, Aabb bodyAabb)
+        {
+            var spec = GodotVehicleLampAnchors.ComputeAnchors(bodyAabb);
+            var sz = VehicleLampRigSpec.LensMeshSize;
+            EmitLightPod(ref idx, xf, spec.HeadlightLeft, sz, ColFlushHeadlight);
+            EmitLightPod(ref idx, xf, spec.HeadlightRight, sz, ColFlushHeadlight);
+            EmitLightPod(ref idx, xf, spec.TaillightLeft, sz, ColFlushTaillight);
+            EmitLightPod(ref idx, xf, spec.TaillightRight, sz, ColFlushTaillight);
+        }
+
+        private bool PushK9OutOfExtendedFleet(ref Vector3 pos)
+        {
+            var moved = false;
+            moved |= GodotVehicleLampAnchors.TryPushOutOfVehicleObb(ref pos, _policeXform.Origin, _policeXform.Basis, PoliceBodyAabb);
+            moved |= GodotVehicleLampAnchors.TryPushOutOfVehicleObb(ref pos, _ambulanceXform.Origin, _ambulanceXform.Basis, AmbulanceBodyAabb);
+            moved |= GodotVehicleLampAnchors.TryPushOutOfVehicleObb(ref pos, _fireXform.Origin, _fireXform.Basis, FireBodyAabb);
+            moved |= GodotVehicleLampAnchors.TryPushOutOfVehicleObb(ref pos, _truckXform.Origin, _truckXform.Basis, TruckBodyAabb);
+            moved |= GodotVehicleLampAnchors.TryPushOutOfVehicleObb(ref pos, _trailerXform.Origin, _trailerXform.Basis, TrailerBodyAabb);
+            return moved;
         }
 
         private void EmitLightbarForVehicle(ref int idx, Transform3D xf, in VehicleLightingState lights, float roofY, float roofZ, float halfSpanX)
