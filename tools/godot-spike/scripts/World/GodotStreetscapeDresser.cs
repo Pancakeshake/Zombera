@@ -50,18 +50,22 @@ namespace Zombera.GodotSpike
             _root = new Node3D { Name = "Streetscape" };
             parent.AddChild(_root);
             var worldMax = new Vector2(data.GridW * data.Cell + data.OriginX, data.GridH * data.Cell + data.OriginZ);
-            var t0 = Time.GetTicksMsec();
-            _fields = new GodotStreetscapeFields(scene, data.Buildings, worldMax.X, worldMax.Y);
-            var t1 = Time.GetTicksMsec();
-            _ground = scene.Terrain;
-            _scene = scene;
-            _focus = focus;
-            _carparkRect = PlanCommercialCarpark();
-            LoadAll(placementsDir);
-            RenderCommercialCarpark();
-            RenderShopfronts();
-            AddResidentialYardTrees();
-            foreach (var cell in _cells.Values) cell.Props.Sort((a, b) => a.Proto.CompareTo(b.Proto));
+            _ground = scene.Terrain; _scene = scene; _focus = focus; _carparkRect = PlanCommercialCarpark();
+            var t0 = Time.GetTicksMsec(); var scCacheDir = GodotStreetscapeDiskCache.ResolveCacheDirectory();
+            var scBaseFp = GodotStreetscapeDiskCache.ComputeFingerprint(placementsDir, vehiclesDir, scene, worldMax, _carparkRect, out var scFpSum);
+            var scFp = CombineWildcardStreetFingerprint(scBaseFp, out var scWildcardSrc); scFpSum = $"{scFpSum} wsrc={scWildcardSrc}";
+            var tFp = Time.GetTicksMsec(); var t1 = tFp; var scProf = ""; long scYardsMs = 0, scSaveMs = 0; bool scHit = true;
+            if (!TryRestoreFromDiskCache(scCacheDir, scFp, out _)) {
+                scHit = false;
+                _fields = (GodotStreetscapeFields)GodotStreetscapeFastCache.BuildOrRestoreFields(typeof(GodotStreetscapeFields), scene, data.Buildings, worldMax.X, worldMax.Y, out _, out _) ?? new GodotStreetscapeFields(scene, data.Buildings, worldMax.X, worldMax.Y);
+                t1 = Time.GetTicksMsec();
+                LoadAllFast(placementsDir, out scProf);
+                var ty0 = Time.GetTicksMsec(); AddResidentialYardTrees(); scYardsMs = (long)(Time.GetTicksMsec() - ty0);
+                var ts0 = Time.GetTicksMsec(); SaveToDiskCache(scCacheDir, scFp, scFpSum); scSaveMs = (long)(Time.GetTicksMsec() - ts0);
+            }
+            var tc0 = Time.GetTicksMsec(); RenderCommercialCarpark(); var tc1 = Time.GetTicksMsec(); RenderShopfrontsFast(scCacheDir, scFp, out var scShopInfo); var tc2 = Time.GetTicksMsec();
+            System.Threading.Tasks.Parallel.ForEach(_cells.Values, cell => cell.Props.Sort((a, b) => a.Proto.CompareTo(b.Proto)));
+            var tc3 = Time.GetTicksMsec(); GD.Print($"[STREET_PROFILE] hit={scHit} fpMs={tFp - t0} fieldsMs={t1 - tFp} {scProf}yardsMs={scYardsMs} saveMs={scSaveMs} carparkMs={tc1 - tc0} shopfrontsMs={tc2 - tc1} ({scShopInfo.Trim()}) sortMs={tc3 - tc2} totalMs={tc3 - t0}");
             GD.Print($"[STREET] fields {t1 - t0} ms, load {Time.GetTicksMsec() - t1} ms, props={PropCount} protos={_protos.Count} " +
                      $"cells={_cells.Count} tally={SkippedSummary()}");
             _streamer = new GodotCellStreamer(CellM, StreamRadiusM, CellsPerFrame, worldMax, BuildCell);
