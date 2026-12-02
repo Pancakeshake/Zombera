@@ -304,6 +304,7 @@ namespace Zombera.GodotSpike
             EmitCutawayInteriorDoors(ref pCount, invRot, bRot, groundOrigin, w, d, rects, centerXZ, knownCut);
             _propLibrary.FlushBatches(out var totalReal, out var glbTypes, allowPropShadows: !_activeBuildingIsResidential);
             if (_propMeshNode != null) _propMeshNode.CastShadow = _activeBuildingIsResidential ? GeometryInstance3D.ShadowCastingSetting.Off : GeometryInstance3D.ShadowCastingSetting.On;
+            LiftNearBlackRealFurnitureMaterials();
             EnsureRetailDisplayFixtureContrast();
             _realPropsMatched = totalReal;
             _propMesh.VisibleInstanceCount = pCount;

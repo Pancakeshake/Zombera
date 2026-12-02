@@ -374,11 +374,16 @@ namespace Zombera.GodotSpike.WeatherWater
             }
             if (!childrenChanged && ColorApprox(skyColor, _lastWaterSkySent, 0.005f)) return;
             _lastWaterSkySent = skyColor;
+            // Probe 14: deepen pale flat storm/overcast water into a moody maritime teal-slate, and give
+            // near-black night-storm water a faint cool floor so wave crests keep moonlit contrast.
+            var waterSky = skyColor;
+            if (waterSky.S < 0.18f && waterSky.Luminance > 0.30f) waterSky = waterSky.Darkened(0.42f).Lerp(new Color(0.10f, 0.18f, 0.21f), 0.55f);
+            else if (waterSky.Luminance < 0.14f) waterSky = waterSky.Lerp(new Color(0.07f, 0.10f, 0.14f), 0.40f);
             for (var i = 0; i < _cachedWaterMats.Count; i++)
             {
                 var mat = _cachedWaterMats[i];
                 if (mat != null && GodotObject.IsInstanceValid(mat))
-                    mat.SetShaderParameter(ParamWaterSkyColor, skyColor);
+                    mat.SetShaderParameter(ParamWaterSkyColor, waterSky);
             }
         }
 

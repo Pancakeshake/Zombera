@@ -392,7 +392,8 @@ namespace Zombera.GodotSpike
             var hairNode = GodotCharacterHairBuilder.AttachHairToSkeleton(_previewSkeleton, d.IsFemale, ResolveDraftHairTint(d), out _);
             if (hairNode != null)
             {
-                hairNode.MaterialOverride = _hairMatte = new StandardMaterial3D { AlbedoColor = ResolveDraftHairTint(d).Lerp(new Color(0.16f, 0.11f, 0.08f), 0.22f), CullMode = BaseMaterial3D.CullModeEnum.Disabled, VertexColorUseAsAlbedo = true, Roughness = 0.88f, Metallic = 0f, MetallicSpecular = 0.10f };
+                hairNode.MaterialOverride = _hairMatte = new StandardMaterial3D { AlbedoColor = ResolveDraftHairTint(d).Lerp(new Color(0.24f, 0.17f, 0.12f), 0.30f), CullMode = BaseMaterial3D.CullModeEnum.Disabled, VertexColorUseAsAlbedo = true, Roughness = 0.88f, Metallic = 0f, MetallicSpecular = 0.10f };
+                hairNode.Scale = new Vector3(1.0f, 0.94f, 1.0f);
             }
             ApplySkinTone();
             for (var i = 0; i < attached.Count; i++)

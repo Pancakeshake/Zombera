@@ -131,8 +131,8 @@ namespace Zombera.GodotSpike
             if (HasAny(n, "pant", "jean", "cargo", "trouser", "sweatpant", "legs")) return UmaHideZone.LongPants;
             if (n.Contains("open_vest") || n.Contains("open vest")) return UmaHideZone.UpperBack;
             if (HasAny(n, "singlet", "tank", "camisole", "vest")) return UmaHideZone.TankTop;
-            if (HasAny(n, "blazer", "cardigan", "coat", "leather_jacket", "denim_jacket", "plaid_jacket", "open_jacket")) return UmaHideZone.OpenFrontJacket;
-            if (HasAny(n, "jacket", "sweater", "hoodie", "parka", "long_shirt", "armour", "armor", "tactical_shirt", "longsleeve")) return UmaHideZone.LongSleeveTop;
+            if (HasAny(n, "blazer", "cardigan", "coat", "leather_jacket", "denim_jacket", "plaid_jacket", "open_jacket", "parka")) return UmaHideZone.OpenFrontJacket;
+            if (HasAny(n, "jacket", "sweater", "hoodie", "long_shirt", "armour", "armor", "tactical_shirt", "longsleeve")) return UmaHideZone.LongSleeveTop;
             return HasAny(n, "shirt", "tee", "polo", "chest", "torso") ? UmaHideZone.ShortSleeveTop : UmaHideZone.None;
         }
 
@@ -267,7 +267,7 @@ void fragment() {
 	float hy = clamp((v_local_pos.y - body_min_y) / max(body_height, 0.0001), 0.0, 1.0); float ax = abs(v_local_pos.x); float az = v_local_pos.z;
 	if (body_hide_mask != 0 && hy < 0.79) {
 		bool f = (az >= torso_center_z); bool h = false;
-		if ((body_hide_mask & 1) != 0 && hy >= 0.63 && hy < 0.74 && ax < 0.21 && f) { h = true; }
+		if ((body_hide_mask & 1) != 0 && hy >= 0.63 && hy < 0.68 && ax < 0.21 && f) { h = true; }
 		if ((body_hide_mask & 2) != 0 && hy >= 0.54 && hy < 0.785 && ax < 0.21 && !f) { h = true; }
 		if ((body_hide_mask & 4) != 0 && hy >= 0.50 && hy < 0.64 && ax < 0.20) { h = true; }
 		if ((body_hide_mask & 8) != 0 && hy >= 0.60 && hy < 0.775 && ax >= 0.17 && ax < 0.36) { h = true; }
