@@ -69,7 +69,10 @@ void fragment() {
 	// S1-PASS3: camera-distance close-up gate for crisp foreground concrete aggregate pits & micro-relief.
 	float cdist = distance(CAMERA_POSITION_WORLD, v_wpos);
 	float close = smoothstep(38.0, 4.0, cdist);
-	float pit = pnoise(w * 40.0, 10240.0);
+	float pit = 0.78; // S1-PASS24 default = no effect when LOD-gated out
+	if (cdist < 55.0) {
+		pit = pnoise(w * 40.0, 10240.0);
+	}
 	col *= 1.0 - close * smoothstep(0.78, 0.95, pit) * 0.05; // S1-PASS7: gentle foreground pit shading, no static speckle
 
 	// Subtle finished-concrete micro-grain (+/-4% luminance) + faint recessed expansion-joint lines on a 2 m grid,
@@ -137,6 +140,8 @@ void fragment() {
 		vec3 wetCol = col * mix(0.68, 0.44, damp);
 		vec3 puddleCol = mix(wetCol, vec3(0.24, 0.28, 0.33), puddle * fres * (0.35 + 0.20 * sheenVar));
 		col = mix(col, puddleCol, storm);
+		// S1-PASS24: damp moss/stain creeps along curb-edge joints as plinths meet wet roads.
+		col = mix(col, col * vec3(0.72, 0.80, 0.70), curbEdge * damp * 0.25);
 		rough = mix(rough, mix(0.55, 0.05, pud), storm); // near-mirror only inside deep standing water
 		spec = mix(spec, mix(0.5, 0.85, pud), storm);
 	}

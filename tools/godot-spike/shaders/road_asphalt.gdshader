@@ -62,11 +62,17 @@ void fragment() {
 	float isAsphalt = (1.0 - smoothstep(0.52, 0.62, lum)) * (1.0 - smoothstep(0.30, 0.45, sat));
 
 	vec2 w = mod(v_wpos.xz, 256.0);
+	// S1-PASS24: distance-LOD gate — skip the two highest-freq aggregate bands past 65 m (already unused <38 m).
+	float cdist = distance(CAMERA_POSITION_WORLD, v_wpos);
 	// Player-scale multi-octave mineral aggregate (256 * freq are exact integers -> seamless tiling).
 	float coarseAgg = pnoise(w * 4.0, 1024.0);
 	float medAgg = pnoise(w * 12.0, 3072.0);
-	float fineGrit = pnoise(w * 28.0, 7168.0);
-	float sparkle = pnoise(w * 56.0, 14336.0);
+	float fineGrit = 0.5;
+	float sparkle = 0.5;
+	if (cdist < 65.0) {
+		fineGrit = pnoise(w * 28.0, 7168.0);
+		sparkle = pnoise(w * 56.0, 14336.0);
+	}
 	float aggField = coarseAgg * 0.34 + medAgg * 0.34 + fineGrit * 0.22 + sparkle * 0.10;
 
 	vec3 col = base;
@@ -76,7 +82,6 @@ void fragment() {
 	vec3 emit = vec3(0.0);
 	vec3 nWorld = vec3(0.0, 1.0, 0.0);
 	// S1-PASS3: camera-distance close-up gate for razor-sharp foreground bitumen grain under the player.
-	float cdist = distance(CAMERA_POSITION_WORLD, v_wpos);
 	float close = smoothstep(38.0, 4.0, cdist);
 
 	// Weather painted road markings subtly with underlying coarse tarmac grit so paint sits naturally on asphalt.
@@ -185,7 +190,8 @@ void fragment() {
 			float puddle = rain_wetness * depth; // damp film: readable at low pitch, stays rougher at the rim
 			float mirror = rain_wetness * smoothstep(0.55, 0.98, depth); // only the deepest cores flatten to a true mirror
 			// Gutters & wheel-track bands soak darkest; broken shallow sheets mirror the overcast sky even at low pitch.
-			vec3 wetBase = asph * mix(0.46, 0.36, wetBand);
+			// S1-PASS24: deepen pooled-core darkening so puddle rims read wetter than the damp film.
+			vec3 wetBase = asph * mix(0.46, 0.36, wetBand) * (1.0 - smoothstep(0.2, 0.55, depth) * 0.12);
 			vec3 skyRefl = vec3(0.50, 0.55, 0.60); // muted cool-grey overcast-sky reflection
 			float dampSheen = rain_wetness * (0.04 + 0.10 * fres);
 			float blend = clamp(dampSheen + puddle * (0.40 + 0.30 * fres) + mirror * 0.12, 0.0, 0.50);
@@ -195,6 +201,8 @@ void fragment() {
 			// Fine medAgg grain breaks the gloss (0.06..0.28) so soaked asphalt reads rain-wet, never flat milky; pooled sheets go near-mirror.
 			r = clamp(0.17 + (medAgg - 0.5) * 0.30, 0.06, 0.28);
 			r = mix(r, 0.06, mirror);
+			// S1-PASS24: oil-sheen & tire-track roughness variation across the wet lane.
+			r = clamp(r + (oilWear - 0.5) * 0.05 + tire * 0.03, 0.06, 0.30);
 			s = mix(0.62, 0.96, mirror);
 			metal = 0.26 * mirror;
 			nWorld = normalize(mix(nWorld, vec3(0.0, 1.0, 0.0), mirror * 0.9));
