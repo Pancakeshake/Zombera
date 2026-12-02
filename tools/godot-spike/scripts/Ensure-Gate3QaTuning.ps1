@@ -1,15 +1,9 @@
-<#
+﻿<#
 .SYNOPSIS
-  Idempotent Gate 3 integrated-branch QA capture tuner (EXP-036..EXP-070, PS 5.1 compatible).
-  Patches GodotBenchmarkRunner.cs, GodotQaShotPlan.cs, and GodotBenchmarkRunner.Vfx.cs on godot/integrated-gate3 ONLY.
+  Idempotent Gate 3 QA capture tuner (EXP-036..EXP-078, PS 5.1): patches GodotBenchmarkRunner*.cs & GodotQaShotPlan.cs.
 #>
 [CmdletBinding()]
-param(
-    [Parameter(Mandatory = $true)][string]$WorktreeDir,
-    [string]$PrevCritiquePath = '',
-    [switch]$NoCommit
-)
-
+param([Parameter(Mandatory = $true)][string]$WorktreeDir, [string]$PrevCritiquePath = '', [switch]$NoCommit)
 $ErrorActionPreference = 'Stop'
 $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
 $changed = New-Object System.Collections.ArrayList
@@ -17,26 +11,17 @@ $changed = New-Object System.Collections.ArrayList
 $runnerRel = 'tools/godot-spike/scripts/Qa/GodotBenchmarkRunner.cs'
 $runnerFull = Join-Path $WorktreeDir ($runnerRel -replace '/', '\')
 if (Test-Path -LiteralPath $runnerFull) {
-    $raw = [System.IO.File]::ReadAllText($runnerFull)
-    $norm = $raw.Replace("`r`n", "`n")
-    $orig = $norm
-
+    $norm = ([System.IO.File]::ReadAllText($runnerFull)).Replace("`r`n", "`n"); $orig = $norm
     if ($norm -notmatch 'NonTeleportSettleFrames') {
         $norm = $norm.Replace(
             'private const int SettleFrames = 60;          // minimum settle before the stability gate',
             'private const int FirstShotWarmupFrames = 90;  // EXP-061: cold-GPU boost warm-up on shot 0 (500 MHz -> ~2100 MHz)' + "`n        " + 'private const double FirstShotMinWarmupSec = 1.8; // minimum continuous GPU warm-up seconds before recording shot 0' + "`n        " + 'private const int MeasureTrimLeadFrames = 2;   // EXP-061: discard first 2 transition frames per shot before recording' + "`n        " + 'private const int TeleportSettleFrames = 26;  // EXP-069: settle after map-jump shots (03, 01)' + "`n        " + 'private const int NonTeleportSettleFrames = 20; // settle for same-cluster shots (02,04,05,08,06,07)'
-        )
-        $norm = $norm.Replace(
+        ).Replace(
             'private const int StableWindow = 24;          // frames checked for GPU-time stability',
             'private const int StableWindow = 16;          // frames checked for GPU-time stability'
         )
     }
-    if ($norm -notmatch 'stremio-shell-ng') {
-        $norm = $norm.Replace(
-            'string[] names = { "stremio-shell", "obs64", "obs32" };',
-            'string[] names = { "stremio-shell", "stremio-shell-ng", "stremio-runtime", "obs64", "obs32" };'
-        )
-    }
+    if ($norm -notmatch 'stremio-shell-ng') { $norm = $norm.Replace('string[] names = { "stremio-shell", "obs64", "obs32" };', 'string[] names = { "stremio-shell", "stremio-shell-ng", "stremio-runtime", "obs64", "obs32" };') }
     $gpuClockWarmupPatched = $false
     if ($norm -notmatch 'MaxGpuWobbleSettleFrames') {
         $norm = $norm.Replace(
@@ -85,33 +70,21 @@ if (Test-Path -LiteralPath $runnerFull) {
     } else {
         $gpuClockWarmupPatched = ($norm -match 'QA_GPU_WARMUP') -and ($norm -match 'MeasureTrimLeadFrames')
     }
-    if ($norm -notmatch 'FlushPendingPngSaves\(\)') {
-        $norm = $norm.Replace(
-            "            _phase = Phase.Done;`n            WriteTelemetry();",
-            "            _phase = Phase.Done;`n            _host.FlushPendingPngSaves();`n            WriteTelemetry();"
-        )
-    }
-    $cutawayRestorePatched = $false
-    if ($norm -notmatch 'SetBuildingRoofCutaway\(-1,\s*int\.MaxValue\)') {
+    if ($norm -notmatch 'FlushPendingPngSaves\(\)') { $norm = $norm.Replace("            _phase = Phase.Done;`n            WriteTelemetry();", "            _phase = Phase.Done;`n            _host.FlushPendingPngSaves();`n            WriteTelemetry();") }
+    $cutawayRestorePatched = ($norm -match 'SetBuildingRoofCutaway\(-1,\s*int\.MaxValue\)')
+    if (-not $cutawayRestorePatched) {
         $oldApplyCut = "            if (shot.CutawayBuilding >= 0)`n                _host.Subsystems.WorldBuilder.SetBuildingRoofCutaway(shot.CutawayBuilding, 0);"
-        $newApplyCut = "            if (shot.CutawayBuilding >= 0)`n                _host.Subsystems.WorldBuilder.SetBuildingRoofCutaway(shot.CutawayBuilding, 0);`n            else`n                _host.Subsystems.WorldBuilder.SetBuildingRoofCutaway(-1, int.MaxValue);"
-        if ($norm.Contains($oldApplyCut)) {
-            $norm = $norm.Replace($oldApplyCut, $newApplyCut)
-            $cutawayRestorePatched = $true
-        }
-    } else {
-        $cutawayRestorePatched = $true
+        if ($norm.Contains($oldApplyCut)) { $norm = $norm.Replace($oldApplyCut, "$oldApplyCut`n            else`n                _host.Subsystems.WorldBuilder.SetBuildingRoofCutaway(-1, int.MaxValue);"); $cutawayRestorePatched = $true }
     }
     $cutawaySettleReassertPatched = ($norm -match '_phaseFrame == 1 && _shotIndex < _shots\.Length && _shots\[_shotIndex\]\.CutawayBuilding >= 0') -and ($norm -match 'phase == Phase\.Measure\) \{ _inThrottleRewarmup = false; if \(_shotIndex < _shots\.Length && _shots\[_shotIndex\]\.CutawayBuilding >= 0\)')
-    $cutawaySuppressPatched = $false
-    if ($norm -notmatch 'SetCutawaySuppressed') {
+    $cutawaySuppressPatched = ($norm -match 'SetCutawaySuppressed')
+    if (-not $cutawaySuppressPatched) {
         $mApplyCut = [regex]::Match($norm, '(?s)(private void ApplyShot\([^\)]*\)\s*\{.*?)([ \t]*if\s*\(shot\.CutawayBuilding\s*>=\s*0\))')
         if ($mApplyCut.Success -and $norm.Contains('        private void Record(')) {
             $indent = ([regex]::Match($mApplyCut.Groups[2].Value, '^[ \t]*')).Value
             $norm = $norm.Substring(0, $mApplyCut.Groups[2].Index) + "${indent}SetInteriorCutawaySuppressed(shot.CutawayBuilding < 0);`n" + $norm.Substring($mApplyCut.Groups[2].Index)
             $suppressHelper = @'
-        // EXP-063: Suppress GodotInteriorDresser auto-cutaway on non-cutaway QA shots (shot.CutawayBuilding < 0)
-        // so close-range street/combat/dusk shots never get auto-sliced open by camera proximity; re-enable for cutaway shots.
+        // EXP-063: Suppress GodotInteriorDresser auto-cutaway on non-cutaway QA shots (shot.CutawayBuilding < 0).
         private void SetInteriorCutawaySuppressed(bool suppressed)
         {
             var inter = _host?.Subsystems?.InteriorSystem;
@@ -120,17 +93,37 @@ if (Test-Path -LiteralPath $runnerFull) {
 
         private void Record(
 '@.Replace("`r`n", "`n").TrimEnd("`n")
-            $norm = $norm.Replace('        private void Record(', $suppressHelper)
-            $cutawaySuppressPatched = $true
+            $norm = $norm.Replace('        private void Record(', $suppressHelper); $cutawaySuppressPatched = $true
         }
-    } else {
-        $cutawaySuppressPatched = $true
+    }
+    if ($norm -notmatch 'FlushTeleportStreaming') {
+        $mCam = [regex]::Match($norm, '(?m)^([ \t]*_host\.SetCameraControl\([^\r\n]+\);\n)')
+        if ($mCam.Success -and $norm.Contains('        private void Record(')) {
+            $cIndent = ([regex]::Match($mCam.Groups[1].Value, '^[ \t]*')).Value
+            $norm = $norm.Substring(0, $mCam.Index + $mCam.Length) + "${cIndent}FlushTeleportStreaming(in shot);`n" + $norm.Substring($mCam.Index + $mCam.Length)
+            $tpHelper = @'
+        private bool _hasLastShot; private float _lastShotX, _lastShotZ;
+        // EXP-078: Evict stale distant streamer cells & rebuild kits/roads immediately on >400m camera teleports.
+        private void FlushTeleportStreaming(in GodotQaShot shot)
+        {
+            var prevX = _hasLastShot ? _lastShotX : _host.CityCenter.X;
+            var prevZ = _hasLastShot ? _lastShotZ : _host.CityCenter.Y;
+            float dx = shot.X - prevX, dz = shot.Z - prevZ, d2 = dx * dx + dz * dz;
+            _lastShotX = shot.X; _lastShotZ = shot.Z; _hasLastShot = true;
+            if (d2 <= 400f * 400f) return;
+            var focus = new Vector2(shot.X, shot.Z); var ticks = 0;
+            for (; ticks < 4; ticks++) { _host.Subsystems.WorldBuilder.UpdateStreaming(focus, 0f); if (ticks > 0 && !StreamingBusy()) break; }
+            GD.Print($"[QA_TELEPORT_FLUSH] shot={shot.Name} dist={MathF.Sqrt(d2):F0}m ticks={ticks} busy={StreamingBusy()}");
+        }
+
+        private void Record(
+'@.Replace("`r`n", "`n").TrimEnd("`n")
+            $norm = $norm.Replace('        private void Record(', $tpHelper)
+        }
     }
     if ($norm -notmatch '_throttleRetryUsedForShot\s*=\s*false;') {
         $mApplyStart = [regex]::Match($norm, '(?m)(private void ApplyShot\([^\)]*\)\s*\n[ \t]*\{\n)')
-        if ($mApplyStart.Success) {
-            $norm = $norm.Substring(0, $mApplyStart.Index + $mApplyStart.Length) + "            _throttleRetryUsedForShot = false; _inThrottleRewarmup = false;`n" + $norm.Substring($mApplyStart.Index + $mApplyStart.Length)
-        }
+        if ($mApplyStart.Success) { $norm = $norm.Substring(0, $mApplyStart.Index + $mApplyStart.Length) + "            _throttleRetryUsedForShot = false; _inThrottleRewarmup = false;`n" + $norm.Substring($mApplyStart.Index + $mApplyStart.Length) }
     }
     $shotTelemetryPatched = $false
     if ($norm -notmatch 'WriteShotTelemetrySidecar') {
@@ -262,11 +255,8 @@ if (Test-Path -LiteralPath $runnerFull) {
     $perShotThrottleRewarmupPatched = ($norm -match 'TryStartThrottleRewarmup') -and ($norm -match 'QA_GPU_REWARMUP') -and ($norm -match 'ThrottleRewarmupFrames') -and ($norm -match '_throttleRetryUsedForShot\s*=\s*false;')
     $hostBimodalFastPathPatched = ($norm -match '_hostBimodalContentionDetected') -and ($norm -match 'QA_HOST_BIMODAL_FASTPATH') -and ($norm -match 'unthrottledGpuP50Ms') -and ($norm -match 'unthrottledAvgFps')
     $bimodalSettleFastCapPatched = ($norm -match 'BimodalFastSettleFrames\s*=\s*(14|22)') -and ($norm -match '_hostBimodalContentionDetected\s*&&\s*_shotIndex\s*>\s*0') -and ($norm -match 'earlyBimodalWarmup')
-
-    if ($norm -ne $orig) {
-        [System.IO.File]::WriteAllText($runnerFull, $norm.Replace("`n", "`r`n"), $utf8NoBom)
-        [void]$changed.Add($runnerRel)
-    }
+    $shotTeleportDcIsolationPatched = ($norm -match 'FlushTeleportStreaming') -and ($norm -match 'QA_TELEPORT_FLUSH') -and ($norm -match '400f\s*\*\s*400f') -and ($norm -match 'UpdateStreaming\(focus,\s*0f\)')
+    if ($norm -ne $orig) { [System.IO.File]::WriteAllText($runnerFull, $norm.Replace("`n", "`r`n"), $utf8NoBom); [void]$changed.Add($runnerRel) }
 }
 
 $criticWallByShot = @{}; $criticPriorityByShot = @{}; $orderSource = 'default'
@@ -333,24 +323,30 @@ if (Test-Path -LiteralPath $planFull) {
             [void]$parsedShots.Add([pscustomobject]@{ Name = $sm.Groups[1].Value; Line = $rl })
         }
         if ($allValid -and $parsedShots.Count -ge 2) {
-            $defaultRank = @{
-                '03-commercial-carpark' = 0; '01-day-overview' = 1; '02-street-closeup' = 2
-                '06-golden-hour' = 3; '07-storm-rain' = 4; '08-night-horde-260' = 5
-                '05-combat-action' = 6; '04-interior-cutaway' = 7
+            # EXP-078: Spatial & shadow-cascade phase clustering — 03 -> 01 absorbs the 3.6 km teleport flush,
+            # wide vistas (06/07) keep 4-split 300m shadows before 08, and close-range town shots (05/04/02) follow 08.
+            $phaseRank = @{
+                '03-commercial-carpark' = 0; '01-day-overview' = 1
+                '06-golden-hour' = 2; '07-storm-rain' = 2
+                '08-night-horde-260' = 3
+                '05-combat-action' = 4; '04-interior-cutaway' = 4; '02-street-closeup' = 4
             }
-            $firstSlot = @($parsedShots.ToArray() | Where-Object { $_.Name -eq '03-commercial-carpark' })
-            $restShots = @($parsedShots.ToArray() | Where-Object { $_.Name -ne '03-commercial-carpark' })
-            $sortedRest = if ($orderSource -like 'streamTimings*') {
-                @($restShots | Sort-Object `
+            $defaultRank = @{
+                '03-commercial-carpark' = 0; '01-day-overview' = 1; '06-golden-hour' = 2; '07-storm-rain' = 3
+                '08-night-horde-260' = 4; '05-combat-action' = 5; '04-interior-cutaway' = 6; '02-street-closeup' = 7
+            }
+            $ordered = if ($orderSource -like 'streamTimings*') {
+                @($parsedShots.ToArray() | Sort-Object `
+                    @{ Expression = { if ($phaseRank.ContainsKey($_.Name)) { $phaseRank[$_.Name] } else { 5 } } }, `
                     @{ Expression = { if ($criticPriorityByShot.ContainsKey($_.Name)) { -1 * $criticPriorityByShot[$_.Name] } else { 0 } } }, `
                     @{ Expression = { if ($defaultRank.ContainsKey($_.Name)) { $defaultRank[$_.Name] } else { 99 } } }, `
                     @{ Expression = { $_.Name } })
             } else {
-                @($restShots | Sort-Object `
+                @($parsedShots.ToArray() | Sort-Object `
+                    @{ Expression = { if ($phaseRank.ContainsKey($_.Name)) { $phaseRank[$_.Name] } else { 5 } } }, `
                     @{ Expression = { if ($defaultRank.ContainsKey($_.Name)) { $defaultRank[$_.Name] } else { 99 } } }, `
                     @{ Expression = { $_.Name } })
             }
-            $ordered = @($firstSlot) + @($sortedRest)
             foreach ($o in $ordered) { [void]$finalShotOrder.Add($o.Name) }
             $newBody = ($ordered | ForEach-Object { $_.Line }) -join "`n"
             $normP = $normP.Substring(0, $arrMatch.Groups[2].Index) + $newBody + $normP.Substring($arrMatch.Groups[2].Index + $arrMatch.Groups[2].Length)
@@ -473,13 +469,15 @@ if ($changed.Count -gt 0 -and -not $NoCommit) {
     $prevEap = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
     try {
         foreach ($rel in $changed) { $null = & git -C $WorktreeDir add -- $rel 2>&1 }
-        $null = & git -C $WorktreeDir commit -m 'chore(godot-qa): EXP-047..070 QA tuning, bimodal fast-path & cluster-matched VFX filter' 2>&1
+        $null = & git -C $WorktreeDir commit -m 'chore(godot-qa): EXP-047..078 QA tuning, spatial phase order & teleport streaming flush' 2>&1
     } finally { $ErrorActionPreference = $prevEap }
 }
 
+$spatialTransitionOk = ($finalShotOrder.Count -ge 2 -and $finalShotOrder[0] -eq '03-commercial-carpark' -and $finalShotOrder[1] -eq '01-day-overview')
 [ordered]@{
     ok = $true; worktree = $WorktreeDir; patchedCount = $changed.Count; patchedFiles = @($changed.ToArray())
     orderSource = $orderSource; prevCritiquePath = $PrevCritiquePath; shotOrder = @($finalShotOrder.ToArray())
+    spatialTransitionOk = $spatialTransitionOk; shotTeleportDcIsolationPatched = [bool]$shotTeleportDcIsolationPatched
     fastClusterPatched = $fastClusterPatched; vfxClockStepPatched = $vfxClockStepPatched
     vfxBimodalGuardPatched = $vfxBimodalGuardPatched; vfxClusterMatchedPatched = $vfxClusterMatchedPatched
     shotTelemetryPatched = $shotTelemetryPatched; cutawayRestorePatched = $cutawayRestorePatched
