@@ -38,8 +38,9 @@ namespace Zombera.GodotSpike
 
         private Node3D _interiorsRoot;
         private MultiMesh _propMesh, _slabMesh, _socketRingMesh, _occupantMesh;
-        private bool _occupantIsRealGlb, _forceCutaway, _cutawaySuppressed;
+        private bool _occupantIsRealGlb, _forceCutaway, _cutawaySuppressed, _externalCutawayActive;
         private int _forcedMaxFloor, _hiddenBaselineIdx = -1, _lastSentCutIdx = -1, _lastSentCutFloor = int.MaxValue;
+        private ulong _lastExternalCutId;
         private float _activeFloorDeckRelY = FloorTopY;
         private float _kitMinX, _kitMaxX, _kitMinZ, _kitMaxZ;
         private bool _hasKitBounds;
@@ -90,20 +91,29 @@ namespace Zombera.GodotSpike
             var closestIdx = _forceCutaway
                 ? FindBuildingContainingFocus(focusXZ)
                 : (enterable != null ? enterable.PrimaryCutawayBuildingIndex : FindBuildingStrictlyContainingXZ(frame?.Player != null ? new Vector2(frame.Player.X, frame.Player.Z) : focusXZ));
+            var isExternal = false;
+            MeshInstance3D extCut = null;
+            if (closestIdx < 0 && !_forceCutaway && !_cutawaySuppressed
+                && (ActiveCutawayBuildingIndex < 0 || _externalCutawayActive)
+                && TryFindExternalCutawayBuilding(out var extIdx, out extCut))
+            { closestIdx = extIdx; isExternal = true; }
+
             var damaged = closestIdx >= 0 && _host?.DestructibleBuildings?.IsBuildingDamaged(closestIdx) == true;
             var pitchOk = _host?.CameraController == null || _host.CameraController.PitchDeg >= CutawayMinPitchDeg;
             var enterableActive = !_forceCutaway && enterable != null && closestIdx >= 0;
-            var wantCutaway = !damaged && closestIdx >= 0 && (_forceCutaway || (!_cutawaySuppressed && (enterableActive || (pitchOk && cameraDist < CutawayTriggerDistanceM))));
+            var wantCutaway = !damaged && closestIdx >= 0 && (_forceCutaway || isExternal || (!_cutawaySuppressed && (enterableActive || (pitchOk && cameraDist < CutawayTriggerDistanceM))));
             if (!wantCutaway) { if (_interiorsRoot != null) _interiorsRoot.Visible = false; ClearCutawayIfActive(); return; }
 
             if (_interiorsRoot != null) _interiorsRoot.Visible = true;
-            if (closestIdx != ActiveCutawayBuildingIndex)
+            var extCutId = isExternal && extCut != null ? extCut.GetInstanceId() : 0UL;
+            if (closestIdx != ActiveCutawayBuildingIndex || (isExternal && extCutId != _lastExternalCutId))
             {
                 ClearCutawayIfActive();
                 ActiveCutawayBuildingIndex = closestIdx;
-                SendWorldRoofCutaway(closestIdx, _forcedMaxFloor);
-                HideBaselineShellForCutaway(closestIdx);
-                RenderActiveBuildingCutaway(closestIdx);
+                _externalCutawayActive = isExternal;
+                _lastExternalCutId = extCutId;
+                if (!isExternal) { SendWorldRoofCutaway(closestIdx, _forcedMaxFloor); HideBaselineShellForCutaway(closestIdx); }
+                RenderActiveBuildingCutaway(closestIdx, extCut);
             }
             else if (_forceCutaway) SendWorldRoofCutaway(closestIdx, _forcedMaxFloor);
         }
@@ -148,7 +158,9 @@ namespace Zombera.GodotSpike
                 if (bIdx >= 0) { used.Add(bIdx); if (sampleIdx < 0) sampleIdx = bIdx; }
                 var meta = bIdx >= 0 && _scene?.Buildings != null ? _scene.Buildings[bIdx] : null;
                 var origin = meta != null ? BuildingOrigin(meta) : new Vector3(focus.X, SampleTerrain(focus.X, focus.Y), focus.Y);
-                var rects = BuildRoomRectsForBuilding(meta, bp.BuildingId, out var centerXZ, out var storeyH);
+                var mw = meta != null ? Math.Clamp(meta.Width, 4.5f, 24f) : 11f;
+                var md = meta != null ? Math.Clamp(meta.Depth, 4.5f, 24f) : 10f;
+                var rects = BuildRoomRectsForBuilding(meta, bp.BuildingId, mw, md, out var centerXZ, out var storeyH);
                 _loader.ResolveBuilding(bp, bIdx, origin, meta?.YawRad ?? 0f, storeyH, rects, centerXZ, _catalogProps, _catalogSockets);
             }
 
@@ -160,9 +172,10 @@ namespace Zombera.GodotSpike
                 GD.Print($"[Interiors] Props={ResolvedPropCount} Sockets={ActiveSocketCount} CityFocus=({focus.X:F1},{focus.Y:F1}) SampleBuildingXZ=({b0.X:F1},{b0.Z:F1})");
             }
             LogCatalogRealPropStatus();
+            RunCutawayFurnishingSelfTest();
         }
 
-        private void RenderActiveBuildingCutaway(int buildingIdx)
+        private void RenderActiveBuildingCutaway(int buildingIdx, MeshInstance3D knownCutNode = null)
         {
             _activeProps.Clear(); _activeSockets.Clear();
             if (_loader == null || _scene?.Buildings == null || buildingIdx < 0 || buildingIdx >= _scene.Buildings.Count) return;
@@ -170,15 +183,11 @@ namespace Zombera.GodotSpike
             var b = _scene.Buildings[buildingIdx];
             if (!_loader.TryResolveBlueprint(b.Use ?? b.Kind.ToString(), out var bp)) return;
 
-            ResolvedKitBounds kb = default;
-            var useKit = !_forceCutaway && _host?.EnterableBuildings != null && _host.EnterableBuildings.TryGetResolvedBuildingBounds(buildingIdx, out kb);
-            float bx = useKit ? kb.Origin.X : b.X, bz = useKit ? kb.Origin.Z : b.Z, yaw = useKit ? kb.YawRad : b.YawRad;
-            float w = Math.Clamp(useKit ? kb.WidthM : b.Width, 4.5f, 24f), d = Math.Clamp(useKit ? kb.DepthM : b.Depth, 4.5f, 24f);
-            var groundY = SampleFootprintMaxTerrain(bx, bz, w * 0.5f, d * 0.5f);
-            var groundOrigin = new Vector3(bx, groundY, bz);
-            _activeFloorDeckRelY = ResolveActiveFloorDeckRelY(groundOrigin, yaw);
+            ResolveCutawayBuildingFrame(buildingIdx, b, knownCutNode, out var groundOrigin, out var yaw, out var w, out var d, out var cut);
+            _activeFloorDeckRelY = ResolveActiveFloorDeckRelY(groundOrigin, yaw, cut);
+            if (_hasKitBounds) { w = Math.Clamp(_kitMaxX - _kitMinX, 4.5f, 24f); d = Math.Clamp(_kitMaxZ - _kitMinZ, 4.5f, 24f); }
             var floorOrigin = groundOrigin + new Vector3(0f, MathF.Max(FloorTopY, _activeFloorDeckRelY - 0.12f), 0f);
-            var rects = BuildRoomRectsForBuilding(b, bp.BuildingId, out var centerXZ, out var storeyH);
+            var rects = BuildRoomRectsForBuilding(b, bp.BuildingId, w, d, out var centerXZ, out var storeyH);
             _loader.ResolveBuilding(bp, buildingIdx, floorOrigin, yaw, storeyH, rects, centerXZ, _activeProps, _activeSockets);
 
             BuildCutawayArchitecture(groundOrigin, yaw, w, d, rects, centerXZ, bp.BuildingId);
@@ -186,13 +195,13 @@ namespace Zombera.GodotSpike
             SyncCutawayLighting(groundOrigin, yaw, w, d);
         }
 
-        private float ResolveActiveFloorDeckRelY(Vector3 groundOrigin, float yawRad)
+        private float ResolveActiveFloorDeckRelY(Vector3 groundOrigin, float yawRad, MeshInstance3D knownCut = null)
         {
             _hasKitBounds = false;
             _kitFloorTris.Clear();
             if (_world == null || _world.LoadedKitCount <= 0) return FloorTopY;
-            var cut = FindCutawayMeshNode(_interiorsRoot?.GetParent());
-            if (cut == null || cut.Mesh == null) return FloorTopY + 0.135f;
+            var cut = knownCut ?? FindCutawayMeshNode(_interiorsRoot?.GetParent());
+            if (cut == null || cut.Mesh == null || cut.IsQueuedForDeletion()) return FloorTopY + 0.135f;
             return ScanKitCutawayFloorGeometry(cut, groundOrigin, yawRad);
         }
 
@@ -205,11 +214,24 @@ namespace Zombera.GodotSpike
         private static MeshInstance3D FindCutawayMeshNode(Node node)
         {
             if (node == null) return null;
-            if (node is MeshInstance3D mi && mi.Mesh != null && mi.Name.ToString().Equals("Cutaway", StringComparison.OrdinalIgnoreCase))
-                return mi;
-            for (var i = 0; i < node.GetChildCount(); i++) { var f = FindCutawayMeshNode(node.GetChild(i)); if (f != null) return f; }
+            var kitRoot = node.GetNodeOrNull<Node>("KitBuildings");
+            if (kitRoot != null)
+            {
+                for (var i = kitRoot.GetChildCount() - 1; i >= 0; i--)
+                    if (kitRoot.GetChild(i) is MeshInstance3D km && IsLiveCutawayMesh(km)) return km;
+            }
+            if (node is MeshInstance3D mi && IsLiveCutawayMesh(mi)) return mi;
+            for (var i = node.GetChildCount() - 1; i >= 0; i--)
+            {
+                var f = FindCutawayMeshNode(node.GetChild(i));
+                if (f != null) return f;
+            }
             return null;
         }
+
+        private static bool IsLiveCutawayMesh(MeshInstance3D mi) =>
+            mi != null && mi.Mesh != null && mi.Visible && !mi.IsQueuedForDeletion()
+            && mi.Name.ToString().StartsWith("Cutaway", StringComparison.OrdinalIgnoreCase);
 
         private float SampleFootprintMaxTerrain(float cx, float cz, float hw, float hd)
         {
@@ -347,21 +369,23 @@ namespace Zombera.GodotSpike
         }
 
         private IReadOnlyDictionary<string, InteriorRectXZ[]> BuildRoomRectsForBuilding(
-            WorldSimBuildingMeta b, string blueprintId, out Vector2 centerXZ, out float storeyH)
+            WorldSimBuildingMeta b, string blueprintId, float w, float d, out Vector2 centerXZ, out float storeyH)
         {
             _roomRectBuffer.Clear();
             storeyH = 3.0f;
-            var w = b != null ? Math.Clamp(b.Width, 4.5f, 24f) : 11f;
-            var d = b != null ? Math.Clamp(b.Depth, 4.5f, 24f) : 10f;
+            float kitCx = _hasKitBounds ? (_kitMinX + _kitMaxX) * 0.5f : 0f;
+            float kitCz = _hasKitBounds ? (_kitMinZ + _kitMaxZ) * 0.5f : 0f;
 
             var layout = b != null ? _layouts?.MatchForBuilding(b) : null;
             if (layout != null && layout.Levels.Count > 0)
             {
                 storeyH = MathF.Max(2.6f, layout.StoreyHeight);
-                var fitToFootprint = !_hasKitBounds && b != null;
-                float rawMinX = 0f, rawMinZ = 0f, sx = 1f, sz = 1f;
-                if (fitToFootprint) BuildingWallSegmentBuilder.FitLayoutRoomsToFootprint(layout, w, d, out rawMinX, out rawMinZ, out sx, out sz);
-                centerXZ = fitToFootprint ? new Vector2(w * 0.5f, d * 0.5f) : new Vector2(layout.CenterX, layout.CenterZ);
+                BuildingWallSegmentBuilder.FitLayoutRoomsToFootprint(layout, w, d, out var rawMinX, out var rawMinZ, out var sx, out var sz);
+                var rawMatchesKit = _hasKitBounds && sx >= 0.80f && sx <= 1.25f && sz >= 0.80f && sz <= 1.25f;
+                var fitToFootprint = !rawMatchesKit && b != null;
+                centerXZ = fitToFootprint
+                    ? new Vector2(w * 0.5f - kitCx, d * 0.5f + kitCz)
+                    : new Vector2(layout.CenterX, layout.CenterZ);
                 for (var li = 0; li < layout.Levels.Count; li++)
                     for (var ri = 0; ri < layout.Levels[li].Rooms.Count; ri++)
                     {
@@ -373,7 +397,7 @@ namespace Zombera.GodotSpike
                 if (_roomRectBuffer.Count > 0) return _roomRectBuffer;
             }
 
-            centerXZ = new Vector2(w * 0.5f, d * 0.5f);
+            centerXZ = new Vector2(w * 0.5f - kitCx, d * 0.5f + kitCz);
             BuildingWallSegmentBuilder.PopulateCanonicalRoomRects(blueprintId, w, d, _roomRectBuffer);
             return _roomRectBuffer;
         }
@@ -381,8 +405,9 @@ namespace Zombera.GodotSpike
         private void ClearCutawayIfActive()
         {
             if (ActiveCutawayBuildingIndex < 0) return;
-            SendWorldRoofCutaway(ActiveCutawayBuildingIndex, int.MaxValue);
+            if (!_externalCutawayActive) SendWorldRoofCutaway(ActiveCutawayBuildingIndex, int.MaxValue);
             _lastSentCutIdx = -1; _lastSentCutFloor = int.MaxValue;
+            _externalCutawayActive = false; _lastExternalCutId = 0;
             RestoreBaselineShellIfHidden(); ActiveCutawayBuildingIndex = -1;
             if (_propMesh != null) _propMesh.VisibleInstanceCount = 0;
             ClearRealPropsVisible();
@@ -429,45 +454,6 @@ namespace Zombera.GodotSpike
             if (walls != null && _hiddenBaselineIdx < walls.InstanceCount) walls.SetInstanceTransform(_hiddenBaselineIdx, _savedWallXform);
             if (roofs != null && _hiddenBaselineIdx < roofs.InstanceCount) roofs.SetInstanceTransform(_hiddenBaselineIdx, _savedRoofXform);
             _hiddenBaselineIdx = -1;
-        }
-
-        private int FindBuildingStrictlyContainingXZ(Vector2 pXZ)
-        {
-            var buildings = _scene.Buildings;
-            for (var i = 0; i < buildings.Count; i++)
-                if (BuildingWallSegmentBuilder.ContainsBuildingXZ(buildings[i], pXZ, -0.05f)) return i;
-            return -1;
-        }
-
-        private int FindBuildingContainingFocus(Vector2 focusXZ)
-        {
-            var bestIdx = -1; var bestDistSq = float.MaxValue;
-            var buildings = _scene.Buildings;
-            for (var i = 0; i < buildings.Count; i++)
-            {
-                var b = buildings[i];
-                var dSq = (b.X - focusXZ.X) * (b.X - focusXZ.X) + (b.Z - focusXZ.Y) * (b.Z - focusXZ.Y);
-                var triggerR = Math.Clamp(MathF.Min(b.Width, b.Depth) * 0.55f, 4.5f, 7.5f);
-                if (dSq <= triggerR * triggerR && dSq < bestDistSq) { bestDistSq = dSq; bestIdx = i; }
-            }
-            return bestIdx;
-        }
-
-        private int PickBestBuildingForArchetype(string archetype, Vector2 focus, HashSet<int> used)
-        {
-            if (_scene?.Buildings == null || _scene.Buildings.Count == 0) return -1;
-            var wantCommercial = archetype == "corner-shop" || archetype == "clinic";
-            var bestIdx = -1; var bestScore = float.MaxValue;
-            for (var i = 0; i < _scene.Buildings.Count; i++)
-            {
-                if (used.Contains(i)) continue;
-                var b = _scene.Buildings[i];
-                var dist = MathF.Sqrt((b.X - focus.X) * (b.X - focus.X) + (b.Z - focus.Y) * (b.Z - focus.Y));
-                var isComm = (b.Use ?? "").Contains("Commercial", StringComparison.OrdinalIgnoreCase);
-                var score = dist + ((isComm == wantCommercial) ? 0f : 40f);
-                if (score < bestScore) { bestScore = score; bestIdx = i; }
-            }
-            return bestIdx;
         }
 
         private Vector2 ComputeSceneFocus() => _world != null && _scene != null ? _world.ComputeCityFocus(_scene) : Vector2.Zero;

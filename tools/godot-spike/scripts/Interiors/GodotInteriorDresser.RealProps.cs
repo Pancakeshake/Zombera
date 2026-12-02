@@ -18,7 +18,7 @@ namespace Zombera.GodotSpike
         private readonly HashSet<ulong> _contrastTunedPropBatches = new();
         private readonly List<(Vector2 A, Vector2 B, Vector2 C, float Y, float Area)> _kitFloorRawTris = new(256);
         private readonly List<(Vector2 A, Vector2 B, Vector2 C)> _kitFloorTris = new(256);
-        private const float KitPropWallInsetM = 0.55f;
+        private const float KitPropWallInsetM = 0.28f;
         private static readonly Color RetailFrameSlate = new(0.29f, 0.314f, 0.345f); // #4A5058 mid-dark slate metal
         private static readonly Color RetailWarmTimber = new(0.46f, 0.33f, 0.21f);
         private static readonly Color RetailTexturedFrameTint = new(0.42f, 0.45f, 0.49f);
@@ -52,6 +52,8 @@ namespace Zombera.GodotSpike
         private float ScanKitCutawayFloorGeometry(MeshInstance3D cut, Vector3 groundOrigin, float yawRad)
         {
             _kitFloorRawTris.Clear();
+            float cdx = cut.GlobalPosition.X - groundOrigin.X, cdz = cut.GlobalPosition.Z - groundOrigin.Z;
+            if (cdx * cdx + cdz * cdz > 144f) return FloorTopY + 0.135f;
             var cutBaseY = cut.GlobalPosition.Y;
             var minY = cutBaseY - 0.10f; var maxY = cutBaseY + 0.65f;
             var bestFloorY = cutBaseY + 0.10f; var foundFloor = false;
@@ -103,17 +105,18 @@ namespace Zombera.GodotSpike
                 ExpandLocalXZ(new Vector3(tri.B.X, 0f, tri.B.Y), ref kMinX, ref kMaxX, ref kMinZ, ref kMaxZ);
                 ExpandLocalXZ(new Vector3(tri.C.X, 0f, tri.C.Y), ref kMinX, ref kMaxX, ref kMinZ, ref kMaxZ);
             }
-            if (foundFloor && kMaxX - kMinX >= 4f && kMaxZ - kMinZ >= 4f)
+            if (foundFloor && kMaxX - kMinX >= 3.5f && kMaxZ - kMinZ >= 3.5f
+                && kMinX < 2.5f && kMaxX > -2.5f && kMinZ < 2.5f && kMaxZ > -2.5f)
             { _kitMinX = kMinX; _kitMaxX = kMaxX; _kitMinZ = kMinZ; _kitMaxZ = kMaxZ; _hasKitBounds = true; }
+            else _kitFloorTris.Clear();
             return bestFloorY - groundOrigin.Y;
         }
 
         private void GetInteriorPropBounds(float maxX, float maxZ, float wallInsetM, out float minX, out float maxXb, out float minZ, out float maxZb)
         {
-            minX = _hasKitBounds ? MathF.Max(-maxX, _kitMinX + wallInsetM) : -maxX;
-            maxXb = _hasKitBounds ? MathF.Min(maxX, _kitMaxX - wallInsetM) : maxX;
-            minZ = _hasKitBounds ? MathF.Max(-maxZ, _kitMinZ + wallInsetM) : -maxZ;
-            maxZb = _hasKitBounds ? MathF.Min(maxZ, _kitMaxZ - wallInsetM) : maxZ;
+            if (_hasKitBounds && _kitMaxX - _kitMinX > wallInsetM * 2.5f && _kitMaxZ - _kitMinZ > wallInsetM * 2.5f)
+            { minX = _kitMinX + wallInsetM; maxXb = _kitMaxX - wallInsetM; minZ = _kitMinZ + wallInsetM; maxZb = _kitMaxZ - wallInsetM; return; }
+            minX = -maxX; maxXb = maxX; minZ = -maxZ; maxZb = maxZ;
         }
 
         private static void ComputeRotatedHalfExtents(Basis localBasis, Vector3 size, out float extX, out float extZ)
@@ -141,10 +144,10 @@ namespace Zombera.GodotSpike
             var dist = MathF.Sqrt(dx * dx + dz * dz);
             if (dist < 0.05f) return false;
             var nx = dx / dist; var nz = dz / dist;
-            for (var step = 1; step <= 6; step++)
+            for (var step = 1; step <= 8; step++)
             {
-                var cx = Math.Clamp(x + nx * (step * 0.28f), loX, hiX);
-                var cz = Math.Clamp(z + nz * (step * 0.28f), loZ, hiZ);
+                var cx = Math.Clamp(x + nx * (step * 0.24f), loX, hiX);
+                var cz = Math.Clamp(z + nz * (step * 0.24f), loZ, hiZ);
                 if (!IsFootprintInsideKitFloor(cx, cz, extX, extZ)) continue;
                 x = cx; z = cz;
                 return true;
@@ -154,7 +157,7 @@ namespace Zombera.GodotSpike
 
         private bool IsFootprintInsideKitFloor(float cx, float cz, float extX, float extZ)
         {
-            var px = extX + 0.08f; var pz = extZ + 0.08f;
+            var px = extX + 0.03f; var pz = extZ + 0.03f;
             return IsPointInKitFloor(cx, cz)
                 && IsPointInKitFloor(cx - px, cz - pz) && IsPointInKitFloor(cx + px, cz - pz)
                 && IsPointInKitFloor(cx - px, cz + pz) && IsPointInKitFloor(cx + px, cz + pz);
@@ -235,7 +238,7 @@ namespace Zombera.GodotSpike
                     : invRot * p.WorldBasis;
                 ComputeRotatedHalfExtents(localBasis, targetSize, out var extX, out var extZ);
                 var lx = local.X; var lz = local.Z;
-                if (!TryFitPropInsideFloor(ref lx, ref lz, extX, extZ, midX, midZ, bMinX, bMaxX, bMinZ, bMaxZ, 0.32f)) continue;
+                if (!TryFitPropInsideFloor(ref lx, ref lz, extX, extZ, midX, midZ, bMinX, bMaxX, bMinZ, bMaxZ, 0.75f)) continue;
 
                 var relAboveFloor = MathF.Max(0f, p.LocalPosition.Y - 0.12f);
                 if (relAboveFloor < 0.35f && OverlapsAnyOccupied(lx, lz, extX, extZ, 0.14f)) continue;
@@ -260,11 +263,17 @@ namespace Zombera.GodotSpike
                 }
 
                 EmitDetailedCanonicalProp(ref pCount, p, worldPos, clampedLocal, isShop);
+                RecordPlacedFootprint(lx, lz);
                 if (relAboveFloor < 0.35f) RecordOccupiedBox(lx, lz, extX, extZ);
                 _fallbackBoxProps++;
             }
 
             EmitSupplementalRoomFurnishing(ref pCount, bRot, groundOrigin, w, d, maxX, maxZ, rects, centerXZ, archetype);
+            if (_placedFootprintCount == 0 && _kitFloorTris.Count > 0)
+            {
+                _kitFloorTris.Clear();
+                EmitSupplementalRoomFurnishing(ref pCount, bRot, groundOrigin, w, d, maxX, maxZ, rects, centerXZ, archetype);
+            }
             EmitCutawayInteriorDoors(ref pCount, invRot, bRot, groundOrigin, w, d, rects, centerXZ);
             _propLibrary.FlushBatches(out var totalReal, out var glbTypes);
             EnsureRetailDisplayFixtureContrast();
@@ -350,13 +359,13 @@ namespace Zombera.GodotSpike
             var totalYawRad = Mathf.DegToRad(localYawDeg + yawOff);
             ComputeRotatedHalfExtents(Basis.FromEuler(new Vector3(0f, totalYawRad, 0f)), tgt, out var extX, out var extZ);
             GetInteriorPropBounds(maxX, maxZ, KitPropWallInsetM, out var bMinX, out var bMaxX, out var bMinZ, out var bMaxZ);
-            var rMinX = MathF.Max(rCx - rw * 0.5f + 0.30f, bMinX);
-            var rMaxX = MathF.Min(rCx + rw * 0.5f - 0.30f, bMaxX);
-            var rMinZ = MathF.Max(rCz - rd * 0.5f + 0.30f, bMinZ);
-            var rMaxZ = MathF.Min(rCz + rd * 0.5f - 0.30f, bMaxZ);
+            var rMinX = MathF.Max(rCx - rw * 0.5f + 0.18f, bMinX);
+            var rMaxX = MathF.Min(rCx + rw * 0.5f - 0.18f, bMaxX);
+            var rMinZ = MathF.Max(rCz - rd * 0.5f + 0.18f, bMinZ);
+            var rMaxZ = MathF.Min(rCz + rd * 0.5f - 0.18f, bMaxZ);
             var x = lx; var z = lz;
-            if (!TryFitPropInsideFloor(ref x, ref z, extX, extZ, rCx, rCz, rMinX, rMaxX, rMinZ, rMaxZ, 0.22f)) return false;
-            if (baseY < 0.30f && OverlapsAnyOccupied(x, z, extX, extZ, 0.25f)) return false;
+            if (!TryFitPropInsideFloor(ref x, ref z, extX, extZ, rCx, rCz, rMinX, rMaxX, rMinZ, rMaxZ, 0.55f)) return false;
+            if (baseY < 0.30f && OverlapsAnyOccupied(x, z, extX, extZ, 0.16f)) return false;
 
             var worldPos = origin + bRot * new Vector3(x, GetPropFloorBaseY() + baseY, z);
             var basis = MathF.Abs(localYawDeg) > 0.01f
