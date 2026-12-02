@@ -85,6 +85,16 @@ namespace Zombera.GodotSpike
             LoadSelectedMemberIntoUi(_previewLoaded);
         }
 
+        public float PreviewYawDeg => Mathf.RadToDeg(_orbitYaw);
+
+        public void SetPreviewYawDeg(float deg)
+        {
+            _orbitYaw = Mathf.DegToRad(deg);
+            if (_turntablePivot != null) _turntablePivot.Rotation = new Vector3(0f, _orbitYaw, 0f);
+        }
+
+        public void RotatePreviewByDeg(float deltaDeg) => SetPreviewYawDeg(PreviewYawDeg + deltaDeg);
+
         public void TickTurntable(float dt)
         {
             if (_turntablePivot == null || dt <= 0f) return;
@@ -210,14 +220,15 @@ namespace Zombera.GodotSpike
             var root = new Node3D { Name = "CreatorStudioRoot" }; vp.AddChild(root);
             root.AddChild(new WorldEnvironment { Environment = new Godot.Environment
             {
-                BackgroundMode = Godot.Environment.BGMode.Color, BackgroundColor = new Color(0.045f, 0.045f, 0.058f),
-                AmbientLightSource = Godot.Environment.AmbientSource.Color, AmbientLightColor = new Color(0.32f, 0.34f, 0.40f),
-                AmbientLightEnergy = 0.72f, TonemapMode = Godot.Environment.ToneMapper.Aces
+                BackgroundMode = Godot.Environment.BGMode.Color, BackgroundColor = new Color(0.048f, 0.050f, 0.064f),
+                AmbientLightSource = Godot.Environment.AmbientSource.Color, AmbientLightColor = new Color(0.46f, 0.48f, 0.54f),
+                AmbientLightEnergy = 0.70f, TonemapMode = Godot.Environment.ToneMapper.Aces
             }});
-            root.AddChild(new DirectionalLight3D { LightColor = new Color(1f, 0.95f, 0.88f), LightEnergy = 1.6f, ShadowEnabled = false,
-                Transform = new Transform3D(Basis.LookingAt((new Vector3(0f, 1f, 0f) - new Vector3(2.4f, 3.2f, 2.8f)).Normalized(), Vector3.Up), Vector3.Zero) });
+            // 3-point portrait studio rig aimed at the +Z face side: warm front-right key + cool front-left fill + crimson rim.
+            AddStudioDirLight(root, "StudioKeyLight", new Color(1f, 0.95f, 0.88f), 1.65f, new Vector3(1.55f, 2.15f, 3.10f), new Vector3(0f, 1.35f, 0f));
+            AddStudioDirLight(root, "StudioFillLight", new Color(0.76f, 0.84f, 0.98f), 0.75f, new Vector3(-2.20f, 1.70f, 2.60f), new Vector3(0f, 1.35f, 0f));
             var rimPos = new Vector3(-2.1f, 2.2f, -2.2f);
-            root.AddChild(new SpotLight3D { LightColor = new Color(0.95f, 0.34f, 0.38f), LightEnergy = 4.2f, SpotRange = 10f, SpotAngle = 42f,
+            root.AddChild(new SpotLight3D { Name = "StudioRimLight", LightColor = new Color(0.95f, 0.34f, 0.38f), LightEnergy = 2.6f, SpotRange = 10f, SpotAngle = 42f,
                 Transform = new Transform3D(Basis.LookingAt((new Vector3(0f, 1.15f, 0f) - rimPos).Normalized(), Vector3.Up), rimPos) });
             root.AddChild(new MeshInstance3D { Name = "StudioPedestal", Position = new Vector3(0f, 0.01f, 0f),
                 Mesh = new CylinderMesh { TopRadius = 0.78f, BottomRadius = 0.86f, Height = 0.14f, RadialSegments = 40 },
@@ -226,6 +237,10 @@ namespace Zombera.GodotSpike
             root.AddChild(new Camera3D { Fov = 34f, Current = true, Transform = new Transform3D(Basis.LookingAt((new Vector3(0f, 0.96f, 0f) - camEye).Normalized(), Vector3.Up), camEye) });
             _turntablePivot = new Node3D { Name = "SurvivorTurntable" }; root.AddChild(_turntablePivot);
         }
+
+        private static void AddStudioDirLight(Node3D root, string name, Color color, float energy, Vector3 fromPos, Vector3 lookTarget) =>
+            root.AddChild(new DirectionalLight3D { Name = name, LightColor = color, LightEnergy = energy, ShadowEnabled = false,
+                Transform = new Transform3D(Basis.LookingAt((lookTarget - fromPos).Normalized(), Vector3.Up), Vector3.Zero) });
 
         private Control BuildViewHintRow()
         {
@@ -340,7 +355,7 @@ namespace Zombera.GodotSpike
                 {
                     _garments.AttachOutfit(skel, isFemale, PreviewOutfit, attached);
                     GodotCharacterHairBuilder.EnsureUndershirtAttached(skel, _garments, isFemale, attached);
-                    var hairTint = HairColors[CurrentDraft.HairTintIdx % HairColors.Length];
+                    var hairTint = ResolveDraftHairTint(CurrentDraft);
                     GodotCharacterHairBuilder.AttachHairToSkeleton(skel, isFemale, hairTint, out var hairMat);
                     if (hairMat != null) _hairMats.Add(hairMat);
                 }
@@ -359,10 +374,17 @@ namespace Zombera.GodotSpike
             _previewActor.Position = new Vector3(0f, 0.08f, 0f); _turntablePivot.AddChild(_previewActor);
         }
 
+        private static Color ResolveDraftHairTint(GodotSurvivorDraft d)
+        {
+            var fallback = HairColors[Math.Abs(d.HairTintIdx) % HairColors.Length];
+            return !string.IsNullOrEmpty(d.HairColorHex)
+                ? GodotCharacterCreatorBridge.ParseHexOrDefault(d.HairColorHex, fallback) : fallback;
+        }
+
         private void ApplySkinTone()
         {
             if (_previewActor == null) return;
-            ApplySkinToneToBodyMeshes(_previewActor, SkinColors[CurrentDraft.SkinTintIdx % SkinColors.Length]);
+            ApplySkinToneToBodyMeshes(_previewActor, SkinColors[Math.Abs(CurrentDraft.SkinTintIdx) % SkinColors.Length]);
         }
 
         private static void ApplySkinToneToBodyMeshes(Node actor, Color skin)
@@ -388,25 +410,21 @@ namespace Zombera.GodotSpike
         private void ApplyAppearanceToPreview()
         {
             var d = CurrentDraft;
-            _jacketCycleBtn.Text = $"JACKET: {JacketNames[d.JacketIdx % JacketNames.Length]}";
-            _pantsCycleBtn.Text = $"PANTS: {PantsNames[d.PantsIdx % PantsNames.Length]}";
+            _jacketCycleBtn.Text = $"JACKET: {JacketNames[Math.Abs(d.JacketIdx) % JacketNames.Length]}";
+            _pantsCycleBtn.Text = $"PANTS: {PantsNames[Math.Abs(d.PantsIdx) % PantsNames.Length]}";
             if (_previewActor == null) return;
             var hScale = 0.90f + d.BodyDna[0] * 0.22f;
             var wScale = 0.86f + (d.BodyDna[1] * 0.6f + d.BodyDna[2] * 0.4f) * 0.28f;
             _previewActor.Scale = new Vector3(wScale, hScale, wScale);
             _previewActor.Rotation = new Vector3((d.BodyDna[8] - 0.5f) * 0.14f, 0f, 0f);
+            var jacketBase = JacketColors[Math.Abs(d.JacketIdx) % JacketColors.Length];
             var jacketTint = !string.IsNullOrEmpty(d.JacketColorHex)
-                ? GodotCharacterCreatorBridge.ParseHexOrDefault(d.JacketColorHex, JacketColors[d.JacketIdx % JacketColors.Length])
-                : Colors.White.Lerp(JacketColors[d.JacketIdx % JacketColors.Length], 0.42f);
+                ? GodotCharacterCreatorBridge.ParseHexOrDefault(d.JacketColorHex, jacketBase)
+                : Colors.White.Lerp(jacketBase, 0.42f);
             for (var i = 0; i < _previewMats.Count; i++) _previewMats[i].AlbedoColor = jacketTint;
-            var hairTint = !string.IsNullOrEmpty(d.HairColorHex)
-                ? GodotCharacterCreatorBridge.ParseHexOrDefault(d.HairColorHex, HairColors[d.HairTintIdx % HairColors.Length])
-                : HairColors[d.HairTintIdx % HairColors.Length];
+            var hairTint = ResolveDraftHairTint(d);
             for (var i = 0; i < _hairMats.Count; i++)
-            {
-                _hairMats[i].SetShaderParameter("hair_color", hairTint);
-                _hairMats[i].SetShaderParameter("tip_color", hairTint.Lerp(Colors.White, 0.18f));
-            }
+                GodotCharacterHairBuilder.ApplyHairMaterialTint(_hairMats[i], hairTint);
         }
 
         private void RandomizeCurrentSurvivor()

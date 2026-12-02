@@ -122,7 +122,8 @@ namespace Zombera.GodotSpike
                     mi.SetSurfaceOverrideMaterial(s, new StandardMaterial3D { AlbedoColor = skin, Roughness = 0.72f });
                     continue;
                 }
-                if ((mi.GetActiveMaterial(s) as BaseMaterial3D)?.AlbedoTexture is Texture2D tex)
+                var baseMat = (mi.GetActiveMaterial(s) as BaseMaterial3D) ?? (mi.Mesh.SurfaceGetMaterial(s) as BaseMaterial3D);
+                if (baseMat?.AlbedoTexture is Texture2D tex)
                 {
                     sm.SetShaderParameter("albedo_tex", tex);
                     sm.SetShaderParameter("has_albedo_tex", true);
@@ -135,7 +136,34 @@ namespace Zombera.GodotSpike
             }
         }
 
-        public static ShaderMaterial TryMakeHairMaterial(Color hair) { if (!ResourceLoader.Exists("res://shaders/character_hair_aaa.gdshader")) return null; var sh = GD.Load<Shader>("res://shaders/character_hair_aaa.gdshader"); if (sh == null) return null; var m = new ShaderMaterial { Shader = sh }; m.SetShaderParameter("hair_color", hair); m.SetShaderParameter("tip_color", hair.Lerp(Colors.White, 0.18f)); return m; }
+        public static void ApplyHairMaterialTint(ShaderMaterial mat, Color hair)
+        {
+            if (mat == null) return;
+            var warmTip = new Color(
+                MathF.Min(hair.R + 0.14f, 0.85f),
+                MathF.Min(hair.G + 0.10f, 0.78f),
+                MathF.Min(hair.B + 0.06f, 0.68f),
+                1f);
+            // Subdued warm satin specular sheen (never blinding white chrome helmet glare).
+            var spec = new Color(
+                Math.Clamp(hair.R * 0.35f + 0.12f, 0f, 0.38f),
+                Math.Clamp(hair.G * 0.35f + 0.10f, 0f, 0.38f),
+                Math.Clamp(hair.B * 0.35f + 0.08f, 0f, 0.38f),
+                1f);
+            mat.SetShaderParameter("hair_color", hair);
+            mat.SetShaderParameter("tip_color", hair.Lerp(warmTip, 0.35f));
+            mat.SetShaderParameter("spec_color", spec);
+        }
+
+        public static ShaderMaterial TryMakeHairMaterial(Color hair)
+        {
+            if (!ResourceLoader.Exists("res://shaders/character_hair_aaa.gdshader")) return null;
+            var sh = GD.Load<Shader>("res://shaders/character_hair_aaa.gdshader");
+            if (sh == null) return null;
+            var m = new ShaderMaterial { Shader = sh };
+            ApplyHairMaterialTint(m, hair);
+            return m;
+        }
 
         public static MeshInstance3D AttachHairToSkeleton(
             Skeleton3D skeleton,
