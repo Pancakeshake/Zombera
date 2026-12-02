@@ -1,0 +1,41 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["overallScore", "readyForGate", "summary", "shotScores", "defects"],
+  "properties": {
+    "overallScore": { "type": "integer", "minimum": 0, "maximum": 100 },
+    "readyForGate": { "type": "boolean" },
+    "summary": { "type": "string" },
+    "shotScores": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["image", "score", "verdict"],
+        "properties": {
+          "image": { "type": "string" },
+          "score": { "type": "integer", "minimum": 0, "maximum": 100 },
+          "verdict": { "type": "string" }
+        }
+      }
+    },
+    "defects": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "image", "severity", "lane", "bboxNorm1000", "title", "detail", "suggestedFix"],
+        "properties": {
+          "id": { "type": "integer", "minimum": 1 },
+          "image": { "type": "string" },
+          "severity": { "type": "string", "enum": ["critical", "major", "minor"] },
+          "lane": { "type": "string", "enum": ["a-terrain-water", "a-buildings-streetscape", "a-lighting-atmosphere", "a-rendering-perf", "b-actors-combat", "b-interiors", "b-ui"] },
+          "bboxNorm1000": { "type": "array", "items": { "type": "integer", "minimum": 0, "maximum": 1000 }, "minItems": 4, "maxItems": 4 },
+          "title": { "type": "string" },
+          "detail": { "type": "string" },
+          "suggestedFix": { "type": "string" }
+        }
+      }
+    }
+  }
+}
