@@ -42,13 +42,8 @@ namespace Zombera.GodotSpike
         private Label _roleBadge;
         private HBoxContainer _rosterRow;
         private Node3D _turntablePivot, _previewActor;
-
+        private Skeleton3D _previewSkeleton;
         private readonly GodotGarmentLibrary _garments = new();
-        private static readonly string[] PreviewOutfit =
-        {
-            "G_Chest_Brown_Leather_Jacket", "G_Legs_Camo_Pants",
-            "G_Feet_Black_Canvas_Shoes", "G_Hands_Black_Tactical_Gloves", "G_Cape_Backpack"
-        };
 
         public void Initialize(string repoRoot, ZomberaAssetPaths paths, GodotNewWorldConfig config)
         {
@@ -152,16 +147,16 @@ namespace Zombera.GodotSpike
             gRow.AddChild(_maleBtn); gRow.AddChild(_femaleBtn); col.AddChild(gRow);
 
             _jacketCycleBtn = GodotCrimsonTheme.MakeCompactButton("JACKET: Field Parka", false, 11, 27);
-            _jacketCycleBtn.Pressed += () => { CurrentDraft.JacketIdx = (CurrentDraft.JacketIdx + 1) % JacketNames.Length; ApplyAppearanceToPreview(); };
+            _jacketCycleBtn.Pressed += () => { CurrentDraft.JacketIdx = (CurrentDraft.JacketIdx + 1) % JacketNames.Length; RebuildPreviewGarments(); ApplyAppearanceToPreview(); };
             _pantsCycleBtn = GodotCrimsonTheme.MakeCompactButton("PANTS: Cargo BDU", false, 11, 27);
-            _pantsCycleBtn.Pressed += () => { CurrentDraft.PantsIdx = (CurrentDraft.PantsIdx + 1) % PantsNames.Length; ApplyAppearanceToPreview(); };
+            _pantsCycleBtn.Pressed += () => { CurrentDraft.PantsIdx = (CurrentDraft.PantsIdx + 1) % PantsNames.Length; RebuildPreviewGarments(); ApplyAppearanceToPreview(); };
             col.AddChild(_jacketCycleBtn); col.AddChild(_pantsCycleBtn);
 
             col.AddChild(BuildColorWheelSection("HAIR COLOR", HairColors,
                 i => { CurrentDraft.HairTintIdx = i; CurrentDraft.HairColorHex = ""; ApplyAppearanceToPreview(); },
                 c => { CurrentDraft.HairColorHex = "#" + c.ToHtml(false); ApplyAppearanceToPreview(); }));
             col.AddChild(BuildColorWheelSection("JACKET COLOR", JacketColors,
-                i => { CurrentDraft.JacketIdx = i; CurrentDraft.JacketColorHex = ""; ApplyAppearanceToPreview(); },
+                i => { CurrentDraft.JacketIdx = i; CurrentDraft.JacketColorHex = ""; RebuildPreviewGarments(); ApplyAppearanceToPreview(); },
                 c => { CurrentDraft.JacketColorHex = "#" + c.ToHtml(false); ApplyAppearanceToPreview(); }));
             col.AddChild(GodotCrimsonTheme.MakeLabel("SKIN TONE", 10, GodotCrimsonTheme.Muted));
             col.AddChild(BuildSwatchRow(SkinColors, i => { CurrentDraft.SkinTintIdx = i; ApplySkinTone(); }));
@@ -338,31 +333,20 @@ namespace Zombera.GodotSpike
             _suppressSignals = false;
             if (!_previewLoaded) return;
             if (forceReloadModel || _previewActor == null || _loadedIsFemale != d.IsFemale) ReloadPreviewModel(d.IsFemale);
+            else RebuildPreviewGarments();
             ApplyAppearanceToPreview();
         }
 
         private void ReloadPreviewModel(bool isFemale)
         {
-            _loadedIsFemale = isFemale; _previewMats.Clear(); _hairMats.Clear(); ClearChildren(_turntablePivot);
+            _loadedIsFemale = isFemale; _previewMats.Clear(); _hairMats.Clear(); _previewSkeleton = null; ClearChildren(_turntablePivot);
             var glbPath = isFemale ? _paths?.FemaleGlbPath : _paths?.PlayerGlbPath;
             _previewActor = GodotGlbMeshExtractor.LoadScene(glbPath);
             if (_previewActor != null)
             {
                 PlayIdleIfAvailable(_previewActor);
-                var skel = GodotGlbMeshExtractor.FindFirst<Skeleton3D>(_previewActor);
-                var attached = new List<MeshInstance3D>(8);
-                if (skel != null)
-                {
-                    _garments.AttachOutfit(skel, isFemale, PreviewOutfit, attached);
-                    GodotCharacterHairBuilder.EnsureUndershirtAttached(skel, _garments, isFemale, attached);
-                    var hairTint = ResolveDraftHairTint(CurrentDraft);
-                    GodotCharacterHairBuilder.AttachHairToSkeleton(skel, isFemale, hairTint, out var hairMat);
-                    if (hairMat != null) _hairMats.Add(hairMat);
-                }
-                ApplySkinTone();
-                for (var i = 0; i < attached.Count; i++)
-                    if (!GodotCharacterHairBuilder.IsUndershirtMesh(attached[i]))
-                        CollectPreviewMaterials(attached[i]);
+                _previewSkeleton = GodotGlbMeshExtractor.FindFirst<Skeleton3D>(_previewActor);
+                RebuildPreviewGarments();
             }
             else
             {
@@ -372,6 +356,25 @@ namespace Zombera.GodotSpike
                 fallback.MaterialOverride = mat; _previewMats.Add(mat); _previewActor = fallback;
             }
             _previewActor.Position = new Vector3(0f, 0.08f, 0f); _turntablePivot.AddChild(_previewActor);
+        }
+
+        private void RebuildPreviewGarments()
+        {
+            if (_previewActor == null || _previewSkeleton == null) return;
+            var d = CurrentDraft;
+            _previewMats.Clear(); _hairMats.Clear();
+            GodotCharacterRigPool.StripAllGarmentNodes(_previewActor, includeHairAttachments: true);
+            var attached = new List<MeshInstance3D>(8);
+            var outfit = GodotCharacterCreatorBridge.BuildDraftOutfitMeshes(d);
+            _garments.AttachOutfit(_previewSkeleton, d.IsFemale, outfit, attached);
+            GodotCharacterHairBuilder.EnsureUndershirtAttached(_previewSkeleton, _garments, d.IsFemale, attached);
+            GodotCharacterHairBuilder.AttachHairToSkeleton(_previewSkeleton, d.IsFemale, ResolveDraftHairTint(d), out var hairMat);
+            if (hairMat != null) _hairMats.Add(hairMat);
+            ApplySkinTone();
+            for (var i = 0; i < attached.Count; i++)
+                if (!GodotCharacterHairBuilder.IsUndershirtMesh(attached[i])
+                    && attached[i].Name.ToString().StartsWith("G_Chest", StringComparison.OrdinalIgnoreCase))
+                    CollectPreviewMaterials(attached[i]);
         }
 
         private static Color ResolveDraftHairTint(GodotSurvivorDraft d)
@@ -384,19 +387,8 @@ namespace Zombera.GodotSpike
         private void ApplySkinTone()
         {
             if (_previewActor == null) return;
-            ApplySkinToneToBodyMeshes(_previewActor, SkinColors[Math.Abs(CurrentDraft.SkinTintIdx) % SkinColors.Length]);
-        }
-
-        private static void ApplySkinToneToBodyMeshes(Node actor, Color skin)
-        {
-            ApplyBodySkinRecursive(actor, skin, GodotCharacterHairBuilder.ComputeBodyHideMask(actor));
-        }
-
-        private static void ApplyBodySkinRecursive(Node node, Color skin, int hideMask)
-        {
-            if (node is MeshInstance3D mi && mi.Mesh != null && !mi.Name.ToString().StartsWith("G_", StringComparison.OrdinalIgnoreCase))
-                GodotCharacterHairBuilder.ApplyBodySkin(mi, skin, hideMask);
-            for (var i = 0; i < node.GetChildCount(); i++) ApplyBodySkinRecursive(node.GetChild(i), skin, hideMask);
+            var d = CurrentDraft;
+            GodotCharacterRigPool.ApplyUmaBodySkinAndHide(_previewActor, SkinColors[Math.Abs(d.SkinTintIdx) % SkinColors.Length], d.IsFemale);
         }
 
         private void CollectPreviewMaterials(Node node)

@@ -18,13 +18,28 @@ namespace Zombera.GodotSpike
         public string SkinTintHex { get; set; } = "#e0b594";
         public string HairTintHex { get; set; } = "#1f1a17";
         public string ClothingTintHex { get; set; } = "#3d4d40";
+        public string ChestMeshOverride { get; set; } = "";
+        public string PantsMeshOverride { get; set; } = "";
+        public string ShoesMeshOverride { get; set; } = "";
+        public string GlovesMeshOverride { get; set; } = "";
+        public string HatMeshOverride { get; set; } = "";
         public float[] BodyDna { get; set; } = { 0.50f, 0.52f, 0.54f, 0.50f, 0.50f, 0.50f, 0.48f, 0.50f, 0.55f };
     }
 
     public static class GodotCharacterCreatorBridge
     {
+        public const string DefaultShoesMesh = "G_Feet_Black_Canvas_Shoes";
+        public const string DefaultGlovesMesh = "G_Hands_Black_Tactical_Gloves";
+        public const string DefaultBackpackMesh = "G_Cape_Backpack";
+
         private static readonly string[] OutfitPresets =
             { "Field Parka", "Tactical Vest", "Flannel Overcoat", "Biker Leather" };
+
+        public static readonly string[] JacketPresetMeshes =
+            { "G_Chest_Brown_Leather_Jacket", "G_Chest_Swat_Armour", "G_Chest_Plaid_Jacket", "G_Chest_Denim_Jacket" };
+
+        public static readonly string[] PantsPresetMeshes =
+            { "G_Legs_Camo_Pants", "G_Legs_Police_Pants", "G_Legs_Swat_Pants" };
 
         private static readonly string[] ClothingPaletteHex =
             { "#3d4d40", "#333842", "#752e2e", "#524233" };
@@ -35,11 +50,41 @@ namespace Zombera.GodotSpike
         private static readonly string[] SkinPaletteHex =
             { "#f0cfb6", "#e0b594", "#c6926c", "#9c6b49", "#694630" };
 
+        public static string ResolveChestMesh(int jacketIdx, string overrideMesh = null) =>
+            !string.IsNullOrWhiteSpace(overrideMesh)
+                ? overrideMesh.Trim()
+                : JacketPresetMeshes[Math.Abs(jacketIdx) % JacketPresetMeshes.Length];
+
+        public static string ResolvePantsMesh(int pantsIdx, string overrideMesh = null) =>
+            !string.IsNullOrWhiteSpace(overrideMesh)
+                ? overrideMesh.Trim()
+                : PantsPresetMeshes[Math.Abs(pantsIdx) % PantsPresetMeshes.Length];
+
+        public static string[] BuildDraftOutfitMeshes(
+            GodotSurvivorDraft draft, CharacterAppearanceProfile profile = null, bool includeBackpack = true)
+        {
+            var chest = ResolveChestMesh(draft?.JacketIdx ?? profile?.JacketIdx ?? 0, profile?.ChestMeshOverride);
+            var pants = ResolvePantsMesh(draft?.PantsIdx ?? profile?.PantsIdx ?? 0, profile?.PantsMeshOverride);
+            var shoes = !string.IsNullOrWhiteSpace(profile?.ShoesMeshOverride) ? profile.ShoesMeshOverride.Trim() : DefaultShoesMesh;
+            var gloves = !string.IsNullOrWhiteSpace(profile?.GlovesMeshOverride) ? profile.GlovesMeshOverride.Trim() : DefaultGlovesMesh;
+            var hat = profile?.HatMeshOverride?.Trim() ?? "";
+            var count = 4 + (includeBackpack ? 1 : 0) + (string.IsNullOrEmpty(hat) ? 0 : 1);
+            var list = new string[count];
+            var idx = 0;
+            list[idx++] = chest;
+            list[idx++] = pants;
+            list[idx++] = shoes;
+            list[idx++] = gloves;
+            if (includeBackpack) list[idx++] = DefaultBackpackMesh;
+            if (!string.IsNullOrEmpty(hat)) list[idx] = hat;
+            return list;
+        }
+
         public static CharacterAppearanceProfile FromDraft(GodotSurvivorDraft draft)
         {
             draft ??= new GodotSurvivorDraft();
             var jIdx = Math.Abs(draft.JacketIdx) % OutfitPresets.Length;
-            var pIdx = Math.Abs(draft.PantsIdx) % 3;
+            var pIdx = Math.Abs(draft.PantsIdx) % PantsPresetMeshes.Length;
             var sIdx = Math.Abs(draft.SkinTintIdx) % SkinPaletteHex.Length;
             var hIdx = Math.Abs(draft.HairTintIdx) % HairPaletteHex.Length;
 
@@ -69,9 +114,11 @@ namespace Zombera.GodotSpike
             d.IsFemale = string.Equals(profile.Gender, "Female", StringComparison.OrdinalIgnoreCase);
             d.PortraitFile = d.IsFemale ? "portrait_02.jpg" : "portrait_01.jpg";
             d.JacketIdx = jIdx;
-            d.PantsIdx = Math.Clamp(profile.PantsIdx, 0, 2);
+            d.PantsIdx = Math.Clamp(profile.PantsIdx, 0, PantsPresetMeshes.Length - 1);
             d.SkinTintIdx = Math.Clamp(profile.SkinTintIdx, 0, SkinPaletteHex.Length - 1);
             d.HairTintIdx = Math.Clamp(profile.HairTintIdx, 0, HairPaletteHex.Length - 1);
+            if (!string.IsNullOrWhiteSpace(profile.HairTintHex)) d.HairColorHex = profile.HairTintHex.Trim();
+            if (!string.IsNullOrWhiteSpace(profile.ClothingTintHex)) d.JacketColorHex = profile.ClothingTintHex.Trim();
             if (profile.BodyDna != null && profile.BodyDna.Length >= 3)
                 d.BodyDna = (float[])profile.BodyDna.Clone();
             return d;
@@ -91,12 +138,17 @@ namespace Zombera.GodotSpike
                 Gender = isFemale ? "Female" : "Male",
                 OutfitPreset = OutfitPresets[jIdx],
                 JacketIdx = jIdx,
-                PantsIdx = Math.Clamp(profile.PantsIdx, 0, 2),
+                PantsIdx = Math.Clamp(profile.PantsIdx, 0, PantsPresetMeshes.Length - 1),
                 SkinTintIdx = sIdx,
                 HairTintIdx = hIdx,
                 SkinTintHex = NormalizeHex(profile.SkinTintHex, SkinPaletteHex[sIdx]),
                 HairTintHex = NormalizeHex(profile.HairTintHex, HairPaletteHex[hIdx]),
                 ClothingTintHex = NormalizeHex(profile.ClothingTintHex, ClothingPaletteHex[jIdx]),
+                ChestMeshOverride = profile.ChestMeshOverride?.Trim() ?? "",
+                PantsMeshOverride = profile.PantsMeshOverride?.Trim() ?? "",
+                ShoesMeshOverride = profile.ShoesMeshOverride?.Trim() ?? "",
+                GlovesMeshOverride = profile.GlovesMeshOverride?.Trim() ?? "",
+                HatMeshOverride = profile.HatMeshOverride?.Trim() ?? "",
                 BodyDna = profile.BodyDna != null && profile.BodyDna.Length >= 3
                     ? (float[])profile.BodyDna.Clone()
                     : new[] { 0.50f, 0.52f, 0.54f, 0.50f, 0.50f, 0.50f, 0.48f, 0.50f, 0.55f }
