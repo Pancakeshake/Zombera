@@ -74,8 +74,9 @@ function Invoke-VideoQaSelfTest {
     $catalog = Get-VideoQaProbeCatalog -Landmarks $mockLandmarks
     if ($catalog.Count -ne 18) { throw "SelfTest FAILED: expected 18 registered video probes, got $($catalog.Count)" }
     if ($catalog['house_exterior_windows_night'].Cam.x -ne 10099.2) { throw "SelfTest FAILED: house78.camX landmark not applied" }
-    if ($catalog['fence_vault_jump'].Cam.x -ne 10099.2) { throw "SelfTest FAILED: fencedYard.camX landmark not applied" }
+    if ($catalog['fence_vault_jump'].Cam.x -ne 10099.2 -or $catalog['fence_vault_jump'].Cam.dist -ne 6.5 -or $catalog['fence_vault_jump'].Cam.pitch -ne 22) { throw "SelfTest FAILED: fencedYard landmark or 6.5m/22deg framing not applied" }
     if ($catalog['build_mode_blueprint_craft'].Cam.x -ne 10118.4) { throw "SelfTest FAILED: buildSpot landmark not applied" }
+    if ($catalog['outbreak_stage1_vs_stage3_horde'].Cam.dist -ne 20.0 -or $catalog['outbreak_stage1_vs_stage3_horde'].Cam.pitch -ne 28) { throw "SelfTest FAILED: probe 17 boulevard framing not 20m/28deg" }
     if ($catalog['house_enter_cutaway_interiors'].Anchor.building -ne 78 -or $catalog['house_enter_cutaway_interiors'].Commercial.building -ne 14) {
         throw "SelfTest FAILED: house78/commercial cutaway building indices not applied"
     }
@@ -308,8 +309,9 @@ function Invoke-LiveVideoQaSweep {
     }
     Set-Content -LiteralPath $defectsTemplatePath -Value ($defectsTemplate | ConvertTo-Json -Depth 6) -Encoding UTF8
 
+    $bvClearM = if ($landmarksUsed -and $null -ne $landmarks.boulevard -and $null -ne $landmarks.boulevard.clearM) { [double]$landmarks.boulevard.clearM } else { -1.0 }
     $summary = [ordered]@{
-        ok = $true; suite = $Suite; captureMode = $effMode; landmarksUsed = $landmarksUsed
+        ok = $true; suite = $Suite; captureMode = $effMode; landmarksUsed = $landmarksUsed; boulevardClearM = $bvClearM
         utc = (Get-Date).ToUniversalTime().ToString('o'); port = $Port; runDir = $runDir
         defectsTemplatePath = $defectsTemplatePath; ffmpegPath = $ff.Path; encoderUsed = $ff.PreferredEncoder
         probesRun = $reportArr.Length; totalAnomalies = $totalAnom
