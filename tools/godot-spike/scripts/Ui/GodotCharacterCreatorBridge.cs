@@ -204,6 +204,20 @@ namespace Zombera.GodotSpike
             catch { return fallback; }
         }
 
+        public static string NormalizeCameraFocus(string mode)
+        {
+            var m = (mode ?? "").Trim().ToLowerInvariant();
+            return m == "face" || m == "head" || m == "portrait" || m == "closeup" || m == "close-up" ? "face" : "full";
+        }
+
+        public static string SetCreatorCameraFocus(Node root, string mode)
+        {
+            var view = root != null ? GodotGlbMeshExtractor.FindFirst<GodotCharacterCreatorView>(root) : null;
+            if (view == null) return NormalizeCameraFocus(mode);
+            view.EnsurePreviewLoaded();
+            return view.SetCameraFocus(mode);
+        }
+
         private static int ResolveOutfitIndex(string presetName, int fallbackIdx)
         {
             if (!string.IsNullOrWhiteSpace(presetName))

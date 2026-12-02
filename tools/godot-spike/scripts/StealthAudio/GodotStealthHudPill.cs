@@ -100,6 +100,8 @@ public sealed class GodotStealthHudPill
             ? PillOffsetTop > 88f && PillOffsetBottom < 200f
             : _pill.AnchorTop <= 0.01f && _pill.OffsetTop > 88f && _pill.OffsetBottom < 200f;
     public StealthTransitionKind LastTransitionKind => _lastTransition;
+    public SurfaceType LastDisplayedSurface => _lastDrawnSurface;
+    public string LastMetaText => _metaLbl != null && GodotObject.IsInstanceValid(_metaLbl) ? _metaLbl.Text : string.Empty;
     public float VisualPulseIntensity01 =>
         _pulseDurationSec > 0.001f ? Math.Clamp(_pulseRemainingSec / _pulseDurationSec, 0f, 1f) : 0f;
 
@@ -185,6 +187,8 @@ public sealed class GodotStealthHudPill
         _lastTransition = StealthTransitionKind.None;
         _pulseRemainingSec = 0f;
         _lastBoxBucket = -1;
+        _lastDrawnSurface = (SurfaceType)255;
+        _lastRadiusDeci = -1;
     }
 
     public void Update(
