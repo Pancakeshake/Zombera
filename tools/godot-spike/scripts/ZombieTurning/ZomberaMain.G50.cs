@@ -1,5 +1,5 @@
-// ZomberaMain.G50.cs — Zero-conflict parity hooks for Milestone G50/A11 (owned Modular-Rig UMA-port
-// 8-district zombie wardrobes + Tier-1 infection turning / animated corpse reanimation). Zero GPU.
+// ZomberaMain.G50.cs — Zero-conflict parity hooks for Milestone G50/L13 (owned Modular-Rig UMA-port
+// 8-district + 8-role zombie archetypes + Tier-1 infection turning / live progression & corpse reanimation).
 using Godot;
 using Zombera.GodotSpike.ZombieTurning;
 
@@ -17,7 +17,7 @@ namespace Zombera.GodotSpike
 
         partial void TickParityG50(float dt)
         {
-            ZombieTurning?.Tick(dt);
+            ZombieTurning?.Tick(dt, GoreSystem);
         }
 
         partial void InputParityG50(InputEvent @event, bool isPlaying, ref bool handled)
@@ -27,10 +27,20 @@ namespace Zombera.GodotSpike
 
         partial void SmokeParityG50(ref bool allOk)
         {
-            if (ZombieTurning == null) { GD.Print("[ZombieTurning] SelfTest=FAIL (null system)"); allOk = false; return; }
+            if (ZombieTurning == null)
+            {
+                GD.Print("[ZombieTurning] SelfTest=FAIL (null system)");
+                GD.Print("[GoreTurning] SelfTest=FAIL Archetypes=0 FiveZoneSeverOk=False TurningStagesOk=False");
+                allOk = false;
+                return;
+            }
             var result = ZombieTurning.RunHeadlessSelfTest();
             allOk &= result.Pass;
             GD.Print(result.FormatSmokeLine());
+
+            var combined = ZombieTurning.RunGoreTurningSelfTest(GoreSystem);
+            allOk &= combined.Ok;
+            GD.Print(combined.FormatSmokeLine());
         }
 
         partial void DisposeParityG50()

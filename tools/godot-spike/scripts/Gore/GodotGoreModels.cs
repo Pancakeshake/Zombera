@@ -1,6 +1,6 @@
-// GodotGoreModels.cs — Milestone G32/A11 data models for 5-zone gore dismemberment,
-// actor gore/wetness/infection shader state, pooled ballistic severed limbs with blood trail,
-// and 6-part articulated terrain-settling ragdolls with automatic static freeze.
+// GodotGoreModels.cs — Milestone G32/L13 data models for 5-zone gore dismemberment,
+// anatomical closed-stump geometry, actor gore/wetness/infection shader state, pooled ballistic
+// severed limbs with blood trail, and 6-part articulated terrain-settling ragdolls.
 
 using System;
 using Godot;
@@ -18,6 +18,67 @@ namespace Zombera.GodotSpike
         LeftLeg = 1 << 3,
         RightLeg = 1 << 4,
         All = Head | LeftArm | RightArm | LeftLeg | RightLeg
+    }
+
+    public enum GoreBurstKind : byte
+    {
+        StandardHit = 0,
+        HeavyLaceration = 1,
+        LimbSever = 2,
+        Decapitation = 3,
+        Explosive = 4
+    }
+
+    public static class GoreZoneGeometry
+    {
+        public static readonly GoreZone[] AllZones =
+        {
+            GoreZone.Head, GoreZone.LeftArm, GoreZone.RightArm, GoreZone.LeftLeg, GoreZone.RightLeg
+        };
+
+        public static Vector3 ResolveStumpLocalOffset(GoreZone zone) => zone switch
+        {
+            GoreZone.Head => new Vector3(0f, 1.44f, 0f),
+            GoreZone.LeftArm => new Vector3(-0.24f, 1.32f, 0f),
+            GoreZone.RightArm => new Vector3(0.24f, 1.32f, 0f),
+            GoreZone.LeftLeg => new Vector3(-0.11f, 0.78f, 0f),
+            GoreZone.RightLeg => new Vector3(0.11f, 0.78f, 0f),
+            _ => new Vector3(0f, 1.15f, 0f)
+        };
+
+        public static Vector3 ResolveStumpCutNormal(GoreZone zone) => zone switch
+        {
+            GoreZone.Head => Vector3.Up,
+            GoreZone.LeftArm => new Vector3(-0.88f, -0.47f, 0f).Normalized(),
+            GoreZone.RightArm => new Vector3(0.88f, -0.47f, 0f).Normalized(),
+            GoreZone.LeftLeg => new Vector3(-0.14f, -0.99f, 0f).Normalized(),
+            GoreZone.RightLeg => new Vector3(0.14f, -0.99f, 0f).Normalized(),
+            _ => Vector3.Up
+        };
+
+        public static float ResolveStumpRadius(GoreZone zone) => zone switch
+        {
+            GoreZone.Head => 0.118f,
+            GoreZone.LeftArm or GoreZone.RightArm => 0.082f,
+            GoreZone.LeftLeg or GoreZone.RightLeg => 0.106f,
+            _ => 0.095f
+        };
+
+        public static float ResolveBoneRadius(GoreZone zone) => zone switch
+        {
+            GoreZone.Head => 0.044f,
+            GoreZone.LeftArm or GoreZone.RightArm => 0.028f,
+            GoreZone.LeftLeg or GoreZone.RightLeg => 0.040f,
+            _ => 0.032f
+        };
+
+        public static float ResolveDecalRadius(GoreZone zone) => zone switch
+        {
+            GoreZone.Head => 0.82f,
+            GoreZone.LeftLeg or GoreZone.RightLeg => 0.64f,
+            GoreZone.LeftArm or GoreZone.RightArm => 0.56f,
+            _ => 0.42f
+        };
     }
 
     public sealed class ActorGoreState
@@ -126,10 +187,12 @@ namespace Zombera.GodotSpike
 
     public sealed record GoreSelfTestResult(
         bool Ok, int Zones, bool SeverMaskOk, int LimbsSpawned, bool LimbSettledOk,
-        int DecalsActive, bool RagdollFreezeOk, bool ShaderOk, bool PoolsExpandOk = true)
+        int DecalsActive, bool RagdollFreezeOk, bool ShaderOk, bool PoolsExpandOk = true,
+        bool StumpsClosedOk = true, bool SacredHeadOk = true)
     {
         public string FormatSmokeLine() =>
             $"[GoreRagdoll] SelfTest={(Ok ? "PASS" : "FAIL")} Zones={Zones} SeverMaskOk={SeverMaskOk} " +
-            $"LimbsSpawned={LimbsSpawned} RagdollFreezeOk={RagdollFreezeOk} ShaderOk={ShaderOk} PoolsExpandOk={PoolsExpandOk}";
+            $"LimbsSpawned={LimbsSpawned} RagdollFreezeOk={RagdollFreezeOk} ShaderOk={ShaderOk} " +
+            $"PoolsExpandOk={PoolsExpandOk} StumpsClosedOk={StumpsClosedOk} SacredHeadOk={SacredHeadOk}";
     }
 }

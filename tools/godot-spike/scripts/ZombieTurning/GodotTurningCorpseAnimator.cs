@@ -1,6 +1,7 @@
-// GodotTurningCorpseAnimator.cs — G50/A11 animated Turning corpse reanimation visuals:
-// Dormant -> Twitching convulsions -> 1.35s smooth push-up Rise transition with necrotic skin shift
-// and Zombie.Rise groan trigger -> Risen zombie handoff. Zero-idle-cost MultiMesh (CastShadow=Off, .SrgbToLinear()).
+// GodotTurningCorpseAnimator.cs — G50/L13 animated Turning corpse reanimation visuals:
+// Dormant -> Twitching convulsions -> 1.35s smooth push-up Rise transition with progressive necrotic
+// skin shift, arterial blood pooling, and Zombie.Rise groan trigger -> Risen zombie handoff.
+// Zero-idle-cost MultiMesh (CastShadow=Off, .SrgbToLinear()).
 
 using System;
 using System.Collections.Generic;
@@ -28,6 +29,7 @@ namespace Zombera.GodotSpike.ZombieTurning
             public float TwitchAmplitude;
             public float RiseProgress01;
             public float InfectedProgress;
+            public float BloodAmount;
             public bool GroanTriggered;
             public Color AliveSkin;
             public Color NecroticSkin;
@@ -35,6 +37,7 @@ namespace Zombera.GodotSpike.ZombieTurning
         }
 
         private static readonly Aabb WorldBoundsAabb = new(new Vector3(-20000f, -500f, -20000f), new Vector3(40000f, 3000f, 40000f));
+        private static readonly Color BloodStainColor = new(0.28f, 0.024f, 0.028f);
         private static readonly Vector3[] StandingOffsets =
         {
             new(0f, 0.90f, 0f), new(0f, 1.26f, 0f), new(0f, 1.62f, 0f),
@@ -95,7 +98,7 @@ namespace Zombera.GodotSpike.ZombieTurning
 
         public void BeginCorpse(
             ReanimationRecord record, SimVec3 pos, float yawRad, double startSec, double dueSec,
-            Color? outfitTint = null, Color? necroticTint = null)
+            Color? outfitTint = null, Color? necroticTint = null, float initialBlood = 0.36f)
         {
             var idx = FindSlotIndex(record.UnitId);
             var gy = _sampleGroundY != null ? _sampleGroundY(pos.x, pos.z) : pos.y;
@@ -112,6 +115,7 @@ namespace Zombera.GodotSpike.ZombieTurning
                 TwitchAmplitude = 0f,
                 RiseProgress01 = 0f,
                 InfectedProgress = 0.25f,
+                BloodAmount = Math.Clamp(initialBlood, 0f, 1f),
                 GroanTriggered = false,
                 AliveSkin = new Color(0.66f, 0.52f, 0.44f),
                 NecroticSkin = necroticTint ?? new Color(0.42f, 0.49f, 0.39f),
@@ -147,7 +151,9 @@ namespace Zombera.GodotSpike.ZombieTurning
                 var s = _slots[i];
                 snap = new TurningCorpseSnapshot(
                     s.Record.UnitId, s.Phase, s.TwitchAmplitude, s.RiseProgress01,
-                    s.InfectedProgress, s.GroanTriggered, s.GroanTriggered ? GodotZombieTurningModels.RiseAudioKey : "");
+                    s.InfectedProgress, s.GroanTriggered,
+                    s.GroanTriggered ? GodotZombieTurningModels.RiseAudioKey : "",
+                    s.BloodAmount);
                 return true;
             }
             snap = default;
@@ -178,10 +184,12 @@ namespace Zombera.GodotSpike.ZombieTurning
 
             if (norm < 0.55f)
             {
+                var p = norm / 0.55f;
                 s.Phase = TurningPhase.Dormant;
                 s.TwitchAmplitude = 0f;
                 s.RiseProgress01 = 0f;
-                s.InfectedProgress = Mathf.Lerp(0.25f, 0.55f, norm / 0.55f);
+                s.InfectedProgress = Mathf.Lerp(0.25f, 0.55f, p);
+                s.BloodAmount = Mathf.Lerp(0.36f, 0.54f, p);
                 return;
             }
 
@@ -192,6 +200,7 @@ namespace Zombera.GodotSpike.ZombieTurning
                 s.TwitchAmplitude = Math.Clamp(0.08f + tw * 0.92f, 0f, 1f);
                 s.RiseProgress01 = 0f;
                 s.InfectedProgress = Mathf.Lerp(0.55f, 0.86f, tw);
+                s.BloodAmount = Mathf.Lerp(0.54f, 0.72f, tw);
                 return;
             }
 
@@ -208,6 +217,7 @@ namespace Zombera.GodotSpike.ZombieTurning
             s.RiseProgress01 = raw * raw * (3f - 2f * raw);
             s.TwitchAmplitude = (1f - s.RiseProgress01) * 0.45f;
             s.InfectedProgress = Mathf.Lerp(0.86f, 1.0f, s.RiseProgress01);
+            s.BloodAmount = Mathf.Lerp(0.72f, 0.86f, s.RiseProgress01);
 
             if (raw >= 1f)
             {
@@ -228,8 +238,8 @@ namespace Zombera.GodotSpike.ZombieTurning
                 if (!_slots[i].Active) continue;
                 var s = _slots[i];
                 var yawRot = Basis.FromEuler(new Vector3(0f, s.YawRad, 0f));
-                var skin = s.AliveSkin.Lerp(s.NecroticSkin, s.InfectedProgress);
-                var outfit = s.OutfitColor.Lerp(new Color(0.24f, 0.04f, 0.045f), s.InfectedProgress * 0.24f);
+                var skin = s.AliveSkin.Lerp(s.NecroticSkin, s.InfectedProgress).Lerp(BloodStainColor, s.BloodAmount * 0.22f);
+                var outfit = s.OutfitColor.Lerp(BloodStainColor, s.BloodAmount * 0.42f);
                 var pitch = Mathf.Lerp(Mathf.Pi * 0.5f, 0.14f, s.RiseProgress01);
 
                 for (var p = 0; p < PartsPerCorpse; p++)
