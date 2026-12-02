@@ -37,7 +37,7 @@ function Get-VideoQaProbeCatalogExt {
             Index = 13; Folder = '13-house-enter-cutaway-interiors'; Group = 'world'
             Day1 = $true; Move = $false; Cutaway = $true; FollowPlayer = $false; UseThirdPerson = $false; StepCount = 4
             Anchor = $h78; Commercial = $cm
-            Cam = @{ x = $h78.x; z = $h78.z; yaw = 42; pitch = 42; dist = 15.0 }
+            Cam = @{ x = $h78.x; z = $h78.z; yaw = 42; pitch = 42; dist = 18.0 }
             Atm = @{ hour = 13.5; weather = 'clear'; horde = 0; hud = $true }
         }
         'day_dusk_night_rain_cycle' = @{
@@ -106,14 +106,14 @@ function Invoke-VideoQaProbeStepExt {
         }
         'house_enter_cutaway_interiors' {
             $hBld = if ($null -ne $Spec.Anchor.building) { [int]$Spec.Anchor.building } else { 0 }
-            if ($StepIndex -eq 0) { Sync-CloseFollowCamera -Port $Port -X $ax -Z $az -Yaw 42.0 -Pitch 42.0 -Dist 15.0 }
+            if ($StepIndex -eq 0) { Sync-CloseFollowCamera -Port $Port -X $ax -Z $az -Yaw 42.0 -Pitch 42.0 -Dist 18.0 }
             elseif ($StepIndex -eq 1 -and $hBld -ge 0) {
                 [void](Invoke-GodotBridgeJson -Port $Port -Route '/qa/cutaway' -Method Post -Body @{ building = $hBld; floor = 0 } -Retries 1)
-                Sync-CloseFollowCamera -Port $Port -X $ax -Z $az -Yaw 46.0 -Pitch 44.0 -Dist 14.5
-            } elseif ($StepIndex -eq 2) { Sync-CloseFollowCamera -Port $Port -X $ax -Z $az -Yaw 54.0 -Pitch 44.0 -Dist 14.5 }
+                Sync-CloseFollowCamera -Port $Port -X $ax -Z $az -Yaw 46.0 -Pitch 44.0 -Dist 17.5
+            } elseif ($StepIndex -eq 2) { Sync-CloseFollowCamera -Port $Port -X $ax -Z $az -Yaw 54.0 -Pitch 44.0 -Dist 17.5 }
             elseif ($StepIndex -ge ($TotalSteps - 1)) {
                 if ($hBld -ge 0) { [void](Invoke-GodotBridgeJson -Port $Port -Route '/qa/cutaway' -Method Post -Body @{ building = $hBld; floor = 99 } -Retries 1) }
-                Sync-CloseFollowCamera -Port $Port -X $ax -Z $az -Yaw 44.0 -Pitch 42.0 -Dist 15.0
+                Sync-CloseFollowCamera -Port $Port -X $ax -Z $az -Yaw 44.0 -Pitch 42.0 -Dist 18.0
             }
         }
         'day_dusk_night_rain_cycle' {

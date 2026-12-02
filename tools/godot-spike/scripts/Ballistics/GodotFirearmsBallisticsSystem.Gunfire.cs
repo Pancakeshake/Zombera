@@ -37,15 +37,13 @@ namespace Zombera.GodotSpike
 
         private void DriveAimSight()
         {
+            if (_host?.Subsystems?.GameplaySystem is not GodotPlaytestController pt || !pt.IsAimingRmb || pt.IsMeleeWeaponEquipped) { _vfx.HideAimSight(); return; }
             var pr = _host?.Subsystems?.ActorSystem?.PlayerRoot;
             var fb = pr != null && GodotObject.IsInstanceValid(pr) ? pr.GlobalPosition + Vector3.Up * 1.35f : Vector3.Zero;
-            _ = ResolveLiveMuzzleOrigin(fb, Vector3.Forward); // resolve/cache the live MuzzleSocket
-            var socket = _cachedMuzzleSocket;
-            if (socket == null || !GodotObject.IsInstanceValid(socket)) { _vfx.HideAimSight(); return; }
-            var tip = socket.GlobalPosition;
-            var dir = -socket.GlobalTransform.Basis.Z;
-            if (dir.LengthSquared() < 1e-6f) { _vfx.HideAimSight(); return; }
-            _vfx.UpdateAimSight(tip, tip + dir.Normalized() * AimSightRangeM, true);
+            var tip = ResolveLiveMuzzleOrigin(fb, Vector3.Forward);
+            var aimPt = new Vector3(pt.AimWorldPos.X, Mathf.Max(pt.AimWorldPos.Y + 0.85f, tip.Y - 1.25f), pt.AimWorldPos.Z);
+            if (tip.DistanceSquaredTo(aimPt) < 0.04f) { _vfx.HideAimSight(); return; }
+            _vfx.UpdateAimSight(tip, aimPt, true);
         }
     }
 }
