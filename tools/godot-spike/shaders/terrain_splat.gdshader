@@ -156,13 +156,14 @@ void fragment() {
 		float bands = triplanar_rock(wmod3, v_world_norm, 3.0);
 		vec3 rock = rock_color * (0.60 + 0.55 * strata + 0.20 * bands * bands);
 		col = mix(col, rock, height_blend(rock_mask, mid, strata, 0.22));
-		// S1-PASS10: warm sandstone/basalt horizontal geological strata on exposed cliff faces + recessed crevice darkening (zero speckle).
-		float cliffFace = smoothstep(0.45, 0.62, slope);
-		float strataBand = 0.5 + 0.5 * sin(v_world_pos.y * 2.3 + strata * 4.0);
-		col = mix(col, col * mix(vec3(0.84, 0.80, 0.74), vec3(1.05, 1.02, 0.98), smoothstep(0.35, 0.65, strataBand)), cliffFace * 0.5);
-		// S1-PASS14: warm ochre vs charcoal mineral seam banding along smooth fbm strata on steep cliff faces (slope > 0.45, zero speckle).
-		float seamTone = smoothstep(0.38, 0.62, fbm_tile(u * 16.0 + 9.0, vec2(16.0)) + (strata - 0.5) * 0.30);
-		col = mix(col, col * mix(vec3(1.10, 1.00, 0.80), vec3(0.72, 0.70, 0.68), seamTone), cliffFace * 0.32);
+		// S1-PASS10/14: steep cliff strata math — flat inland grass (slope<=0.25) skips the sin/fbm taps entirely.
+		if (slope > 0.25) {
+			float cliffFace = smoothstep(0.45, 0.62, slope);
+			float strataBand = 0.5 + 0.5 * sin(v_world_pos.y * 2.3 + strata * 4.0);
+			col = mix(col, col * mix(vec3(0.84, 0.80, 0.74), vec3(1.05, 1.02, 0.98), smoothstep(0.35, 0.65, strataBand)), cliffFace * 0.5);
+			float seamTone = smoothstep(0.38, 0.62, fbm_tile(u * 16.0 + 9.0, vec2(16.0)) + (strata - 0.5) * 0.30);
+			col = mix(col, col * mix(vec3(1.10, 1.00, 0.80), vec3(0.72, 0.70, 0.68), seamTone), cliffFace * 0.32);
+		}
 		// S1-PASS5: cool moss/olive lichen pockets tucked into shaded upward-angled rock shelves (not sheer faces).
 		float moss = rock_mask * smoothstep(0.2, 0.65, v_world_norm.y) * smoothstep(0.45, 0.75, fbm_tile(u * 9.0 + 4.0, vec2(9.0)));
 		col = mix(col, vec3(0.16, 0.22, 0.12), moss * 0.45);
@@ -197,7 +198,9 @@ void fragment() {
 		// Wet sand: darker and glossier at the waterline, always; rain wets everything.
 		float wet_sand = sand_mask * smoothstep(0.2, 1.0, shore);
 		// S1-PASS10: damp wet shoreline right at sea level — sand darkens & smooths as it meets the water (y < 1.65).
-		float shoreWet = sand_mask * (1.0 - smoothstep(0.2, 1.65, v_world_pos.y));
+		// Only near sea level matters (smoothstep is 0 above 1.65 m); inland terrain skips it.
+		float shoreWet = 0.0;
+		if (v_world_pos.y < 5.0) shoreWet = sand_mask * (1.0 - smoothstep(0.2, 1.65, v_world_pos.y));
 		float wet = max(max(wetness * 0.65, wet_sand * 0.45), shoreWet * 0.55);
 		// Rain puddles collect in flat low-frequency hollows.
 		float hollow = smoothstep(0.52, 0.62, fbm_tile(u * 12.0 + 7.0, vec2(12.0))) * (1.0 - smoothstep(0.015, 0.05, slope));

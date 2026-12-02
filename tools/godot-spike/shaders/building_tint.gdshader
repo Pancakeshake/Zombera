@@ -110,11 +110,13 @@ void fragment() {
 		rough = mix(rough, min(rough + 0.08, 1.0), damp);
 		// S1-PASS16: lower stone-plinth masonry — smooth horizontal block-course mortar shading on the foundation
 		// base (v_localY<0.75, continuous sin/smoothstep, zero hash) so close-up house bases read as dressed stone.
-		float plinth = 1.0 - smoothstep(0.55, 0.75, v_localY);
-		float plinthCourse = 0.5 + 0.5 * sin(wmod.y * 24.0);
-		float plinthMortar = smoothstep(0.12, 0.0, abs(plinthCourse - 0.5)); // recessed mortar line between courses
-		albedo *= 1.0 - plinth * plinthMortar * 0.14;
-		rough = mix(rough, clamp(0.88 + (plinthCourse - 0.5) * 0.12, 0.82, 0.94), plinth);
+		if (cam_dist < 85.0) { // close-range plinth masonry courses; distant bases skip the sin/smoothstep ALU
+			float plinth = 1.0 - smoothstep(0.55, 0.75, v_localY);
+			float plinthCourse = 0.5 + 0.5 * sin(wmod.y * 24.0);
+			float plinthMortar = smoothstep(0.12, 0.0, abs(plinthCourse - 0.5)); // recessed mortar line between courses
+			albedo *= 1.0 - plinth * plinthMortar * 0.14;
+			rough = mix(rough, clamp(0.88 + (plinthCourse - 0.5) * 0.12, 0.82, 0.94), plinth);
+		}
 		float streak = smoothstep(0.55, 1.0, hash31(vec3(floor(wmod.xz * 6.0), 2.0)));
 		albedo *= 1.0 - smoothstep(2.6, 4.2, v_localY) * streak * 0.10; // eave weathering streaks
 		albedo *= 1.0 - smoothstep(3.2, 4.6, v_localY) * 0.12; // S1-PASS4: roof-eave overhang contact shadow on top wall edge
@@ -173,17 +175,19 @@ void fragment() {
 		albedo *= 1.0 + (rib - 0.5) * 0.08 * sloped_roof; // seam highlight/shadow
 		// S1-PASS12: smooth overlapping horizontal shingle/standing-seam courses down the slope (continuous fract+smoothstep
 		// profile, zero hash blocks) — each lap edge casts a soft tonal step so roofs read as crisp tiled rows from above.
-		float course = fract(wmod.y * 3.2 + rmod.x * 0.015);
-		float courseStep = smoothstep(0.0, 0.12, course) * smoothstep(1.0, 0.82, course); // lit course body, shaded lap edge
-		albedo *= 1.0 + (courseStep - 0.6) * 0.07 * sloped_roof;
-		rough = mix(rough, clamp(rough + (0.6 - courseStep) * 0.18, 0.38, 0.68), sloped_roof * 0.6);
-		// S1-PASS12: faint lichen/weathering warmth creeping up from the lower eaves (+/-0.05 albedo, warmer & rougher).
-		float eave = smoothstep(5.0, 3.6, v_localY) * sloped_roof;
-		albedo = mix(albedo, albedo * vec3(1.05, 1.03, 0.93), eave * 0.5);
-		rough = mix(rough, min(rough + 0.12, 0.68), eave * 0.6);
-		float ridge = smoothstep(0.86, 1.0, v_up);        // S1-PASS17: wider band softens ridge-cap -> shingle-slope transition
-		float weather = hash31(vec3(floor(rmod * 2.0), 5.0));
-		albedo *= 1.0 - ridge * weather * 0.10 * sloped_roof;
+		if (cam_dist < 85.0) { // close-range shingle courses + ridge-cap weathering; distant roofs skip the fract/hash ALU
+			float course = fract(wmod.y * 3.2 + rmod.x * 0.015);
+			float courseStep = smoothstep(0.0, 0.12, course) * smoothstep(1.0, 0.82, course); // lit course body, shaded lap edge
+			albedo *= 1.0 + (courseStep - 0.6) * 0.07 * sloped_roof;
+			rough = mix(rough, clamp(rough + (0.6 - courseStep) * 0.18, 0.38, 0.68), sloped_roof * 0.6);
+			// S1-PASS12: faint lichen/weathering warmth creeping up from the lower eaves (+/-0.05 albedo, warmer & rougher).
+			float eave = smoothstep(5.0, 3.6, v_localY) * sloped_roof;
+			albedo = mix(albedo, albedo * vec3(1.05, 1.03, 0.93), eave * 0.5);
+			rough = mix(rough, min(rough + 0.12, 0.68), eave * 0.6);
+			float ridge = smoothstep(0.86, 1.0, v_up);        // S1-PASS17: wider band softens ridge-cap -> shingle-slope transition
+			float weather = hash31(vec3(floor(rmod * 2.0), 5.0));
+			albedo *= 1.0 - ridge * weather * 0.10 * sloped_roof;
+		}
 	}
 	// Architectural cutaway polish: crisp pale-plaster cut rim + lift shadowed dark interior partition walls.
 	vec3 cut_em = vec3(0.0);
