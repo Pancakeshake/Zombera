@@ -9,6 +9,26 @@ namespace Zombera.GodotSpike
 {
     public sealed partial class GodotFactionPatrolAndWantedSystem
     {
+        private uint _dialogueSalt;
+
+        public string GetFreshNpcChatter(DialogueNpcProfile npc, float outbreak01 = 0f)
+        {
+            if (npc == null) return "";
+            var place = ResolveSettlementForFaction(npc.FactionId);
+            var lib = GodotOrchDialogueLibrary.EnsureLoaded();
+            var simHours = (float)_simGameHours;
+            var cat = GodotOrchDialogueLibrary.ResolveWorldCategory(
+                simHours, outbreak01, _wanted.WantedLevel, npc.FactionId, fleeing: false);
+            return lib.PickLine(cat, ++_dialogueSalt, place, npc.Name);
+        }
+
+        private string ResolveSettlementForFaction(string factionId)
+        {
+            return TryGetOutpostForFaction(factionId, out var op) && !string.IsNullOrWhiteSpace(op.SettlementName)
+                ? op.SettlementName
+                : "Westbridge";
+        }
+
         public DialogueOutcomeResult ResolveDialogueChoice(string npcId, string nodeId, int choiceIndex)
         {
             var res = new DialogueOutcomeResult();
@@ -29,7 +49,16 @@ namespace Zombera.GodotSpike
             res.Outcome = c.Outcome;
             res.NextNodeId = c.NextNodeId;
             ApplyDialogueOutcome(npc, c, res);
+            RefreshDynamicNodeText(npc, res);
             return res;
+        }
+
+        private void RefreshDynamicNodeText(DialogueNpcProfile npc, DialogueOutcomeResult res)
+        {
+            if (res.Outcome != DialogueOutcomeKind.GainRumors || string.IsNullOrEmpty(res.NextNodeId)) return;
+            if (!npc.Nodes.TryGetValue(res.NextNodeId, out var target)) return;
+            var fresh = GetFreshNpcChatter(npc);
+            if (!string.IsNullOrWhiteSpace(fresh)) target.Text = fresh;
         }
 
         private void BuildDefaultNpcRoster()

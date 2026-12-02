@@ -20,13 +20,14 @@ namespace Zombera.GodotSpike
         private CanvasLayer _layer;
         private PanelContainer _modal, _promptBar, _factionPill, _portraitFrame;
         private TextureRect _portraitImg;
-        private Label _portraitMonogram, _npcNameLbl, _npcRoleLbl, _factionLbl, _repLbl, _bodyLbl, _outcomeLbl, _promptLbl;
+        private Label _portraitMonogram, _npcNameLbl, _npcRoleLbl, _factionLbl, _repLbl, _bodyLbl, _chatterLbl, _outcomeLbl, _promptLbl;
         private ProgressBar _repBar;
         private Button _socialBridgeBtn;
         private readonly Button[] _choiceBtns = new Button[MaxChoiceButtons];
 
         private DialogueNpcProfile _activeNpc;
         private DialogueNode _activeNode;
+        private string _activeChatterQuote = "";
         private float _pulseAccum;
 
         public bool IsOpen => _modal != null && GodotObject.IsInstanceValid(_modal) && _modal.Visible && _activeNpc != null;
@@ -44,6 +45,7 @@ namespace Zombera.GodotSpike
             _system = system;
             _repoRoot = string.IsNullOrWhiteSpace(repoRoot) ? @"A:\Zombera" : repoRoot;
             _onOpenSocialForFaction = onOpenSocialForFaction;
+            GodotOrchDialogueLibrary.EnsureLoaded(_repoRoot);
 
             _layer = new CanvasLayer { Name = "CrimsonFactionDialogueLayer", Layer = 13 };
             _layer.TreeExiting += DisposeUiRefs;
@@ -66,6 +68,7 @@ namespace Zombera.GodotSpike
             if (npc == null || !npc.Nodes.TryGetValue(npc.RootNodeId, out var root)) return false;
             _activeNpc = npc;
             _activeNode = root;
+            _activeChatterQuote = _system.GetFreshNpcChatter(npc);
             LastOutcomeSummary = "";
             if (_modal != null && GodotObject.IsInstanceValid(_modal)) _modal.Visible = true;
             if (_promptBar != null && GodotObject.IsInstanceValid(_promptBar)) _promptBar.Visible = false;
@@ -96,6 +99,7 @@ namespace Zombera.GodotSpike
         {
             _activeNpc = null;
             _activeNode = null;
+            _activeChatterQuote = "";
             if (_modal != null && GodotObject.IsInstanceValid(_modal)) _modal.Visible = false;
         }
 
@@ -126,7 +130,7 @@ namespace Zombera.GodotSpike
             {
                 Name = "NpcDialogueModal", Visible = false,
                 AnchorLeft = 0.5f, AnchorRight = 0.5f, AnchorTop = 1.0f, AnchorBottom = 1.0f,
-                OffsetLeft = -340, OffsetRight = 340, OffsetTop = -426, OffsetBottom = -36
+                OffsetLeft = -340, OffsetRight = 340, OffsetTop = -454, OffsetBottom = -36
             };
             _modal.AddThemeStyleboxOverride("panel",
                 GodotCrimsonTheme.MakeBox(GodotCrimsonTheme.PanelDeep, GodotCrimsonTheme.Crimson, 1, 2, 16, 14, leftSlashW: 4));
@@ -139,8 +143,13 @@ namespace Zombera.GodotSpike
 
             _bodyLbl = GodotCrimsonTheme.MakeLabel("", 14, GodotCrimsonTheme.Bone);
             _bodyLbl.AutowrapMode = TextServer.AutowrapMode.WordSmart;
-            _bodyLbl.CustomMinimumSize = new Vector2(0, 62);
+            _bodyLbl.CustomMinimumSize = new Vector2(0, 56);
             vbox.AddChild(_bodyLbl);
+
+            _chatterLbl = GodotCrimsonTheme.MakeLabel("", 11, GodotCrimsonTheme.Muted);
+            _chatterLbl.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+            _chatterLbl.Visible = false;
+            vbox.AddChild(_chatterLbl);
 
             _outcomeLbl = GodotCrimsonTheme.MakeLabel("", 12, GodotCrimsonTheme.AmberWarn);
             _outcomeLbl.Visible = false;
@@ -261,6 +270,12 @@ namespace Zombera.GodotSpike
             _portraitMonogram.Text = _activeNpc.Name.Length >= 2 ? _activeNpc.Name.Substring(0, 2).ToUpperInvariant() : "NP";
 
             _bodyLbl.Text = _activeNode.Text;
+            var hasChatter = !string.IsNullOrWhiteSpace(_activeChatterQuote) && _activeNode.NodeId == _activeNpc.RootNodeId;
+            if (_chatterLbl != null)
+            {
+                _chatterLbl.Visible = hasChatter;
+                if (hasChatter) _chatterLbl.Text = $"Overheard nearby: \"{_activeChatterQuote}\"";
+            }
             _outcomeLbl.Visible = !string.IsNullOrWhiteSpace(LastOutcomeSummary);
             _outcomeLbl.Text = LastOutcomeSummary;
 
