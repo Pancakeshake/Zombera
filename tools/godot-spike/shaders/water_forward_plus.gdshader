@@ -72,7 +72,7 @@ void fragment() {
 	vec2 cap = vec2(0.0);
 	if (camDist < 85.0) {
 		cap = vec2(noise2(wp * 9.0 + vec2(t * 1.1, 0.0)) - 0.5, noise2(wp * 11.0 + vec2(0.0, -t * 0.9)) - 0.5);
-		cap *= smoothstep(85.0, 55.0, camDist);
+		cap *= smoothstep(85.0, 8.0, camDist);
 	}
 	n_world.xz += cap * 0.12 * distFade;
 	// S1-PASS11: analytic dual-directional Gerstner slope — exact d/dx,d/dz of the cross-wave sins for razor-sharp, speckle-free sun/moon sparkle (never dFdx/dFdy).
@@ -112,9 +112,9 @@ void fragment() {
 	float nightSky = smoothstep(0.34, 0.12, dot(sky_color, vec3(0.333)));
 	float dusk = clamp((sky_color.r - sky_color.b) * 3.0, 0.0, 1.0) * (1.0 - nightSky);
 	col = mix(col, col + vec3(0.30, 0.16, 0.04), fres * dusk * 0.5);
-	col = mix(col, mix(col, deep_color * vec3(0.70, 0.80, 1.25), fres * 0.45), nightSky);
+	col = mix(col, mix(col, deep_color * vec3(0.55, 0.60, 0.70), fres * 0.45), nightSky);
 	// Night storm sea settles into deep midnight-navy slate; moon glint is still added later via SPECULAR.
-	col = mix(col, deep_color * 0.6 + vec3(0.008, 0.012, 0.022), nightSky * 0.5);
+	col = mix(col, deep_color * 0.6 + vec3(0.008, 0.012, 0.022), nightSky * 0.8);
 	// Crisp sun sparkle off near-vertical crest facets.
 	// S1-PASS29: storm/overcast rain crushes the sun sparkle so the surface can't blow out to white.
 	float sparkle = pow(max(0.0, n_world.y), 40.0) * smoothstep(0.6, 1.0, h) * stormAtten;
