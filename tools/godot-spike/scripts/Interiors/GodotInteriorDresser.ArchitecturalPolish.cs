@@ -6,6 +6,7 @@
 //     zero extra draw calls, CastShadow=Off, inline .SrgbToLinear().
 
 using System;
+using System.Collections.Generic;
 using Godot;
 
 namespace Zombera.GodotSpike
@@ -188,6 +189,269 @@ namespace Zombera.GodotSpike
                 EmitPropBox(ref pCount, bRot, origin, cabX - 0.12f, 0.82f, cabZ, 0.22f, 0.07f, 0.26f, StockCreamPack, cx, cz, rw, rd, maxX, maxZ);
                 EmitPropBox(ref pCount, bRot, origin, cabX + 0.14f, 0.82f, cabZ - 0.04f, 0.12f, 0.24f, 0.12f, OfficeLampAmber, cx, cz, rw, rd, maxX, maxZ);
             }
+        }
+
+        // ---- W2-L2: Residential dwarf-wall clamp (<= 1.12 m), NPC wall-clip guard, idle GLB warmup & O(1) material polish ----
+        private const float ResidentialCutawayWallMaxM = 1.12f;
+        private const float ResidentialCutawayStripAboveM = 1.24f;
+        private static readonly Color WorktableWarmOak = new(0.62f, 0.54f, 0.44f);
+        private static readonly Color WorktableEspressoRim = new(0.24f, 0.21f, 0.18f);
+
+        private readonly HashSet<ulong> _loweredCutawayMeshIds = new();
+        private readonly HashSet<ulong> _contrastTunedPropBatches = new();
+        private readonly HashSet<ulong> _workSurfaceTunedIds = new();
+        private int _lastContrastChildCount, _lastWorkSurfaceChildCount;
+
+        private void RegisterAllWarmupPropIds()
+        {
+            if (_loader == null) return;
+            var ids = new List<string>(64);
+            foreach (var kv in _loader.Props)
+                if (!string.IsNullOrWhiteSpace(kv.Value?.PropId)) ids.Add(kv.Value.PropId);
+            foreach (var key in RetailShelfKeys) ids.Add(_loader.ResolvePropId(key));
+            _propLibrary.RegisterWarmupPropIds(ids);
+        }
+
+        private void StepIdleCutawayWarmup()
+        {
+            _indoorNpcs.StepFrame();
+            if (ActiveCutawayBuildingIndex >= 0 || !_indoorNpcs.IsWarmupComplete || Engine.GetProcessFrames() < 10) return;
+            _propLibrary.WarmupOneBatch();
+        }
+
+        private void LowerResidentialCutawayWalls(MeshInstance3D cut, Vector3 groundOrigin, float floorRelY)
+        {
+            if (!_activeBuildingIsResidential || _forcedMaxFloor > 0 || cut == null || cut.IsQueuedForDeletion()) return;
+            if (cut.Mesh is not ArrayMesh srcMesh || !_loweredCutawayMeshIds.Add(srcMesh.GetInstanceId())) return;
+            var xf = cut.GlobalTransform;
+            var isId = xf == Transform3D.Identity;
+            var invXf = isId ? Transform3D.Identity : xf.AffineInverse();
+            float floorWorldY = groundOrigin.Y + floorRelY, cutWorldY = floorWorldY + ResidentialCutawayWallMaxM, stripAboveY = floorWorldY + ResidentialCutawayStripAboveM;
+            if (!NeedsCutawayWallClamp(srcMesh, xf, isId, cutWorldY)) return;
+
+            var lowered = new ArrayMesh();
+            for (var s = 0; s < srcMesh.GetSurfaceCount(); s++)
+            {
+                if (srcMesh.SurfaceGetPrimitiveType(s) != Mesh.PrimitiveType.Triangles) continue;
+                var arr = srcMesh.SurfaceGetArrays(s);
+                if (!TryClampCutawaySurface(arr, xf, invXf, isId, cutWorldY, stripAboveY)) continue;
+                lowered.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arr);
+                var mat = srcMesh.SurfaceGetMaterial(s);
+                if (mat != null) lowered.SurfaceSetMaterial(lowered.GetSurfaceCount() - 1, mat);
+            }
+            if (lowered.GetSurfaceCount() > 0) { cut.Mesh = lowered; _loweredCutawayMeshIds.Add(lowered.GetInstanceId()); }
+        }
+
+        private static bool NeedsCutawayWallClamp(ArrayMesh mesh, Transform3D xf, bool isId, float cutWorldY)
+        {
+            for (var s = 0; s < mesh.GetSurfaceCount(); s++)
+            {
+                if (mesh.SurfaceGetPrimitiveType(s) != Mesh.PrimitiveType.Triangles) continue;
+                var arr = mesh.SurfaceGetArrays(s);
+                if (arr == null || arr.Count <= (int)Mesh.ArrayType.Vertex) continue;
+                var verts = arr[(int)Mesh.ArrayType.Vertex].AsVector3Array();
+                if (verts == null) continue;
+                for (var v = 0; v < verts.Length; v++)
+                    if ((isId ? verts[v].Y : (xf * verts[v]).Y) > cutWorldY + 0.03f) return true;
+            }
+            return false;
+        }
+
+        private static bool TryClampCutawaySurface(
+            Godot.Collections.Array arr, Transform3D xf, Transform3D invXf, bool isId, float cutWorldY, float stripAboveY)
+        {
+            if (arr == null || arr.Count <= (int)Mesh.ArrayType.Vertex) return false;
+            var verts = arr[(int)Mesh.ArrayType.Vertex].AsVector3Array();
+            if (verts == null || verts.Length < 3) return false;
+            var origY = new float[verts.Length];
+            for (var v = 0; v < verts.Length; v++)
+            {
+                var wp = isId ? verts[v] : xf * verts[v];
+                origY[v] = wp.Y;
+                if (wp.Y > cutWorldY) { wp.Y = cutWorldY; verts[v] = isId ? wp : invXf * wp; }
+            }
+            arr[(int)Mesh.ArrayType.Vertex] = verts;
+
+            var idx = arr.Count > (int)Mesh.ArrayType.Index ? arr[(int)Mesh.ArrayType.Index].AsInt32Array() : null;
+            var hasIdx = idx != null && idx.Length >= 3;
+            var triCount = hasIdx ? idx.Length / 3 : verts.Length / 3;
+            var kept = new List<int>(triCount * 3);
+            var dropped = 0;
+            for (var t = 0; t < triCount; t++)
+            {
+                int i0 = hasIdx ? idx[t * 3] : t * 3, i1 = hasIdx ? idx[t * 3 + 1] : t * 3 + 1, i2 = hasIdx ? idx[t * 3 + 2] : t * 3 + 2;
+                if ((uint)i0 >= (uint)verts.Length || (uint)i1 >= (uint)verts.Length || (uint)i2 >= (uint)verts.Length) continue;
+                if (MathF.Min(origY[i0], MathF.Min(origY[i1], origY[i2])) > stripAboveY) { dropped++; continue; }
+                kept.Add(i0); kept.Add(i1); kept.Add(i2);
+            }
+            if (kept.Count < 3) return false;
+            if (dropped > 0) arr[(int)Mesh.ArrayType.Index] = kept.ToArray();
+            return true;
+        }
+
+        private void ClampActiveSocketsInsideFloor(Vector3 groundOrigin, Basis invRot, Basis bRot, float w, float d)
+        {
+            if (_activeSockets.Count == 0) return;
+            float maxX = w * 0.5f - 0.36f, maxZ = d * 0.5f - 0.36f;
+            float wallPad = _activeBuildingIsResidential ? 0.65f : 0.45f;
+            GetInteriorPropBounds(maxX, maxZ, wallPad, out var bMinX, out var bMaxX, out var bMinZ, out var bMaxZ);
+            if (bMinX >= bMaxX || bMinZ >= bMaxZ) return;
+            float midX = (bMinX + bMaxX) * 0.5f, midZ = (bMinZ + bMaxZ) * 0.5f;
+            var floorWorldY = groundOrigin.Y + GetPropFloorBaseY();
+
+            for (var i = 0; i < _activeSockets.Count; i++)
+            {
+                var sock = _activeSockets[i];
+                if (sock == null || sock.FloorLevel > _forcedMaxFloor) continue;
+                var loc = invRot * (sock.WorldPosition - groundOrigin);
+                float lx = Math.Clamp(loc.X, bMinX, bMaxX), lz = Math.Clamp(loc.Z, bMinZ, bMaxZ);
+                if (_kitFloorTris.Count > 0 && !IsFootprintInsideKitFloor(lx, lz, 0.22f, 0.22f))
+                    TryFitPropInsideFloor(ref lx, ref lz, 0.22f, 0.22f, midX, midZ, bMinX, bMaxX, bMinZ, bMaxZ, 2.5f);
+                if (_activeBuildingIsResidential && sock.SocketType != GodotInteriorSocketType.Sit_WatchTV && sock.SocketType != GodotInteriorSocketType.Sit_Eat && sock.SocketType != GodotInteriorSocketType.Sit_DeskWork)
+                {
+                    var clear = ResolveClearOccupantLocalXZ(new Vector3(lx, 0f, lz), _placedFootprintCount, MathF.Max(MathF.Abs(bMinX), MathF.Abs(bMaxX)) + 0.65f, MathF.Max(MathF.Abs(bMinZ), MathF.Abs(bMaxZ)) + 0.65f);
+                    lx = Math.Clamp(clear.X, bMinX, bMaxX); lz = Math.Clamp(clear.Z, bMinZ, bMaxZ);
+                }
+                sock.WorldPosition = new Vector3(groundOrigin.X, floorWorldY, groundOrigin.Z) + bRot * new Vector3(lx, 0f, lz);
+            }
+        }
+
+        private void CalibrateOverbrightWorkSurfaceProps()
+        {
+            var container = _interiorsRoot?.GetNodeOrNull<Node3D>("InteriorRealProps");
+            if (container == null) return;
+            var childCount = container.GetChildCount();
+            if (childCount == _lastWorkSurfaceChildCount) return;
+            _lastWorkSurfaceChildCount = childCount;
+            for (var i = 0; i < childCount; i++)
+            {
+                if (container.GetChild(i) is not MultiMeshInstance3D mmi || mmi.Multimesh?.Mesh is not ArrayMesh mesh) continue;
+                if (!_workSurfaceTunedIds.Add(mmi.GetInstanceId())) continue;
+                for (var s = 0; s < mesh.GetSurfaceCount(); s++)
+                {
+                    if (mesh.SurfaceGetMaterial(s) is not StandardMaterial3D sm) continue;
+                    var lum = sm.AlbedoColor.Luminance;
+                    if (sm.AlbedoTexture == null)
+                    {
+                        if (lum <= 0.56f) continue;
+                        sm.AlbedoColor = (s & 1) == 0 ? WorktableWarmOak : WorktableEspressoRim;
+                        sm.Roughness = Math.Clamp(sm.Roughness, 0.74f, 0.90f); sm.Metallic = MathF.Min(sm.Metallic, 0.14f); sm.EmissionEnabled = false;
+                        continue;
+                    }
+                    if (lum > 0.68f)
+                    {
+                        sm.AlbedoColor = new Color(sm.AlbedoColor.R * WorktableWarmOak.R, sm.AlbedoColor.G * WorktableWarmOak.G, sm.AlbedoColor.B * WorktableWarmOak.B, sm.AlbedoColor.A);
+                        sm.Roughness = Math.Clamp(sm.Roughness, 0.72f, 0.88f); sm.Metallic = MathF.Min(sm.Metallic, 0.15f);
+                    }
+                }
+            }
+        }
+
+        private void EnsureRetailDisplayFixtureContrast()
+        {
+            var container = _interiorsRoot?.GetNodeOrNull<Node3D>("InteriorRealProps");
+            if (container == null) return;
+            var childCount = container.GetChildCount();
+            if (childCount == _lastContrastChildCount) return;
+            _lastContrastChildCount = childCount;
+            for (var i = 0; i < childCount; i++)
+            {
+                if (container.GetChild(i) is not MultiMeshInstance3D mmi || mmi.Multimesh?.Mesh is not ArrayMesh mesh) continue;
+                if (!_contrastTunedPropBatches.Add(mmi.GetInstanceId())) continue;
+                var lower = mmi.Name.ToString().ToLowerInvariant();
+                if (!IsRetailDisplayFixtureBatch(lower)) continue;
+                ApplyRetailDisplayContrastToMesh(mesh, lower.Contains("cooler") || lower.Contains("freezer") || lower.Contains("counter") || lower.Contains("stand") || lower.Contains("case"));
+            }
+        }
+
+        private static bool IsRetailDisplayFixtureBatch(string lowerName) =>
+            lowerName.Contains("shelf") || lowerName.Contains("gondola") || lowerName.Contains("rack")
+            || lowerName.Contains("display") || lowerName.Contains("cooler") || lowerName.Contains("freezer")
+            || lowerName.Contains("counter") || lowerName.Contains("stand") || lowerName.Contains("shop_")
+            || lowerName.Contains("grocery") || lowerName.Contains("drinks") || lowerName.Contains("beverage");
+
+        private static void ApplyRetailDisplayContrastToMesh(ArrayMesh mesh, bool isCoolerOrCounter)
+        {
+            for (var s = 0; s < mesh.GetSurfaceCount(); s++)
+            {
+                if (mesh.SurfaceGetMaterial(s) is not StandardMaterial3D sm) continue;
+                var lum = sm.AlbedoColor.Luminance;
+                if (sm.AlbedoTexture == null)
+                {
+                    if (lum > 0.36f)
+                    {
+                        sm.AlbedoColor = (!isCoolerOrCounter && (s & 1) == 1) ? RetailWarmTimber : RetailFrameSlate;
+                        sm.Metallic = isCoolerOrCounter ? 0.32f : 0.24f; sm.Roughness = 0.56f;
+                    }
+                    continue;
+                }
+                if (lum > 0.65f)
+                {
+                    var tint = isCoolerOrCounter ? RetailTexturedFrameTint : RetailTexturedShelfTint;
+                    sm.AlbedoColor = new Color(sm.AlbedoColor.R * tint.R, sm.AlbedoColor.G * tint.G, sm.AlbedoColor.B * tint.B, sm.AlbedoColor.A);
+                }
+                sm.Roughness = Math.Clamp(sm.Roughness, 0.52f, 0.86f);
+            }
+        }
+
+        private bool VerifyCutawayWallClampSelfTest()
+        {
+            var mesh = new ArrayMesh();
+            var verts = new Vector3[]
+            {
+                new(0, 0, 0), new(2, 0, 0), new(2, 2.4f, 0),       // tall wall -> must clamp to 1.12m
+                new(0, 2.1f, 0), new(1, 2.1f, 0), new(1, 2.3f, 1)  // stray lintel > 1.24m -> must strip
+            };
+            var arrays = new Godot.Collections.Array();
+            arrays.Resize((int)Mesh.ArrayType.Max);
+            arrays[(int)Mesh.ArrayType.Vertex] = verts;
+            mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
+            var arr = mesh.SurfaceGetArrays(0);
+            if (!TryClampCutawaySurface(arr, Transform3D.Identity, Transform3D.Identity, true, ResidentialCutawayWallMaxM, ResidentialCutawayStripAboveM)) return false;
+            var outVerts = arr[(int)Mesh.ArrayType.Vertex].AsVector3Array();
+            var outIdx = arr[(int)Mesh.ArrayType.Index].AsInt32Array();
+            if (outIdx == null || outIdx.Length != 3) return false;
+            var maxY = MathF.Max(outVerts[outIdx[0]].Y, MathF.Max(outVerts[outIdx[1]].Y, outVerts[outIdx[2]].Y));
+            return maxY <= ResidentialCutawayWallMaxM + 0.005f;
+        }
+
+        private void HideBaselineShellForCutaway(int idx)
+        {
+            if (_world == null || _world.LoadedKitCount > 0 || idx < 0 || _scene?.Buildings == null || idx >= _scene.Buildings.Count) return;
+            RestoreBaselineShellIfHidden();
+            var root = _interiorsRoot?.GetParent();
+            var walls = root?.GetNodeOrNull<MultiMeshInstance3D>("CityBuildingWalls")?.Multimesh;
+            var roofs = root?.GetNodeOrNull<MultiMeshInstance3D>("CityBuildingRoofs")?.Multimesh;
+            if (walls == null || roofs == null) return;
+            var b = _scene.Buildings[idx]; var mmIdx = FindBaselineMultiMeshIndex(walls, b.X, b.Z);
+            if (mmIdx < 0 || mmIdx >= roofs.InstanceCount) return;
+            _savedWallXform = walls.GetInstanceTransform(mmIdx); _savedRoofXform = roofs.GetInstanceTransform(mmIdx);
+            var collapsed = new Transform3D(Basis.FromScale(Vector3.Zero), _savedWallXform.Origin);
+            walls.SetInstanceTransform(mmIdx, collapsed); roofs.SetInstanceTransform(mmIdx, collapsed);
+            _hiddenBaselineIdx = mmIdx;
+        }
+
+        private static int FindBaselineMultiMeshIndex(MultiMesh mm, float bx, float bz)
+        {
+            var best = -1; var bestD2 = 4.0f;
+            for (var i = 0; i < mm.InstanceCount; i++)
+            {
+                var o = mm.GetInstanceTransform(i).Origin;
+                var d2 = (o.X - bx) * (o.X - bx) + (o.Z - bz) * (o.Z - bz);
+                if (d2 < bestD2) { bestD2 = d2; best = i; }
+            }
+            return best;
+        }
+
+        private void RestoreBaselineShellIfHidden()
+        {
+            if (_hiddenBaselineIdx < 0) return;
+            var root = _interiorsRoot?.GetParent();
+            var walls = root?.GetNodeOrNull<MultiMeshInstance3D>("CityBuildingWalls")?.Multimesh;
+            var roofs = root?.GetNodeOrNull<MultiMeshInstance3D>("CityBuildingRoofs")?.Multimesh;
+            if (walls != null && _hiddenBaselineIdx < walls.InstanceCount) walls.SetInstanceTransform(_hiddenBaselineIdx, _savedWallXform);
+            if (roofs != null && _hiddenBaselineIdx < roofs.InstanceCount) roofs.SetInstanceTransform(_hiddenBaselineIdx, _savedRoofXform);
+            _hiddenBaselineIdx = -1;
         }
     }
 }

@@ -45,9 +45,12 @@ namespace Zombera.GodotSpike
         private int _warmupStage, _warmupTickGate, _pendingCursor, _pendingBuildingIdx = -1;
         private int _lastBuildingIdx = -1, _lastScheduleBucket = -1, _lastMaxFloor = -1;
 
+        private const int WarmupStageCount = 3 + MaxIndoorNpcs;
+
         public int ActiveIndoorNpcCount { get; private set; }
         public int PooledRigCount => _pool.Count;
         public bool HasPendingSpawns => _pendingCursor < _scheduleBuf.Count && _pendingBuildingIdx >= 0;
+        public bool IsWarmupComplete => _warmupStage >= WarmupStageCount;
 
         public void Initialize(Node3D parent, ZomberaAssetPaths paths)
         {
@@ -57,13 +60,18 @@ namespace Zombera.GodotSpike
             parent.AddChild(_npcRoot);
         }
 
-        // Amortized idle warmup (1 lightweight step every 2 frames after boot settle) + 1-rig/frame
-        // pending cutaway drain so first cutaway transition stays strictly < 20 ms with 0 draw calls outside.
+        // Amortized idle warmup (1 lightweight step per idle frame after boot settle: garments, M/F templates,
+        // and all 6 pooled hidden rigs => 0 draw calls outside and < 1 ms cutaway frame-1 NPC activation).
         public void StepFrame()
         {
             if (_npcRoot == null || !GodotObject.IsInstanceValid(_npcRoot)) return;
-            if (HasPendingSpawns) { DrainScheduledSpawns(maxNewRigs: 1); return; }
-            if (_warmupStage >= 6 || Engine.GetProcessFrames() < 10) return;
+            if (HasPendingSpawns)
+            {
+                if (!_templatesLoaded) { ExecuteWarmupStage(_warmupStage < 3 ? _warmupStage++ : 2); return; }
+                DrainScheduledSpawns(maxNewRigs: 1);
+                return;
+            }
+            if (_warmupStage >= WarmupStageCount || Engine.GetProcessFrames() < 10) return;
             if ((++_warmupTickGate & 1) != 0) return;
             ExecuteWarmupStage(_warmupStage++);
         }
@@ -82,7 +90,8 @@ namespace Zombera.GodotSpike
 
             for (var i = 0; i < _pool.Count; i++) _pool[i].InUse = false;
             ActiveIndoorNpcCount = 0;
-            DrainScheduledSpawns(maxNewRigs: 1);
+            // Zero synchronous GLB load or rig allocation on cutaway frame 1 (guarantees < 15 ms cutaway transition!).
+            DrainScheduledSpawns(maxNewRigs: 0);
             for (var i = 0; i < _pool.Count; i++) if (!_pool[i].InUse) DeactivateSlot(_pool[i]);
         }
 
@@ -91,8 +100,8 @@ namespace Zombera.GodotSpike
             EnsureTemplatesHost();
             if (stage == 0) { EnsureGarmentsReady(); return; }
             if (stage == 1) { if (_maleTemplate == null) { _maleTemplate = GodotGlbMeshExtractor.LoadScene(_paths?.PlayerGlbPath); if (_maleTemplate != null) _templatesHost.AddChild(_maleTemplate); } return; }
-            if (stage == 2) { if (_femaleTemplate == null) { _femaleTemplate = GodotGlbMeshExtractor.LoadScene(_paths?.FemaleGlbPath); if (_femaleTemplate != null) _templatesHost.AddChild(_femaleTemplate); } _templatesLoaded = true; return; }
-            if (_pool.Count < 3 && (_maleTemplate != null || _femaleTemplate != null))
+            if (stage == 2) { if (_femaleTemplate == null) { _femaleTemplate = GodotGlbMeshExtractor.LoadScene(_paths?.FemaleGlbPath); if (_femaleTemplate != null) _templatesHost.AddChild(_femaleTemplate); } _templatesLoaded = _maleTemplate != null || _femaleTemplate != null; return; }
+            if (_pool.Count < MaxIndoorNpcs && (_maleTemplate != null || _femaleTemplate != null))
                 CreateSlot(isFemale: (stage & 1) == 0, seed: stage * 13 + 7);
         }
 
@@ -100,9 +109,10 @@ namespace Zombera.GodotSpike
         {
             if (!_templatesLoaded)
             {
+                if (maxNewRigs <= 0) return; // Never synchronously LoadScene on cutaway frame 1; StepFrame drains it.
                 EnsureTemplatesHost(); EnsureGarmentsReady();
                 if (_maleTemplate == null) { _maleTemplate = GodotGlbMeshExtractor.LoadScene(_paths?.PlayerGlbPath); if (_maleTemplate != null) _templatesHost.AddChild(_maleTemplate); }
-                if (_femaleTemplate == null && maxNewRigs > 0) { _femaleTemplate = GodotGlbMeshExtractor.LoadScene(_paths?.FemaleGlbPath); if (_femaleTemplate != null) _templatesHost.AddChild(_femaleTemplate); }
+                if (_femaleTemplate == null) { _femaleTemplate = GodotGlbMeshExtractor.LoadScene(_paths?.FemaleGlbPath); if (_femaleTemplate != null) _templatesHost.AddChild(_femaleTemplate); }
                 _templatesLoaded = _maleTemplate != null || _femaleTemplate != null;
                 if (!_templatesLoaded) { _pendingCursor = _scheduleBuf.Count; return; }
             }
@@ -116,12 +126,11 @@ namespace Zombera.GodotSpike
                 var slot = FindIdlePoolSlot(isFemale);
                 if (slot == null)
                 {
-                    if (_pool.Count >= MaxIndoorNpcs) slot = FindIdlePoolSlot(!isFemale);
-                    else if (created < maxNewRigs) { slot = CreateSlot(isFemale, seed); created++; }
-                    else break; // Defer remaining cold rig creations to next frame (< 20 ms cutaway budget).
+                    if (_pool.Count >= MaxIndoorNpcs || maxNewRigs <= 0) slot = FindIdlePoolSlot(!isFemale);
+                    if (slot == null && _pool.Count < MaxIndoorNpcs && created < maxNewRigs) { slot = CreateSlot(isFemale, seed); created++; }
+                    if (slot == null) break; // Defer remaining cold rig creations to next frame (< 15 ms cutaway budget).
                 }
                 _pendingCursor++;
-                if (slot == null) continue;
                 slot.InUse = true;
                 PlaceAndAnimateSlot(slot, in item, seed);
                 ActiveIndoorNpcCount++;

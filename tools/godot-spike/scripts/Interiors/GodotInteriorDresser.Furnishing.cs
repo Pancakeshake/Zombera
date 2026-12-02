@@ -17,7 +17,7 @@ namespace Zombera.GodotSpike
         private static readonly Color CounterSlate = new(0.28f, 0.31f, 0.35f), GondolaSteel = new(0.31f, 0.335f, 0.365f), MetalDark = new(0.30f, 0.32f, 0.36f), SteelTrim = new(0.42f, 0.45f, 0.49f);
         private static readonly Color EntryMatCharcoal = new(0.14f, 0.14f, 0.15f), TerrazzoBase = new(0.32f, 0.31f, 0.29f);
         private static readonly Color TerrazzoLight = new(0.52f, 0.51f, 0.48f), TerrazzoMid = new(0.46f, 0.45f, 0.43f);
-        private static readonly Color CorridorSlate = new(0.32f, 0.34f, 0.38f), BaseboardDark = new(0.36f, 0.35f, 0.33f);
+        private static readonly Color CorridorSlate = new(0.32f, 0.34f, 0.38f), BaseboardDark = new(0.36f, 0.35f, 0.33f), HallwayWarmOak = new(0.46f, 0.39f, 0.30f);
         private static readonly Color OfficeCarpetBlue = new(0.24f, 0.30f, 0.38f), StorageConcrete = new(0.46f, 0.45f, 0.42f), RestroomTileBlue = new(0.30f, 0.39f, 0.43f);
         private static readonly Color SofaCharcoal = new(0.34f, 0.37f, 0.42f), CushionLinen = new(0.64f, 0.59f, 0.52f), LinenWhite = new(0.62f, 0.54f, 0.44f);
         private static readonly Color DuvetNavy = new(0.18f, 0.27f, 0.39f), CoolerGlass = new(0.18f, 0.28f, 0.36f);
@@ -29,7 +29,7 @@ namespace Zombera.GodotSpike
         private readonly Dictionary<string, string> _orchRoleBuf = new(32, StringComparer.OrdinalIgnoreCase);
         private readonly List<OrchPropGroup> _orchGroupBuf = new(8);
         private readonly List<OrchPropBox> _orchBoxBuf = new(32);
-        private int _shelfCategorySeq;
+        private int _shelfCategorySeq, _lastDarkLiftChildCount;
         private bool _activeBuildingIsResidential;
 
         public GodotBuildingLayoutLibrary BuildingLayoutLibrary => _orchLayouts;
@@ -69,12 +69,18 @@ namespace Zombera.GodotSpike
                 var role = ResolveRoomRole(kv.Key, roleMap);
                 var fn = ResolveRoomFunctionWithRole(role, kv.Key, r.Width, r.Depth, archetype, idx++, isShop);
                 float lcx = r.CenterX - effCenter.X, lcz = -(r.CenterZ - effCenter.Y), rw = MathF.Min(r.Width - 0.16f, w - 0.56f), rd = MathF.Min(r.Depth - 0.16f, d - 0.56f);
-                if (rw < 0.75f || rd < 0.75f) continue;
+                if (rw < 0.75f || rd < 0.75f || (isRes && (rw < 1.35f || rd < 1.35f))) continue;
+                var emitBaseboard = !(isRes && _hasKitBounds);
                 if (EmitIconicRoomFloorFinish(ref cursor, bRot, origin, lcx, lcz, rw, rd, floorY, limX, limZ, role)) continue;
                 if (isShop && rw >= 4.4f && rd >= 3.6f) { EmitSalesFloorTerrazzo(ref cursor, bRot, origin, lcx, lcz, rw, rd, floorY, limX, limZ); EmitRoomPerimeterBaseboards(ref cursor, bRot, origin, lcx, lcz, rw, rd, floorY, limX, limZ); continue; }
-                if (fn == RoomFunction.Corridor) { EmitCorridorLinoleum(ref cursor, bRot, origin, lcx, lcz, rw, rd, floorY, limX, limZ); EmitCorridorRunnerDetail(ref cursor, bRot, origin, lcx, lcz, rw, rd, floorY, limX, limZ); EmitRoomPerimeterBaseboards(ref cursor, bRot, origin, lcx, lcz, rw, rd, floorY, limX, limZ); continue; }
-                if (fn == RoomFunction.Restroom) { EmitRestroomBlueTiles(ref cursor, bRot, origin, lcx, lcz, rw, rd, floorY, limX, limZ); EmitRestroomMatDetail(ref cursor, bRot, origin, lcx, lcz, rw, rd, floorY, limX, limZ); EmitRoomPerimeterBaseboards(ref cursor, bRot, origin, lcx, lcz, rw, rd, floorY, limX, limZ); continue; }
-                if (fn == RoomFunction.Storage) { EmitClampedFloorSlab(ref cursor, bRot, origin, lcx, floorY, lcz, rw, 0.016f, rd, StorageConcrete, limX, limZ); EmitStorageTrimDetail(ref cursor, bRot, origin, lcx, lcz, rw, rd, floorY, limX, limZ); EmitRoomPerimeterBaseboards(ref cursor, bRot, origin, lcx, lcz, rw, rd, floorY, limX, limZ); continue; }
+                if (fn == RoomFunction.Corridor)
+                {
+                    if (isRes) EmitClampedFloorSlab(ref cursor, bRot, origin, lcx, floorY, lcz, rw, 0.014f, rd, HallwayWarmOak, limX, limZ);
+                    else { EmitCorridorLinoleum(ref cursor, bRot, origin, lcx, lcz, rw, rd, floorY, limX, limZ); EmitCorridorRunnerDetail(ref cursor, bRot, origin, lcx, lcz, rw, rd, floorY, limX, limZ); EmitRoomPerimeterBaseboards(ref cursor, bRot, origin, lcx, lcz, rw, rd, floorY, limX, limZ); }
+                    continue;
+                }
+                if (fn == RoomFunction.Restroom) { EmitRestroomBlueTiles(ref cursor, bRot, origin, lcx, lcz, rw, rd, floorY, limX, limZ); EmitRestroomMatDetail(ref cursor, bRot, origin, lcx, lcz, rw, rd, floorY, limX, limZ); if (emitBaseboard) EmitRoomPerimeterBaseboards(ref cursor, bRot, origin, lcx, lcz, rw, rd, floorY, limX, limZ); continue; }
+                if (fn == RoomFunction.Storage) { EmitClampedFloorSlab(ref cursor, bRot, origin, lcx, floorY, lcz, rw, 0.016f, rd, StorageConcrete, limX, limZ); EmitStorageTrimDetail(ref cursor, bRot, origin, lcx, lcz, rw, rd, floorY, limX, limZ); if (emitBaseboard) EmitRoomPerimeterBaseboards(ref cursor, bRot, origin, lcx, lcz, rw, rd, floorY, limX, limZ); continue; }
                 var (floorCol, carpetCol) = PickRoomFloorColors(fn);
                 EmitClampedFloorSlab(ref cursor, bRot, origin, lcx, floorY, lcz, rw, 0.016f, rd, floorCol, limX, limZ);
                 if (carpetCol.A > 0.1f && rw >= 1.8f && rd >= 1.8f)
@@ -83,7 +89,7 @@ namespace Zombera.GodotSpike
                     EmitClampedFloorSlab(ref cursor, bRot, origin, lcx, floorY + 0.008f, lcz, cw, 0.010f, cd, carpetCol.Darkened(0.18f), limX, limZ);
                     EmitClampedFloorSlab(ref cursor, bRot, origin, lcx, floorY + 0.013f, lcz, cw - 0.18f, 0.009f, cd - 0.18f, carpetCol, limX, limZ);
                 }
-                EmitRoomPerimeterBaseboards(ref cursor, bRot, origin, lcx, lcz, rw, rd, floorY, limX, limZ);
+                if (emitBaseboard) EmitRoomPerimeterBaseboards(ref cursor, bRot, origin, lcx, lcz, rw, rd, floorY, limX, limZ);
             }
         }
 
@@ -205,7 +211,10 @@ namespace Zombera.GodotSpike
         {
             var container = _interiorsRoot?.GetNodeOrNull<Node3D>("InteriorRealProps");
             if (container == null) return;
-            for (var i = 0; i < container.GetChildCount(); i++)
+            var childCount = container.GetChildCount();
+            if (childCount == _lastDarkLiftChildCount) return;
+            _lastDarkLiftChildCount = childCount;
+            for (var i = 0; i < childCount; i++)
             {
                 if (container.GetChild(i) is not MultiMeshInstance3D mmi || mmi.Multimesh?.Mesh is not ArrayMesh mesh) continue;
                 var lower = mmi.Name.ToString().ToLowerInvariant();

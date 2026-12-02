@@ -15,7 +15,6 @@ namespace Zombera.GodotSpike
             { "shop_shelf_grocery", "shop_shelf_assorted", "shop_shelf_bagged", "shop_shelf_beverages" };
 
         private readonly GodotInteriorPropLibrary _propLibrary = new();
-        private readonly HashSet<ulong> _contrastTunedPropBatches = new();
         private readonly List<(Vector2 A, Vector2 B, Vector2 C, float Y, float Area)> _kitFloorRawTris = new(256);
         private readonly List<(Vector2 A, Vector2 B, Vector2 C)> _kitFloorTris = new(256);
         private const float KitPropWallInsetM = 0.28f;
@@ -23,7 +22,7 @@ namespace Zombera.GodotSpike
         private static readonly Color RetailWarmTimber = new(0.46f, 0.33f, 0.21f);
         private static readonly Color RetailTexturedFrameTint = new(0.42f, 0.45f, 0.49f);
         private static readonly Color RetailTexturedShelfTint = new(0.56f, 0.52f, 0.47f);
-        private int _placedFootprintCount, _realPropsMatched, _fallbackBoxProps, _lastHouseRetailPropsEmitted, _lastWallClipViolations;
+        private int _placedFootprintCount, _realPropsMatched, _fallbackBoxProps, _lastHouseRetailPropsEmitted, _lastHouseTallGridPropsEmitted, _lastWallClipViolations;
         private ulong _cachedFloorScanCutId;
         private float _cachedFloorScanRelY;
         private readonly Dictionary<int, float> _floorYBuckets = new(16);
@@ -36,6 +35,7 @@ namespace Zombera.GodotSpike
         {
             _orchLayouts.Initialize(_paths);
             _propLibrary.Initialize(_interiorsRoot, _paths?.InteriorPropsDir);
+            RegisterAllWarmupPropIds();
         }
 
         private void ClearRealPropsVisible() => _propLibrary.ClearVisible();
@@ -164,7 +164,8 @@ namespace Zombera.GodotSpike
 
         private bool IsFootprintInsideKitFloor(float cx, float cz, float extX, float extZ)
         {
-            var px = extX + 0.03f; var pz = extZ + 0.03f;
+            var wallPad = _activeBuildingIsResidential ? 0.30f : 0.03f;
+            var px = extX + wallPad; var pz = extZ + wallPad;
             return IsPointInKitFloor(cx, cz)
                 && IsPointInKitFloor(cx - px, cz - pz) && IsPointInKitFloor(cx + px, cz - pz)
                 && IsPointInKitFloor(cx - px, cz + pz) && IsPointInKitFloor(cx + px, cz + pz);
@@ -173,7 +174,7 @@ namespace Zombera.GodotSpike
         private bool TryClipRectToKitFloor(ref float x0, ref float x1, ref float z0, ref float z1, float origW, float origD)
         {
             if (_kitFloorTris.Count == 0) return true;
-            const float pad = 0.08f;
+            var pad = _activeBuildingIsResidential ? 0.28f : 0.08f;
             const float step = 0.12f;
             var minW = origW >= 0.35f ? 0.16f : 0.022f;
             var minD = origD >= 0.35f ? 0.16f : 0.022f;
@@ -219,12 +220,19 @@ namespace Zombera.GodotSpike
             return false;
         }
 
+        private static bool IsTallGridBookcaseId(string propKeyOrId)
+        {
+            if (string.IsNullOrWhiteSpace(propKeyOrId)) return false;
+            var n = propKeyOrId.ToLowerInvariant();
+            return n.Contains("bookcase") || n.Contains("tallopenbookcase");
+        }
+
         private int UploadActiveRealAndFallbackProps(
             Vector3 groundOrigin, Basis invRot, Basis bRot, float w, float d, float maxX, float maxZ,
-            IReadOnlyDictionary<string, InteriorRectXZ[]> rects, Vector2 centerXZ, string archetype)
+            IReadOnlyDictionary<string, InteriorRectXZ[]> rects, Vector2 centerXZ, string archetype, MeshInstance3D knownCut = null)
         {
             _placedFootprintCount = 0; _occupiedBoxes.Clear(); _realPropsMatched = 0; _fallbackBoxProps = 0;
-            _lastHouseRetailPropsEmitted = 0; _lastWallClipViolations = 0;
+            _lastHouseRetailPropsEmitted = 0; _lastHouseTallGridPropsEmitted = 0; _lastWallClipViolations = 0;
             _activeBuildingIsResidential = IsResidentialBuilding(archetype, ResolveActiveBuildingUse());
             _propLibrary.BeginBatch();
 
@@ -240,8 +248,10 @@ namespace Zombera.GodotSpike
                 if (p.FloorLevel > _forcedMaxFloor) continue;
                 var isRetailFixture = IsRetailShelfOrFixtureId(p.PropKey) || IsRetailShelfOrFixtureId(p.PropId);
                 if (_activeBuildingIsResidential && isRetailFixture) continue;
+                var isTallGrid = _activeBuildingIsResidential && (IsTallGridBookcaseId(p.PropKey) || IsTallGridBookcaseId(p.PropId));
                 var local = invRot * (p.WorldPosition - groundOrigin);
-                var targetSize = new Vector3(p.EffectiveSize.X, MathF.Min(p.EffectiveSize.Y, p.Role == "shelf" ? 1.56f : 1.85f), p.EffectiveSize.Z);
+                var maxH = _activeBuildingIsResidential ? (p.Role == "shelf" ? 0.86f : 1.04f) : (p.Role == "shelf" ? 1.56f : 1.85f);
+                var targetSize = new Vector3(p.EffectiveSize.X, MathF.Min(p.EffectiveSize.Y, maxH), p.EffectiveSize.Z);
                 var propBasis = _activeBuildingIsResidential ? SnapBasisOrthogonal(bRot, p.WorldBasis) : p.WorldBasis;
                 var yawOffDeg = _activeBuildingIsResidential ? MathF.Round(p.PropYawOffsetDeg / 90f) * 90f : p.PropYawOffsetDeg;
                 var localBasis = MathF.Abs(yawOffDeg) > 0.01f
@@ -251,6 +261,7 @@ namespace Zombera.GodotSpike
                 float lx = local.X, lz = local.Z;
                 if (!TryFitPropInsideFloor(ref lx, ref lz, extX, extZ, midX, midZ, bMinX, bMaxX, bMinZ, bMaxZ, 0.75f)) continue;
                 var relAboveFloor = MathF.Max(0f, p.LocalPosition.Y - 0.12f);
+                if (_activeBuildingIsResidential && relAboveFloor > 0.72f) relAboveFloor = 0.72f;
                 if (relAboveFloor < 0.35f && OverlapsAnyOccupied(lx, lz, extX, extZ, 0.14f)) continue;
                 if (lx - extX < bMinX - 0.02f || lx + extX > bMaxX + 0.02f || lz - extZ < bMinZ - 0.02f || lz + extZ > bMaxZ + 0.02f) _lastWallClipViolations++;
                 var clampedLocal = new Vector3(lx, local.Y, lz);
@@ -258,8 +269,9 @@ namespace Zombera.GodotSpike
                 var propId = !isShop && isRetailFixture ? (_loader?.ResolvePropId("bookcase") ?? "bookcase") : p.PropId;
                 if (_activeBuildingIsResidential && IsRetailShelfOrFixtureId(propId)) { _lastHouseRetailPropsEmitted++; continue; }
 
-                if (_propLibrary.TryEnqueueProp(propId, worldPos, propBasis, targetSize, yawOffDeg))
+                if (!isTallGrid && _propLibrary.TryEnqueueProp(propId, worldPos, propBasis, targetSize, yawOffDeg))
                 {
+                    if (_activeBuildingIsResidential && IsTallGridBookcaseId(propId)) _lastHouseTallGridPropsEmitted++;
                     RecordPlacedFootprint(lx, lz);
                     if (relAboveFloor < 0.35f) RecordOccupiedBox(lx, lz, extX, extZ);
                     if (isShop)
@@ -283,70 +295,15 @@ namespace Zombera.GodotSpike
                 _kitFloorTris.Clear();
                 EmitSupplementalRoomFurnishing(ref pCount, bRot, groundOrigin, w, d, maxX, maxZ, rects, centerXZ, archetype);
             }
-            EmitCutawayInteriorDoors(ref pCount, invRot, bRot, groundOrigin, w, d, rects, centerXZ);
-            _propLibrary.FlushBatches(out var totalReal, out var glbTypes);
+            EmitCutawayInteriorDoors(ref pCount, invRot, bRot, groundOrigin, w, d, rects, centerXZ, knownCut);
+            _propLibrary.FlushBatches(out var totalReal, out var glbTypes, allowPropShadows: !_activeBuildingIsResidential);
+            if (_propMeshNode != null) _propMeshNode.CastShadow = _activeBuildingIsResidential ? GeometryInstance3D.ShadowCastingSetting.Off : GeometryInstance3D.ShadowCastingSetting.On;
             EnsureRetailDisplayFixtureContrast();
             _realPropsMatched = totalReal;
             _propMesh.VisibleInstanceCount = pCount;
 
             GD.Print($"[Interiors] RealProps={totalReal}/{totalReal + _fallbackBoxProps} GlbTypes={glbTypes} FallbackBox={_fallbackBoxProps}");
             return _placedFootprintCount;
-        }
-
-        private void EnsureRetailDisplayFixtureContrast()
-        {
-            var container = _interiorsRoot?.GetNodeOrNull<Node3D>("InteriorRealProps");
-            if (container == null) return;
-
-            for (var i = 0; i < container.GetChildCount(); i++)
-            {
-                if (container.GetChild(i) is not MultiMeshInstance3D mmi || mmi.Multimesh?.Mesh is not ArrayMesh mesh)
-                    continue;
-                var id = mmi.GetInstanceId();
-                if (!_contrastTunedPropBatches.Add(id)) continue;
-
-                var lower = mmi.Name.ToString().ToLowerInvariant();
-                if (!IsRetailDisplayFixtureBatch(lower)) continue;
-                var isCoolerOrCounter = lower.Contains("cooler") || lower.Contains("freezer")
-                    || lower.Contains("counter") || lower.Contains("stand") || lower.Contains("case");
-                ApplyRetailDisplayContrastToMesh(mesh, isCoolerOrCounter);
-            }
-        }
-
-        private static bool IsRetailDisplayFixtureBatch(string lowerName) =>
-            lowerName.Contains("shelf") || lowerName.Contains("gondola") || lowerName.Contains("rack")
-            || lowerName.Contains("display") || lowerName.Contains("cooler") || lowerName.Contains("freezer")
-            || lowerName.Contains("counter") || lowerName.Contains("stand") || lowerName.Contains("shop_")
-            || lowerName.Contains("grocery") || lowerName.Contains("drinks") || lowerName.Contains("beverage");
-
-        private static void ApplyRetailDisplayContrastToMesh(ArrayMesh mesh, bool isCoolerOrCounter)
-        {
-            for (var s = 0; s < mesh.GetSurfaceCount(); s++)
-            {
-                if (mesh.SurfaceGetMaterial(s) is not StandardMaterial3D sm) continue;
-                var lum = sm.AlbedoColor.Luminance;
-                if (sm.AlbedoTexture == null)
-                {
-                    if (lum > 0.36f)
-                    {
-                        sm.AlbedoColor = (!isCoolerOrCounter && (s & 1) == 1) ? RetailWarmTimber : RetailFrameSlate;
-                        sm.Metallic = isCoolerOrCounter ? 0.32f : 0.24f;
-                        sm.Roughness = 0.56f;
-                    }
-                    continue;
-                }
-
-                if (lum > 0.65f)
-                {
-                    var tint = isCoolerOrCounter ? RetailTexturedFrameTint : RetailTexturedShelfTint;
-                    sm.AlbedoColor = new Color(
-                        sm.AlbedoColor.R * tint.R,
-                        sm.AlbedoColor.G * tint.G,
-                        sm.AlbedoColor.B * tint.B,
-                        sm.AlbedoColor.A);
-                }
-                sm.Roughness = Math.Clamp(sm.Roughness, 0.52f, 0.86f);
-            }
         }
 
         private static Basis SnapBasisOrthogonal(Basis bRot, Basis worldBasis)
@@ -364,10 +321,11 @@ namespace Zombera.GodotSpike
             if (_propLibrary.AvailableGlbCount == 0 || _loader == null) return false;
             var def = _loader.TryGetPropDef(propKey);
             var propId = def != null ? def.PropId : propKey;
-            if (_activeBuildingIsResidential && (IsRetailShelfOrFixtureId(propKey) || IsRetailShelfOrFixtureId(propId))) return false;
+            if (_activeBuildingIsResidential && (IsRetailShelfOrFixtureId(propKey) || IsRetailShelfOrFixtureId(propId) || IsTallGridBookcaseId(propKey) || IsTallGridBookcaseId(propId))) return false;
             if (!_propLibrary.HasPropGlb(propId)) return false;
 
-            var tgt = def != null ? new Vector3(MathF.Min(maxSize.X, def.EffectiveSize.X), MathF.Min(maxSize.Y, def.EffectiveSize.Y), MathF.Min(maxSize.Z, def.EffectiveSize.Z)) : maxSize;
+            var capH = _activeBuildingIsResidential ? MathF.Min(maxSize.Y, 1.04f) : maxSize.Y;
+            var tgt = def != null ? new Vector3(MathF.Min(maxSize.X, def.EffectiveSize.X), MathF.Min(capH, def.EffectiveSize.Y), MathF.Min(maxSize.Z, def.EffectiveSize.Z)) : new Vector3(maxSize.X, capH, maxSize.Z);
             var yawOff = _activeBuildingIsResidential ? MathF.Round((def?.YawOffsetDeg ?? 0f) / 90f) * 90f : (def?.YawOffsetDeg ?? 0f);
             var cleanLocalYaw = _activeBuildingIsResidential ? MathF.Round(localYawDeg / 90f) * 90f : localYawDeg;
             ComputeRotatedHalfExtents(Basis.FromEuler(new Vector3(0f, Mathf.DegToRad(cleanLocalYaw + yawOff), 0f)), tgt, out var extX, out var extZ);
@@ -376,7 +334,7 @@ namespace Zombera.GodotSpike
             float rMinZ = MathF.Max(rCz - rd * 0.5f + 0.18f, bMinZ), rMaxZ = MathF.Min(rCz + rd * 0.5f - 0.18f, bMaxZ);
             float x = lx, z = lz;
             if (!TryFitPropInsideFloor(ref x, ref z, extX, extZ, rCx, rCz, rMinX, rMaxX, rMinZ, rMaxZ, 0.55f)) return false;
-            if (baseY < 0.30f && OverlapsAnyOccupied(x, z, extX, extZ, 0.16f)) return false;
+            if ((baseY < 0.30f || propKey == "washbasin") && OverlapsAnyOccupied(x, z, extX, extZ, 0.16f)) return false;
             if (x - extX < bMinX - 0.02f || x + extX > bMaxX + 0.02f || z - extZ < bMinZ - 0.02f || z + extZ > bMaxZ + 0.02f) _lastWallClipViolations++;
 
             var worldPos = origin + bRot * new Vector3(x, GetPropFloorBaseY() + baseY, z);
@@ -384,7 +342,7 @@ namespace Zombera.GodotSpike
             if (!_propLibrary.TryEnqueueProp(propId, worldPos, basis, tgt, yawOff)) return false;
 
             RecordPlacedFootprint(x, z);
-            if (baseY < 0.30f) RecordOccupiedBox(x, z, extX, extZ);
+            if (baseY < 0.30f || propKey == "washbasin") RecordOccupiedBox(x, z, extX, extZ);
             return true;
         }
 
@@ -464,18 +422,18 @@ namespace Zombera.GodotSpike
             switch (fn)
             {
                 case RoomFunction.Storage:
-                    ok |= TryEmitRealPropInRoom(isShop ? "shop_shelf_bagged" : "bookcase", bRot, origin, cx, 0f, cz - rd * 0.24f, 0f, new Vector3(MathF.Min(1.45f, rw * 0.52f), 1.50f, 0.48f), cx, cz, rw, rd, maxX, maxZ);
+                    ok |= TryEmitRealPropInRoom(isShop ? "shop_shelf_bagged" : "nightstand", bRot, origin, cx, 0f, cz - rd * 0.24f, 0f, isShop ? new Vector3(MathF.Min(1.45f, rw * 0.52f), 1.50f, 0.48f) : new Vector3(0.68f, 0.62f, 0.50f), cx, cz, rw, rd, maxX, maxZ);
                     ok |= TryEmitRealPropInRoom("storage_boxes", bRot, origin, cx - rw * 0.18f, 0f, cz + rd * 0.20f, 0f, new Vector3(0.90f, 0.72f, 0.70f), cx, cz, rw, rd, maxX, maxZ);
                     return ok;
                 case RoomFunction.Restroom:
-                    ok |= TryEmitRealPropInRoom("washbasin", bRot, origin, cx - rw * 0.22f, 0.54f, cz - rd * 0.24f, 0f, new Vector3(0.74f, 0.36f, 0.50f), cx, cz, rw, rd, maxX, maxZ);
-                    ok |= TryEmitRealPropInRoom("toilet", bRot, origin, cx + rw * 0.22f, 0f, cz + rd * 0.16f, 180f, new Vector3(0.42f, 0.78f, 0.62f), cx, cz, rw, rd, maxX, maxZ);
+                    ok |= TryEmitRealPropInRoom("washbasin", bRot, origin, cx - rw * 0.14f, 0.42f, cz - rd * 0.14f, 0f, new Vector3(0.66f, 0.34f, 0.46f), cx, cz, rw, rd, maxX, maxZ);
+                    ok |= TryEmitRealPropInRoom("toilet", bRot, origin, cx + rw * 0.18f, 0f, cz + rd * 0.14f, 180f, new Vector3(0.42f, 0.78f, 0.62f), cx, cz, rw, rd, maxX, maxZ);
                     return ok;
                 case RoomFunction.Study:
                     ok |= TryEmitRealPropInRoom("office_desk", bRot, origin, cx, 0f, cz - rd * 0.16f, 0f, new Vector3(MathF.Min(1.48f, rw * 0.56f), 0.80f, 0.74f), cx, cz, rw, rd, maxX, maxZ);
                     TryEmitRealPropInRoom("monitor", bRot, origin, cx, 0.76f, cz - rd * 0.22f, 0f, new Vector3(0.54f, 0.42f, 0.26f), cx, cz, rw, rd, maxX, maxZ);
                     ok |= TryEmitRealPropInRoom("office_chair", bRot, origin, cx, 0f, cz + rd * 0.22f, 180f, new Vector3(0.64f, 0.98f, 0.64f), cx, cz, rw, rd, maxX, maxZ);
-                    TryEmitRealPropInRoom("bookcase", bRot, origin, cx - rw * 0.32f, 0f, cz + rd * 0.16f, 90f, new Vector3(1.05f, 1.50f, 0.42f), cx, cz, rw, rd, maxX, maxZ);
+                    if (!_activeBuildingIsResidential) TryEmitRealPropInRoom("bookcase", bRot, origin, cx - rw * 0.32f, 0f, cz + rd * 0.16f, 90f, new Vector3(1.05f, 1.50f, 0.42f), cx, cz, rw, rd, maxX, maxZ);
                     return ok;
                 case RoomFunction.BedroomA:
                 case RoomFunction.BedroomB:
