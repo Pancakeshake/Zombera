@@ -1,17 +1,17 @@
-// character_skin_aaa.gdshader — AAA PBR survivor skin: subsurface scattering, warm blood
-// transmittance, dual-scale procedural pore roughness/normal, melanin tone so faces never
-// read flat chalk-white. Preserves the GLB's painted eyes/brows/lips via albedo_tex and
-// discards body skin covered by equipped clothing (body_hide_mask) so no skin clips through.
-// Shared by Character Creator preview rigs and live playable rigs.
+// character_skin_aaa.gdshader — AAA PBR survivor skin: warm analytical subsurface wrap
+// (BACKLIGHT), dual-scale procedural pore roughness and melanin tone so faces never read flat
+// chalk-white or collapse to black on tangentless GLB meshes (no NORMAL_MAP TBN dependency).
+// Preserves GLB painted eyes/brows/lips via albedo_tex and discards clothed body skin via body_hide_mask.
+// Shared by Character Creator preview rigs, Portrait Studio headshots, and live playable rigs.
 shader_type spatial;
 render_mode blend_mix, depth_draw_opaque, cull_back, diffuse_burley, specular_schlick_ggx;
 
 uniform vec4 skin_color : source_color = vec4(0.84, 0.67, 0.56, 1.0);
 uniform vec4 sss_transmittance_color : source_color = vec4(0.62, 0.17, 0.14, 1.0);
 uniform float sss_strength : hint_range(0.0, 1.0) = 0.42;
-uniform float roughness_base : hint_range(0.0, 1.0) = 0.52;
+uniform float roughness_base : hint_range(0.0, 1.0) = 0.54;
 uniform float pore_detail : hint_range(0.0, 2.0) = 0.65;
-uniform float rim_strength : hint_range(0.0, 1.0) = 0.30;
+uniform float rim_strength : hint_range(0.0, 1.0) = 0.24;
 
 // Painted face/skin detail from the source GLB (eyes, irises, brows, lips); white when absent.
 uniform sampler2D albedo_tex : source_color, hint_default_white;
@@ -60,21 +60,17 @@ void fragment() {
 	float macro = hash31(wp * 46.0);
 	// Painted albedo (eyes/brows/lips) tinted by the chosen skin tone; white when untextured.
 	vec3 tex_albedo = has_albedo_tex ? texture(albedo_tex, v_uv).rgb : vec3(1.0);
-	// Dual-scale melanin variation + subtle eye-socket/cheek shading (downward normals)
-	// keep untextured skin from ever reading as a flat chalk-white plastic.
-	vec3 albedo = skin_color.rgb * (0.93 + macro * 0.10) * tex_albedo;
+	// Dual-scale melanin variation + subtle brow/eye-socket/chin shading (downward normals).
+	// Deliberately omits NORMAL_MAP (UMA GLB meshes export POSITION+NORMAL only, zero TANGENT/UV0,
+	// so NORMAL_MAP triggers degenerate/NaN TBN -> pitch-black face silhouettes) and uses analytical
+	// BACKLIGHT wrap instead of screen-space SSS_STRENGTH so MSAA4X SubViewports never darken skin.
+	vec3 albedo = skin_color.rgb * (0.94 + macro * 0.09) * tex_albedo;
 	float socket = has_albedo_tex ? 0.0 : clamp(-NORMAL.y, 0.0, 1.0) * 0.14;
 	ALBEDO = albedo * (1.0 - socket);
 	METALLIC = 0.0;
-	SPECULAR = 0.35;
-	ROUGHNESS = clamp(roughness_base + (micro - 0.5) * pore_detail * 0.25, 0.22, 0.95);
-	NORMAL_MAP = vec3(0.5 + (micro - 0.5) * pore_detail * 0.35,
-		0.5 + (macro - 0.5) * pore_detail * 0.35, 1.0);
-	NORMAL_MAP_DEPTH = 0.5;
+	SPECULAR = 0.32;
+	ROUGHNESS = clamp(roughness_base + (micro - 0.5) * pore_detail * 0.20, 0.28, 0.92);
 	RIM = rim_strength;
-	RIM_TINT = 0.4;
-	SSS_STRENGTH = sss_strength;
-	SSS_TRANSMITTANCE_COLOR = sss_transmittance_color;
-	SSS_TRANSMITTANCE_DEPTH = 0.18;
-	SSS_TRANSMITTANCE_BOOST = 0.1;
+	RIM_TINT = 0.35;
+	BACKLIGHT = sss_transmittance_color.rgb * (sss_strength * 0.40);
 }
