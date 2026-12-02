@@ -61,7 +61,7 @@ namespace Zombera.GodotSpike
             ["pump_shotgun"] = "shotgun",
             ["smg"] = "uzi",
             ["rifle"] = "m14",
-            ["assault_rifle"] = "m14",
+            ["assault_rifle"] = "assault_rifle",
             ["machinegun"] = "lmg",
             ["sniper"] = "50_cal",
             ["50cal"] = "50_cal",
@@ -69,11 +69,15 @@ namespace Zombera.GodotSpike
             ["launcher"] = "rocket_propelled_rifl",
             ["bow"] = "crossbow",
             ["compound_bow"] = "crossbow",
-            ["sword"] = "katana",
+            ["sword"] = "sword_1h",
+            ["sword_1h"] = "sword_1h",
             ["axe"] = "fire_axe",
             ["hammer"] = "sledgehammer",
             ["pan"] = "fryingpan",
-            ["cue"] = "pool_cue"
+            ["cue"] = "pool_cue",
+            ["polearm"] = "polearm",
+            ["shield"] = "shield",
+            ["grenade"] = "grenade"
         };
 
         public static int CatalogCount => Specs.Length;
@@ -92,8 +96,14 @@ namespace Zombera.GodotSpike
         {
             mesh = null;
             var id = ResolveWeaponId(weaponId);
-            if (!SpecById.TryGetValue(id, out var spec)) return false;
-            return GodotBoughtGlbLoader.TryGetNormalizedMesh(paths, "weapons", spec.Id, spec.TargetHeightM, out mesh, spec.YawDeg);
+            if (SpecById.TryGetValue(id, out var spec)
+                && GodotBoughtGlbLoader.TryGetNormalizedMesh(paths, "weapons", spec.Id, spec.TargetHeightM, out mesh, spec.YawDeg)
+                && mesh != null)
+            {
+                GodotOrchWeaponCatalog.ApplyPbrToArrayMesh(mesh, id);
+                return true;
+            }
+            return GodotOrchWeaponCatalog.TryGetOrchWeaponMesh(paths, weaponId, out mesh);
         }
 
         public static bool TryAttachWeaponNode(
@@ -102,10 +112,18 @@ namespace Zombera.GodotSpike
             node = null;
             if (parent == null) return false;
             var id = ResolveWeaponId(weaponId);
+            // Prefer dual-surface PBR grip-pivoted Orch Combat Lab GLBs (fire_axe, katana, sword_1h, etc.)
+            // over untextured flat-white single-surface bought-assets weapon GLBs.
+            if (GodotOrchWeaponCatalog.TryInstantiateOrchWeapon(paths, weaponId, out node, out _, castShadow) && node != null)
+            {
+                parent.AddChild(node);
+                return true;
+            }
             if (!SpecById.TryGetValue(id, out var spec)) return false;
             if (!GodotBoughtGlbLoader.TryInstantiateNormalizedNode(paths, "weapons", spec.Id, spec.TargetHeightM, out node, spec.YawDeg, castShadow)
                 && !TryInstantiateCombatWeaponFallback(paths, spec, out node, castShadow))
                 return false;
+            GodotOrchWeaponCatalog.ApplyWeaponPbrMaterials(node, spec.Id);
             parent.AddChild(node);
             return true;
         }
@@ -122,6 +140,7 @@ namespace Zombera.GodotSpike
             GodotGlbMeshExtractor.CollectAll(scene, meshes);
             var shadow = castShadow ? GeometryInstance3D.ShadowCastingSetting.On : GeometryInstance3D.ShadowCastingSetting.Off;
             for (var i = 0; i < meshes.Count; i++) meshes[i].CastShadow = shadow;
+            GodotOrchWeaponCatalog.ApplyWeaponPbrMaterials(scene, spec.Id);
             scene.Name = $"CombatWpn_{spec.Id}";
             node = scene;
             return true;

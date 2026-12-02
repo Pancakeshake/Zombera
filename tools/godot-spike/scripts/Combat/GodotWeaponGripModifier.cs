@@ -9,7 +9,7 @@ using Godot;
 
 namespace Zombera.GodotSpike
 {
-    public enum GripStyle { OneHandBlade = 0, TwoHandBlade = 1, Pistol = 2, Polearm = 3, Rifle = 4, Bow = 5 }
+    public enum GripStyle { OneHandBlade = 0, TwoHandBlade = 1, Pistol = 2, Polearm = 3, Rifle = 4, Bow = 5, Shield = 6 }
 
     /// <summary>Godot 4.7 <see cref="SkeletonModifier3D"/> applying zero-alloc procedural finger curls.</summary>
     public partial class GodotWeaponGripModifier : SkeletonModifier3D
@@ -108,8 +108,19 @@ namespace Zombera.GodotSpike
             new("RightHandFinger04", "RightHandIndex", Vector3.Right, 0.52f, 0.92f, 0.82f)
         };
 
+        private static readonly FingerCurlSpec[] ShieldSpecs =
+        {
+            new("LeftHandFinger01", "LeftHandPinky", Vector3.Right, 0.78f, 1.05f, 0.90f),
+            new("LeftHandFinger02", "LeftHandRing", Vector3.Right, 0.80f, 1.08f, 0.92f),
+            new("LeftHandFinger03", "LeftHandMiddle", Vector3.Right, 0.82f, 1.10f, 0.94f),
+            new("LeftHandFinger04", "LeftHandIndex", Vector3.Right, 0.74f, 1.02f, 0.88f),
+            new("LeftHandFinger05", "LeftHandThumb", Vector3.Left, 0.44f, 0.52f, 0.38f)
+        };
+
         private static readonly string[] RightHandBoneAliases =
             { "RightHand", "mixamorig:RightHand", "mixamorig_RightHand", "Hand_R", "hand_r", "Bip01_R_Hand" };
+        private static readonly string[] LeftHandBoneAliases =
+            { "LeftHand", "mixamorig:LeftHand", "mixamorig_LeftHand", "Hand_L", "hand_l", "Bip01_L_Hand" };
 
         private GripStyle _style = GripStyle.OneHandBlade;
         private ResolvedFingerBone[] _resolvedBones = Array.Empty<ResolvedFingerBone>();
@@ -145,15 +156,19 @@ namespace Zombera.GodotSpike
             Skeleton3D skel, string weaponGlbPath, GripStyle style, Vector3? gripOffset = null, Vector3? gripDir = null)
         {
             if (skel == null) return null;
-            var handIdx = FindRightHandBone(skel);
+            var handIdx = style == GripStyle.Shield ? FindLeftHandBone(skel) : FindRightHandBone(skel);
             if (handIdx < 0) return null;
 
-            var attach = FindOrCreateAttachment(skel, handIdx);
+            var attach = FindOrCreateAttachment(skel, handIdx, style == GripStyle.Shield);
             ClearChildren(attach);
-            var holder = new Node3D { Name = "WeaponGripHolder", Position = gripOffset ?? new Vector3(0.0034f, 0.047f, 0.0017f) };
-            if (gripDir.HasValue && gripDir.Value.LengthSquared() > 0.01f) holder.Basis = BasisFromUpAxis(gripDir.Value.Normalized());
+            var invScale = ComputeArmatureInverseScale(skel);
+            var metric = new Node3D { Name = "WeaponMetricScaleRoot", Scale = new Vector3(invScale, invScale, invScale) };
+            attach.AddChild(metric);
+
+            var holder = new Node3D { Name = "WeaponGripHolder", Position = gripOffset ?? new Vector3(0.0056f, 0.0594f, 0.0032f) };
+            if (gripDir.HasValue && gripDir.Value.LengthSquared() > 0.01f) holder.Basis = BuildRightHandGripBasis(gripDir.Value.Normalized(), Vector3.Up);
             holder.AddChild(LoadWeaponGlbOrFallback(weaponGlbPath, style));
-            attach.AddChild(holder);
+            metric.AddChild(holder);
 
             var mod = FindOrCreateModifier(skel);
             mod.Style = style;
@@ -162,17 +177,41 @@ namespace Zombera.GodotSpike
             return attach;
         }
 
-        public static int FindRightHandBone(Skeleton3D skel)
+        public static int FindRightHandBone(Skeleton3D skel) => FindHandBone(skel, RightHandBoneAliases, "RightHand");
+
+        public static int FindLeftHandBone(Skeleton3D skel) => FindHandBone(skel, LeftHandBoneAliases, "LeftHand");
+
+        public static float ComputeArmatureInverseScale(Skeleton3D skel, Node stopAt = null)
         {
-            for (var i = 0; i < RightHandBoneAliases.Length; i++)
+            var acc = 1f;
+            for (Node cur = skel; cur != null && cur != stopAt; cur = cur.GetParent())
+                if (cur is Node3D n3) acc *= MathF.Max(1e-4f, MathF.Abs(n3.Scale.Y));
+            return acc < 0.5f ? (1f / acc) : 1f;
+        }
+
+        /// <summary>Builds a right-handed orthonormal Basis (det=+1) aligning weapon +Y along shaftDir and +X blade plane toward edgeHint.</summary>
+        public static Basis BuildRightHandGripBasis(Vector3 shaftDir, Vector3 edgeHint)
+        {
+            var y = shaftDir.LengthSquared() > 1e-6f ? shaftDir.Normalized() : Vector3.Up;
+            var h = edgeHint.LengthSquared() > 1e-6f ? edgeHint.Normalized() : Vector3.Up;
+            if (MathF.Abs(y.Dot(h)) > 0.96f) h = MathF.Abs(y.X) < 0.9f ? Vector3.Right : Vector3.Forward;
+            var z = h.Cross(y).Normalized();
+            var x = y.Cross(z).Normalized();
+            return new Basis(x, y, z);
+        }
+
+        private static int FindHandBone(Skeleton3D skel, string[] aliases, string fallbackToken)
+        {
+            if (skel == null) return -1;
+            for (var i = 0; i < aliases.Length; i++)
             {
-                var idx = skel.FindBone(RightHandBoneAliases[i]);
+                var idx = skel.FindBone(aliases[i]);
                 if (idx >= 0) return idx;
             }
             for (var i = 0; i < skel.GetBoneCount(); i++)
             {
                 var name = skel.GetBoneName(i);
-                if (name.Contains("RightHand", StringComparison.OrdinalIgnoreCase) && !name.Contains("Finger", StringComparison.OrdinalIgnoreCase)) return i;
+                if (name.Contains(fallbackToken, StringComparison.OrdinalIgnoreCase) && !name.Contains("Finger", StringComparison.OrdinalIgnoreCase)) return i;
             }
             return -1;
         }
@@ -203,12 +242,12 @@ namespace Zombera.GodotSpike
         private static FingerCurlSpec[] SelectSpecs(GripStyle style) => style switch
         {
             GripStyle.Pistol => PistolSpecs, GripStyle.Polearm => PolearmSpecs, GripStyle.Rifle => RifleSpecs,
-            GripStyle.TwoHandBlade => TwoHandBladeSpecs, GripStyle.Bow => BowSpecs, _ => OneHandBladeSpecs
+            GripStyle.TwoHandBlade => TwoHandBladeSpecs, GripStyle.Bow => BowSpecs, GripStyle.Shield => ShieldSpecs, _ => OneHandBladeSpecs
         };
 
-        private static BoneAttachment3D FindOrCreateAttachment(Skeleton3D skel, int handIdx)
+        private static BoneAttachment3D FindOrCreateAttachment(Skeleton3D skel, int handIdx, bool isOffhand = false)
         {
-            const string name = "ZomberaRightHandWeapon";
+            var name = isOffhand ? "ZomberaLeftHandWeapon" : "ZomberaRightHandWeapon";
             if (skel.GetNodeOrNull<BoneAttachment3D>(name) is { } existing) { existing.BoneIdx = handIdx; return existing; }
             var created = new BoneAttachment3D { Name = name, BoneIdx = handIdx };
             skel.AddChild(created);
@@ -230,21 +269,19 @@ namespace Zombera.GodotSpike
             {
                 var doc = new GltfDocument();
                 var state = new GltfState();
-                if (doc.AppendFromFile(path, state) == Error.Ok && doc.GenerateScene(state) is Node3D loaded) return loaded;
+                if (doc.AppendFromFile(path, state) == Error.Ok && doc.GenerateScene(state) is Node3D loaded)
+                {
+                    GodotOrchWeaponCatalog.ApplyWeaponPbrMaterials(loaded, Path.GetFileNameWithoutExtension(path));
+                    return loaded;
+                }
             }
             var len = style == GripStyle.Polearm ? 1.55f : (style == GripStyle.Pistol ? 0.26f : 0.90f);
             return new MeshInstance3D
             {
                 Name = "FallbackWeaponMesh", Mesh = new BoxMesh { Size = new Vector3(0.04f, len, 0.05f) },
                 Position = new Vector3(0f, len * 0.5f, 0f),
-                MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(0.76f, 0.78f, 0.82f), Metallic = 0.75f, Roughness = 0.28f }
+                MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(0.28f, 0.31f, 0.36f), Metallic = 0.78f, Roughness = 0.34f }
             };
-        }
-
-        private static Basis BasisFromUpAxis(Vector3 up)
-        {
-            var right = (Mathf.Abs(up.Y) < 0.95f ? Vector3.Up : Vector3.Right).Cross(up).Normalized();
-            return new Basis(right, up, up.Cross(right).Normalized());
         }
 
         private static void ClearChildren(Node node)
