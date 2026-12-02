@@ -100,7 +100,7 @@ namespace Zombera.GodotSpike
                     float levelY = MathF.Min(ga, gb);
                     AddCappedFencePost(style, gaPt, lastKept ? lastLevelY : levelY, levelY, grid, !lastKept || (k == 0 && isSegCorner));
                     Skip("kept-fence-panel");
-                    CellAt((pa.X + pb.X) * 0.5f, (pa.Z + pb.Z) * 0.5f).Panels.Add(new Panel { Style = style, A = new Vector3(pa.X + dx * inset, levelY, pa.Z + dz * inset), B = new Vector3(pb.X - dx * inset, levelY, pb.Z - dz * inset) });
+                    CellAt((pa.X + pb.X) * 0.5f, (pa.Z + pb.Z) * 0.5f).Panels.Add(new Panel { Style = style, A = new Vector3(pa.X + dx * inset, ga, pa.Z + dz * inset), B = new Vector3(pb.X - dx * inset, gb, pb.Z - dz * inset) });
                     lastLevelY = levelY;
                 }
                 lastKept = keep; lastB = gbPt;

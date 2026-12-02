@@ -36,6 +36,8 @@ namespace Zombera.GodotSpike
         private float _sunYaw;
         private double _flash;
         private double _nextStrike = 5;
+        private float _lastFocusGroundY;
+        private float _fogHeightTarget = 105f;
 
         public bool IsDay { get; private set; } = true;
 
@@ -257,7 +259,7 @@ namespace Zombera.GodotSpike
             var clearDayFog = Mathf.Lerp(0.00014f, 0.00010f, sunset);
             // R45-C3 #11: ease distant ridge/sky wash-out across evening golden hour (16.5..18.5h), peak ~17.5h
             var goldenClarity = 1f - 0.30f * Mathf.Clamp(IsDay ? 1f - Mathf.Abs(h - 17.5f) : 0f, 0f, 1f);
-            _env.FogDensity = storm ? 0.00066f : overcast ? 0.0018f : (IsDay ? clearDayFog : 0.0022f);
+            _env.FogDensity = storm ? 0.00066f : overcast ? 0.0018f : (IsDay ? clearDayFog : 0.0018f);
             _env.VolumetricFogDensity = storm ? 0.0025f : overcast ? 0.005f : (IsDay ? Mathf.Lerp(0.0006f, 0.00032f, sunset) : 0.0022f);
             var col = IsDay ? DayFog.Lerp(LowSunFog, sunset * 0.72f) : NightFog;
             _env.FogLightColor = storm ? StormFog : col;
@@ -265,8 +267,11 @@ namespace Zombera.GodotSpike
             // Height-stratified mist: luscious warm amber on the valley floor, upper ridges (y>140m) stand clear above it.
             // Golden hour drops the mist base to the foothills (~88m) and concentrates it below FogHeight (positive density) so haze stays rich
             // at the valley floor & mountain base yet thins above ~110m, keeping sunlit-gold vs shadowed-slate slope contrast.
-            _env.FogHeight = storm ? 130f : Mathf.Lerp(105f, 88f, sunset);
-            _env.FogHeightDensity = storm ? 0.0030f : (IsDay ? Mathf.Lerp(0.0010f, 0.013f, sunset) : 0.0015f);
+            // #06: anchor the height-fog base BELOW the player's local ground so coastal towns (Y~13m) never sink
+            // into exp() height-fog soup (which only read right at the inland Y~120m valley); mountain valleys keep haze.
+            _fogHeightTarget = storm ? 130f : Mathf.Lerp(105f, 88f, sunset);
+            _env.FogHeight = Mathf.Min(_fogHeightTarget, _lastFocusGroundY - 14f);
+            _env.FogHeightDensity = Mathf.Min(0.0045f, storm ? 0.0030f : (IsDay ? Mathf.Lerp(0.0010f, 0.013f, sunset) : 0.0015f));
             // Night froxel pass is the 08-horde cost: keep volumetric fog only by day or for storm god-rays.
             _env.VolumetricFogEnabled = IsDay || storm;
             if (!storm && !overcast)
@@ -278,6 +283,10 @@ namespace Zombera.GodotSpike
 
         public void Tick(double dt, Vector2 focus)
         {
+            // Keep the height-fog base tracking the player between (rare) ApplyAtmosphere calls, so moving from the
+            // inland valley to a coastal town never leaves the camera buried in stale blinding height fog (#06).
+            _lastFocusGroundY = _ground?.Sample(focus.X, focus.Y) ?? _lastFocusGroundY;
+            _env.FogHeight = Mathf.Min(_fogHeightTarget, _lastFocusGroundY - 14f);
             FollowFocus(focus);
             TickLightning(dt);
             TickLights(dt, focus);
