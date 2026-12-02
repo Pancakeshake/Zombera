@@ -1,7 +1,7 @@
-// GodotGoreAndRagdollSystem.cs — Milestone G32/A11: 5-zone dismemberment (Head, LeftArm, RightArm,
+// GodotGoreAndRagdollSystem.cs — Milestone G32/L13: 5-zone dismemberment (Head, LeftArm, RightArm,
 // LeftLeg, RightLeg), dynamic blood/wetness/infection shader controller (modular_character_gore.gdshader),
-// pooled severed limb ballistics with blood trails, expanding persistent ground blood pools (128 ring-buffer cap),
-// and 16-cap articulated terrain-settling ragdolls that freeze after 2.2s to hold 140+ FPS.
+// pooled severed limb ballistics with blood trails, closed arterial stumps + bone-marrow cores,
+// expanding ground blood pools (128 ring-buffer cap), and 16-cap terrain-settling ragdolls.
 
 using System;
 using System.Collections.Generic;
@@ -65,6 +65,7 @@ namespace Zombera.GodotSpike
             SyncWeatherWetness(weather);
             StepSeveredLimbs(dt);
             TickSprayDroplets(dt);
+            TickStumpCoagulation(dt);
             TickExpandingBloodPools(dt);
             StepArticulatedRagdolls(dt);
             FlushAllVfxMultiMeshes();
@@ -85,6 +86,32 @@ namespace Zombera.GodotSpike
             return st;
         }
 
+        public ActorGoreState ApplyTurningVisuals(int actorId, float infectedProgress, float bloodAmount, float wetness = -1f)
+        {
+            var st = GetOrCreateActorState(actorId, infectedProgress);
+            st.InfectedProgress = Math.Clamp(infectedProgress, 0f, 1f);
+            st.BloodAmount = Math.Clamp(bloodAmount, 0f, 1f);
+            st.Wetness = wetness >= 0f ? Math.Clamp(wetness, 0f, 1f) : _currentWetness;
+            ApplyStateToShaderMaterial(_sharedMaterial, st);
+            return st;
+        }
+
+        public int TriggerGoreBloodBurst(Vector3 worldPos, Vector3 hitDir, GoreZone zone, bool isSever)
+        {
+            var kind = ResolveBurstKind(isSever, zone, heavyOrExplosive: isSever, damage: isSever ? 75f : 35f);
+            var count = ResolveBurstCount(kind);
+            var cutDir = isSever ? (hitDir + GoreZoneGeometry.ResolveStumpCutNormal(zone) * 0.45f) : hitDir;
+            return SpawnArterialBurst(worldPos, cutDir, count, kind);
+        }
+
+        public int SpawnClosedStumpVisual(Vector3 worldPos, GoreZone zone, Vector3? cutNormal = null)
+        {
+            var normZone = NormalizeSingleZone(zone);
+            if (normZone == GoreZone.None) return _activeStumpCount;
+            SpawnStumpMarker(worldPos, normZone, cutNormal);
+            return _activeStumpCount;
+        }
+
         public GoreHitResult ApplyHitGore(
             int actorId, Vector3 worldPos, Vector3 hitDir, float damage,
             GoreZone targetZone, bool heavyOrExplosive, bool lethal = false, float infectedProgress = 0.85f)
@@ -98,16 +125,17 @@ namespace Zombera.GodotSpike
             var zone = NormalizeSingleZone(targetZone);
             var canSever = zone != GoreZone.None && !st.IsZoneSevered(zone) && (lethal || (heavyOrExplosive && damage >= 40f));
 
+            var burstKind = ResolveBurstKind(canSever, zone, heavyOrExplosive, damage);
+            var droplets = SpawnArterialBurst(worldPos, dir, ResolveBurstCount(burstKind), burstKind);
             var severedNow = GoreZone.None;
-            var droplets = SpawnArterialBurst(worldPos, dir, canSever ? 16 : 7);
             if (canSever)
             {
                 st.SeveredZones |= zone;
                 severedNow = zone;
-                st.BloodAmount = MathF.Max(st.BloodAmount, 0.58f);
+                st.BloodAmount = MathF.Max(st.BloodAmount, zone == GoreZone.Head ? 0.78f : 0.58f);
                 SpawnSeveredLimb(zone, worldPos, dir, st.InfectedProgress);
-                SpawnStumpMarker(worldPos, zone);
-                RecordBloodDecal(worldPos, zone == GoreZone.Head ? 0.78f : 0.58f, expandSec: 1.5f);
+                SpawnStumpMarker(worldPos, zone, GoreZoneGeometry.ResolveStumpCutNormal(zone));
+                RecordBloodDecal(worldPos, GoreZoneGeometry.ResolveDecalRadius(zone), expandSec: zone == GoreZone.Head ? 1.7f : 1.4f);
             }
             else
             {
@@ -139,6 +167,7 @@ namespace Zombera.GodotSpike
             foreach (var kv in _actorStates) kv.Value.Wetness = target;
             _sharedMaterial?.SetShaderParameter("wetness", target);
             _decalsDirty = true;
+            _stumpsDirty = true;
         }
 
         public static void ApplyStateToShaderMaterial(ShaderMaterial mat, ActorGoreState st)
@@ -149,6 +178,17 @@ namespace Zombera.GodotSpike
             mat.SetShaderParameter("blood_amount", st.BloodAmount);
             mat.SetShaderParameter("infected_progress", st.InfectedProgress);
             mat.SetShaderParameter("wetness", st.Wetness);
+        }
+
+        public static void ApplyTurningVisualsToMaterial(
+            ShaderMaterial mat, float infectedProgress, float bloodAmount,
+            GoreZone severedMask = GoreZone.None, float wetness = 0f)
+        {
+            if (mat == null) return;
+            mat.SetShaderParameter("severed_zone_mask", (uint)severedMask);
+            mat.SetShaderParameter("infected_progress", Math.Clamp(infectedProgress, 0f, 1f));
+            mat.SetShaderParameter("blood_amount", Math.Clamp(bloodAmount, 0f, 1f));
+            mat.SetShaderParameter("wetness", Math.Clamp(wetness, 0f, 1f));
         }
 
         public int ActiveSeveredLimbCount
@@ -178,25 +218,20 @@ namespace Zombera.GodotSpike
             var gy = SampleGroundY(anchor.X, anchor.Y);
             var hitOrigin = new Vector3(anchor.X, gy + 1.35f, anchor.Y);
 
-            // 1. Verify 5-zone sever bitmask accumulation (LeftArm + RightLeg + lethal Head).
-            const int testActor = 9001;
-            var h1 = ApplyHitGore(testActor, hitOrigin, new Vector3(1f, 0.2f, 0.4f), 65f, GoreZone.LeftArm, heavyOrExplosive: true, lethal: false);
-            var h2 = ApplyHitGore(testActor, hitOrigin, new Vector3(-0.6f, 0.1f, 0.8f), 70f, GoreZone.RightLeg, heavyOrExplosive: true, lethal: false);
-            var h3 = ApplyHitGore(testActor, hitOrigin, new Vector3(0.4f, 0.3f, -0.9f), 120f, GoreZone.Head, heavyOrExplosive: true, lethal: true);
-
-            var expectedMask = GoreZone.Head | GoreZone.LeftArm | GoreZone.RightLeg;
-            var st = GetOrCreateActorState(testActor);
-            var severMaskOk = st.SeveredZones == expectedMask && h1.SeveredNow == GoreZone.LeftArm
-                && h2.SeveredNow == GoreZone.RightLeg && h3.SeveredNow == GoreZone.Head && h3.TriggeredRagdoll;
+            // 1. Verify all 5 zones & sacred intact head before explicit head sever.
+            var (severMaskOk, sacredHeadOk) = VerifyFiveZoneSeverSequence(hitOrigin);
             var limbsSpawned = _totalLimbsSpawned;
             var initialPoolRadius = _decals[0].Radius;
 
-            // 2. Step ballistic physics, expanding blood pools & articulated ragdoll beyond 2.2s freeze threshold.
+            // 2. Step ballistic physics, closed stumps, expanding blood pools & ragdoll beyond 2.2s freeze.
             for (var i = 0; i < 60; i++) Update(0.05f, WeatherPreset.Storm);
-            var limbSettledOk = limbsSpawned >= 3 && _limbs[0].Settled
+            var limbSettledOk = limbsSpawned >= GoreZoneCount && _limbs[0].Settled
                 && MathF.Abs(_limbs[0].Position.Y - (SampleGroundY(_limbs[0].Position.X, _limbs[0].Position.Z) + _limbs[0].GroundOffsetY)) < 0.05f;
             var ragdollFreezeOk = _ragdolls[0].Active && _ragdolls[0].Frozen && _ragdolls[0].AgeSec >= ArticulatedRagdoll.FreezeAfterSec;
             var poolsExpandOk = _decals[0].Active && _decals[0].Radius > initialPoolRadius + 0.12f;
+            var stumpsClosedOk = _activeStumpCount >= GoreZoneCount
+                && _stumpMm != null && _stumpMm.VisibleInstanceCount >= GoreZoneCount
+                && _stumpBoneMm != null && _stumpBoneMm.VisibleInstanceCount >= GoreZoneCount;
 
             // 3. Verify blood decal ring buffer strictly enforces 128-decal cap.
             for (var d = 0; d < 140; d++) RecordBloodDecal(new Vector3(anchor.X + (d % 12), gy, anchor.Y + (d / 12)), 0.4f);
@@ -205,8 +240,63 @@ namespace Zombera.GodotSpike
             var decalsCapOk = decalsActive == MaxBloodDecals && _decalMm != null && _decalMm.VisibleInstanceCount == MaxBloodDecals;
 
             ClearAll();
-            var ok = shaderOk && severMaskOk && limbsSpawned >= 3 && limbSettledOk && ragdollFreezeOk && decalsCapOk && poolsExpandOk;
-            return new GoreSelfTestResult(ok, GoreZoneCount, severMaskOk, limbsSpawned, limbSettledOk, decalsActive, ragdollFreezeOk, shaderOk, poolsExpandOk);
+            var ok = shaderOk && severMaskOk && sacredHeadOk && limbsSpawned >= GoreZoneCount
+                && limbSettledOk && ragdollFreezeOk && decalsCapOk && poolsExpandOk && stumpsClosedOk;
+            return new GoreSelfTestResult(
+                ok, GoreZoneCount, severMaskOk, limbsSpawned, limbSettledOk,
+                decalsActive, ragdollFreezeOk, shaderOk, poolsExpandOk, stumpsClosedOk, sacredHeadOk);
+        }
+
+        private (bool SeverMaskOk, bool SacredHeadOk) VerifyFiveZoneSeverSequence(Vector3 hitOrigin)
+        {
+            const int testActor = 9001;
+            var h1 = ApplyHitGore(testActor, hitOrigin, new Vector3(1f, 0.2f, 0.4f), 65f, GoreZone.LeftArm, heavyOrExplosive: true, lethal: false);
+            var h2 = ApplyHitGore(testActor, hitOrigin, new Vector3(-0.8f, 0.2f, 0.3f), 65f, GoreZone.RightArm, heavyOrExplosive: true, lethal: false);
+            var h3 = ApplyHitGore(testActor, hitOrigin, new Vector3(0.5f, 0.1f, -0.7f), 70f, GoreZone.LeftLeg, heavyOrExplosive: true, lethal: false);
+            var h4 = ApplyHitGore(testActor, hitOrigin, new Vector3(-0.6f, 0.1f, 0.8f), 70f, GoreZone.RightLeg, heavyOrExplosive: true, lethal: false);
+
+            var st = GetOrCreateActorState(testActor);
+            var sacredHeadOk = !st.IsZoneSevered(GoreZone.Head) && st.SeveredCount == 4 && !st.IsRagdolling;
+
+            var h5 = ApplyHitGore(testActor, hitOrigin, new Vector3(0.4f, 0.3f, -0.9f), 120f, GoreZone.Head, heavyOrExplosive: true, lethal: true);
+            var severMaskOk = st.SeveredZones == GoreZone.All && st.SeveredCount == GoreZoneCount
+                && h1.SeveredNow == GoreZone.LeftArm && h2.SeveredNow == GoreZone.RightArm
+                && h3.SeveredNow == GoreZone.LeftLeg && h4.SeveredNow == GoreZone.RightLeg
+                && h5.SeveredNow == GoreZone.Head && h5.TriggeredRagdoll;
+            return (severMaskOk, sacredHeadOk);
+        }
+
+        public bool ValidateShaderContract()
+        {
+            var raw = _goreShader?.Code;
+            if (string.IsNullOrWhiteSpace(raw) || _sharedMaterial == null) return false;
+            var code = StripLineComments(raw);
+            var hasCoreUniforms = code.Contains("body_hide_mask", StringComparison.Ordinal)
+                && code.Contains("severed_zone_mask", StringComparison.Ordinal)
+                && code.Contains("blood_amount", StringComparison.Ordinal)
+                && code.Contains("infected_progress", StringComparison.Ordinal)
+                && code.Contains("wetness", StringComparison.Ordinal)
+                && code.Contains("dark_stump_color", StringComparison.Ordinal)
+                && code.Contains("mod(", StringComparison.Ordinal);
+            var hasUprightSacredHead = code.Contains("mesh_to_actor", StringComparison.Ordinal)
+                && code.Contains("body_height", StringComparison.Ordinal)
+                && code.Contains("0.79", StringComparison.Ordinal)
+                && code.Contains("use_spatial_sever_fallback", StringComparison.Ordinal);
+            var bansBadOps = !code.Contains("NORMAL_MAP", StringComparison.Ordinal)
+                && !code.Contains("dFdx", StringComparison.Ordinal)
+                && !code.Contains("dFdy", StringComparison.Ordinal);
+            return hasCoreUniforms && hasUprightSacredHead && bansBadOps;
+        }
+
+        private static string StripLineComments(string src)
+        {
+            var lines = src.Split('\n');
+            for (var i = 0; i < lines.Length; i++)
+            {
+                var idx = lines[i].IndexOf("//", StringComparison.Ordinal);
+                if (idx >= 0) lines[i] = lines[i].Substring(0, idx);
+            }
+            return string.Join('\n', lines);
         }
 
         private void LoadAndValidateGoreShader()
@@ -229,18 +319,22 @@ namespace Zombera.GodotSpike
             }
         }
 
-        private bool ValidateShaderContract()
+        private static GoreBurstKind ResolveBurstKind(bool canSever, GoreZone zone, bool heavyOrExplosive, float damage)
         {
-            var code = _goreShader?.Code;
-            if (string.IsNullOrWhiteSpace(code) || _sharedMaterial == null) return false;
-            return code.Contains("body_hide_mask", StringComparison.Ordinal)
-                && code.Contains("severed_zone_mask", StringComparison.Ordinal)
-                && code.Contains("blood_amount", StringComparison.Ordinal)
-                && code.Contains("infected_progress", StringComparison.Ordinal)
-                && code.Contains("wetness", StringComparison.Ordinal)
-                && code.Contains("dark_stump_color", StringComparison.Ordinal)
-                && code.Contains("mod(", StringComparison.Ordinal);
+            if (canSever && zone == GoreZone.Head) return GoreBurstKind.Decapitation;
+            if (canSever && heavyOrExplosive && damage >= 95f) return GoreBurstKind.Explosive;
+            if (canSever) return GoreBurstKind.LimbSever;
+            return heavyOrExplosive || damage >= 45f ? GoreBurstKind.HeavyLaceration : GoreBurstKind.StandardHit;
         }
+
+        private static int ResolveBurstCount(GoreBurstKind kind) => kind switch
+        {
+            GoreBurstKind.Explosive => 22,
+            GoreBurstKind.Decapitation => 20,
+            GoreBurstKind.LimbSever => 15,
+            GoreBurstKind.HeavyLaceration => 10,
+            _ => 6
+        };
 
         private void SpawnSeveredLimb(GoreZone zone, Vector3 origin, Vector3 hitDir, float infected)
         {
