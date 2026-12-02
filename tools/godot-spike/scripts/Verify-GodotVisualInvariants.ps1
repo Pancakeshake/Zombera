@@ -277,11 +277,15 @@ if ((Test-Path -LiteralPath $qaTuneInv -PathType Leaf) -and (Test-Path -LiteralP
         $svOk = ($scT -match 'AddWildVegetationFast') -and ($scT -match 'AddFencesFast') -and ($scT -match 'Parallel\.ForEach\(_cells\.Values') -and ($scT -match 'streetParallelVegFencePatched')
         if (-not $svOk) { [void]$failures.Add('[STREET_PARALLEL_VEG_FENCE] Missing EXP-076 parallel wild veg/fences/cell-sort wiring in Ensure-Gate3StreetCache.ps1') }
         [void]$checks.Add([ordered]@{ name = 'street_parallel_veg_fence_guard'; ok = $svOk; present = $true })
+        $shFile = Join-Path $scriptsDir 'WorldCache\GodotShopfrontFastCache.cs'
+        $shTxt = if (Test-Path -LiteralPath $shFile -PathType Leaf) { [System.IO.File]::ReadAllText($shFile) } else { '' }
+        $shOk = ($scT -match 'RenderShopfrontsFast') -and ($scT -match 'RenderUrbanRoadEdgeDetailsFast') -and ($scT -match 'GodotShopfrontFastCache\.TryRestore') -and ($scT -match 'shopfrontFastCachePatched') -and ($shTxt -match 'ShopfrontRoadSegGrid') -and ($shTxt -match 'ZSHP1') -and ($shTxt -match 'PackBuffer')
+        if (-not $shOk) { [void]$failures.Add('[SHOPFRONT_FAST_CACHE] Missing EXP-077 ShopfrontRoadSegGrid / parallel MultiMesh.Buffer / ZSHP1 cache wiring') }
+        [void]$checks.Add([ordered]@{ name = 'shopfront_fast_cache_guard'; ok = $shOk; present = $true })
     } else {
-        [void]$checks.Add([ordered]@{ name = 'street_cache_wildcard_hash'; ok = $true; present = $false; note = 'Ensure-Gate3StreetCache.ps1 not on this branch' })
-        [void]$checks.Add([ordered]@{ name = 'street_cache_scoped_hash_guard'; ok = $true; present = $false; note = 'Ensure-Gate3StreetCache.ps1 not on this branch' })
-        [void]$checks.Add([ordered]@{ name = 'street_fast_miss_cache_guard'; ok = $true; present = $false; note = 'Ensure-Gate3StreetCache.ps1 not on this branch' })
-        [void]$checks.Add([ordered]@{ name = 'street_parallel_veg_fence_guard'; ok = $true; present = $false; note = 'Ensure-Gate3StreetCache.ps1 not on this branch' })
+        foreach ($sn in @('street_cache_wildcard_hash','street_cache_scoped_hash_guard','street_fast_miss_cache_guard','street_parallel_veg_fence_guard','shopfront_fast_cache_guard')) {
+            [void]$checks.Add([ordered]@{ name = $sn; ok = $true; present = $false; note = 'Ensure-Gate3StreetCache.ps1 not on this branch' })
+        }
     }
     $rwOk = ($qtT -match 'TryStartThrottleRewarmup') -and ($qtT -match 'QA_GPU_REWARMUP') -and ($qtT -match 'ThrottleRewarmupFrames\s*=\s*45') -and ($qtT -match '_throttleRetryUsedForShot') -and ($qtT -match 'perShotThrottleRewarmupPatched')
     if (-not $rwOk) { [void]$failures.Add('[PER_SHOT_THROTTLE_REWARMUP] Missing EXP-064 per-shot transient GPU throttle re-warmup guard in Ensure-Gate3QaTuning.ps1') }
@@ -345,25 +349,9 @@ if ((Test-Path -LiteralPath $qaTuneInv -PathType Leaf) -and (Test-Path -LiteralP
     if (-not $ciQaOk) { [void]$failures.Add('[CUTAWAY_ISOLATION_GUARD] Missing Guard #48 cutaway settle/measure re-assert in Ensure-Gate3QaTuning.ps1') }
     [void]$checks.Add([ordered]@{ name = 'cutaway_isolation_guard'; ok = ($ciQaOk -and $ciCutOk -and $ciEntOk); present = $true; cutawayCsPresent = $ciCutPresent })
 } else {
-    [void]$checks.Add([ordered]@{ name = 'per_shot_stream_telemetry'; ok = $true; present = $false; note = 'Lane D critic scripts not on this branch' })
-    [void]$checks.Add([ordered]@{ name = 'bimodal_vfx_spike_guard'; ok = $true; present = $false; note = 'Lane D critic scripts not on this branch' })
-    [void]$checks.Add([ordered]@{ name = 'cutaway_restore_guard'; ok = $true; present = $false; note = 'Lane D critic scripts not on this branch' })
-    [void]$checks.Add([ordered]@{ name = 'kit_cache_content_hash'; ok = $true; present = $false; note = 'Lane D critic scripts not on this branch' })
-    [void]$checks.Add([ordered]@{ name = 'gpu_clock_warmup_guard'; ok = $true; present = $false; note = 'Lane D critic scripts not on this branch' })
-    [void]$checks.Add([ordered]@{ name = 'street_cache_wildcard_hash'; ok = $true; present = $false; note = 'Lane D critic scripts not on this branch' })
-    [void]$checks.Add([ordered]@{ name = 'per_shot_throttle_rewarmup_guard'; ok = $true; present = $false; note = 'Lane D critic scripts not on this branch' })
-    [void]$checks.Add([ordered]@{ name = 'host_bimodal_fastpath_guard'; ok = $true; present = $false; note = 'Lane D critic scripts not on this branch' })
-    [void]$checks.Add([ordered]@{ name = 'unthrottled_perf_audit_guard'; ok = $true; present = $false; note = 'Lane D critic scripts not on this branch' })
-    [void]$checks.Add([ordered]@{ name = 'bimodal_settle_fast_cap_guard'; ok = $true; present = $false; note = 'Lane D critic scripts not on this branch' })
-    [void]$checks.Add([ordered]@{ name = 'stream_critic_tail_opt_guard'; ok = $true; present = $false; note = 'Lane D critic scripts not on this branch' })
-    [void]$checks.Add([ordered]@{ name = 'vfx_cluster_matched_bimodal_guard'; ok = $true; present = $false; note = 'Lane D critic scripts not on this branch' })
-    [void]$checks.Add([ordered]@{ name = 'kit_mesh_res_disk_cache_guard'; ok = $true; present = $false; note = 'Lane D critic scripts not on this branch' })
-    [void]$checks.Add([ordered]@{ name = 'road_cache_geom_fingerprint_guard'; ok = $true; present = $false; note = 'Lane D critic scripts not on this branch' })
-    [void]$checks.Add([ordered]@{ name = 'street_cache_scoped_hash_guard'; ok = $true; present = $false; note = 'Lane D critic scripts not on this branch' })
-    [void]$checks.Add([ordered]@{ name = 'street_fast_miss_cache_guard'; ok = $true; present = $false; note = 'Lane D critic scripts not on this branch' })
-    [void]$checks.Add([ordered]@{ name = 'street_parallel_veg_fence_guard'; ok = $true; present = $false; note = 'Lane D critic scripts not on this branch' })
-    [void]$checks.Add([ordered]@{ name = 'road_hairpin_disk_cache_guard'; ok = $true; present = $false; note = 'Lane D critic scripts not on this branch' })
-    [void]$checks.Add([ordered]@{ name = 'cutaway_isolation_guard'; ok = $true; present = $false; note = 'Lane D critic scripts not on this branch' })
+    foreach ($lnName in @('per_shot_stream_telemetry','bimodal_vfx_spike_guard','cutaway_restore_guard','kit_cache_content_hash','gpu_clock_warmup_guard','street_cache_wildcard_hash','per_shot_throttle_rewarmup_guard','host_bimodal_fastpath_guard','unthrottled_perf_audit_guard','bimodal_settle_fast_cap_guard','stream_critic_tail_opt_guard','vfx_cluster_matched_bimodal_guard','kit_mesh_res_disk_cache_guard','road_cache_geom_fingerprint_guard','street_cache_scoped_hash_guard','street_fast_miss_cache_guard','street_parallel_veg_fence_guard','shopfront_fast_cache_guard','road_hairpin_disk_cache_guard','cutaway_isolation_guard')) {
+        [void]$checks.Add([ordered]@{ name = $lnName; ok = $true; present = $false; note = 'Lane D critic scripts not on this branch' })
+    }
 }
 
 # 3e. Guard #49: MultiMesh vertex-color preservation in apron_wet.gdshader (prevents R41 snow-white RoadCurbsAndGutters regression)
@@ -421,6 +409,26 @@ if (Test-Path -LiteralPath $shaderDir) {
     }
 }
 [void]$checks.Add([ordered]@{ name = 'shader_func_arity_guard'; ok = ($arityViolations.Count -eq 0); filesScanned = $arityFiles; violations = @($arityViolations.ToArray()) })
+
+# 3g. Guard #51: road_asphalt.gdshader wet puddle/normal branch must NOT trigger at Overcast rain_wetness=0.28 (require >= 0.30)
+$roadAsphPath = Join-Path $shaderDir 'road_asphalt.gdshader'
+if (Test-Path -LiteralPath $roadAsphPath -PathType Leaf) {
+    $raCode = [regex]::Replace([regex]::Replace([System.IO.File]::ReadAllText($roadAsphPath), '/\*[\s\S]*?\*/', ''), '//[^\r\n]*', '')
+    $wetBad = New-Object System.Collections.ArrayList
+    foreach ($wm in [regex]::Matches($raCode, '\bif\s*\([^)]*?\brain_wetness\s*(>=?)\s*([0-9]*\.?[0-9]+)')) {
+        $thr = [double]::Parse($wm.Groups[2].Value, [System.Globalization.CultureInfo]::InvariantCulture)
+        if ($thr -lt 0.30) { [void]$wetBad.Add("rain_wetness $($wm.Groups[1].Value) $thr (< 0.30)") }
+    }
+    foreach ($wm in [regex]::Matches($raCode, '\bif\s*\([^)]*?\b([0-9]*\.?[0-9]+)\s*(<=?)\s*rain_wetness\b')) {
+        $thr = [double]::Parse($wm.Groups[1].Value, [System.Globalization.CultureInfo]::InvariantCulture)
+        if ($thr -lt 0.30) { [void]$wetBad.Add("$thr $($wm.Groups[2].Value) rain_wetness (< 0.30)") }
+    }
+    $raOk = ($wetBad.Count -eq 0)
+    if (-not $raOk) { [void]$failures.Add("[ROAD_OVERCAST_WETNESS] road_asphalt.gdshader wet puddle/normal branch gated too low ($($wetBad -join '; ')) - must be >= 0.30 so Overcast rain_wetness=0.28 stays matte") }
+    [void]$checks.Add([ordered]@{ name = 'road_overcast_wetness_guard'; ok = $raOk; present = $true; minThreshold = 0.30; violations = @($wetBad.ToArray()) })
+} else {
+    [void]$checks.Add([ordered]@{ name = 'road_overcast_wetness_guard'; ok = $true; present = $false; note = 'road_asphalt.gdshader not on this branch' })
+}
 
 # 3d. Guard #43: BuildingKitAssigner.cs zkit1 cache injection line headroom (<=455L unpatched, <=500L patched)
 $bkaInv = Join-Path $scriptsDir 'World\BuildingKitAssigner.cs'
