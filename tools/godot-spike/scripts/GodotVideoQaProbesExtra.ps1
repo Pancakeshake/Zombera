@@ -102,7 +102,7 @@ function Invoke-VideoQaProbeSetupExtra {
     }
 
     if ($ProbeId -eq 'horde_animation_smoothness') {
-        # Close low side-profile camera (dist 5.8m, pitch 10 deg, pivotY 0.85m) tracking alongside pack on lane markings!
+        # Clear passing boulevard traffic (60m, 7s) + close low side-profile camera (dist 5.8m, pitch 10 deg, pivotY 0.85m)!
         $bv = $Spec.Anchor; $bx = [double]$bv.x; $bz = [double]$bv.z
         $bvYaw = if ($null -ne $bv.yaw) { [double]$bv.yaw } else { 14.0 }
         $fwdRad = (($bvYaw + 180.0) % 360.0) * [math]::PI / 180.0
@@ -110,6 +110,7 @@ function Invoke-VideoQaProbeSetupExtra {
         $camYaw = ($bvYaw + 78.0) % 360.0
         $lureX = $bx + $fx * 14.0; $lureZ = $bz + $fz * 14.0
         $ProbeState['fx'] = $fx; $ProbeState['fz'] = $fz; $ProbeState['lureX'] = $lureX; $ProbeState['lureZ'] = $lureZ
+        [void](Invoke-GodotQaTrafficClear -Port $Port -X $bx -Z $bz -RadiusM 60.0 -SuppressSec 7.0)
         [void](Invoke-GodotStagePlayer -Port $Port -X $lureX -Z $lureZ -YawDeg $bvYaw -CamYawDeg $camYaw -Mode 'rts' -Dist 5.8 -Pitch 10.0 -PivotY 0.85)
         [void](Invoke-GodotBridgeJson -Port $Port -Route '/atmosphere' -Method Post -Body $Spec.Atm -Retries 1)
         [void](Invoke-GodotBridgeJson -Port $Port -Route '/outbreak/noise-pulse' -Method Post -Body @{ x = [math]::Round($lureX, 2); z = [math]::Round($lureZ, 2); radius = 52.0 } -Retries 1)

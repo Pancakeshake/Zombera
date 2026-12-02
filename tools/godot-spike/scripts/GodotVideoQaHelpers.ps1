@@ -158,6 +158,24 @@ function Invoke-GodotQaTrafficRehome {
     return Invoke-GodotBridgeJson -Port $Port -Route '/qa/traffic-rehome' -Method Post -Body @{ x = [math]::Round($X, 2); z = [math]::Round($Z, 2) } -TimeoutSec 3 -Retries 1
 }
 
+function Invoke-GodotQaTrafficClear {
+    [CmdletBinding()]
+    param([int]$Port = 8794, [double]$X, [double]$Z, [double]$RadiusM = 60.0, [double]$SuppressSec = 7.0)
+    return Invoke-GodotBridgeJson -Port $Port -Route '/qa/traffic-clear' -Method Post -Body @{
+        x = [math]::Round($X, 2); z = [math]::Round($Z, 2); radiusM = [math]::Round($RadiusM, 1); suppressSec = [math]::Round($SuppressSec, 1)
+    } -TimeoutSec 3 -Retries 1
+}
+
+function Get-GodotLivePlayerPos {
+    [CmdletBinding()]
+    param([int]$Port = 8794, [double]$FallbackX = 0.0, [double]$FallbackZ = 0.0)
+    $wv = Invoke-GodotBridgeJson -Port $Port -Route '/playtest/world-visuals' -Method Get -TimeoutSec 3 -Retries 1
+    if ($null -ne $wv -and $null -ne $wv.playerX -and $null -ne $wv.playerZ -and ([math]::Abs([double]$wv.playerX) -gt 0.01 -or [math]::Abs([double]$wv.playerZ) -gt 0.01)) {
+        return [PSCustomObject]@{ Ok = $true; X = [double]$wv.playerX; Z = [double]$wv.playerZ }
+    }
+    return [PSCustomObject]@{ Ok = $false; X = $FallbackX; Z = $FallbackZ }
+}
+
 function Start-GodotInProcessClip {
     [CmdletBinding()]
     param(
