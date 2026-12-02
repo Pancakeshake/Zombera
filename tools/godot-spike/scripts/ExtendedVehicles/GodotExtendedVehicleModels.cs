@@ -1,7 +1,7 @@
-// GodotExtendedVehicleModels.cs — Milestone G58 data catalog for extended bought vehicles and military
-// armor: helicopter, motorcycle, towable trailers, tram, construction truck, police interceptor, tank/APC
-// and wrecked highway roadblocks. Pure data + static math; headless-safe, no Godot nodes. Own folder so it
-// never collides with ZomberaMain.cs / SmokeTests.cs / ParityHooks.cs.
+// GodotExtendedVehicleModels.cs — Milestone G58 data catalog for extended bought vehicles,
+// emergency response fleet (Police, Ambulance, Fire), and military armor: helicopter, motorcycle,
+// towable trailers, tram, construction truck, police interceptor, ambulance, fire truck, tank/APC,
+// and wrecked highway roadblocks. Pure data + static math; headless-safe, no Godot nodes.
 using System;
 using System.Collections.Generic;
 
@@ -9,7 +9,16 @@ namespace Zombera.GodotSpike
 {
     public enum ExtendedVehicleKind
     {
-        Helicopter, Motorcycle, Trailer, Tram, ConstructionTruck, PoliceInterceptor, Tank, WreckedRoadblock
+        Helicopter,
+        Motorcycle,
+        Trailer,
+        Tram,
+        ConstructionTruck,
+        PoliceInterceptor,
+        Tank,
+        WreckedRoadblock,
+        Ambulance,
+        FireTruck
     }
 
     // One extended vehicle archetype referencing a real .glb/.fbx bought-asset source.
@@ -22,6 +31,7 @@ namespace Zombera.GodotSpike
         public float MaxSpeedMps;
         public float ArmorFactor = 1f;     // small-arms damage multiplier (0.15 = heavy armor)
         public float CargoKg;              // towable/haul capacity
+        public EmergencyServiceKind EmergencyService = EmergencyServiceKind.None;
     }
 
     public static class ExtendedVehicleCatalog
@@ -35,12 +45,19 @@ namespace Zombera.GodotSpike
             new() { Kind = ExtendedVehicleKind.Trailer,          Id = "TrailerURP",        SourceModel = "TrailerURP.glb",        MassKg = 900f,                    CargoKg = 600f },
             new() { Kind = ExtendedVehicleKind.Tram,             Id = "Tram",              SourceModel = "Tram.glb",              MassKg = 15000f, MaxSpeedMps = 14f },
             new() { Kind = ExtendedVehicleKind.ConstructionTruck,Id = "ConstructionTruck", SourceModel = "ConstructionTruck.glb", MassKg = 8000f,  MaxSpeedMps = 22f, CargoKg = 3000f },
-            new() { Kind = ExtendedVehicleKind.PoliceInterceptor,Id = "PoliceInterceptor", SourceModel = "PoliceInterceptor.glb", MassKg = 1800f,  MaxSpeedMps = 58f },
+            new() { Kind = ExtendedVehicleKind.PoliceInterceptor,Id = "PoliceInterceptor", SourceModel = "PoliceInterceptor.glb", MassKg = 1800f,  MaxSpeedMps = 58f, EmergencyService = EmergencyServiceKind.Police },
             new() { Kind = ExtendedVehicleKind.Tank,             Id = "MilitaryAPC",       SourceModel = "Tank.glb",              MassKg = 42000f, MaxSpeedMps = 18f, ArmorFactor = 0.15f },
             new() { Kind = ExtendedVehicleKind.WreckedRoadblock, Id = "WreckedRoadblock",  SourceModel = "WreckedRoadblock.glb",  MassKg = 1400f },
+            new() { Kind = ExtendedVehicleKind.Ambulance,        Id = "Ambulance",         SourceModel = "Ambulance.glb",         MassKg = 3400f,  MaxSpeedMps = 36f, CargoKg = 450f, EmergencyService = EmergencyServiceKind.Ambulance },
+            new() { Kind = ExtendedVehicleKind.FireTruck,        Id = "FireTruck",         SourceModel = "FireTruck.glb",         MassKg = 14500f, MaxSpeedMps = 28f, CargoKg = 2200f, ArmorFactor = 0.72f, EmergencyService = EmergencyServiceKind.Fire },
         };
 
-        public static ExtendedVehicleArchetype Get(ExtendedVehicleKind k) => _all.Find(a => a.Kind == k);
+        public static ExtendedVehicleArchetype Get(ExtendedVehicleKind k)
+        {
+            for (int i = 0; i < _all.Count; i++)
+                if (_all[i].Kind == k) return _all[i];
+            return null;
+        }
 
         // Deterministic highway wreck barricade sites (salvageable via G52). Zero RNG, staggered angles.
         public static IReadOnlyList<(float X, float Z, float Yaw)> RoadblockSites(int count, float spacing = 22f)

@@ -59,7 +59,9 @@ namespace Zombera.GodotSpike
             var p = _lastFrame?.Player;
             float x = p?.X ?? _camera.TargetXZ.X;
             float z = p?.Z ?? _camera.TargetXZ.Y;
-            float y = _worldScene?.Terrain != null ? _worldScene.Terrain.Sample(x, z) : 0f;
+            var terrain = _worldScene?.Terrain;
+            var surface = (_subsystems?.ActorSystem as GodotRealActorSystem)?.WalkableSurface;
+            float y = surface != null ? surface.SampleGroundY(terrain, x, z) : (terrain != null ? terrain.Sample(x, z) : 0f);
             return new Vector3(x, y, z);
         }
 

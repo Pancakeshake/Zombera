@@ -1,5 +1,6 @@
 // GodotTraversalVehicleModels.cs — G51 data models for fence vaulting, broken-window & ladder
-// traversal, Tier-1 vehicle hotwiring minigame, weld-on vehicle armor plates, and driver IK poses.
+// traversal, Tier-1 vehicle hotwiring minigame, weld-on vehicle armor plates, driver IK poses,
+// and vehicle feel state (suspension, lights/blinkers/lightbars, damage smoke/sparks, door swing, trunk loot).
 using System;
 using Godot;
 using Zombera.Driving;
@@ -74,6 +75,23 @@ namespace Zombera.GodotSpike
         public float IncomingDamageMultiplier = 1.0f;
         public float RamDamageMultiplier = 1.0f;
         public readonly HotwireSession Session = new();
+
+        // Live vehicle feel, damage FX, lights, trunk loot & door swing state (zero-alloc structs).
+        public float EngineHealthPct = 100f;
+        public bool HasTrunkLoot = true;
+        public EmergencyServiceKind EmergencyKind = EmergencyServiceKind.None;
+        public bool SirenOn;
+        public bool HeadlightsOn = true;
+        public bool IsBraking;
+        public float SpeedMps;
+        public float SteerInput;
+        public float SmokeEmitAccum;
+        public float SparkEmitAccum;
+        public VehicleSuspensionState Suspension;
+        public VehicleLightingState Lights;
+        public VehicleDoorSwingState Doors;
+
+        public EngineDamageTier DamageTier => EngineDamageFxEvaluator.Classify(EngineHealthPct);
 
         public int ArmorSlotCount()
         {
@@ -168,10 +186,16 @@ namespace Zombera.GodotSpike
         public readonly bool HotwireOk;
         public readonly bool WeldArmorOk;
         public readonly bool RiderIkOk;
+        public readonly bool SuspensionSignOk;
+        public readonly bool DamageTiersOk;
+        public readonly bool LightbarsOk;
+        public readonly bool DoorAnimOk;
 
         public TraversalVehiclesSelfTestResult(
             bool ok, bool vaultOk, bool windowClimbOk, bool ladderOk,
-            bool hotwireOk, bool weldArmorOk, bool riderIkOk)
+            bool hotwireOk, bool weldArmorOk, bool riderIkOk,
+            bool suspensionSignOk = true, bool damageTiersOk = true,
+            bool lightbarsOk = true, bool doorAnimOk = true)
         {
             Ok = ok;
             VaultOk = vaultOk;
@@ -180,11 +204,17 @@ namespace Zombera.GodotSpike
             HotwireOk = hotwireOk;
             WeldArmorOk = weldArmorOk;
             RiderIkOk = riderIkOk;
+            SuspensionSignOk = suspensionSignOk;
+            DamageTiersOk = damageTiersOk;
+            LightbarsOk = lightbarsOk;
+            DoorAnimOk = doorAnimOk;
         }
 
         public string FormatSmokeLine() =>
             $"[TraversalVehicles] SelfTest={(Ok ? "PASS" : "FAIL")} VaultOk={VaultOk} " +
             $"WindowClimbOk={WindowClimbOk} LadderOk={LadderOk} HotwireOk={HotwireOk} " +
-            $"WeldArmorOk={WeldArmorOk} RiderIkOk={RiderIkOk}";
+            $"WeldArmorOk={WeldArmorOk} RiderIkOk={RiderIkOk} " +
+            $"SuspensionSignOk={SuspensionSignOk} DamageTiersOk={DamageTiersOk} " +
+            $"LightbarsOk={LightbarsOk} DoorAnimOk={DoorAnimOk}";
     }
 }
