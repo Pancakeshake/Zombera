@@ -107,7 +107,7 @@ void fragment() {
 		rough = clamp(rough + (micro - 0.5) * 0.18, 0.2, 1.0);
 		float damp = 1.0 - smoothstep(0.0, 1.4, v_localY); // capillary rise from the ground contact line
 		albedo *= 1.0 - damp * 0.22;
-		albedo *= 1.0 - damp * damp * 0.08; // S1-PASS25: tighter damp foundation AO right at grade (zero new taps)
+		albedo *= 1.0 - damp * damp * 0.11; // S1-PASS31: deeper smooth foundation splash darkening right at grade (zero new taps)
 		rough = mix(rough, min(rough + 0.08, 1.0), damp);
 		// S1-PASS16: lower stone-plinth masonry — smooth horizontal block-course mortar shading on the foundation
 		// base (v_localY<0.75, continuous sin/smoothstep, zero hash) so close-up house bases read as dressed stone.
@@ -120,7 +120,7 @@ void fragment() {
 		}
 		float streak = smoothstep(0.55, 1.0, hash31(vec3(floor(wmod.xz * 6.0), 2.0)));
 		albedo *= 1.0 - smoothstep(2.6, 4.2, v_localY) * streak * 0.10; // eave weathering streaks
-		albedo *= 1.0 - smoothstep(3.2, 4.6, v_localY) * 0.12; // S1-PASS4: roof-eave overhang contact shadow on top wall edge
+		albedo *= 1.0 - smoothstep(3.0, 4.6, v_localY) * 0.15; // S1-PASS31: deeper, smoother eave-shadow AO under the roof overhang
 		// S1-PASS14: soft rain-drip shadow hanging directly beneath each window band (per-cell g_cell.y just under the
 		// sill), patchy along a smooth wrapped horizontal wave so facades read handcrafted & grounded (subtle +/-4%).
 		float dripBand = smoothstep(0.30, 0.20, g_cell.y) * smoothstep(0.02, 0.14, g_cell.y);
@@ -144,6 +144,9 @@ void fragment() {
 		float aspect = dot(aspV, vec3(0.6, 0.0, -0.8)) * 0.5 + 0.5;
 		vec3 aspTint = mix(vec3(0.97, 0.985, 1.02), vec3(1.03, 1.01, 0.97), aspect);
 		albedo *= mix(vec3(1.0), aspTint, mix(0.7, 1.0, smoothstep(1.0, 3.5, v_localY))); // S1-PASS25: upper facade catches more warm sun / shaded side cooler; base stays neutral
+		// S1-PASS31: crisp warm sunlit cornice band just under the eave AO — contrast reuses the already-computed aspect (zero taps).
+		float cornice = smoothstep(3.6, 4.2, v_localY) * smoothstep(4.8, 4.2, v_localY);
+		albedo = mix(albedo, albedo * vec3(1.05, 1.03, 0.98), cornice * aspect * 0.5); // sunlit aspect warms, shaded side stays matte
 		// S1-PASS11: fascia/gutter contact weathering -- thin grimy drip band right along the roofline eave transition.
 		float fascia = smoothstep(4.4, 5.0, v_localY) * (0.65 + 0.35 * hash31(vec3(floor(wmod.x * 3.0), 7.0, 0.0)));
 		albedo *= 1.0 - fascia * 0.10;
