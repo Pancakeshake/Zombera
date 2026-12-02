@@ -48,10 +48,13 @@ namespace Zombera.GodotSpike
 
         public bool IsOpen => _isOpen;
         public bool IsRecordingClip => _clipRecorder.IsRecording;
+        public GodotVideoClipRecorder ClipRecorder => _clipRecorder;
         public int BoxCount => _boxes.Count;
         public string LastSavedFolder => _lastSavedFolder;
         public bool F9DirectMode => _f9DirectMode;
         public bool TryTriggerClipRecord(float durationSec = 8.0f) => _clipRecorder.ToggleRecording(durationSec);
+        public bool TryStartQaClipRecord(float durationSec, string outDir, string probeId) =>
+            _clipRecorder.StartRecording(durationSec, outDir, probeId, silentQaMode: true);
 
         public void Initialize(Node3D parent, ZomberaMain host, GodotAudioBridge audio, bool f9DirectMode)
         {
