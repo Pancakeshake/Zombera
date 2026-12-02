@@ -32,6 +32,17 @@ void vertex() {
 }
 
 float hash31(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+// Smooth bilinear value noise (smoothstep interp) — continuous, zero voxel blocks, no derivatives.
+float vnoise2(vec2 p) {
+	vec2 i = floor(p);
+	vec2 f = fract(p);
+	f = f * f * (3.0 - 2.0 * f);
+	float a = hash31(vec3(i, 0.0));
+	float b = hash31(vec3(i + vec2(1.0, 0.0), 0.0));
+	float c = hash31(vec3(i + vec2(0.0, 1.0), 0.0));
+	float d = hash31(vec3(i + vec2(1.0, 1.0), 0.0));
+	return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+}
 
 void fragment() {
 	if (v_world_y > clip_y) discard;
@@ -69,6 +80,12 @@ void fragment() {
 	vec2 g_cell = fract(vec2(g_wp.x / 1.55, v_wpos.y / 1.25));
 	float g_mull = max(smoothstep(0.44, 0.5, abs(g_cell.x - 0.5)), smoothstep(0.45, 0.5, abs(g_cell.y - 0.5)));
 	g_albedo = mix(g_albedo, albedo * 0.28, g_mull * 0.65);
+	// S1-PASS9: sheer draped curtains hugging the left/right 16% of each window cell + a soft low furniture silhouette band.
+	float curtain = smoothstep(0.16, 0.0, g_cell.x) + smoothstep(0.84, 1.0, g_cell.x);
+	float fold = 0.85 + 0.15 * sin(g_cell.x * 90.0); // fine vertical pleats
+	g_albedo = mix(g_albedo, albedo * 0.5 * fold, curtain * 0.5 * (1.0 - g_blind));
+	float sill = smoothstep(0.30, 0.42, g_cell.y) * smoothstep(0.54, 0.42, g_cell.y); // low interior silhouette band
+	g_albedo = mix(g_albedo, g_albedo * 0.6, sill * 0.4);
 	g_albedo *= 1.0 + (bayHash - 0.5) * 0.12;
 	albedo = mix(albedo, g_albedo, glass);
 	rough = mix(rough, 0.06, glass);
@@ -77,9 +94,12 @@ void fragment() {
 	// ground-contact damp/dirt darkening at the base, and faint eave rain-streak weathering near the top.
 	float wall = step(0.5, COLOR.a) * (1.0 - glass);
 	if (wall > 0.5) {
-		float brick = hash31(vec3(floor(mod(v_wpos.xz, 256.0) * 3.0), floor(mod(v_wpos.y, 256.0) * 2.0)));
-		float fine = hash31(vec3(floor(mod(v_wpos.xz, 256.0) * 11.0), floor(mod(v_wpos.y, 256.0) * 9.0)));
-		float micro = brick * 0.6 + fine * 0.4;
+		// S1-PASS9: smooth bilinear value noise (continuous, zero voxel blocks) + crisp staggered lap courses so
+		// close-up walls read as painted timber clapboard / plaster / weathered brick instead of pixel squares.
+		float brick = vnoise2(mod(v_wpos.xz, 256.0) * vec2(2.6, 1.3));
+		float fine = vnoise2(mod(v_wpos.xz, 256.0) * 9.0);
+		float siding = sin(mod(v_wpos.y, 256.0) * 11.0 + brick * 2.0) * 0.5 + 0.5; // horizontal courses, staggered by macro
+		float micro = brick * 0.5 + fine * 0.3 + siding * 0.2;
 		albedo *= 0.94 + 0.12 * micro;
 		rough = clamp(rough + (micro - 0.5) * 0.18, 0.2, 1.0);
 		float damp = 1.0 - smoothstep(0.0, 1.4, v_localY); // capillary rise from the ground contact line
