@@ -52,7 +52,8 @@ namespace Zombera.GodotSpike
 
         public void Initialize(Node3D parent)
         {
-            var suppressForQa = parent is ZomberaMain main && main.IsQaHudHidden;
+            _host = parent as ZomberaMain;
+            var suppressForQa = _host != null && _host.IsQaHudHidden;
             _root = new Node3D { Name = "PlaytestWorldVisuals", Visible = !suppressForQa };
             parent.AddChild(_root);
             InitSharedAssets();
@@ -375,34 +376,7 @@ namespace Zombera.GodotSpike
 
         private void InitVehicleAndMountVisuals()
         {
-            var bodyMat = MakeMat(new Color(0.25f, 0.30f, 0.26f), 0.56f, 0.35f);
-            var cabMat = MakeMat(new Color(0.14f, 0.17f, 0.20f), 0.32f, 0.45f);
-            var wheelMat = MakeMat(new Color(0.10f, 0.11f, 0.12f), 0.85f, 0.05f);
-            var headMat = MakeEmissiveMat(new Color(1.0f, 0.93f, 0.76f), 3.0f);
-            var brakeMat = MakeEmissiveMat(new Color(0.95f, 0.14f, 0.12f), 1.8f);
-            _vehicleHeadMat = headMat;
-            _vehicleBrakeMat = brakeMat;
-            _vehicleHeadlights.Clear();
-
-            _vehicleRoot = new Node3D { Name = "PlaytestActiveVehicle", Visible = false };
-            AddBox(_vehicleRoot, new Vector3(1.88f, 0.58f, 4.00f), new Vector3(0f, 0.54f, 0f), bodyMat);
-            AddBox(_vehicleRoot, new Vector3(1.64f, 0.54f, 1.88f), new Vector3(0f, 1.08f, -0.10f), cabMat);
-            var wheelSize = new Vector3(0.28f, 0.62f, 0.64f);
-            for (var side = -1; side <= 1; side += 2)
-            {
-                AddBox(_vehicleRoot, wheelSize, new Vector3(side * 0.94f, 0.31f, 1.28f), wheelMat);
-                AddBox(_vehicleRoot, wheelSize, new Vector3(side * 0.94f, 0.31f, -1.28f), wheelMat);
-                AddBox(_vehicleRoot, new Vector3(0.34f, 0.16f, 0.08f), new Vector3(side * 0.60f, 0.62f, 2.02f), headMat, false);
-                AddBox(_vehicleRoot, new Vector3(0.42f, 0.14f, 0.08f), new Vector3(side * 0.62f, 0.64f, -2.02f), brakeMat, false);
-                var spot = new SpotLight3D
-                {
-                    Position = new Vector3(side * 0.60f, 0.64f, 2.08f), Rotation = new Vector3(-0.14f, Mathf.Pi, 0f),
-                    LightColor = new Color(1.0f, 0.93f, 0.76f), LightEnergy = 2.4f, SpotRange = 22f, SpotAngle = 36f, ShadowEnabled = false
-                };
-                _vehicleRoot.AddChild(spot);
-                _vehicleHeadlights.Add(spot);
-            }
-            _root.AddChild(_vehicleRoot);
+            InitUnifiedVehicleVisual();
 
             var coatMat = MakeMat(new Color(0.42f, 0.25f, 0.15f), 0.78f, 0.04f);
             var saddleMat = MakeMat(new Color(0.62f, 0.36f, 0.15f), 0.65f, 0.08f);
@@ -420,13 +394,29 @@ namespace Zombera.GodotSpike
         {
             var inVeh = meta != null && meta.InVehicle;
             var mounted = meta != null && meta.MountedHorse;
-            if ((inVeh && !_inVehicle) || (mounted && !_mountedHorse))
+            if (inVeh || _hasStarterVehicle) EnsureRealVehicleGlbMesh(_vehicleGlbKind);
+            if (inVeh && !_inVehicle)
+            {
+                _hasStarterVehicle = true;
+                _starterVehicleEverDriven = true;
+                var keepParkedPose = _vehicleRoot != null && _vehicleRoot.Visible
+                    && new Vector2(_vehicleRoot.Position.X - _anchorXZ.X, _vehicleRoot.Position.Z - _anchorXZ.Y).LengthSquared() <= 144f;
+                _visualPos = keepParkedPose
+                    ? _vehicleRoot.Position
+                    : new Vector3(_anchorXZ.X, SampleY(terrain, _anchorXZ.X, _anchorXZ.Y), _anchorXZ.Y);
+                _visualYawRad = keepParkedPose ? _vehicleRoot.Rotation.Y : _anchorYawRad;
+                _visualPoseInitialized = true;
+            }
+            else if (mounted && !_mountedHorse)
             {
                 _visualPos = new Vector3(_anchorXZ.X, SampleY(terrain, _anchorXZ.X, _anchorXZ.Y), _anchorXZ.Y);
                 _visualYawRad = _anchorYawRad; _visualPoseInitialized = true;
             }
             _inVehicle = inVeh; _mountedHorse = mounted;
-            if (_vehicleRoot != null) _vehicleRoot.Visible = inVeh;
+            if (_vehicleRoot != null) _vehicleRoot.Visible = inVeh || _hasStarterVehicle;
+            if (_parkedVehicleLabel != null)
+                _parkedVehicleLabel.Visible = !inVeh && _hasStarterVehicle && !_starterVehicleEverDriven && _host?.HideHud != true;
+            if (!inVeh) SetVehicleHeadlightsVisible(false);
             if (_mountRoot != null) _mountRoot.Visible = mounted;
             if (inVeh || mounted) ApplyVehicleAndMountTransforms();
         }
