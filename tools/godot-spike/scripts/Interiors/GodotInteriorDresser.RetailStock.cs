@@ -241,13 +241,17 @@ namespace Zombera.GodotSpike
                 _occupiedBoxes.Add((cx - halfW, cx + halfW, cz - halfD, cz + halfD));
         }
 
-        private static bool IsRetailShelfOrFixtureId(string propId)
+        private static bool IsRetailShelfOrFixtureId(string propKeyOrId)
         {
-            if (string.IsNullOrWhiteSpace(propId)) return false;
-            var n = propId.ToLowerInvariant();
-            return n.Contains("shop_shelf") || n.Contains("gondola") || n.Contains("shop_multideck")
-                || n.Contains("shop_single_cooler") || n.Contains("shop_drinks") || n.Contains("shop_counter")
-                || n.Contains("cash_register") || n.Contains("pos_terminal");
+            if (string.IsNullOrWhiteSpace(propKeyOrId)) return false;
+            var n = propKeyOrId.ToLowerInvariant();
+            if (n.Contains("barprepcounter")) return false;
+            return n.Contains("shop_") || n.Contains("shopfittings") || n.Contains("supermarket")
+                || n.Contains("gondola") || n.Contains("goodsshelf") || n.Contains("jarshelf")
+                || n.Contains("candisplay") || n.Contains("marketstand") || n.Contains("displaycooler")
+                || n.Contains("multideckcanfridge") || n.Contains("checkoutregister") || n.Contains("postouch")
+                || n.Contains("cash_register") || n.Contains("pos_terminal") || n.Contains("grocery")
+                || n.Contains("cooler") || n.Contains("drinks_stand") || n.Contains("can_display");
         }
 
         private void EmitResidentialBookcase(ref int pCount, Basis basis, Vector3 pos, float sx, float sy, float sz, Vector3 local)
@@ -430,21 +434,23 @@ namespace Zombera.GodotSpike
         private void RunCutawayFurnishingSelfTest()
         {
             if (_loader == null || _propMesh == null || _slabMesh == null) return;
-            var houseOk = ProbeArchetypeFurnishing("house-two-storey", 11.0f, 9.5f, 0.72f, true, out var houseCount, out var houseOverlaps);
-            var shopOk = ProbeArchetypeFurnishing("corner-shop", 13.0f, 11.0f, 0.35f, false, out var shopCount, out var shopOverlaps);
+            var houseOk = ProbeArchetypeFurnishing("house-two-storey", 11.0f, 9.5f, 0.72f, true, out var houseCount, out var houseOverlaps, out var houseRetail, out var houseWallClips);
+            var shopOk = ProbeArchetypeFurnishing("corner-shop", 13.0f, 11.0f, 0.35f, false, out var shopCount, out var shopOverlaps, out _, out var shopWallClips);
             _activeProps.Clear(); _activeSockets.Clear(); _occupiedBoxes.Clear();
-            _placedFootprintCount = 0; _hasKitBounds = false; _kitFloorTris.Clear();
+            _placedFootprintCount = 0; _hasKitBounds = false; _kitFloorTris.Clear(); _activeBuildingIsResidential = false;
             _propMesh.VisibleInstanceCount = 0; _slabMesh.VisibleInstanceCount = 0; ClearRealPropsVisible();
 
-            var pass = houseOk && shopOk;
-            GD.Print($"[Interiors] CutawaySelfTest={(pass ? "PASS" : "FAIL")} HouseProps={houseCount} ShopProps={shopCount} Overlaps={houseOverlaps + shopOverlaps}");
+            var pass = houseOk && shopOk && houseRetail == 0 && houseWallClips == 0 && shopWallClips == 0;
+            GD.Print($"[Interiors] CutawaySelfTest={(pass ? "PASS" : "FAIL")} HouseProps={houseCount} ShopProps={shopCount} HouseRetailProps={houseRetail} WallClipViolations={houseWallClips + shopWallClips} Overlaps={houseOverlaps + shopOverlaps}");
             if (!pass)
-                GD.PushError($"[Interiors] CutawaySelfTest FAILED: house={houseCount} (ov={houseOverlaps}) shop={shopCount} (ov={shopOverlaps})");
+                GD.PushError($"[Interiors] CutawaySelfTest FAILED: house={houseCount} (ov={houseOverlaps},retail={houseRetail},clips={houseWallClips}) shop={shopCount} (ov={shopOverlaps},clips={shopWallClips})");
         }
 
-        private bool ProbeArchetypeFurnishing(string archetype, float w, float d, float yawRad, bool expectNoRetail, out int propCount, out int overlaps)
+        private bool ProbeArchetypeFurnishing(
+            string archetype, float w, float d, float yawRad, bool expectNoRetail,
+            out int propCount, out int overlaps, out int retailProps, out int wallClips)
         {
-            propCount = 0; overlaps = 0;
+            propCount = 0; overlaps = 0; retailProps = 0; wallClips = 0;
             if (!_loader.Blueprints.TryGetValue(archetype, out var bp)) return false;
             if (expectNoRetail && IsRetailArchetype(bp.BuildingId)) return false;
             _activeProps.Clear(); _activeSockets.Clear();
@@ -456,7 +462,9 @@ namespace Zombera.GodotSpike
             UploadActiveRealAndFallbackProps(Vector3.Zero, invRot, bRot, w, d, w * 0.5f - 0.36f, d * 0.5f - 0.36f, rects, centerXZ, bp.BuildingId);
             propCount = _occupiedBoxes.Count;
             overlaps = CountOccupiedOverlaps();
-            return propCount >= 8 && overlaps == 0;
+            retailProps = _lastHouseRetailPropsEmitted;
+            wallClips = _lastWallClipViolations;
+            return propCount >= 8 && overlaps == 0 && (!expectNoRetail || retailProps == 0) && wallClips == 0;
         }
 
         private int CountOccupiedOverlaps()
