@@ -191,9 +191,9 @@ namespace Zombera.GodotSpike
             }
         }
 
-        // ---- W2-L2: Residential dwarf-wall clamp (<= 1.12 m), NPC wall-clip guard, idle GLB warmup & O(1) material polish ----
-        private const float ResidentialCutawayWallMaxM = 1.12f;
-        private const float ResidentialCutawayStripAboveM = 1.24f;
+        // ---- W11-A1: Human-scale residential cutaway walls (<= 1.65 m), NPC wall-clip guard, idle GLB warmup & O(1) material polish ----
+        private const float ResidentialCutawayWallMaxM = 1.65f;
+        private const float ResidentialCutawayStripAboveM = 1.78f;
         private static readonly Color WorktableWarmOak = new(0.62f, 0.54f, 0.44f);
         private static readonly Color WorktableEspressoRim = new(0.24f, 0.21f, 0.18f);
 
@@ -399,8 +399,8 @@ namespace Zombera.GodotSpike
             var mesh = new ArrayMesh();
             var verts = new Vector3[]
             {
-                new(0, 0, 0), new(2, 0, 0), new(2, 2.4f, 0),       // tall wall -> must clamp to 1.12m
-                new(0, 2.1f, 0), new(1, 2.1f, 0), new(1, 2.3f, 1)  // stray lintel > 1.24m -> must strip
+                new(0, 0, 0), new(2, 0, 0), new(2, 2.4f, 0),       // tall wall -> must clamp to 1.65m
+                new(0, 2.1f, 0), new(1, 2.1f, 0), new(1, 2.3f, 1)  // stray lintel > 1.78m -> must strip
             };
             var arrays = new Godot.Collections.Array();
             arrays.Resize((int)Mesh.ArrayType.Max);

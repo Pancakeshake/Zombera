@@ -14,7 +14,7 @@ namespace Zombera.GodotSpike
     public sealed partial class GodotInteriorDresser
     {
         private const float CutawayDoorHeightM = 1.22f;
-        private const float ResidentialCutawayDoorHeightM = 0.96f;
+        private const float ResidentialCutawayDoorHeightM = 1.52f;
         private static readonly Color DoorCasingCream = new(0.86f, 0.83f, 0.76f);
         private static readonly Color DoorLeafOak = new(0.46f, 0.30f, 0.18f);
         private static readonly Color DoorPanelRecess = new(0.27f, 0.16f, 0.10f);
@@ -187,7 +187,7 @@ namespace Zombera.GodotSpike
                         {
                             var z = MathF.Abs(a.Z1 - b.Z0) < 0.35f ? 0.5f * (a.Z1 + b.Z0) : 0.5f * (b.Z1 + a.Z0);
                             var cx = 0.5f * (ox0 + ox1);
-                            _detectedDoors.Add(new DetectedDoor { MinX = cx - 0.52f, MaxX = cx + 0.52f, MinZ = z - 0.08f, MaxZ = z + 0.08f, MinY = floorY, MaxY = floorY + 2.08f });
+                            _detectedDoors.Add(new DetectedDoor { MinX = cx - 0.60f, MaxX = cx + 0.60f, MinZ = z - 0.08f, MaxZ = z + 0.08f, MinY = floorY, MaxY = floorY + 2.15f });
                         }
                     }
                     else if (MathF.Abs(a.X1 - b.X0) < 0.35f || MathF.Abs(b.X1 - a.X0) < 0.35f)
@@ -197,7 +197,7 @@ namespace Zombera.GodotSpike
                         {
                             var x = MathF.Abs(a.X1 - b.X0) < 0.35f ? 0.5f * (a.X1 + b.X0) : 0.5f * (b.X1 + a.X0);
                             var cz = 0.5f * (oz0 + oz1);
-                            _detectedDoors.Add(new DetectedDoor { MinX = x - 0.08f, MaxX = x + 0.08f, MinZ = cz - 0.52f, MaxZ = cz + 0.52f, MinY = floorY, MaxY = floorY + 2.08f });
+                            _detectedDoors.Add(new DetectedDoor { MinX = x - 0.08f, MaxX = x + 0.08f, MinZ = cz - 0.60f, MaxZ = cz + 0.60f, MinY = floorY, MaxY = floorY + 2.15f });
                         }
                     }
                 }
@@ -209,7 +209,7 @@ namespace Zombera.GodotSpike
         {
             var doorW = Math.Clamp(door.Width, 0.78f, 1.80f);
             var maxDoorH = _activeBuildingIsResidential ? ResidentialCutawayDoorHeightM : CutawayDoorHeightM;
-            var doorH = Math.Clamp(door.MaxY - MathF.Max(floorY, door.MinY), MathF.Min(0.90f, maxDoorH), maxDoorH);
+            var doorH = Math.Clamp(door.MaxY - MathF.Max(floorY, door.MinY), MathF.Min(1.20f, maxDoorH), maxDoorH);
             var wallT = MathF.Max(0.14f, door.Thickness);
             var frameDepth = wallT + 0.095f;
             var doorYaw = door.AlongX ? 0f : Mathf.Pi * 0.5f;

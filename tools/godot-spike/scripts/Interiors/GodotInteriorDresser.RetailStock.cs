@@ -448,7 +448,7 @@ namespace Zombera.GodotSpike
             _propMesh.VisibleInstanceCount = 0; _slabMesh.VisibleInstanceCount = 0; ClearRealPropsVisible();
 
             var wallClampOk = VerifyCutawayWallClampSelfTest();
-            var pass = houseOk && shopOk && wallClampOk && houseRetail == 0 && houseTallGrid == 0 && houseWallClips == 0 && shopWallClips == 0 && ResidentialCutawayWallMaxM <= 1.45f && warmMs < 15.0;
+            var pass = houseOk && shopOk && wallClampOk && houseRetail == 0 && houseTallGrid == 0 && houseWallClips == 0 && shopWallClips == 0 && ResidentialCutawayWallMaxM >= 1.50f && ResidentialCutawayWallMaxM <= 1.75f && warmMs < 15.0;
             GD.Print($"[Interiors] CutawaySelfTest={(pass ? "PASS" : "FAIL")} HouseProps={houseCount} ShopProps={shopCount} HouseRetailProps={houseRetail} HouseTallGridProps={houseTallGrid} WallClipViolations={houseWallClips + shopWallClips} Overlaps={houseOverlaps + shopOverlaps} WallClampOk={wallClampOk} ResWallMaxM={ResidentialCutawayWallMaxM:F2} CutawayWarmMs={warmMs:F2}");
             if (!pass)
                 GD.PushError($"[Interiors] CutawaySelfTest FAILED: house={houseCount} (ov={houseOverlaps},retail={houseRetail},grid={houseTallGrid},clips={houseWallClips}) shop={shopCount} (ov={shopOverlaps},clips={shopWallClips}) wallClamp={wallClampOk} warmMs={warmMs:F2}");
