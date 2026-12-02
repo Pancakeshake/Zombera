@@ -37,11 +37,13 @@ namespace Zombera.GodotSpike
         private int _selectedMember;
         private bool _suppressSignals, _loadedIsFemale, _draggingOrbit, _previewLoaded;
         private float _orbitYaw = 0.14f, _breathPhase;
-        private Button _maleBtn, _femaleBtn, _jacketCycleBtn, _pantsCycleBtn;
+        private Button _maleBtn, _femaleBtn, _jacketCycleBtn, _pantsCycleBtn, _focusToggleBtn;
         private LineEdit _nameEdit;
         private Label _roleBadge;
         private HBoxContainer _rosterRow;
         private Node3D _turntablePivot, _previewActor;
+        private Camera3D _studioCam;
+        private string _cameraFocus = "full";
         private Skeleton3D _previewSkeleton;
         private readonly GodotGarmentLibrary _garments = new();
 
@@ -81,6 +83,8 @@ namespace Zombera.GodotSpike
         }
 
         public float PreviewYawDeg => Mathf.RadToDeg(_orbitYaw);
+        public string CameraFocus => _cameraFocus;
+        public bool IsFaceFocus => _cameraFocus == "face";
 
         public void SetPreviewYawDeg(float deg)
         {
@@ -89,6 +93,29 @@ namespace Zombera.GodotSpike
         }
 
         public void RotatePreviewByDeg(float deltaDeg) => SetPreviewYawDeg(PreviewYawDeg + deltaDeg);
+
+        public string SetCameraFocus(string mode)
+        {
+            _cameraFocus = GodotCharacterCreatorBridge.NormalizeCameraFocus(mode);
+            if (_focusToggleBtn != null) _focusToggleBtn.Text = IsFaceFocus ? "FULL BODY" : "FACE CLOSE-UP";
+            ApplyStudioCameraTransform();
+            return _cameraFocus;
+        }
+
+        private void ApplyStudioCameraTransform()
+        {
+            if (_studioCam == null) return;
+            if (IsFaceFocus)
+            {
+                var hScale = CurrentDraft?.BodyDna is { Length: > 0 } dna ? 0.90f + dna[0] * 0.22f : 1.01f;
+                var targetY = (_loadedIsFemale ? 1.49f : 1.58f) + (hScale - 1.01f) * 1.48f;
+                var eye = new Vector3(0.06f, targetY + 0.03f, 0.88f);
+                _studioCam.Fov = 32f; _studioCam.Transform = new Transform3D(Basis.LookingAt((new Vector3(0f, targetY, 0f) - eye).Normalized(), Vector3.Up), eye);
+                return;
+            }
+            var fullEye = new Vector3(0f, 1.08f, 3.48f);
+            _studioCam.Fov = 35f; _studioCam.Transform = new Transform3D(Basis.LookingAt((new Vector3(0f, 0.98f, 0f) - fullEye).Normalized(), Vector3.Up), fullEye);
+        }
 
         public void TickTurntable(float dt)
         {
@@ -107,20 +134,15 @@ namespace Zombera.GodotSpike
             var bar = MakePanel(GodotCrimsonTheme.PanelDeep, GodotCrimsonTheme.Hairline, 0, 24, 10, 1, new Vector2(0, 48));
             var row = MakeRow(18);
             row.AddChild(GodotCrimsonTheme.MakeLabel("NEW WORLD //", 12, GodotCrimsonTheme.Muted));
-            row.AddChild(MakeStepBadge("01  START SCENARIO", false));
-            row.AddChild(GodotCrimsonTheme.MakeLabel("→", 13, GodotCrimsonTheme.Muted));
-            row.AddChild(MakeStepBadge("02  WORLD SEED", false));
-            row.AddChild(GodotCrimsonTheme.MakeLabel("→", 13, GodotCrimsonTheme.Muted));
-            row.AddChild(MakeStepBadge("03  SURVIVORS", true));
-            bar.AddChild(row); return bar;
+            row.AddChild(MakeStepBadge("01  START SCENARIO", false)); row.AddChild(GodotCrimsonTheme.MakeLabel("→", 13, GodotCrimsonTheme.Muted));
+            row.AddChild(MakeStepBadge("02  WORLD SEED", false)); row.AddChild(GodotCrimsonTheme.MakeLabel("→", 13, GodotCrimsonTheme.Muted));
+            row.AddChild(MakeStepBadge("03  SURVIVORS", true)); bar.AddChild(row); return bar;
         }
 
         private static Control MakeStepBadge(string text, bool active)
         {
-            var pill = MakePanel(active ? GodotCrimsonTheme.CrimsonFill : GodotCrimsonTheme.PanelCard,
-                active ? GodotCrimsonTheme.CrimsonBright : GodotCrimsonTheme.HairlineSoft, 2, 12, 4, active ? 3 : 1);
-            pill.AddChild(GodotCrimsonTheme.MakeLabel(text, 12, active ? Colors.White : GodotCrimsonTheme.Muted));
-            return pill;
+            var pill = MakePanel(active ? GodotCrimsonTheme.CrimsonFill : GodotCrimsonTheme.PanelCard, active ? GodotCrimsonTheme.CrimsonBright : GodotCrimsonTheme.HairlineSoft, 2, 12, 4, active ? 3 : 1);
+            pill.AddChild(GodotCrimsonTheme.MakeLabel(text, 12, active ? Colors.White : GodotCrimsonTheme.Muted)); return pill;
         }
 
         private Control BuildThreeColumns()
@@ -129,9 +151,7 @@ namespace Zombera.GodotSpike
             margin.AddThemeConstantOverride("margin_left", 14); margin.AddThemeConstantOverride("margin_right", 14);
             margin.AddThemeConstantOverride("margin_top", 10); margin.AddThemeConstantOverride("margin_bottom", 10);
             var row = MakeRow(12); row.SizeFlagsVertical = SizeFlags.ExpandFill;
-            row.AddChild(BuildLeftAppearanceColumn());
-            row.AddChild(BuildCenterTurntableColumn());
-            row.AddChild(BuildRightDossierColumn());
+            row.AddChild(BuildLeftAppearanceColumn()); row.AddChild(BuildCenterTurntableColumn()); row.AddChild(BuildRightDossierColumn());
             margin.AddChild(row); return margin;
         }
 
@@ -181,8 +201,7 @@ namespace Zombera.GodotSpike
             var row = MakeRow(6);
             for (var i = 0; i < colors.Length; i++)
             {
-                var idx = i;
-                var btn = new Button { CustomMinimumSize = new Vector2(26, 22), SizeFlagsHorizontal = SizeFlags.ExpandFill, FocusMode = FocusModeEnum.None, MouseDefaultCursorShape = CursorShape.PointingHand };
+                var idx = i; var btn = new Button { CustomMinimumSize = new Vector2(26, 22), SizeFlagsHorizontal = SizeFlags.ExpandFill, FocusMode = FocusModeEnum.None, MouseDefaultCursorShape = CursorShape.PointingHand };
                 btn.AddThemeStyleboxOverride("normal", GodotCrimsonTheme.MakeBox(colors[i], GodotCrimsonTheme.Hairline, 1, 2, 2, 2));
                 btn.AddThemeStyleboxOverride("hover", GodotCrimsonTheme.MakeBox(colors[i], GodotCrimsonTheme.CrimsonBright, 2, 2, 2, 2));
                 btn.Pressed += () => onPick(idx); row.AddChild(btn);
@@ -196,17 +215,10 @@ namespace Zombera.GodotSpike
             vbox.AddThemeConstantOverride("separation", 8);
             var stageFrame = MakePanel(GodotCrimsonTheme.Obsidian, GodotCrimsonTheme.Hairline, 2, 0, 0, 1);
             stageFrame.SizeFlagsHorizontal = SizeFlags.ExpandFill; stageFrame.SizeFlagsVertical = SizeFlags.ExpandFill;
-
-            var vpContainer = new SubViewportContainer
-            {
-                Stretch = true, SizeFlagsHorizontal = SizeFlags.ExpandFill, SizeFlagsVertical = SizeFlags.ExpandFill,
-                MouseFilter = MouseFilterEnum.Stop, MouseDefaultCursorShape = CursorShape.Drag
-            };
+            var vpContainer = new SubViewportContainer { Stretch = true, SizeFlagsHorizontal = SizeFlags.ExpandFill, SizeFlagsVertical = SizeFlags.ExpandFill, MouseFilter = MouseFilterEnum.Stop, MouseDefaultCursorShape = CursorShape.Drag };
             vpContainer.GuiInput += OnTurntableInput;
-
             var vp = new SubViewport { OwnWorld3D = true, TransparentBg = false, Msaa3D = Viewport.Msaa.Msaa4X, RenderTargetUpdateMode = SubViewport.UpdateMode.WhenParentVisible };
-            BuildStudioScene(vp);
-            vpContainer.AddChild(vp); stageFrame.AddChild(vpContainer);
+            BuildStudioScene(vp); vpContainer.AddChild(vp); stageFrame.AddChild(vpContainer);
             vbox.AddChild(stageFrame); vbox.AddChild(BuildViewHintRow()); vbox.AddChild(BuildHouseholdDock());
             return vbox;
         }
@@ -218,20 +230,20 @@ namespace Zombera.GodotSpike
             {
                 BackgroundMode = Godot.Environment.BGMode.Color, BackgroundColor = new Color(0.048f, 0.050f, 0.064f),
                 AmbientLightSource = Godot.Environment.AmbientSource.Color, AmbientLightColor = new Color(0.42f, 0.44f, 0.50f),
-                AmbientLightEnergy = 0.38f, TonemapMode = Godot.Environment.ToneMapper.Aces
+                AmbientLightEnergy = 0.40f, TonemapMode = Godot.Environment.ToneMapper.Aces
             }});
-            // Sculpted 3-point portrait rig: 42deg warm key + cool soft opposite fill + crimson rim so face planes read crisply.
-            AddStudioDirLight(root, "StudioKeyLight", new Color(1f, 0.94f, 0.86f), 1.18f, new Vector3(2.35f, 2.35f, 2.20f), new Vector3(0f, 1.32f, 0f));
-            AddStudioDirLight(root, "StudioFillLight", new Color(0.72f, 0.82f, 0.98f), 0.42f, new Vector3(-2.50f, 1.50f, 1.65f), new Vector3(0f, 1.25f, 0f));
-            var rimPos = new Vector3(-1.85f, 2.15f, -2.30f);
-            root.AddChild(new SpotLight3D { Name = "StudioRimLight", LightColor = new Color(0.95f, 0.34f, 0.38f), LightEnergy = 2.2f, SpotRange = 10f, SpotAngle = 44f,
-                Transform = new Transform3D(Basis.LookingAt((new Vector3(0f, 1.15f, 0f) - rimPos).Normalized(), Vector3.Up), rimPos) });
+            // Soft 3/4 portrait rig: warm key + balanced cool fill + warm crimson rim for crisp full-body & close-up relief.
+            AddStudioDirLight(root, "StudioKeyLight", new Color(1f, 0.94f, 0.86f), 1.12f, new Vector3(2.15f, 2.25f, 2.55f), new Vector3(0f, 1.52f, 0f));
+            AddStudioDirLight(root, "StudioFillLight", new Color(0.74f, 0.84f, 0.98f), 0.48f, new Vector3(-2.35f, 1.65f, 1.85f), new Vector3(0f, 1.45f, 0f));
+            var rimPos = new Vector3(-1.75f, 2.10f, -2.20f);
+            root.AddChild(new SpotLight3D { Name = "StudioRimLight", LightColor = new Color(0.95f, 0.34f, 0.38f), LightEnergy = 2.15f, SpotRange = 10f, SpotAngle = 44f,
+                Transform = new Transform3D(Basis.LookingAt((new Vector3(0f, 1.45f, 0f) - rimPos).Normalized(), Vector3.Up), rimPos) });
             root.AddChild(new MeshInstance3D { Name = "StudioPedestal", Position = new Vector3(0f, 0.01f, 0f),
                 Mesh = new CylinderMesh { TopRadius = 0.78f, BottomRadius = 0.86f, Height = 0.14f, RadialSegments = 40 },
                 MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(0.11f, 0.12f, 0.15f), Roughness = 0.52f, Metallic = 0.32f } });
-            // Full-body showcase framing: comfortable headroom above hair AND clear breathing room below both shoes/pedestal.
-            var camEye = new Vector3(0f, 1.08f, 3.48f);
-            root.AddChild(new Camera3D { Fov = 35f, Current = true, Transform = new Transform3D(Basis.LookingAt((new Vector3(0f, 0.98f, 0f) - camEye).Normalized(), Vector3.Up), camEye) });
+            _studioCam = new Camera3D { Name = "CreatorStudioCamera", Fov = 35f, Current = true };
+            root.AddChild(_studioCam);
+            ApplyStudioCameraTransform();
             _turntablePivot = new Node3D { Name = "SurvivorTurntable" }; root.AddChild(_turntablePivot);
         }
 
@@ -245,8 +257,11 @@ namespace Zombera.GodotSpike
             var inner = MakeRow(8);
             inner.AddChild(GodotCrimsonTheme.MakeLabel("Drag to rotate", 10, GodotCrimsonTheme.Muted));
             inner.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill });
+            _focusToggleBtn = GodotCrimsonTheme.MakeCompactButton("FACE CLOSE-UP", false, 10, 22);
+            _focusToggleBtn.Pressed += () => SetCameraFocus(IsFaceFocus ? "full" : "face");
+            inner.AddChild(_focusToggleBtn);
             var reset = GodotCrimsonTheme.MakeCompactButton("RESET VIEW", false, 10, 22);
-            reset.Pressed += () => { _orbitYaw = 0.14f; if (_turntablePivot != null) _turntablePivot.Rotation = new Vector3(0f, _orbitYaw, 0f); };
+            reset.Pressed += () => { _orbitYaw = 0.14f; if (_turntablePivot != null) _turntablePivot.Rotation = new Vector3(0f, _orbitYaw, 0f); SetCameraFocus("full"); };
             inner.AddChild(reset); row.AddChild(inner); return row;
         }
 
@@ -346,6 +361,8 @@ namespace Zombera.GodotSpike
             _previewActor = GodotGlbMeshExtractor.LoadScene(glbPath);
             if (_previewActor != null)
             {
+                _previewActor.Position = new Vector3(0f, 0.08f, 0f);
+                _turntablePivot.AddChild(_previewActor);
                 PlayIdleIfAvailable(_previewActor);
                 _previewSkeleton = GodotGlbMeshExtractor.FindFirst<Skeleton3D>(_previewActor);
                 RebuildPreviewGarments();
@@ -356,8 +373,9 @@ namespace Zombera.GodotSpike
                 var fallback = new MeshInstance3D { Mesh = mesh ?? new CapsuleMesh { Radius = 0.24f, Height = 1.66f } };
                 var mat = new StandardMaterial3D { AlbedoColor = JacketColors[0], Roughness = 0.68f };
                 fallback.MaterialOverride = mat; _previewMats.Add(mat); _previewActor = fallback;
+                _previewActor.Position = new Vector3(0f, 0.08f, 0f); _turntablePivot.AddChild(_previewActor);
             }
-            _previewActor.Position = new Vector3(0f, 0.08f, 0f); _turntablePivot.AddChild(_previewActor);
+            ApplyStudioCameraTransform();
         }
 
         private void RebuildPreviewGarments()
@@ -412,6 +430,7 @@ namespace Zombera.GodotSpike
             var wScale = 0.86f + (d.BodyDna[1] * 0.6f + d.BodyDna[2] * 0.4f) * 0.28f;
             _previewActor.Scale = new Vector3(wScale, hScale, wScale);
             _previewActor.Rotation = new Vector3((d.BodyDna[8] - 0.5f) * 0.14f, 0f, 0f);
+            if (IsFaceFocus) ApplyStudioCameraTransform();
             var jacketBase = JacketColors[Math.Abs(d.JacketIdx) % JacketColors.Length];
             var jacketTint = !string.IsNullOrEmpty(d.JacketColorHex)
                 ? GodotCharacterCreatorBridge.ParseHexOrDefault(d.JacketColorHex, jacketBase)

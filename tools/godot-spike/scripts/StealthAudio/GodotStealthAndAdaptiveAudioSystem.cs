@@ -6,6 +6,8 @@
 using System;
 using System.Collections.Generic;
 using Godot;
+using Zombera.World.Roads;
+using ZomberaOrchHub.WorldSim;
 
 namespace Zombera.GodotSpike;
 
@@ -87,6 +89,7 @@ public sealed partial class GodotStealthAndAdaptiveAudioSystem
     {
         var enteringCrouch = CurrentStance != PlayerStance.Crouched;
         CurrentStance = enteringCrouch ? PlayerStance.Crouched : PlayerStance.Standing;
+        if (_host != null) CurrentSurface = SampleSurfaceAt(ResolvePlayerPos(out _, out _));
         CurrentNoise = new NoiseRing(
             StealthModel.ComputeEffectiveNoiseRadius(CurrentStance, CurrentSurface, isMoving: false),
             StealthModel.DecayRate(CurrentStance));
@@ -182,25 +185,86 @@ public sealed partial class GodotStealthAndAdaptiveAudioSystem
             isPlaying, suppressHud, _gunshotPulseSec > 0f, dt, _transitionKind, pulse01);
     }
 
-    public SurfaceType SampleSurfaceAt(Vector3 pos)
+    public SurfaceType SampleSurfaceAt(Vector3 pos) => SampleSurfaceAt(_host?.WorldScene, pos, IsNearMetalStructure(pos), IsInsideBuildingFootprint(pos));
+
+    public static SurfaceType SampleSurfaceAt(LoadedWorldSimScene scene, Vector3 pos, bool metalSurface = false, bool interior = false)
     {
-        bool water = pos.Y < -0.2f;
-        if (water) return SurfaceType.Water;
-
-        bool metal = IsNearMetalStructure(pos);
-        if (metal) return SurfaceType.Metal;
-
-        bool interior = IsInsideBuildingFootprint(pos);
+        if (pos.Y < -0.2f) return SurfaceType.Water;
+        if (metalSurface) return SurfaceType.Metal;
         if (interior) return SurfaceType.Wood;
-
-        bool onRoad = false, dirt = false;
-        var scene = _host?.WorldScene;
-        if (scene != null)
-        {
-            var near = scene.QueryPolylinesNear(pos.X, pos.Z, 4.2f);
-            if (near != null && near.Count > 0) { onRoad = true; dirt = near[0].isDirtTrack; }
-        }
+        var onRoad = TrySampleRoadDeckExact(scene, pos.X, pos.Z, out var dirt);
         return StealthModel.ClassifySurface(interior: false, water: false, onRoad, dirt, metalSurface: false);
+    }
+
+    // Exact point-to-polyline road deck check (zero-alloc via RoadGrid 3x3 cells) so open residential yards outside road curbs resolve to GRASS.
+    private static bool TrySampleRoadDeckExact(LoadedWorldSimScene scene, float x, float z, out bool isDirtTrack)
+    {
+        isDirtTrack = false;
+        if (scene?.Polylines == null || scene.Polylines.Count == 0) return false;
+        var bestDistSq = float.MaxValue;
+        var found = false;
+
+        if (scene.RoadGrid != null && scene.RoadGrid.Count > 0)
+        {
+            var gx = (int)MathF.Floor(x / LoadedWorldSimScene.RoadCellSize);
+            var gz = (int)MathF.Floor(z / LoadedWorldSimScene.RoadCellSize);
+            for (var dz = -1; dz <= 1; dz++)
+                for (var dx = -1; dx <= 1; dx++)
+                {
+                    var key = ((long)(gx + dx) << 32) | (uint)(gz + dz);
+                    if (!scene.RoadGrid.TryGetValue(key, out var bucket) || bucket == null) continue;
+                    EvaluatePolylineIndices(scene.Polylines, bucket, x, z, ref bestDistSq, ref isDirtTrack, ref found);
+                }
+            return found;
+        }
+
+        var near = scene.QueryPolylinesNear(x, z, 12f);
+        if (near == null || near.Count == 0) return false;
+        for (var i = 0; i < near.Count; i++)
+            EvaluatePolyline(near[i], x, z, ref bestDistSq, ref isDirtTrack, ref found);
+        return found;
+    }
+
+    private static void EvaluatePolylineIndices(
+        IReadOnlyList<RoadPolyline> polylines, List<int> indices, float x, float z,
+        ref float bestDistSq, ref bool isDirtTrack, ref bool found)
+    {
+        for (var i = 0; i < indices.Count; i++)
+        {
+            var idx = indices[i];
+            if (idx >= 0 && idx < polylines.Count)
+                EvaluatePolyline(polylines[idx], x, z, ref bestDistSq, ref isDirtTrack, ref found);
+        }
+    }
+
+    private static void EvaluatePolyline(
+        RoadPolyline poly, float x, float z, ref float bestDistSq, ref bool isDirtTrack, ref bool found)
+    {
+        var halfW = MathF.Max(2.2f, poly.widthMeters * 0.5f);
+        var limitSq = halfW * halfW;
+        var dSq = PointToPolylineDistSq(poly, x, z);
+        if (dSq > limitSq || dSq >= bestDistSq) return;
+        bestDistSq = dSq;
+        isDirtTrack = poly.isDirtTrack;
+        found = true;
+    }
+
+    private static float PointToPolylineDistSq(RoadPolyline poly, float x, float z)
+    {
+        var pts = poly?.pointsXZ;
+        if (pts == null || pts.Count == 0) return float.MaxValue;
+        var best = float.MaxValue;
+        for (var i = 0; i + 1 < pts.Count; i++)
+        {
+            var ax = pts[i].x; var az = pts[i].y;
+            var dx = pts[i + 1].x - ax; var dz = pts[i + 1].y - az;
+            var lenSq = dx * dx + dz * dz;
+            var t = lenSq > 1e-4f ? Math.Clamp(((x - ax) * dx + (z - az) * dz) / lenSq, 0f, 1f) : 0f;
+            var px = ax + dx * t - x; var pz = az + dz * t - z;
+            var dSq = px * px + pz * pz;
+            if (dSq < best) best = dSq;
+        }
+        return best;
     }
 
     public bool RouteFootstep(Vector3 worldPos, SurfaceType? surfaceOverride = null)
