@@ -396,6 +396,7 @@ namespace Zombera.GodotSpike
             float bayW = isBoulevard ? 3.30f : 2.45f, travelHalf = hasParkingBay ? hw - bayW : hw;
             float dTown2 = (cx - townAnchor.X) * (cx - townAnchor.X) + (cz - townAnchor.Y) * (cz - townAnchor.Y);
             bool isTownCore = hw >= 3.2f && dTown2 <= 420f * 420f, isLoadingZone = isBoulevard && dTown2 <= 75f * 75f;
+            bool isRuralOuterRoad = hw < 6.5f && dTown2 > 140f * 140f && (_fields == null || _fields.NearestLowBuildingH(cx, cz, 36f, 40f) < 0f);
             bool inCrossMedian = hasCrossing && IsInsideCrossingZone(cx, cz, in crossing, 4.4f, 4.0f);
             bool inCrossBulb = hasCrossing && IsInsideCrossingZone(cx, cz, in crossing, 4.2f, 12.0f);
             if (isBoulevard && !inCrossMedian) EmitBoulevardMedianAndLaneLines(cx, cz, deckY, rx, rz, rightVec, upVec, fwdVec, len3D, travelHalf, k, fogXf, fogCol);
@@ -408,6 +409,12 @@ namespace Zombera.GodotSpike
                 if (_hasCarpark && IsInCarparkDrivewayMouth(edgeX, edgeZ, carparkDriveU, stepLen * 0.52f + 0.08f, 3.5f)) continue;
                 float fogOff = hw - 0.36f, fx = cx + rx * (side * fogOff), fz = cz + rz * (side * fogOff);
                 if (IsInsideIntersectingRoad(selfRoad, fx, fz)) continue;
+                if (isRuralOuterRoad)
+                {
+                    float sx = cx + rx * (side * (hw + 0.85f)), sz = cz + rz * (side * (hw + 0.85f)), sg = _ground.Sample(sx, sz), sTop = Mathf.Max(sg + 0.32f, deckY + 0.03f);
+                    curbXf.Add(RoadStrip(sx, (sTop + sg - 0.14f) * 0.5f, sz, rightVec, upVec, fwdVec, 1.92f, sTop - (sg - 0.14f), len3D + 0.08f)); curbCol.Add(new Color(0.32f, 0.34f, 0.23f));
+                    continue;
+                }
                 fogXf.Add(RoadStrip(fx, RoadPaintY(fx, fz, deckY, fogOff, hw), fz, rightVec, upVec, fwdVec, 0.14f, 0.012f, len3D + 0.06f)); fogCol.Add(colFog);
                 if (hasParkingBay && !inCrossBulb)
                 {
@@ -469,8 +476,7 @@ namespace Zombera.GodotSpike
             {
                 float tickLen = isLoadingZone ? 1.18f : 0.96f;
                 var p0 = midPt + midR * (side * (stripeW * 0.48f)); p0.Y = midPt.Y;
-                var p1 = midPt + midR * (side * (stripeW * 0.50f + tickLen));
-                p1.Y = Mathf.Max(_ground.Sample(p1.X, p1.Z) + 0.215f, midDeckY) + 0.014f;
+                var p1 = midPt + midR * (side * (stripeW * 0.50f + tickLen)); p1.Y = Mathf.Max(_ground.Sample(p1.X, p1.Z) + 0.215f, midDeckY) + 0.014f;
                 EmitFlushCrossStripe(p0, p1, side, midF, stripeW, bayCol, fogXf, fogCol);
             }
             else if (isLoadingZone && (k & 1) == 0)
@@ -484,9 +490,7 @@ namespace Zombera.GodotSpike
         private static void EmitFlushCrossStripe(Vector3 p0, Vector3 p1, int side, Vector3 roadF, float barW, Color col, List<Transform3D> xf, List<Color> cols)
         {
             var span = p1 - p0; float len = MathF.Max(0.05f, span.Length());
-            var rAxis = (span * side) / len;
-            var uAxis = roadF.Cross(rAxis).Normalized();
-            var fAxis = rAxis.Cross(uAxis).Normalized();
+            var rAxis = (span * side) / len; var uAxis = roadF.Cross(rAxis).Normalized(); var fAxis = rAxis.Cross(uAxis).Normalized();
             var m = (p0 + p1) * 0.5f - uAxis * 0.005f;
             xf.Add(RoadStrip(m.X, m.Y, m.Z, rAxis, uAxis, fAxis, len, 0.010f, barW)); cols.Add(col);
         }
