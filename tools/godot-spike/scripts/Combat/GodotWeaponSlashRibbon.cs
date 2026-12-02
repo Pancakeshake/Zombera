@@ -267,6 +267,9 @@ namespace Zombera.GodotSpike
 
         private void AppendSampleRaw(Vector3 baseWorld, Vector3 tipWorld)
         {
+            // Teleport/stage-jump guard: a >2.2 m single-frame tip jump resets history so no straight beam stretches.
+            if (_count > 0 && tipWorld.DistanceSquaredTo(_tips[(_head - 1 + MaxRibbonSamples) % MaxRibbonSamples]) > 4.84f)
+                Clear();
             _bases[_head] = baseWorld;
             _tips[_head] = tipWorld;
             _head = (_head + 1) % MaxRibbonSamples;

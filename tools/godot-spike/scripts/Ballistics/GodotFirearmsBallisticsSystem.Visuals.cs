@@ -13,7 +13,7 @@ namespace Zombera.GodotSpike
         private const int MaxJuiceFlashes = 8;
         private const int MaxSmokePuffs = 32;
         private const int MaxBrassCasings = 48;
-        private const float MuzzleBurstLifeSec = 0.11f;
+        private const float MuzzleBurstLifeSec = 0.06f;
         private const float SmokePuffLifeSec = 0.30f;
         private const float BrassCasingLifeSec = 2.60f;
         private const float ZombieAimHeightM = 1.35f;
@@ -37,7 +37,6 @@ namespace Zombera.GodotSpike
         private Node3D _juiceRoot;
         private MultiMesh _burstMm, _smokeMm, _brassMm;
         private Skeleton3D _cachedPlayerSkel;
-        private BoneAttachment3D _cachedRightHandMount;
         private Node3D _cachedMuzzleSocket;
         private int _cachedRightHandBone = -1;
         private int _burstCursor, _smokeCursor, _brassCursor;
@@ -107,20 +106,19 @@ namespace Zombera.GodotSpike
             if (playerRoot == null || !GodotObject.IsInstanceValid(playerRoot)) return fallbackMuzzle;
             if (fallbackMuzzle.DistanceSquaredTo(playerRoot.GlobalPosition) > 9.0f) return fallbackMuzzle;
 
+            // Primary: the live weapon's own barrel socket, searched across the WHOLE player subtree
+            // (it reparents under the active weapon when the gun swaps). Re-resolve each shot; a stale
+            // node from the previous weapon is freed, so IsInstanceValid falls through to a fresh search.
+            if (_cachedMuzzleSocket == null || !GodotObject.IsInstanceValid(_cachedMuzzleSocket))
+                _cachedMuzzleSocket = playerRoot.FindChild("MuzzleSocket", true, false) as Node3D;
+            if (_cachedMuzzleSocket != null && GodotObject.IsInstanceValid(_cachedMuzzleSocket))
+                return _cachedMuzzleSocket.GlobalPosition;
+
+            // Fallback: right-hand bone offset down the aim axis — keeps the origin at the hand, never the eye/camera.
             if (_cachedPlayerSkel == null || !GodotObject.IsInstanceValid(_cachedPlayerSkel))
             {
                 _cachedPlayerSkel = GodotGlbMeshExtractor.FindFirst<Skeleton3D>(playerRoot);
-                _cachedRightHandMount = _cachedPlayerSkel?.GetNodeOrNull<BoneAttachment3D>("RightHandWeaponMount");
                 _cachedRightHandBone = _cachedPlayerSkel != null ? _cachedPlayerSkel.FindBone("RightHand") : -1;
-            }
-
-            if (_cachedRightHandMount != null && GodotObject.IsInstanceValid(_cachedRightHandMount))
-            {
-                // re-resolve every shot: MuzzleSocket swaps when the active weapon changes
-                    _cachedMuzzleSocket = _cachedRightHandMount.FindChild("MuzzleSocket", true, false) as Node3D;
-                return _cachedMuzzleSocket != null
-                    ? _cachedMuzzleSocket.GlobalPosition
-                    : _cachedRightHandMount.GlobalPosition + dirNorm * 0.24f;
             }
             if (_cachedPlayerSkel != null && _cachedRightHandBone >= 0)
                 return _cachedPlayerSkel.ToGlobal(_cachedPlayerSkel.GetBoneGlobalPose(_cachedRightHandBone).Origin) + dirNorm * 0.24f;
@@ -330,7 +328,7 @@ namespace Zombera.GodotSpike
                 ref var b = ref _bursts[i];
                 b.Age += dt;
                 if (b.Age >= b.Life) { b.Active = false; continue; }
-                var s = (b.Suppressed ? 0.12f : 0.26f) * (1f - (b.Age / b.Life) * 0.65f);
+                var s = (b.Suppressed ? 0.045f : 0.08f) * (1f - (b.Age / b.Life) * 0.65f);
                 var basis = BuildAlignedBasis(b.Dir);
                 _burstMm.SetInstanceTransform(vis, new Transform3D(basis * Basis.FromScale(new Vector3(s, s * 0.28f, s * 1.65f)), b.Pos + b.Dir * (s * 0.45f)));
                 _burstMm.SetInstanceColor(vis++, ColBurstCore.SrgbToLinear());
@@ -402,7 +400,7 @@ namespace Zombera.GodotSpike
             if (_juiceRoot != null && GodotObject.IsInstanceValid(_juiceRoot)) { _juiceRoot.GetParent()?.RemoveChild(_juiceRoot); _juiceRoot.QueueFree(); }
             _juiceRoot = null; _burstMm = null; _smokeMm = null; _brassMm = null;
             ResetBloodJuiceRefs();
-            _cachedPlayerSkel = null; _cachedMuzzleSocket = null; _cachedRightHandMount = null; _cachedRightHandBone = -1;
+            _cachedPlayerSkel = null; _cachedMuzzleSocket = null; _cachedRightHandBone = -1;
         }
 
         private MultiMesh BuildJuicePool(string name, int cap, Mesh mesh, bool unshaded, bool alpha, float metallic, float rough)
@@ -414,7 +412,12 @@ namespace Zombera.GodotSpike
                 ShadingMode = unshaded ? BaseMaterial3D.ShadingModeEnum.Unshaded : BaseMaterial3D.ShadingModeEnum.PerPixel,
                 Transparency = alpha ? BaseMaterial3D.TransparencyEnum.Alpha : BaseMaterial3D.TransparencyEnum.Disabled
             };
-            _juiceRoot.AddChild(new MultiMeshInstance3D { Name = name, Multimesh = mm, CustomAabb = JuiceBoundsAabb, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, MaterialOverride = mat });
+            _juiceRoot.AddChild(new MultiMeshInstance3D
+            {
+                Name = name, Multimesh = mm, CustomAabb = JuiceBoundsAabb,
+                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, MaterialOverride = mat,
+                VisibilityRangeEnd = 0f, IgnoreOcclusionCulling = true
+            });
             return mm;
         }
 
