@@ -25,6 +25,7 @@ namespace Zombera.GodotSpike
 
     public static class BuildingKitAssigner
     {
+        public const string KitAssignCacheSalt = "w11-a1b-res-scale-pitched-v2";
         private const float RoadCorridorOutsideAsphaltM = 2.61f;
         private const float ForecourtPullbackM = 3.80f;
         // Bold 1-storey infill (0.58x), 2-storey retail (1.14x), and 3-storey corner anchor (1.85x) skyline stepping.
@@ -66,6 +67,8 @@ namespace Zombera.GodotSpike
             var avoidFamilies = new HashSet<string>();
             var avoidRoofVars = new HashSet<int>();
             var tierCounts = new int[3];
+            var resScaleCaps = ResidentialKitScalePolicy.BuildSafeResidentialScaleCaps(buildings, scene);
+            var filteredPool = new List<string>(24);
             var result = new KitAssignment[buildings.Length];
 
             for (var i = 0; i < buildings.Length; i++)
@@ -73,7 +76,8 @@ namespace Zombera.GodotSpike
                 ref readonly var b = ref buildings[i];
                 var useName = b.UseId >= 0 && b.UseId < BuildingKitMatcher.UseNames.Length ? BuildingKitMatcher.UseNames[b.UseId] : "house";
                 var isComm = b.District != 0 && b.H < BuildingKitMatcher.TowerMinH;
-                var pool = BuildingKitMatcher.CandidatePoolForBuilding(useName, b.District, b.Cx, b.Cz, b.W, b.D, b.H, kits, poolCache);
+                var rawPool = BuildingKitMatcher.CandidatePoolForBuilding(useName, b.District, b.Cx, b.Cz, b.W, b.D, b.H, kits, poolCache);
+                var pool = ResidentialKitScalePolicy.FilterResidentialPool(rawPool, byName, i, in b, filteredPool);
                 CollectNearby(grid, buildings, names, families, tints, roofVars, heightTiers, b.Cx, b.Cz, b.H, b.District,
                     avoid, avoidTints, avoidFamilies, avoidRoofVars, tierCounts, out var nearestTier);
 
@@ -86,7 +90,7 @@ namespace Zombera.GodotSpike
                 roofVars[i] = BuildingKitMatcher.PickCommercialRoofVariant(b.Cx, b.Cz, i, isComm ? avoidRoofVars : null);
                 heightTiers[i] = isComm ? PickCommercialHeightTier(b.Cx, b.Cz, i, tierCounts, nearestTier) : 1;
 
-                result[i] = BuildAssignment(i, in b, names[i], tints[i], roofVars[i], heightTiers[i], byName, indexOf, scene);
+                result[i] = BuildAssignment(i, in b, names[i], tints[i], roofVars[i], heightTiers[i], resScaleCaps, byName, indexOf, scene);
                 if (string.IsNullOrEmpty(names[i])) continue;
                 Bucket(grid, b.Cx, b.Cz).Add(i);
             }
@@ -177,7 +181,7 @@ namespace Zombera.GodotSpike
         }
 
         private static KitAssignment BuildAssignment(
-            int index, in SceneBuildingRec b, string name, int tint, int roofVar, int heightTier,
+            int index, in SceneBuildingRec b, string name, int tint, int roofVar, int heightTier, float[] resScaleCaps,
             Dictionary<string, KitEntry> byName, Dictionary<string, int> indexOf, LoadedWorldSimScene scene)
         {
             var isDetachedRes = b.District == 0 && b.H < BuildingKitMatcher.TowerMinH;
@@ -190,7 +194,7 @@ namespace Zombera.GodotSpike
             var offZ = 0f;
 
             if (isDetachedRes)
-                ComputeResidentialVariation(in b, scene, out wMod, out dMod, out yawOff, out offX, out offZ);
+                ComputeResidentialVariation(index, in b, resScaleCaps, scene, out wMod, out dMod, out yawOff, out offX, out offZ);
             else if (hasKit)
                 ComputeCommercialOrientation(index, in b, in kit, out yawOff);
 
@@ -233,7 +237,9 @@ namespace Zombera.GodotSpike
             if (hasKit)
             {
                 ClampGabledStretch(in b, in kit, name, yawOff, ref wMod, ref dMod);
-                hMod = NormalizeCommercialHeightMod(in b, in kit, yawOff, wMod, dMod, hMod, effectiveTier);
+                hMod = isDetachedRes
+                    ? ResidentialKitScalePolicy.NormalizeResidentialHeightMod(in b, in kit, name, yawOff, wMod, dMod, hMod)
+                    : NormalizeCommercialHeightMod(in b, in kit, yawOff, wMod, dMod, hMod, effectiveTier);
             }
 
             var shifted = b;
@@ -304,8 +310,9 @@ namespace Zombera.GodotSpike
             var qt = MathF.Abs(MathF.Sin(yawOff)) > 0.5f;
             float sx = ((qt ? b.D : b.W) * wMod) / MathF.Max(0.5f, kit.Width), sz = ((qt ? b.W : b.D) * dMod) / MathF.Max(0.5f, kit.Depth);
             const float maxRatio = 1.35f;
-            if (sx > sz * maxRatio) wMod = MathF.Max(0.72f, wMod * (sz * maxRatio / sx));
-            else if (sz > sx * maxRatio) dMod = MathF.Max(0.72f, dMod * (sx * maxRatio / sz));
+            var minMod = b.District == 0 ? ResidentialKitScalePolicy.MinSafeResidentialFloor : 0.72f;
+            if (sx > sz * maxRatio) wMod = MathF.Max(minMod, wMod * (sz * maxRatio / sx));
+            else if (sz > sx * maxRatio) dMod = MathF.Max(minMod, dMod * (sx * maxRatio / sz));
         }
 
         // Break up uniform commercial avenue envelopes: bold wider 3-storey corner/midblock anchors (1.38x) vs slim towers & 1-storey pavilions.
@@ -338,14 +345,13 @@ namespace Zombera.GodotSpike
         private static float StretchRatio(float a, float b) => MathF.Max(a, b) / MathF.Max(0.05f, MathF.Min(a, b));
 
         private static void ComputeResidentialVariation(
-            in SceneBuildingRec b, LoadedWorldSimScene scene,
+            int index, in SceneBuildingRec b, float[] resScaleCaps, LoadedWorldSimScene scene,
             out float wMod, out float dMod, out float yawOff, out float offX, out float offZ)
         {
             var h0 = BuildingKitMatcher.SpatialHash(b.Cx * 1.37 + 19.1, b.Cz * 1.53 - 23.7);
             var h1 = BuildingKitMatcher.SpatialHash(b.Cx * 2.11 - 41.3, b.Cz * 0.97 + 13.9);
-            // Varied 0.82..0.96x house footprints preserve lawns while keeping walls aligned to parcel & enterable bounds.
-            wMod = 0.82f + ((h0 & 0xFFu) / 255f) * 0.14f;
-            dMod = 0.80f + (((h0 >> 8) & 0xFFu) / 255f) * 0.14f;
+            // Human-scale 1.12..1.24x house footprints clamped cleanly against neighbor & road clearances.
+            ResidentialKitScalePolicy.ApplyResidentialFootprintScale(index, in b, resScaleCaps, h0, out wMod, out dMod);
             var aspect = b.W / MathF.Max(0.5f, b.D);
             var rotSlot = (int)((h1 >> 4) & 3u);
             yawOff = aspect >= 0.78f && aspect <= 1.28f ? rotSlot * (MathF.PI * 0.5f) : ((rotSlot & 1) == 1 ? MathF.PI : 0f);
@@ -364,7 +370,7 @@ namespace Zombera.GodotSpike
         {
             if (b.H >= 18f) return TowerHeightMod(b.Cx, b.Cz, b.H);
             var t = (BuildingKitMatcher.SpatialHash(b.Cx * 1.9 + 5.7, b.Cz * 1.4 - 11.3) % 13u) / 12f;
-            if (b.District == 0) return 0.88f + t * 0.24f;
+            if (b.District == 0) return 1.00f + t * 0.16f;
             return CommercialTierScales[Math.Clamp(heightTier, 0, CommercialTierScales.Length - 1)] * (0.94f + t * 0.14f);
         }
 
