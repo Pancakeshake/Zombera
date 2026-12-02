@@ -118,6 +118,27 @@ namespace Zombera.GodotSpike
             EmitApronJointBand(joints, uMin, uMax, rU0, rU1, vLand, vRamp, lift0, lift0, rotU, rotV);
             EmitApronJointBand(joints, uMin, uMax, rU0, rU1, vRamp, vEnd, lift0, lift1, rotU, rotV);
             AddBoxMultiMesh("CornerShopWalkJoints", joints, jointMat, false);
+            // R42-C4 #6: the outermost slab column bordering the grass read faint — carry both
+            // longitudinal and transverse grooves right out to the grass edge in a bolder slate band.
+            var edgeJoints = new List<Transform3D>(24);
+            EmitOuterApronEdge(edgeJoints, uMax, vLand, vRamp, lift0, lift0, rotU, rotV);
+            EmitOuterApronEdge(edgeJoints, uMax, vRamp, vEnd, lift0, lift1, rotU, rotV);
+            var edgeMat = new StandardMaterial3D { AlbedoColor = new Color(0.36f, 0.35f, 0.33f).SrgbToLinear(), Roughness = 0.96f };
+            AddBoxMultiMesh("CornerShopWalkEdgeJoints", edgeJoints, edgeMat, false);
+        }
+
+        // Outermost paving-slab strip bordering the grass: a longitudinal groove right at the grass
+        // edge plus transverse stubs reaching it, all with +22 mm terrain-following lift (sloped lines
+        // run 5+ segments) so terrain curvature never buries or clips the outer edge joints.
+        private void EmitOuterApronEdge(List<Transform3D> joints, float uMax, float vStart, float vEnd,
+            float lift0, float lift1, float rotU, float rotV) {
+            float spanV = MathF.Max(0.5f, vEnd - vStart);
+            AppendSlopedJointLine(joints, uMax, vStart + 0.10f, vEnd - 0.10f, lift0, lift1, vStart, spanV, rotV, 0.022f);
+            for (float v = vStart + 1.0f; v < vEnd - 0.5f; v += 2.0f) {
+                float tv = Math.Clamp((v - vStart) / spanV, 0f, 1f);
+                float lift = Mathf.Lerp(lift0, lift1, tv * tv) + 0.022f;
+                AppendTransverseJointLine(joints, uMax - 0.6f, uMax, v, lift, rotU);
+            }
         }
 
         private void EmitApronJointBand(
