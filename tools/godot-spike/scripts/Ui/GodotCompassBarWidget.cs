@@ -90,8 +90,8 @@ namespace Zombera.GodotSpike
         private void SyncVisibility()
         {
             var pt = _host.Subsystems?.GameplaySystem as GodotPlaytestController;
-            var userOn = _host.TacticalMinimap == null || _host.TacticalMinimap.IsUserEnabled;
-            _frame.Visible = userOn && pt?.IsMenuActive != true && !(pt?.CrimsonUi != null && pt.CrimsonUi.ActivePanelIndex >= 0);
+            // Compass stays up independently of the dev-only TacticalMinimap (#07 A3) — only menus/panels hide it.
+            _frame.Visible = pt?.IsMenuActive != true && !(pt?.CrimsonUi != null && pt.CrimsonUi.ActivePanelIndex >= 0);
         }
 
         private void SyncFromCamera() => _bearingDeg = Wrap360(-Mathf.RadToDeg(_host?.CameraController?.YawRad ?? 0f));

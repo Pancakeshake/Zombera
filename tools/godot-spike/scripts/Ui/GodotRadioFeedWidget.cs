@@ -27,11 +27,25 @@ namespace Zombera.GodotSpike
         private Label _freqLabel, _eventBadgeLabel;
         private GodotWorldEventDirector _director;
 
-        private bool _userEnabled = true;
+        private bool _userEnabled; // #07 A5: hidden by default; [J] opens it on demand.
         private int _lastRevision = -1, _lastCountdownSec = -2;
         private float _blinkAccum;
 
         public bool IsUserEnabled => _userEnabled;
+
+        /// Recent EBS broadcasts (newest first) for an F5/Missions Radio tab to display in-panel.
+        public System.Collections.Generic.List<string> GetRecentBroadcastLines()
+        {
+            var lines = new System.Collections.Generic.List<string>(8);
+            if (_director == null) return lines;
+            for (var i = 0; i < 8; i++)
+            {
+                var d = _director.GetDispatchNewest(i);
+                if (d == null) break;
+                lines.Add($"{d.Channel} // {d.Timestamp} · {d.Headline}");
+            }
+            return lines;
+        }
 
         public void Initialize(Node3D parent, GodotWorldEventDirector director)
         {
