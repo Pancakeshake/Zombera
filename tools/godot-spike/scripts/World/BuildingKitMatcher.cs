@@ -64,10 +64,23 @@ namespace Zombera.GodotSpike
             "apartment", "apartment-2", "townhouse-*", "semi-detached-pair",
         };
 
+        // Rich coastal-Australian residential facade tints (replaces near-white WallTints[1..6] for crisp hillside contrast).
+        private static readonly Color[] ResidentialWallTints =
+        {
+            new(1.04f, 0.80f, 0.48f), // warm sandstone / golden ochre
+            new(0.68f, 0.48f, 0.36f), // weathered cedar timber weatherboard
+            new(0.58f, 0.78f, 0.66f), // muted eucalyptus sage-green clapboard
+            new(0.54f, 0.70f, 0.94f), // coastal slate-blue weatherboard
+            new(0.94f, 0.50f, 0.38f), // warm terracotta brick
+            new(0.84f, 0.78f, 0.68f), // soft warm putty render
+        };
+
         public static Color ResolveWallTint(int tintIdx)
         {
             if (tintIdx >= CommercialTintBase && tintIdx < CommercialTintBase + CommercialWallTints.Length)
                 return CommercialWallTints[tintIdx - CommercialTintBase];
+            if (tintIdx >= 1 && tintIdx <= ResidentialWallTints.Length)
+                return ResidentialWallTints[tintIdx - 1];
             return WallTints[Math.Clamp(tintIdx, 0, WallTints.Length - 1)];
         }
 
@@ -318,7 +331,7 @@ namespace Zombera.GodotSpike
         public static int PickResidentialTintIndex(float cx, float cz, int useId, float h, HashSet<int> avoidTints)
         {
             var isTower = h >= TowerMinH;
-            if (!isTower && useId != 0) return 0;
+            if (!isTower && useId != 0 && useId != 21) return 0;
             var baseIdx = isTower ? TowerTintBase : 1;
             var start = (int)(SpatialHash(cx + 17.3, cz - 29.1) % TintCount);
             if (avoidTints == null || avoidTints.Count == 0) return baseIdx + start;

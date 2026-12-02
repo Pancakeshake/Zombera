@@ -21,10 +21,12 @@ namespace Zombera.GodotSpike
 
         private static readonly Color[] ResWallAccents =
         {
-            new(0.76f, 0.72f, 0.64f), // warm cream weatherboard
-            new(0.70f, 0.56f, 0.46f), // warm sand brick
-            new(0.62f, 0.66f, 0.64f), // pale sage-grey clapboard
-            new(0.68f, 0.66f, 0.62f), // light stone render
+            new(0.76f, 0.60f, 0.40f), // warm Australian sandstone / ochre
+            new(0.52f, 0.37f, 0.26f), // weathered cedar timber weatherboard
+            new(0.48f, 0.58f, 0.50f), // muted eucalyptus sage-green
+            new(0.44f, 0.53f, 0.64f), // coastal slate-blue weatherboard
+            new(0.68f, 0.40f, 0.31f), // warm terracotta brick
+            new(0.68f, 0.64f, 0.56f), // soft warm putty render
         };
 
         private void AddResidentialDetails(int i)
@@ -61,10 +63,70 @@ namespace Zombera.GodotSpike
             var shapeSlot = (int)((h >> 2) % 4u);
             var lotKind = (int)(pathHash % 3u);
 
+            float dx = b.Cx - _lastFocus.X, dz = b.Cz - _lastFocus.Y;
+            if (dx * dx + dz * dz >= 180f * 180f)
+            {
+                // Outer & hillside residential (06 #12): 4 unmistakable grounded silhouettes alternating height, ridge axis, width & roof color!
+                EmitHillsideResidentialVariant((int)((h >> 10) & 3u), floorOrigin, rot, effW, effD, totalH, sideSign, wallColor, roofColor, (h & 32u) != 0u);
+                return;
+            }
+
             EmitResidentialFootprintShape(shapeSlot, floorOrigin, rot, effW, effD, totalH, sideSign, wallColor, roofColor);
             EmitResidentialOutbuilding(lotKind, floorOrigin, rot, effW, effD, sideSign, wallColor, roofColor);
             if (((h >> 6) % 5u) < 4u)
                 EmitResidentialCrossGableAndChimney(floorOrigin, rot, effW, effD, totalH, sideSign, roofColor, (h & 16u) != 0u);
+        }
+
+        // Four bold hillside residential silhouettes (06 #12): all grounded -1.20m into slope for zero floating on steep terrain!
+        private void EmitHillsideResidentialVariant(
+            int variant, Vector3 floorOrigin, Basis rot, float effW, float effD, float totalH,
+            float sideSign, Color wallColor, Color roofColor, bool altTone)
+        {
+            const float bury = 1.20f;
+            var rot90 = rot * new Basis(Vector3.Up, MathF.PI * 0.5f);
+            switch (variant)
+            {
+                case 0: // Transverse (rot90) cross-gable L-wing (terracotta or charcoal slate) breaking parallel ridge rhythm!
+                {
+                    var wingRoof = altTone ? new Color(0.60f, 0.27f, 0.18f) : new Color(0.22f, 0.25f, 0.29f);
+                    float lw = MathF.Min(effW * 0.52f, 4.6f), ld = MathF.Min(effD * 0.72f, 5.8f);
+                    float lh = Math.Clamp(totalH * 0.56f, 2.9f, 4.2f), rh = Math.Clamp(ld * 0.30f, 1.55f, 2.20f);
+                    float lx = sideSign * (effW * 0.5f + lw * 0.36f);
+                    AddLocalBox(_penthouseBoxes, floorOrigin, rot, new Vector3(lx, (lh - bury) * 0.5f, 0f), new Vector3(lw, lh + bury, ld), wallColor);
+                    AddLocalBox(_pitchedPrisms, floorOrigin, rot90, new Vector3(0f, lh + rh * 0.5f, lx), new Vector3(ld + 0.44f, rh, lw + 0.50f), wingRoof);
+                    EmitResidentialCrossGableAndChimney(floorOrigin, rot, effW, effD, totalH, sideSign, wingRoof, true);
+                    break;
+                }
+                case 1: // Wide low-slung verandah / carport side wing (cedar or forest-green monopitch lean-to + grounded posts)
+                {
+                    var leanRoof = altTone ? new Color(0.46f, 0.30f, 0.19f) : new Color(0.22f, 0.36f, 0.25f);
+                    float vw = MathF.Min(effW * 0.50f, 4.2f), vd = MathF.Min(effD * 0.86f, 7.6f), vh = 2.75f;
+                    float vx = sideSign * (effW * 0.5f + vw * 0.45f), postX = sideSign * (effW * 0.5f + vw * 0.86f);
+                    var leanRot = sideSign > 0f ? rot : rot * new Basis(Vector3.Up, MathF.PI);
+                    AddLocalBox(_monopitchPrisms, floorOrigin, leanRot, new Vector3(sideSign > 0f ? vx : -vx, vh + 0.48f, 0f), new Vector3(vw + 0.38f, 0.96f, vd + 0.36f), leanRoof);
+                    var timber = new Color(0.42f, 0.29f, 0.18f);
+                    AddLocalBox(_penthouseBoxes, floorOrigin, rot, new Vector3(postX, (vh - bury) * 0.5f, vd * 0.42f), new Vector3(0.20f, vh + bury, 0.20f), timber);
+                    AddLocalBox(_penthouseBoxes, floorOrigin, rot, new Vector3(postX, (vh - bury) * 0.5f, -vd * 0.42f), new Vector3(0.20f, vh + bury, 0.20f), timber);
+                    AddLocalBox(_penthouseBoxes, floorOrigin, rot, new Vector3(vx, -0.32f, 0f), new Vector3(vw, 0.90f, vd), new Color(0.50f, 0.46f, 0.40f));
+                    break;
+                }
+                case 2: // Tall stepped second-storey attic dormer / raised gable crown (slate-blue or dark charcoal) + brick chimney!
+                {
+                    var atticRoof = altTone ? new Color(0.26f, 0.37f, 0.47f) : new Color(0.22f, 0.25f, 0.29f);
+                    float baseY = totalH * 0.54f, aw = effW * 0.76f, ad = effD * 0.72f, ah = 2.60f, rh = Math.Clamp(MathF.Min(aw, ad) * 0.34f, 1.95f, 2.75f);
+                    AddLocalBox(_penthouseBoxes, floorOrigin, rot, new Vector3(0f, baseY + ah * 0.5f, 0f), new Vector3(aw, ah, ad), wallColor);
+                    AddLocalBox(_pitchedPrisms, floorOrigin, rot, new Vector3(0f, baseY + ah + rh * 0.5f, 0f), new Vector3(aw + 0.46f, rh, ad + 0.42f), atticRoof);
+                    AddLocalBox(_hvacBoxes, floorOrigin, rot, new Vector3(0f, baseY + ah + rh + 0.04f, 0f), new Vector3(0.20f, 0.10f, ad + 0.44f), new Color(0.74f, 0.76f, 0.79f));
+                    AddLocalBox(_penthouseBoxes, floorOrigin, rot, new Vector3(-sideSign * aw * 0.32f, baseY + ah + 0.95f, -ad * 0.24f), new Vector3(0.72f, 2.65f, 0.72f), new Color(0.56f, 0.30f, 0.22f));
+                    break;
+                }
+                default: // Compact single-storey cottage silhouette with contrasting roof cap & modest front porch!
+                {
+                    EmitResidentialFrontPorch(floorOrigin, rot, effW, effD, sideSign, roofColor);
+                    AddLocalBox(_hvacBoxes, floorOrigin, rot, new Vector3(0f, totalH + 0.08f, 0f), new Vector3(0.22f, 0.14f, effD * 0.96f), roofColor.Lightened(0.14f));
+                    break;
+                }
+            }
         }
 
         // 3-way 320m-legible residential outbuilding variety synced with ResidentialPaths.cs & R38-C3 shade trees:
