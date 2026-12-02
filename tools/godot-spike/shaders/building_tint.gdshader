@@ -46,9 +46,14 @@ void fragment() {
 	// Dark smoked architectural glazing: deeply recessed per-bay interior, upper-half blind occlusion, soft non-repeating sky Fresnel (no uniform bands).
 	float bayHash = hash31(vec3(floor(mod(v_wpos.xz, 256.0) / 3.1), 3.7));
 	float g_vgrad = fract(v_wpos.y * 1.1);
+	// View-dependent recess: grazing views slide the interior sample so panes read as real recessed rooms, not flat tint.
+	float g_graze = 1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0);
+	float g_par = g_vgrad + g_graze * (bayHash - 0.5) * 0.45;
 	// Upper-half blind/curtain occlusion; depth varies per bay so one pane shows a lowered blind, the next deeper dark room.
-	float g_blind = smoothstep(0.5, 0.95, g_vgrad) * mix(0.15, 0.75, bayHash);
-	vec3 g_interior = albedo * mix(0.08, 0.28, bayHash) * (1.0 - 0.6 * g_blind);
+	float g_blind = smoothstep(0.5, 0.95, g_par) * mix(0.15, 0.75, bayHash);
+	// Recessed room: dark floor low in the pane lifting to a faintly lit ceiling high in it.
+	vec3 g_room = mix(albedo * 0.09, albedo * 0.24, smoothstep(0.1, 0.9, g_par)) * mix(0.7, 1.15, bayHash);
+	vec3 g_interior = g_room * (1.0 - 0.6 * g_blind);
 	float g_fres = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 4.0);
 	// Slow continuous world-space reflection (period > 18 m) so neighboring panes show clearly distinct sky/street, never repeating bands.
 	vec2 g_wp = mod(v_wpos.xz, 256.0);
@@ -93,6 +98,17 @@ void fragment() {
 		albedo = mix(albedo, max(rc, vec3(0.02)), flat_roof * 0.92);
 		rough = mix(rough, rr, flat_roof);
 		metal = mix(metal, rm, flat_roof);
+	}
+	// Standing-seam / corrugated rib micro-relief on sloped & low roofs (non-glass, non-wall); gentle ridge-cap weathering.
+	float sloped_roof = smoothstep(0.55, 0.80, v_up) * (1.0 - glass) * (1.0 - COLOR.a);
+	if (sloped_roof > 0.01) {
+		vec2 rmod = mod(v_wpos.xz, 256.0);
+		float rib = abs(fract(rmod.x * 1.4) - 0.5) * 2.0; // triangular corrugation profile across the slope
+		rough = mix(rough, clamp(rough + (rib - 0.5) * 0.22, 0.2, 1.0), sloped_roof);
+		albedo *= 1.0 + (rib - 0.5) * 0.08 * sloped_roof; // seam highlight/shadow
+		float ridge = smoothstep(0.92, 1.0, v_up);        // ridge caps near the roof crest
+		float weather = hash31(vec3(floor(rmod * 2.0), 5.0));
+		albedo *= 1.0 - ridge * weather * 0.10 * sloped_roof;
 	}
 	// Architectural cutaway polish: crisp pale-plaster cut rim + lift shadowed dark interior partition walls.
 	vec3 cut_em = vec3(0.0);
