@@ -120,18 +120,22 @@ namespace Zombera.GodotSpike
             return mm;
         }
 
-        public MeleeComboHitInfo TriggerMeleeImpactJuice(Vector3 hitPos, Vector3 awayDir, bool metallicHit)
+        public MeleeComboHitInfo TriggerMeleeImpactJuice(Vector3 hitPos, Vector3 awayDir, bool metallicHit) =>
+            TriggerMeleeImpactJuice(hitPos, awayDir, metallicHit, Vector3.Zero);
+
+        public MeleeComboHitInfo TriggerMeleeImpactJuice(Vector3 hitPos, Vector3 awayDir, bool metallicHit, Vector3 slashDir)
         {
             var info = _comboTracker.RegisterHit();
             _lastHitImpulseMps = info.HitImpulseMps;
             var dir = awayDir.LengthSquared() > 1e-4f ? awayDir.Normalized() : Vector3.Right;
-            var tangent = new Vector3(-dir.Z, 0f, dir.X);
+            var hasSlash = slashDir.LengthSquared() > 1e-4f;
+            var tangent = hasSlash ? slashDir.Normalized() : new Vector3(-dir.Z, 0f, dir.X);
+            var sparkBase = hasSlash ? (dir * 0.65f + tangent * 0.35f).Normalized() : dir;
             var burstCount = info.IsFinisher ? 12 : (info.ComboStep == 2 ? 8 : 6);
-
             for (var i = 0; i < burstCount; i++)
             {
                 var spreadYaw = (i - (burstCount - 1) * 0.5f) * 0.34f + (_meleeSparkCursor % 5) * 0.07f;
-                var launchDir = dir.Rotated(Vector3.Up, spreadYaw);
+                var launchDir = sparkBase.Rotated(Vector3.Up, spreadYaw);
                 var speed = (info.IsFinisher ? 4.4f : 2.9f) + (i % 4) * 0.75f;
                 var lift = (info.IsFinisher ? 1.8f : 1.0f) + (i % 3) * 0.45f;
                 var col = ResolveSparkColor(metallicHit, info.IsFinisher, i);

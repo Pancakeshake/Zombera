@@ -18,11 +18,15 @@ namespace Zombera.GodotSpike
     {
         private const int MaxArcSamples = 8;
         private const int MaxTrailSegments = 16;
+        private static readonly string[] LiveMeleeClips =
+            { "UAL_Sword_Light_A", "UAL_Sword_Regular_A", "UAL_Sword_Heavy_A", "KI_1H_Slash_R1", "KI_2H_Swing_1" };
 
         private readonly Dictionary<string, string> _weaponPaths = new(StringComparer.OrdinalIgnoreCase);
         private readonly Vector3[] _arcBases = new Vector3[MaxArcSamples];
         private readonly Vector3[] _arcTips = new Vector3[MaxArcSamples];
         private readonly Vector3[] _trajPts = new Vector3[MaxTrailSegments + 1];
+        private readonly GodotSwingTraceLibrary _swingTraces = new();
+        private readonly GodotWeaponSlashRibbon _slashRibbon = new();
 
         // Reusable showcase sim structs/state objects for strictly zero per-frame allocations.
         private readonly MountedCarrierState _showcaseCarrier = new();
@@ -53,6 +57,16 @@ namespace Zombera.GodotSpike
         private Vector3 _prevLiveBase;
         private Vector3 _prevLiveTip;
         private bool _hasPrevLive;
+        private int _liveClipIndex;
+        private string _activeLiveClipId = "UAL_Sword_Light_A";
+        private float _prevSwingNormT;
+        private bool _externalSwingActive;
+        private string _externalSwingClipId = "UAL_Sword_Light_A";
+        private float _externalSwingElapsed;
+        private float _externalSwingDuration = 0.55f;
+        private Vector3 _externalSwingActorPos;
+        private float _externalSwingYawRad;
+        private bool _externalSwingHeavy;
 
         private string _activeShowcase = "";
         private Vector3 _showcaseAnchor;
@@ -64,6 +78,8 @@ namespace Zombera.GodotSpike
         public bool CombatAssetsLoaded { get; private set; }
         public int LoadedWeaponGlbCount => _weaponPaths.Count;
         public string ActiveShowcaseScenario => _activeShowcase;
+        public GodotSwingTraceLibrary SwingTraces => _swingTraces;
+        public GodotWeaponSlashRibbon SlashRibbon => _slashRibbon;
 
         public void Initialize(Node3D parent, ZomberaAssetPaths paths, IGodotActorSystem actors, IGodotWorldBuilder world)
         {
@@ -85,9 +101,13 @@ namespace Zombera.GodotSpike
 
             ScanWeaponGlbs(paths?.CombatAssetsDir);
             LoadCombatAnimCatalog(paths?.CombatAssetsDir);
+            _swingTraces.Configure(paths?.CombatAssetsDir);
             BuildPreallocatedRibbonMeshes();
+            _slashRibbon.Initialize(_combatRoot);
             InitializeMeleeImpactJuice();
             TryMountDefaultPlayerWeapon();
+            if (IsSmokeOrHeadlessMode())
+                GD.Print(RunSwingTraceSelfTest().FormatSmokeLine());
         }
 
         public void Update(GameSimFrame frame, float dt)
@@ -100,12 +120,42 @@ namespace Zombera.GodotSpike
 
             if (!string.IsNullOrEmpty(_activeShowcase))
             {
+                _slashRibbon.Clear();
                 SyncShowcaseAnchorToFocus(frame);
                 TickShowcaseScenario(dt);
                 return;
             }
 
             TickLiveSimCombat(frame, dt);
+        }
+
+        public void NotifyMeleeSwingStarted(string clipId, Vector3 actorWorldPos, float actorYawRad, bool isHeavyOrFinisher)
+        {
+            _externalSwingClipId = string.IsNullOrEmpty(clipId) ? "UAL_Sword_Light_A" : clipId;
+            _externalSwingActorPos = actorWorldPos;
+            _externalSwingYawRad = actorYawRad;
+            _externalSwingHeavy = isHeavyOrFinisher;
+            _externalSwingElapsed = 0f;
+            _externalSwingDuration = _swingTraces.TryGetClip(_externalSwingClipId, out var c) && c.Duration > 0.08f ? c.Duration : 0.55f;
+            _externalSwingActive = true;
+            _slashRibbon.Clear();
+        }
+
+        public SweptHitResult EvaluateSweptHit(
+            string clipId, float prevT, float curT, Vector3 attackerWorldPos, float attackerYawRad,
+            Vector3 defenderWorldPos, float defenderRadiusM = 0.45f)
+        {
+            return _swingTraces.EvaluateSweptHit(clipId, prevT, curT, attackerWorldPos, attackerYawRad, defenderWorldPos, defenderRadiusM);
+        }
+
+        public SwingTraceSelfTestReport RunSwingTraceSelfTest()
+        {
+            _swingTraces.EnsureLoaded();
+            var clips = _swingTraces.ClipCount;
+            var releaseOk = VerifySwingTraceReleaseWindows();
+            var allocFree = _slashRibbon.VerifyAllocFree(_swingTraces, "UAL_Sword_Light_A");
+            var ok = clips >= 90 && releaseOk && allocFree;
+            return new SwingTraceSelfTestReport(ok, clips, releaseOk, allocFree, _swingTraces.LastParseMs);
         }
 
         public bool TryAttachPlayerWeapon(string weaponKey, GripStyle style)
@@ -200,9 +250,14 @@ namespace Zombera.GodotSpike
 
         private void TickLiveSimCombat(GameSimFrame frame, float dt)
         {
+            if (_externalSwingActive)
+            {
+                TickExternalSwing(dt);
+                return;
+            }
             if (frame?.Player == null || frame.Zombies == null || frame.Zombies.Count == 0)
             {
-                ClearSwingArcIfAny();
+                ResetLiveSwingState();
                 return;
             }
 
@@ -210,43 +265,113 @@ namespace Zombera.GodotSpike
             var nearest = FindNearestZombie(frame.Zombies, p.X, p.Z, 3.2f);
             if (nearest == null)
             {
-                _hasPrevLive = false;
-                ClearSwingArcIfAny();
+                ResetLiveSwingState();
                 return;
             }
 
-            var masteryRate = 1.8f + 0.8f * MeleeActionRules.LateMastery01(_livePlayerFighter.SkillLevel);
-            _swingClock = (_swingClock + dt * masteryRate) % 1f;
+            if (!_swingTraces.TryGetClip(_activeLiveClipId, out var clip))
+            {
+                ResetLiveSwingState();
+                return;
+            }
+
+            var masteryRate = 1.0f + 0.45f * MeleeActionRules.LateMastery01(_livePlayerFighter.SkillLevel);
+            var stepT = dt * masteryRate / MathF.Max(0.28f, clip.Duration);
+            _prevSwingNormT = _swingClock;
+            _swingClock += stepT;
+            if (_swingClock >= 1f)
+            {
+                _swingClock -= 1f;
+                _prevSwingNormT = 0f;
+                _hasPrevLive = false;
+                _liveClipIndex = (_liveClipIndex + 1) % LiveMeleeClips.Length;
+                _activeLiveClipId = LiveMeleeClips[_liveClipIndex];
+                _slashRibbon.Clear();
+                if (!_swingTraces.TryGetClip(_activeLiveClipId, out clip)) return;
+            }
+
             var playerPos = _actors?.PlayerRoot != null ? _actors.PlayerRoot.GlobalPosition : new Vector3(p.X, p.Y, p.Z);
             var aimYaw = Mathf.Atan2(nearest.X - p.X, nearest.Z - p.Z);
-            var sweepAngle = Mathf.Lerp(-0.95f, 0.95f, _swingClock);
-            var dir = new Vector3(
-                Mathf.Sin(aimYaw + sweepAngle),
-                -0.08f * Mathf.Sin(_swingClock * Mathf.Pi),
-                Mathf.Cos(aimYaw + sweepAngle)).Normalized();
-            var curBase = playerPos + new Vector3(0f, 1.12f, 0f) + dir * 0.25f;
-            var curTip = curBase + dir * 0.95f;
+            var isHeavy = _liveClipIndex == 2 || _liveClipIndex == 4;
+            _slashRibbon.StepFromClip(clip, _swingClock, playerPos, aimYaw, isHeavy, dt);
 
-            PushArcSample(curBase, curTip);
-            RebuildSwingRibbon();
-
-            var zRoot = new SimVec3(nearest.X, playerPos.Y, nearest.Z);
-            var contact = BodyZoneContact.TestSweptWeaponAgainstDefender(
-                ToSim(_prevLiveBase), ToSim(_prevLiveTip), ToSim(curBase), ToSim(curTip), _hasPrevLive,
-                zRoot, nearest.Health <= 15f, nearest.Yaw * Mathf.RadToDeg(1f));
-            if (contact.Hit && _vfxCooldown <= 0f)
-            {
-                _vfxCooldown = 0.28f;
-                var away = new Vector3(nearest.X - playerPos.X, 0f, nearest.Z - playerPos.Z);
-                var awayDir = away.LengthSquared() > 1e-4f ? away.Normalized() : Vector3.Right;
-                var hitPos = new Vector3(nearest.X, playerPos.Y + 1.18f, nearest.Z) - awayDir * 0.12f;
-                var combo = TriggerMeleeImpactJuice(hitPos, awayDir, metallicHit: contact.Zone == BodyZone.Head || nearest.Health > 75f);
-                _world?.TriggerVfxEvent("blood", hitPos, combo.IsFinisher ? 0.16f : 0.10f);
-            }
+            clip.SampleAt(_swingClock, out var baseL, out var tipL);
+            var sinY = MathF.Sin(aimYaw);
+            var cosY = MathF.Cos(aimYaw);
+            var curBase = GodotSwingTraceLibrary.LocalToWorld(baseL, playerPos, sinY, cosY);
+            var curTip = GodotSwingTraceLibrary.LocalToWorld(tipL, playerPos, sinY, cosY);
+            EvaluateAndTriggerLiveHit(playerPos, aimYaw, nearest, curBase, curTip);
 
             _prevLiveBase = curBase;
             _prevLiveTip = curTip;
             _hasPrevLive = true;
+        }
+
+        private void EvaluateAndTriggerLiveHit(
+            Vector3 playerPos, float aimYaw, GameSimZombieDto nearest, Vector3 curBase, Vector3 curTip)
+        {
+            if (_vfxCooldown > 0f) return;
+            var defenderPos = new Vector3(nearest.X, playerPos.Y, nearest.Z);
+            var swept = _swingTraces.EvaluateSweptHit(_activeLiveClipId, _prevSwingNormT, _swingClock, playerPos, aimYaw, defenderPos, 0.48f);
+            var contact = BodyZoneContact.TestSweptWeaponAgainstDefender(
+                ToSim(_prevLiveBase), ToSim(_prevLiveTip), ToSim(curBase), ToSim(curTip), _hasPrevLive,
+                ToSim(defenderPos), nearest.Health <= 15f, nearest.Yaw * Mathf.RadToDeg(1f));
+            if (!swept.Hit && !(swept.InReleaseWindow && contact.Hit)) return;
+
+            _vfxCooldown = 0.28f;
+            var away = new Vector3(nearest.X - playerPos.X, 0f, nearest.Z - playerPos.Z);
+            var awayDir = away.LengthSquared() > 1e-4f ? away.Normalized() : Vector3.Right;
+            var hitPos = swept.Hit ? swept.ImpactWorldPos : new Vector3(nearest.X, playerPos.Y + 1.18f, nearest.Z) - awayDir * 0.12f;
+            var metallic = contact.Zone == BodyZone.Head || nearest.Health > 75f;
+            var combo = TriggerMeleeImpactJuice(hitPos, awayDir, metallic, swept.SlashDirWorld);
+            _world?.TriggerVfxEvent("blood", hitPos, combo.IsFinisher ? 0.16f : 0.10f);
+        }
+
+        private void TickExternalSwing(float dt)
+        {
+            _externalSwingElapsed += dt;
+            var normT = Math.Clamp(_externalSwingElapsed / MathF.Max(0.08f, _externalSwingDuration), 0f, 1f);
+            _slashRibbon.StepFromTrace(_swingTraces, _externalSwingClipId, normT, _externalSwingActorPos, _externalSwingYawRad, _externalSwingHeavy, dt);
+            if (_externalSwingElapsed >= _externalSwingDuration)
+            {
+                _externalSwingActive = false;
+                _slashRibbon.Clear();
+            }
+        }
+
+        private void ResetLiveSwingState()
+        {
+            _hasPrevLive = false;
+            _prevSwingNormT = 0f;
+            _slashRibbon.Clear();
+            ClearSwingArcIfAny();
+        }
+
+        private bool VerifySwingTraceReleaseWindows()
+        {
+            var ualOk = !_swingTraces.IsInReleaseWindow("UAL_Sword_Light_A", 0.10f)
+                && _swingTraces.IsInReleaseWindow("UAL_Sword_Light_A", 0.55f)
+                && !_swingTraces.IsInReleaseWindow("UAL_Sword_Light_A", 0.95f);
+            var ki1hOk = !_swingTraces.IsInReleaseWindow("KI_1H_Slash_R1", 0.05f)
+                && _swingTraces.IsInReleaseWindow("KI_1H_Slash_R1", 0.38f)
+                && !_swingTraces.IsInReleaseWindow("KI_1H_Slash_R1", 0.85f);
+            var ki2hOk = !_swingTraces.IsInReleaseWindow("KI_2H_Swing_1", 0.10f)
+                && _swingTraces.IsInReleaseWindow("KI_2H_Swing_1", 0.45f)
+                && !_swingTraces.IsInReleaseWindow("KI_2H_Swing_1", 0.88f);
+            var fallbackOk = _swingTraces.TryGetClip("combat/UAL_Sword_Heavy_A", out var heavy) && heavy.ReachM > 1.0f
+                && _swingTraces.TryGetClip("custom_axe_swing", out var axe) && axe.WeaponKind == "FireAxe2H";
+            var sampleOk = _swingTraces.SampleBladeSegment("UAL_Sword_Light_A", 0.55f, out var b, out var t)
+                && (t - b).Length() > 0.35f;
+            return ualOk && ki1hOk && ki2hOk && fallbackOk && sampleOk;
+        }
+
+        private static bool IsSmokeOrHeadlessMode()
+        {
+            if (string.Equals(DisplayServer.GetName(), "headless", StringComparison.OrdinalIgnoreCase)) return true;
+            var args = OS.GetCmdlineUserArgs();
+            for (var i = 0; i < args.Length; i++)
+                if (string.Equals(args[i], "--smoke-test", StringComparison.OrdinalIgnoreCase)) return true;
+            return false;
         }
 
         private static GameSimZombieDto FindNearestZombie(IReadOnlyList<GameSimZombieDto> zombies, float px, float pz, float maxDist)
