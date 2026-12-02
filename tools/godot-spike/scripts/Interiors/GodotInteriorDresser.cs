@@ -45,9 +45,9 @@ namespace Zombera.GodotSpike
         private IGodotWorldBuilder _world; private GodotInteriorBindingsLoader _loader; private IndoorLayoutLibrary _layouts;
         private Node3D _interiorsRoot; private MultiMesh _propMesh, _slabMesh, _socketRingMesh, _occupantMesh; private MultiMeshInstance3D _propMeshNode;
         private bool _forceCutaway, _cutawaySuppressed, _externalCutawayActive, _pendingExternalRetry, _hasKitBounds;
-        private int _forcedMaxFloor, _hiddenBaselineIdx = -1, _lastSentCutIdx = -1, _lastSentCutFloor = int.MaxValue, _pinnedExternalBuildingIdx = -1;
+        private int _forcedMaxFloor, _hiddenBaselineIdx = -1, _lastSentCutIdx = -1, _lastSentCutFloor = int.MaxValue, _pinnedExternalBuildingIdx = -1, _restoreHoldBuildingIdx = -1;
         private ulong _lastExternalCutId;
-        private float _activeFloorDeckRelY = FloorTopY, _kitMinX, _kitMaxX, _kitMinZ, _kitMaxZ;
+        private float _activeFloorDeckRelY = FloorTopY, _kitMinX, _kitMaxX, _kitMinZ, _kitMaxZ, _restoreHoldSec;
         private Transform3D _savedWallXform, _savedRoofXform;
 
         public int ResolvedPropCount { get; private set; }
@@ -67,7 +67,7 @@ namespace Zombera.GodotSpike
         }
 
         public void SetCutawayOverride(bool enabled, int maxVisibleFloor = 0)
-        { if (enabled) _cutawaySuppressed = false; _forceCutaway = enabled; _forcedMaxFloor = Math.Max(0, maxVisibleFloor); }
+        { if (enabled) { _cutawaySuppressed = false; _restoreHoldSec = 0f; _restoreHoldBuildingIdx = -1; } _forceCutaway = enabled; _forcedMaxFloor = Math.Max(0, maxVisibleFloor); }
 
         public void SetCutawaySuppressed(bool suppressed)
         {
@@ -89,6 +89,9 @@ namespace Zombera.GodotSpike
             var isRestore = buildingIdx < 0 || floor < 0 || floor >= 90 || floor == int.MaxValue;
             if (isRestore)
             {
+                var holdIdx = buildingIdx >= 0 ? buildingIdx : (_pinnedExternalBuildingIdx >= 0 ? _pinnedExternalBuildingIdx : ActiveCutawayBuildingIndex);
+                _restoreHoldBuildingIdx = holdIdx; _restoreHoldSec = 1.5f;
+                if (holdIdx >= 0) _world?.SetBuildingRoofCutaway(holdIdx, int.MaxValue);
                 if ((buildingIdx >= 0 && _pinnedExternalBuildingIdx >= 0 && _pinnedExternalBuildingIdx != buildingIdx)
                     || (ActiveCutawayBuildingIndex < 0 && _pinnedExternalBuildingIdx < 0 && !_forceCutaway)) return;
                 _pinnedExternalBuildingIdx = -1; _pendingExternalRetry = false; _forceCutaway = false;
@@ -96,7 +99,7 @@ namespace Zombera.GodotSpike
             }
             if (_scene?.Buildings == null || buildingIdx >= _scene.Buildings.Count) return;
             var reqFloor = Math.Max(0, floor); var cut = FindCutawayMeshNodeForBuilding(buildingIdx);
-            _pinnedExternalBuildingIdx = buildingIdx; _cutawaySuppressed = false;
+            _pinnedExternalBuildingIdx = buildingIdx; _cutawaySuppressed = false; _restoreHoldSec = 0f; _restoreHoldBuildingIdx = -1;
             if (ActiveCutawayBuildingIndex == buildingIdx && _forcedMaxFloor == reqFloor && _realPropsMatched + _fallbackBoxProps > 0)
             {
                 if (cut != null && _cutCache.TryGetValue(buildingIdx, out var cc) && cc.LoweredMesh != null && GodotObject.IsInstanceValid(cc.LoweredMesh) && !ReferenceEquals(cut.Mesh, cc.LoweredMesh))
@@ -135,19 +138,21 @@ namespace Zombera.GodotSpike
         public void Update(Vector2 focusXZ, float cameraDist, GameSimFrame frame, float dt)
         {
             if (_scene?.Buildings == null || _scene.Buildings.Count == 0 || _world == null) return;
+            if (_restoreHoldSec > 0f) _restoreHoldSec = MathF.Max(0f, _restoreHoldSec - Math.Clamp(dt, 0f, 0.1f));
             StepIdleCutawayWarmup();
             if (UpdatePinnedExternalCutaway()) return;
             var enterable = _host?.EnterableBuildings;
             var closestIdx = _forceCutaway
                 ? FindBuildingContainingFocus(focusXZ)
                 : (enterable != null ? enterable.PrimaryCutawayBuildingIndex : FindBuildingStrictlyContainingXZ(frame?.Player != null ? new Vector2(frame.Player.X, frame.Player.Z) : focusXZ));
+            if (_restoreHoldSec > 0f && !_forceCutaway && closestIdx >= 0 && (_restoreHoldBuildingIdx < 0 || closestIdx == _restoreHoldBuildingIdx)) closestIdx = -1;
             if (!_forceCutaway && closestIdx >= 0 && closestIdx < _scene.Buildings.Count)
             {
                 var cb = _scene.Buildings[closestIdx];
                 if ((cb.X - focusXZ.X) * (cb.X - focusXZ.X) + (cb.Z - focusXZ.Y) * (cb.Z - focusXZ.Y) > 65f * 65f) closestIdx = -1;
             }
             var isExternal = false; MeshInstance3D extCut = null;
-            if (closestIdx < 0 && !_forceCutaway && !_cutawaySuppressed && (ActiveCutawayBuildingIndex < 0 || _externalCutawayActive)
+            if (closestIdx < 0 && !_forceCutaway && !_cutawaySuppressed && _restoreHoldSec <= 0f && (ActiveCutawayBuildingIndex < 0 || _externalCutawayActive)
                 && TryFindExternalCutawayBuilding(out var extIdx, out extCut))
             { closestIdx = extIdx; isExternal = true; }
 

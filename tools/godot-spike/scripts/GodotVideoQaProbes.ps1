@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
   Video QA Probe Catalog (Probes 01..09) + Landmarks Anchor Resolver + Core Drivers (W4-A4).
   Uses live GET /qa/landmarks (house78 + real front door, fencedYard, vaultFence, hillsideFence, openWalk,
@@ -189,7 +189,7 @@ function Get-VideoQaProbeCatalog {
         'firearm_aim_tracer_reload' = @{
             Index = 7; Folder = '07-firearm-aim-tracer-reload'; Group = 'combat'
             Day1 = $true; Move = $false; Cutaway = $false; FollowPlayer = $false; UseThirdPerson = $false; StepCount = 6
-            Anchor = $bs; Cam = @{ x = $bs.x; z = $bs.z; yaw = 322; pitch = 10.5; dist = 3.55 }
+            Anchor = $bs; Cam = @{ x = $bs.x; z = $bs.z; yaw = 322; pitch = 10.5; dist = 3.65 }
             Atm = @{ hour = 12.5; weather = 'clear'; horde = 0; hud = $true }
         }
         'combat_hit_ragdoll_gore' = @{
@@ -299,14 +299,20 @@ function Invoke-VideoQaProbeSetup {
             Sync-CloseFollowCamera -Port $Port -X $mx -Z $mz -Yaw $camYaw -Pitch 20.0 -Dist 4.7 -PivotY 1.10
         }
         'firearm_aim_tracer_reload' {
-            # Pull back +0.35m (dist 3.55m, pivotY 1.32m) so RELOAD XX% sits cleanly below shoes with zero K9-ear overlap!
-            $fx = [double]$Spec.Anchor.x + 3.5; $fz = [double]$Spec.Anchor.z
-            [void](Invoke-GodotStagePlayer -Port $Port -X $fx -Z $fz -YawDeg 0.0 -CamYawDeg 322.0 -Mode 'rts' -Dist 3.55 -Pitch 10.5 -PivotY 1.32)
+            # Stage strictly inside quiet sunlit grass lawn ($bs.x - 1.5, $bs.z — same spotless lawn as Probe 06!) + clear traffic (50m, 7s)!
+            $fx = [double]$Spec.Anchor.x - 1.5; $fz = [double]$Spec.Anchor.z
+            [void](Invoke-GodotQaResetOutbreak -Port $Port -Hour 12.5 -Weather 'clear' -WaitMs 150)
+            [void](Invoke-GodotQaTrafficClear -Port $Port -X $fx -Z $fz -RadiusM 50.0 -SuppressSec 7.0)
+            [void](Invoke-GodotStagePlayer -Port $Port -X $fx -Z $fz -YawDeg 0.0 -CamYawDeg 322.0 -Mode 'rts' -Dist 3.65 -Pitch 10.5 -PivotY 1.28)
             [void](Invoke-GodotBridgeJson -Port $Port -Route '/playtest/action' -Method Post -Body @{ action = 'equip_weapon'; args = @{ itemId = 'weapon_glock' } } -Retries 1)
-            Start-Sleep -Milliseconds 220
-            $lp = Get-GodotLivePlayerPos -Port $Port -FallbackX $fx -FallbackZ $fz
-            $ProbeState['sx'] = $lp.X; $ProbeState['sz'] = $lp.Z
-            Sync-CloseFollowCamera -Port $Port -X $lp.X -Z $lp.Z -Yaw 322.0 -Pitch 10.5 -Dist 3.55 -PivotY 1.32
+            Start-Sleep -Milliseconds 180
+            $chk = Get-GodotLivePlayerPos -Port $Port -FallbackX $fx -FallbackZ $fz
+            if ([math]::Sqrt([math]::Pow($chk.X - $fx, 2) + [math]::Pow($chk.Z - $fz, 2)) -gt 1.5) {
+                [void](Invoke-GodotStagePlayer -Port $Port -X $fx -Z $fz -YawDeg 0.0 -CamYawDeg 322.0 -Mode 'rts' -Dist 3.65 -Pitch 10.5 -PivotY 1.28)
+                Start-Sleep -Milliseconds 150
+            }
+            $ProbeState['sx'] = $fx; $ProbeState['sz'] = $fz
+            Sync-CloseFollowCamera -Port $Port -X $fx -Z $fz -Yaw 322.0 -Pitch 10.5 -Dist 3.65 -PivotY 1.28
         }
         'combat_hit_ragdoll_gore' {
             # Clear passing boulevard traffic (60m, 7s) + strictly centered shooter/target midpoint at 5.0m!
@@ -432,10 +438,11 @@ function Invoke-VideoQaProbeStepCore {
             Sync-CloseFollowCamera -Port $Port -X $mx -Z $mz -Yaw (($cy + $StepIndex * 1.4) % 360.0) -Pitch 20.0 -Dist 4.7 -PivotY 1.10
         }
         'firearm_aim_tracer_reload' {
-            $sx = if ($ProbeState.ContainsKey('sx')) { [double]$ProbeState['sx'] } else { $LiveX }; $sz = if ($ProbeState.ContainsKey('sz')) { [double]$ProbeState['sz'] } else { $LiveZ }
+            $sx = if ($ProbeState.ContainsKey('sx')) { [double]$ProbeState['sx'] } else { [double]$Spec.Anchor.x - 1.5 }
+            $sz = if ($ProbeState.ContainsKey('sz')) { [double]$ProbeState['sz'] } else { [double]$Spec.Anchor.z }
             if ($StepIndex -le 2) { [void](Invoke-GodotBridgeJson -Port $Port -Route '/playtest/action' -Method Post -Body @{ action = 'combat.fire'; args = @{ aimX = [math]::Round($sx, 2); aimZ = [math]::Round($sz + 18.0, 2) } } -Retries 1) }
             elseif ($StepIndex -eq 3) { [void](Invoke-GodotBridgeJson -Port $Port -Route '/playtest/action' -Method Post -Body @{ action = 'combat.reload'; args = @{} } -Retries 1) }
-            Sync-CloseFollowCamera -Port $Port -X $sx -Z $sz -Yaw (322.0 + $StepIndex * 3.2) -Pitch 10.5 -Dist 3.55 -PivotY 1.32
+            Sync-CloseFollowCamera -Port $Port -X $sx -Z $sz -Yaw (322.0 + $StepIndex * 2.5) -Pitch 10.5 -Dist 3.65 -PivotY 1.28
         }
         'combat_hit_ragdoll_gore' {
             $px = if ($ProbeState.ContainsKey('px')) { [double]$ProbeState['px'] } else { $LiveX }; $pz = if ($ProbeState.ContainsKey('pz')) { [double]$ProbeState['pz'] } else { $LiveZ }
