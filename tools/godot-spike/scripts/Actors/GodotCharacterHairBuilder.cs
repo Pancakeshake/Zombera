@@ -222,7 +222,7 @@ namespace Zombera.GodotSpike
             };
             skeleton.AddChild(attach);
 
-            hairMaterial = TryMakeHairMaterial(hairTint); Material hairMat = hairMaterial != null ? (Material)hairMaterial : new StandardMaterial3D { AlbedoColor = hairTint, VertexColorUseAsAlbedo = true, Roughness = 0.54f, Metallic = 0.04f, MetallicSpecular = 0.36f, CullMode = BaseMaterial3D.CullModeEnum.Disabled };
+            hairMaterial = TryMakeHairMaterial(hairTint); Material hairMat = hairMaterial != null ? (Material)hairMaterial : new StandardMaterial3D { AlbedoColor = hairTint.Lerp(new Color(0.12f, 0.08f, 0.06f), 0.3f), VertexColorUseAsAlbedo = true, Roughness = 0.84f, Metallic = 0.0f, MetallicSpecular = 0.16f, CullMode = BaseMaterial3D.CullModeEnum.Disabled };
 
             var meshInst = new MeshInstance3D
             {
@@ -398,9 +398,11 @@ namespace Zombera.GodotSpike
             var sideAmt = MathF.Abs(sinP);
 
             // Full crown volume (+~22 mm above bare male skull crown) + fuller frontal fringe (zero pale crown poke-through).
-            var bottomY = 6.2f + sideAmt * 4.0f + SmoothStep(frontAmt) * 5.6f;
+            // +~10 mm higher front fringe (−0.010 m drop) so forehead + brows are exposed, not helmeted.
+            var bottomY = 6.2f + sideAmt * 4.0f + SmoothStep(frontAmt) * 6.8f;
             var theta = v * (MathF.PI * 0.56f);
-            var domeY = 15.4f + MathF.Cos(theta) * (13.2f + MathF.Max(0f, -cosP) * 1.05f);
+            // +~18 mm cap lift (0.018 m / 8.33 mm-per-unit) off the forehead.
+            var domeY = 17.56f + MathF.Cos(theta) * (13.2f + MathF.Max(0f, -cosP) * 1.05f);
             var y = MathF.Max(bottomY, domeY);
             if (v > 0.65f) y = bottomY + (y - bottomY) * (1f - (v - 0.65f) / 0.35f);
 

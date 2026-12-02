@@ -267,7 +267,7 @@ void fragment() {
 	float hy = clamp((v_local_pos.y - body_min_y) / max(body_height, 0.0001), 0.0, 1.0); float ax = abs(v_local_pos.x); float az = v_local_pos.z;
 	if (body_hide_mask != 0 && hy < 0.79) {
 		bool f = (az >= torso_center_z); bool h = false;
-		if ((body_hide_mask & 1) != 0 && hy >= 0.63 && hy < 0.785 && ax < 0.21 && f) { h = true; }
+		if ((body_hide_mask & 1) != 0 && hy >= 0.63 && hy < 0.74 && ax < 0.21 && f) { h = true; }
 		if ((body_hide_mask & 2) != 0 && hy >= 0.54 && hy < 0.785 && ax < 0.21 && !f) { h = true; }
 		if ((body_hide_mask & 4) != 0 && hy >= 0.50 && hy < 0.64 && ax < 0.20) { h = true; }
 		if ((body_hide_mask & 8) != 0 && hy >= 0.60 && hy < 0.775 && ax >= 0.17 && ax < 0.36) { h = true; }
@@ -312,11 +312,11 @@ void fragment() {
 	float jaw = pf * smoothstep(0.25, 0.72, abs(fn.x)) * (1.0 - smoothstep(0.55, 1.10, fy));
 	col = mix(col, col * vec3(1.05, 0.91, 0.89), cheek * 0.38) * (1.0 + n_br * 0.13);
 	col = mix(col, mix(rich * vec3(0.84, 0.48, 0.46), vec3(0.48, 0.17, 0.16), 0.44) * mix(0.86, 1.07, clamp(lo_lip, 0.0, 1.0)), lip * 0.78);
-	col = mix(col, mix(rich * 0.16, vec3(0.055, 0.038, 0.028), 0.72), brow * 0.86);
+	col = mix(col, mix(rich * 0.16, vec3(0.055, 0.038, 0.028), 0.72), brow * 0.94);
 	col = mix(col, vec3(0.92, 0.89, 0.86) * (1.0 - 0.18 * smoothstep(1.01, 1.08, fy)), sclera * 0.90);
 	col = mix(col, mix(vec3(0.30, 0.20, 0.10), vec3(0.06, 0.04, 0.03), limbal), iris * 0.95);
 	col = mix(col, vec3(0.015, 0.014, 0.016), pupil * 0.96); col = mix(col, vec3(0.98, 0.96, 0.92), glint * 0.95);
-	float ao = (has_albedo_tex ? 0.05 : 0.13) * clamp(-NORMAL.y, 0.0, 1.0) + 0.11 * pf * clamp(-fn.y, 0.0, 1.0) + 0.24 * orb_ao * (1.0 - sclera * 0.88) + 0.82 * lash + 0.24 * lo_lid + 0.16 * n_side + 0.28 * u_nose + 0.44 * nostril + 0.50 * m_line + 0.22 * chin_h + 0.16 * jaw;
+	float ao = (has_albedo_tex ? 0.05 : 0.13) * clamp(-NORMAL.y, 0.0, 1.0) + 0.11 * pf * clamp(-fn.y, 0.0, 1.0) + 0.24 * orb_ao * (1.0 - sclera * 0.88) + 0.98 * lash + 0.24 * lo_lid + 0.16 * n_side + 0.28 * u_nose + 0.44 * nostril + 0.50 * m_line + 0.22 * chin_h + 0.16 * jaw;
 	ALBEDO = col * (1.0 - clamp(ao, 0.0, 0.78) * (1.0 - max(iris, glint) * 0.82)); EMISSION = vec3(0.22, 0.21, 0.19) * glint;
 	METALLIC = 0.0; SPECULAR = mix(0.24, 0.56, max(iris, glint));
 	ROUGHNESS = mix(clamp(roughness_base - (face * smoothstep(0.15, 0.65, fn.y) * 0.06 + n_br * 0.09) - lip * 0.14 + (micro - 0.5) * pore_detail * 0.20, 0.26, 0.92), 0.12, max(iris, glint));
@@ -432,7 +432,7 @@ void fragment() {
 
         private static bool WouldHideUpperBody(UmaHideZone mask, float absX, float hy, bool isFront)
         {
-            if ((mask & UmaHideZone.FrontChest) != 0 && hy >= 0.63f && hy < 0.785f && absX < 0.21f && isFront) return true;
+            if ((mask & UmaHideZone.FrontChest) != 0 && hy >= 0.63f && hy < 0.74f && absX < 0.21f && isFront) return true;
             if ((mask & UmaHideZone.UpperBack) != 0 && hy >= 0.54f && hy < 0.785f && absX < 0.21f && !isFront) return true;
             if ((mask & UmaHideZone.Midriff) != 0 && hy >= 0.50f && hy < 0.64f && absX < 0.20f) return true;
             if ((mask & UmaHideZone.UpperArms) != 0 && hy >= 0.60f && hy < 0.775f && absX >= 0.17f && absX < 0.36f) return true;
