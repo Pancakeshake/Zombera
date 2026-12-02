@@ -484,8 +484,10 @@ namespace Zombera.GodotSpike
             if (_prevActorFacing.TryGetValue(key, out var prev))
             {
                 float dx = x - prev.X, dz = z - prev.Z, dSq = dx * dx + dz * dz;
-                var target = dSq > 0.02f * 0.02f && dSq <= 4.0f * 4.0f ? MathF.Atan2(dx, dz) : simYaw;
-                var yaw = Mathf.LerpAngle(prev.Yaw, target, dSq > 0.02f * 0.02f ? 0.35f : 0.18f);
+                if (dSq > 16f) { _prevActorFacing[key] = (x, z, simYaw); return simYaw; } // respawn teleport: snap clean
+                var moving = dSq > 0.02f * 0.02f;
+                var target = moving && dSq <= 4.0f * 4.0f ? MathF.Atan2(dx, dz) : simYaw;
+                var yaw = Mathf.LerpAngle(prev.Yaw, target, 1f - MathF.Exp(-(moving ? 9f : 5f) * _habitStepDt)); // exp damping: frame-rate-independent, no jitter
                 _prevActorFacing[key] = (x, z, yaw); return yaw;
             }
             if (_prevActorFacing.Count > 512) _prevActorFacing.Clear();

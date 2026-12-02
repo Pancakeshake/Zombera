@@ -255,7 +255,7 @@ namespace Zombera.GodotSpike
             var leafW = MathF.Min(0.94f, doorW - 0.06f);
             var hingeLocal = new Vector3(-doorW * 0.48f, 0f, swingSide * (wallT * 0.5f + 0.02f));
             var hingeWorld = baseWorld + doorBasis * hingeLocal;
-            var swingBasis = doorBasis * Basis.FromEuler(new Vector3(0f, -swingSide * 0.64f, 0f)); // ~37 deg ajar
+            var swingBasis = doorBasis * Basis.FromEuler(new Vector3(0f, -swingSide * 1.536f, 0f)); // ~88 deg open: leaf flat to wall, passage clear
             EmitDoorBox(ref pCount, swingBasis, hingeWorld, new Vector3(leafW * 0.5f, leafH * 0.50f, 0f), new Vector3(leafW, leafH, 0.052f), DoorLeafOak);
             EmitDoorBox(ref pCount, swingBasis, hingeWorld, new Vector3(leafW * 0.5f, leafH * 0.38f, swingSide * 0.026f), new Vector3(leafW * 0.72f, leafH * 0.50f, 0.012f), DoorPanelRecess);
             EmitDoorHandlePair(ref pCount, swingBasis, hingeWorld, leafW * 0.84f, 0.95f, swingSide * 0.036f, swingSide);
