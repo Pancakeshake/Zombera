@@ -65,15 +65,13 @@ namespace Zombera.GodotSpike
             var exactMuzzle = ResolveLiveMuzzleOrigin(muzzlePos, dirNorm);
 
             Vector3 endPos;
-            if (TryResolveVisualZombieHit(exactMuzzle, ref dirNorm, maxRange, out var hitPos, out var zombieId))
+            if (TryResolveVisualZombieHit(exactMuzzle, ref dirNorm, maxRange, out var hitPos, out var zombieId, out var liveZombie))
             {
                 endPos = hitPos;
-                TotalZombieHits++; LastHitDamage = p.BaseDamage; LastHitZone = HitZoneKind.Torso;
-                var lethal = (TotalZombieHits % 3) == 0;
+                TotalZombieHits++; LastHitDamage = MathF.Max(p.BaseDamage, 45f); LastHitZone = HitZoneKind.Torso;
                 _vfx.SpawnHitmarker();
                 _vfx.SpawnImpactBurst(hitPos, -dirNorm, CoverMaterialKind.None);
-                if (zombieId >= 0)
-                    _host?.GoreSystem?.ApplyHitGore(zombieId, hitPos, dirNorm, p.BaseDamage, lethal ? GoreZone.Head : GoreZone.LeftArm, false, lethal);
+                ApplyVisualZombieDamageAndGore(zombieId, hitPos, dirNorm, p.BaseDamage, liveZombie);
             }
             else if (TryResolveVisualCoverOrBuildingHit(exactMuzzle, dirNorm, maxRange, out var coverPos, out var coverNorm, out var coverMat))
             {
@@ -123,9 +121,10 @@ namespace Zombera.GodotSpike
             return fallbackMuzzle;
         }
 
-        private bool TryResolveVisualZombieHit(Vector3 muzzlePos, ref Vector3 dirNorm, float maxRange, out Vector3 hitPos, out int zombieId)
+        private bool TryResolveVisualZombieHit(
+            Vector3 muzzlePos, ref Vector3 dirNorm, float maxRange, out Vector3 hitPos, out int zombieId, out ZomberaOrchHub.WorldSim.GameSimZombieDto liveZombie)
         {
-            hitPos = Vector3.Zero; zombieId = -1;
+            hitPos = Vector3.Zero; zombieId = -1; liveZombie = null;
             var aimXZ = new Vector2(dirNorm.X, dirNorm.Z);
             if (aimXZ.LengthSquared() < 1e-6f) return false;
             aimXZ = aimXZ.Normalized();
@@ -137,41 +136,41 @@ namespace Zombera.GodotSpike
                 for (var i = 0; i < zombies.Count; i++)
                 {
                     var z = zombies[i];
-                    if (z.Health <= 0f || string.Equals(z.State, "dead", StringComparison.OrdinalIgnoreCase)) continue;
+                    if (z.Health <= 0f || IsVisuallyDeadZombie(z.Id) || string.Equals(z.State, "dead", StringComparison.OrdinalIgnoreCase)) continue;
                     if (EvaluateZombieCandidate(muzzlePos, aimXZ, capRange, z.X, SampleGroundY(z.X, z.Z) + ZombieAimHeightM, z.Z, ref bestScore, out var candPos))
-                    { hitPos = candPos; zombieId = z.Id; }
+                    { hitPos = candPos; zombieId = z.Id; liveZombie = z; }
                 }
             }
             for (var i = 0; i < _syntheticZombies.Count; i++)
             {
                 var z = _syntheticZombies[i];
                 if (EvaluateZombieCandidate(muzzlePos, aimXZ, capRange, z.X, z.Y + ZombieAimHeightM, z.Z, ref bestScore, out var candPos))
-                { hitPos = candPos; zombieId = -(i + 2); }
+                { hitPos = candPos; zombieId = -(i + 2); liveZombie = null; }
             }
 
-            if (bestScore >= float.MaxValue * 0.5f && !TryPickFrontHemisphereZombie(muzzlePos, aimXZ, MathF.Min(maxRange, 24f), out hitPos, out zombieId))
+            if (bestScore >= float.MaxValue * 0.5f && !TryPickFrontHemisphereZombie(muzzlePos, aimXZ, MathF.Min(maxRange, 36f), out hitPos, out zombieId, out liveZombie))
                 return false;
             var delta = hitPos - muzzlePos;
             if (delta.LengthSquared() > 1e-6f) dirNorm = delta.Normalized();
             return true;
         }
 
-        private bool TryPickFrontHemisphereZombie(Vector3 muzzlePos, Vector2 aimXZ, float maxRange, out Vector3 hitPos, out int zombieId)
+        private bool TryPickFrontHemisphereZombie(
+            Vector3 muzzlePos, Vector2 aimXZ, float maxRange, out Vector3 hitPos, out int zombieId, out ZomberaOrchHub.WorldSim.GameSimZombieDto liveZombie)
         {
-            hitPos = Vector3.Zero; zombieId = -1;
+            hitPos = Vector3.Zero; zombieId = -1; liveZombie = null;
             var zombies = _host?.LastFrame?.Zombies;
             if (zombies == null) return false;
             var bestDist = maxRange;
             for (var i = 0; i < zombies.Count; i++)
             {
                 var z = zombies[i];
-                if (z.Health <= 0f || string.Equals(z.State, "dead", StringComparison.OrdinalIgnoreCase)) continue;
+                if (z.Health <= 0f || IsVisuallyDeadZombie(z.Id) || string.Equals(z.State, "dead", StringComparison.OrdinalIgnoreCase)) continue;
                 var toXZ = new Vector2(z.X - muzzlePos.X, z.Z - muzzlePos.Z);
                 var dist = toXZ.Length();
                 if (dist < 0.35f || dist >= bestDist) continue;
-                if (aimXZ.Dot(toXZ / dist) < -0.10f) continue;
-                bestDist = dist;
-                zombieId = z.Id;
+                if (dist > 14f && aimXZ.Dot(toXZ / dist) < -0.25f) continue;
+                bestDist = dist; zombieId = z.Id; liveZombie = z;
                 hitPos = new Vector3(z.X, SampleGroundY(z.X, z.Z) + ZombieAimHeightM, z.Z);
             }
             return zombieId >= 0;
@@ -283,6 +282,7 @@ namespace Zombera.GodotSpike
             _burstMm = BuildJuicePool("MuzzleStarbursts", MaxJuiceFlashes * 2, new BoxMesh { Size = Vector3.One }, unshaded: true, alpha: false, metallic: 0f, rough: 0.15f);
             _smokeMm = BuildJuicePool("MuzzleSmokePuffs", MaxSmokePuffs, new SphereMesh { Radius = 0.12f, Height = 0.24f, RadialSegments = 8, Rings = 4 }, unshaded: false, alpha: true, metallic: 0f, rough: 0.92f);
             _brassMm = BuildJuicePool("BrassCasingsArc", MaxBrassCasings, new CylinderMesh { TopRadius = 0.014f, BottomRadius = 0.014f, Height = 0.042f, RadialSegments = 6, Rings = 1 }, unshaded: false, alpha: false, metallic: 0.82f, rough: 0.24f);
+            InitBloodJuicePools();
         }
 
         private void SpawnShotJuice(Vector3 muzzlePos, Vector3 dirNorm, bool suppressed, float groundY)
@@ -312,6 +312,7 @@ namespace Zombera.GodotSpike
             TickBursts(dt);
             TickSmokePuffs(dt);
             TickBrassCasings(dt);
+            TickBloodJuice(dt);
         }
 
         private void TickBursts(float dt)
@@ -386,6 +387,7 @@ namespace Zombera.GodotSpike
             if (_burstMm != null) _burstMm.VisibleInstanceCount = 0;
             if (_smokeMm != null) _smokeMm.VisibleInstanceCount = 0;
             if (_brassMm != null) _brassMm.VisibleInstanceCount = 0;
+            ClearBloodJuice();
         }
 
         private void DisposeShotJuice()
@@ -393,6 +395,7 @@ namespace Zombera.GodotSpike
             ClearShotJuice();
             if (_juiceRoot != null && GodotObject.IsInstanceValid(_juiceRoot)) { _juiceRoot.GetParent()?.RemoveChild(_juiceRoot); _juiceRoot.QueueFree(); }
             _juiceRoot = null; _burstMm = null; _smokeMm = null; _brassMm = null;
+            ResetBloodJuiceRefs();
             _cachedPlayerSkel = null; _cachedRightHandMount = null; _cachedRightHandBone = -1;
         }
 

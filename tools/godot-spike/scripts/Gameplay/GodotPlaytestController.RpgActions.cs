@@ -18,6 +18,11 @@ namespace Zombera.GodotSpike
         private readonly GodotUnitHealthBars3D _unitBars = new();
         public GodotUnitHealthBars3D UnitBars => _unitBars;
 
+        public bool IsAnyUiOverlayOpen =>
+            _bootFlow.IsMenuActive || _buildModeActive || _crimsonUi.ActivePanelIndex >= 0
+            || _coopLobby.IsOpen || _diagHelp.IsControlsOpen || _redPen.IsOpen || _lootPanel.IsOpen
+            || _main?.NpcDialogueOverlay?.IsOpen == true || _main?.NpcSocialOverlay?.IsOpen == true;
+
         private void InitializeUnitBars(Godot.Node3D parent, bool hideHud) => _unitBars.Initialize(parent, hideHud);
 
         private void UpdateUnitBars(GameSimFrame frame, bool hideOverlay, float dt)
@@ -113,33 +118,43 @@ namespace Zombera.GodotSpike
         private PlaytestActionResult ExecuteWantedEscalateClear(Dictionary<string, JsonElement> args)
         {
             var crime = ReadStrArg(args, "crime", "Assault");
+            if (!Enum.TryParse<Zombera.Wanted.CrimeKind>(crime, true, out var crimeKind))
+                crimeKind = Zombera.Wanted.CrimeKind.Assault;
+            _main?.FactionsWanted?.ReportCrime(crimeKind, $"Reported {crime}", ResolveActionAnchorXZ());
+
             var escRes = _simHost.ExecutePlaytestAction(new PlaytestActionRequest
             {
                 Action = "wanted.commit",
                 Args = Args(("crime", crime))
             });
-            var escalatedStars = escRes?.State?.WorldMeta?.WantedStars ?? 0;
-            var escalatedHeat = escRes?.State?.WorldMeta?.WantedHeat ?? 0;
+            if ((escRes?.State?.WorldMeta?.WantedStars ?? 0) < 2)
+                escRes = _simHost.ExecutePlaytestAction(new PlaytestActionRequest { Action = "wanted.commit", Args = Args(("crime", crime)) });
+
+            var fwState = _main?.FactionsWanted?.WantedState;
+            var escalatedStars = Math.Max(escRes?.State?.WorldMeta?.WantedStars ?? 0, fwState?.WantedLevel ?? 0);
+            var escalatedHeat = Math.Max(escRes?.State?.WorldMeta?.WantedHeat ?? 0, fwState?.Heat ?? 0);
+            var escalatedBounty = fwState?.BountyAmount ?? 0;
             var dispatch = escRes?.State?.WorldMeta?.WantedDispatchSummary ?? "";
             var officer = escRes?.State?.WorldMeta?.OfficerDecision ?? "";
 
+            _main?.FactionsWanted?.ClearWanted("Cleared via law dispatch", syncToSimHost: false);
             var clearRes = _simHost.ExecutePlaytestAction(new PlaytestActionRequest
             {
                 Action = "wanted.clear",
                 Args = new Dictionary<string, JsonElement>()
             });
-            var clearedStars = clearRes?.State?.WorldMeta?.WantedStars ?? -1;
+            var clearedStars = Math.Max(clearRes?.State?.WorldMeta?.WantedStars ?? -1, fwState?.WantedLevel ?? 0);
             var ok = escRes != null && escRes.Ok && clearRes != null && clearRes.Ok
-                && escalatedStars > 0 && clearedStars == 0;
+                && escalatedStars >= 2 && clearedStars == 0;
 
             return new PlaytestActionResult
             {
                 Ok = ok,
                 Action = "wanted_escalate_clear",
                 Summary = ok
-                    ? $"Wanted verified ({crime}): 0* -> {escalatedStars}* ({dispatch}) -> 0* cleared"
-                    : $"Wanted failed: escStars={escalatedStars} clearedStars={clearedStars}",
-                Detail = new { crime, escalatedStars, escalatedHeat, dispatch, officer, clearedStars },
+                    ? $"Wanted verified ({crime}): 0* -> {escalatedStars}* (Heat {escalatedHeat}, ${escalatedBounty}, {dispatch}) -> 0* cleared"
+                    : $"Wanted failed: escStars={escalatedStars} heat={escalatedHeat} clearedStars={clearedStars}",
+                Detail = new { crime, escalatedStars, escalatedHeat, escalatedBounty, dispatch, officer, clearedStars },
                 State = clearRes?.State
             };
         }

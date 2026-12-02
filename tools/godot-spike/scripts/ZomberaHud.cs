@@ -7,6 +7,18 @@ using ZomberaOrchHub.WorldSim;
 
 namespace Zombera.GodotSpike
 {
+    internal sealed partial class DevHudHotkeyNode : Node
+    {
+        private Action _onToggle;
+        public void Bind(Action onToggle) => _onToggle = onToggle;
+        public override void _UnhandledKeyInput(InputEvent @event)
+        {
+            if (@event is not InputEventKey k || !k.Pressed || k.Echo) return;
+            if (k.Keycode == Key.F3 && (k.ShiftPressed || k.CtrlPressed || k.AltPressed))
+                _onToggle?.Invoke();
+        }
+    }
+
     public sealed class ZomberaHud
     {
         private CanvasLayer _layer;
@@ -16,6 +28,10 @@ namespace Zombera.GodotSpike
         private Button _hordeBtn;
         private Button _gfxBtn;
         private Button _pauseBtn;
+        private bool _devHudEnabled;
+        private bool _requestedVisible;
+
+        public bool IsDevHudEnabled => _devHudEnabled;
 
         public event Action<float> TimeOfDayChanged;
         public event Action<float> OutbreakChanged;
@@ -27,14 +43,51 @@ namespace Zombera.GodotSpike
 
         public void SetVisible(bool visible)
         {
-            if (_layer != null) _layer.Visible = visible;
+            _requestedVisible = visible;
+            ApplyVisibility();
+        }
+
+        public void SetDevHudEnabled(bool enabled)
+        {
+            _devHudEnabled = enabled;
+            ApplyVisibility();
+        }
+
+        public void ToggleDevHud()
+        {
+            _devHudEnabled = !_devHudEnabled;
+            ApplyVisibility();
+        }
+
+        private void ApplyVisibility()
+        {
+            if (_layer != null && GodotObject.IsInstanceValid(_layer))
+                _layer.Visible = _requestedVisible && _devHudEnabled;
+        }
+
+        private static bool HasShowDevHudFlag()
+        {
+            return ContainsDevHudArg(OS.GetCmdlineArgs()) || ContainsDevHudArg(OS.GetCmdlineUserArgs());
+        }
+
+        private static bool ContainsDevHudArg(string[] args)
+        {
+            if (args == null) return false;
+            for (var i = 0; i < args.Length; i++)
+                if (string.Equals(args[i], "--show-dev-hud", StringComparison.OrdinalIgnoreCase)) return true;
+            return false;
         }
 
         public void Initialize(Node parent, string seedLabel, bool playerGlbLoaded)
         {
-            _layer = new CanvasLayer { Name = "CrimsonHud" };
+            _devHudEnabled = HasShowDevHudFlag();
+            _requestedVisible = _devHudEnabled;
+            _layer = new CanvasLayer { Name = "CrimsonHud", Visible = _requestedVisible && _devHudEnabled };
             var layer = _layer;
             parent.AddChild(layer);
+            var hotkeyNode = new DevHudHotkeyNode { Name = "DevHudHotkeyNode" };
+            hotkeyNode.Bind(ToggleDevHud);
+            layer.AddChild(hotkeyNode);
 
             var panel = new PanelContainer
             {
@@ -97,7 +150,7 @@ namespace Zombera.GodotSpike
             GameSimFrame frame, int buildings, int roadTris, int extraHorde,
             WeatherPreset weather, bool highGfx, bool paused, double smoothedFps = 0.0)
         {
-            if (_statsLabel == null) return;
+            if (_statsLabel == null || _layer == null || !_layer.Visible) return;
             var fps = smoothedFps > 1.0 ? smoothedFps : Engine.GetFramesPerSecond();
             var frameMs = fps > 0.1 ? 1000.0 / fps : 0.0;
             var cars = frame?.Cars?.Count ?? 0;
