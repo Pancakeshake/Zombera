@@ -210,6 +210,8 @@ void fragment() {
 		float puddle = smoothstep(0.35, 0.55, wetness) * hollow * (1.0 - rock_mask);
 		col *= mix(1.0, 0.62, wet);
 		col = mix(col, col * 0.45 + vec3(0.02, 0.025, 0.03), puddle);
+		// S1-PASS28: narrow tide-line damp band — extra satin darkening right where wet sand meets dry dune grass, smoothly (reuses shoreWet, zero new taps).
+		col *= mix(1.0, 0.88, shoreWet);
 		// S1-PASS3: razor-sharp close-range (<38 m) ground tactility under the player's boots — ultra-fine grass
 		// blade clusters, clover flush and pebble speckle, fading with distance so the overview stays natural.
 		float cdist = distance(CAMERA_POSITION_WORLD, v_world_pos);
@@ -235,6 +237,7 @@ void fragment() {
 		// S1-PASS14: rained cliff rock/soil softens to a damp satin 0.42..0.60 (wetness > 0.1) while dry ground stays earthy matte 0.78..0.96.
 		ROUGHNESS = mix(ROUGHNESS, clamp(0.60 - wetness * 0.18, 0.42, 0.60), cliffFace * smoothstep(0.1, 0.5, wetness));
 		SPECULAR = mix(0.25, 0.65, max(wet, puddle));
+		SPECULAR = mix(SPECULAR, 0.68, shoreWet); // S1-PASS28: tide-line wet sand takes a low satin specular so the damp band reads mirror-wet against dry dune grass.
 		// Tactile tangent-free micro-relief: perturb the shading normal from the aggregate heightfield via screen-space
 		// derivatives (no tangent/UV needed) so grass tufts, gravel grain and cliff ledges catch raking sunlight.
 		// S1-PASS7: heightfield for the derivative uses ONLY smooth continuous fbm_tile fields (mid, strata). The old

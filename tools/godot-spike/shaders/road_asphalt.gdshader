@@ -166,6 +166,10 @@ void fragment() {
 		asph *= 1.0 - tarPatch * 0.10 * dryK;
 		float aged = pfbm(w * 0.04 + vec2(31.0, 13.0), 32.0);
 		asph *= 1.0 + (aged - 0.5) * 0.12 * dryK;
+		// S1-PASS28: dry curbside gutter grime + aggregate roughness contrast so dry lanes sit grounded against curbs & yards (reuses warp/coarseAgg, zero new taps).
+		float gutterDry = smoothstep(0.34, 0.66, warp) * dryK;
+		asph *= 1.0 - gutterDry * 0.12;
+		r = clamp(r + (coarseAgg - 0.5) * 0.12 * dryK + gutterDry * 0.05, 0.55, 0.95);
 
 
 		// Wet puddle/normal reflections only above Storm threshold; Overcast (0.28) & dry stay matte (05 #9).
