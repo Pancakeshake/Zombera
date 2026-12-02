@@ -183,7 +183,7 @@ function Get-VideoQaProbeCatalog {
             Index = 6; Folder = '06-melee-swing-and-grip'; Group = 'combat'
             Day1 = $false; Move = $false; Cutaway = $false; FollowPlayer = $false; UseThirdPerson = $false
             StepCount = 6; ClipDurationSec = 3.0
-            Anchor = $bs; Cam = @{ x = $bs.x; z = $bs.z; yaw = 52; pitch = 20; dist = 4.7 }
+            Anchor = $bs; Cam = @{ x = $bs.x; z = $bs.z; yaw = 52; pitch = 17.5; dist = 4.05 }
             Atm = @{ hour = 12.0; weather = 'clear'; horde = 0; hud = $true }
         }
         'firearm_aim_tracer_reload' = @{
@@ -281,12 +281,12 @@ function Invoke-VideoQaProbeSetup {
             $sx = [double]$Spec.Anchor.x - 1.5; $sz = [double]$Spec.Anchor.z
             [void](Invoke-GodotQaResetOutbreak -Port $Port -Hour 12.0 -Weather 'clear' -WaitMs 200)
             [void](Invoke-GodotQaTrafficClear -Port $Port -X $sx -Z $sz -RadiusM 50.0 -SuppressSec 7.0)
-            [void](Invoke-GodotStagePlayer -Port $Port -X $sx -Z $sz -YawDeg 0.0 -CamYawDeg 52.0 -Mode 'rts' -Dist 4.7 -Pitch 20.0 -PivotY 1.10)
+            [void](Invoke-GodotStagePlayer -Port $Port -X $sx -Z $sz -YawDeg 0.0 -CamYawDeg 52.0 -Mode 'rts' -Dist 4.05 -Pitch 17.5 -PivotY 1.15)
             [void](Invoke-GodotBridgeJson -Port $Port -Route '/playtest/action' -Method Post -Body @{ action = 'equip_weapon'; args = @{ itemId = 'weapon_fire_axe' } } -Retries 1)
             Start-Sleep -Milliseconds 180
             $chk = Get-GodotLivePlayerPos -Port $Port -FallbackX $sx -FallbackZ $sz
             if ([math]::Sqrt([math]::Pow($chk.X - $sx, 2) + [math]::Pow($chk.Z - $sz, 2)) -gt 1.5) {
-                [void](Invoke-GodotStagePlayer -Port $Port -X $sx -Z $sz -YawDeg 0.0 -CamYawDeg 52.0 -Mode 'rts' -Dist 4.7 -Pitch 20.0 -PivotY 1.10)
+                [void](Invoke-GodotStagePlayer -Port $Port -X $sx -Z $sz -YawDeg 0.0 -CamYawDeg 52.0 -Mode 'rts' -Dist 4.05 -Pitch 17.5 -PivotY 1.15)
                 Start-Sleep -Milliseconds 150
             }
             $tgt = Invoke-GodotSpawnTarget -Port $Port -DistM 2.0 -FallbackX $sx -FallbackZ $sz
@@ -296,7 +296,7 @@ function Invoke-VideoQaProbeSetup {
             $ProbeState['sx'] = $sx; $ProbeState['sz'] = $sz; $ProbeState['tx'] = $tx; $ProbeState['tz'] = $tz
             $ProbeState['mx'] = $mx; $ProbeState['mz'] = $mz; $ProbeState['camYaw'] = $camYaw
             if ($null -ne $tgt.targetId) { $ProbeState['targetId'] = [int]$tgt.targetId }
-            Sync-CloseFollowCamera -Port $Port -X $mx -Z $mz -Yaw $camYaw -Pitch 20.0 -Dist 4.7 -PivotY 1.10
+            Sync-CloseFollowCamera -Port $Port -X $mx -Z $mz -Yaw $camYaw -Pitch 17.5 -Dist 4.05 -PivotY 1.15
         }
         'firearm_aim_tracer_reload' {
             # Stage strictly inside quiet sunlit grass lawn ($bs.x - 1.5, $bs.z) + clear traffic (50m, 7s) + confirmed teleport!
@@ -437,7 +437,7 @@ function Invoke-VideoQaProbeStepCore {
             $meleeArgs = @{ aimX = [math]::Round($tx, 2); aimZ = [math]::Round($tz, 2) }
             if ($ProbeState.ContainsKey('targetId') -and [int]$ProbeState['targetId'] -ge 0) { $meleeArgs['targetId'] = [int]$ProbeState['targetId'] }
             [void](Invoke-GodotBridgeJson -Port $Port -Route '/playtest/action' -Method Post -Body @{ action = 'combat.melee'; args = $meleeArgs } -Retries 1)
-            Sync-CloseFollowCamera -Port $Port -X $mx -Z $mz -Yaw (($cy + $StepIndex * 1.4) % 360.0) -Pitch 20.0 -Dist 4.7 -PivotY 1.10
+            Sync-CloseFollowCamera -Port $Port -X $mx -Z $mz -Yaw (($cy + $StepIndex * 1.4) % 360.0) -Pitch 17.5 -Dist 4.05 -PivotY 1.15
         }
         'firearm_aim_tracer_reload' {
             $sx = if ($ProbeState.ContainsKey('sx')) { [double]$ProbeState['sx'] } else { [double]$Spec.Anchor.x - 1.5 }
