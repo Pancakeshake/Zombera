@@ -15,18 +15,58 @@ namespace Zombera.GodotSpike
         public const string Government = "Government";
         public const string Bandits = "Bandits";
         public const string Ironhaven = "Ironhaven";
+        public const string Scavengers = "Scavengers";
         public const string Traders = "Traders";
+        public const string FreeTraders = "Free Traders";
 
-        public static Color GetBannerColor(string factionId) => factionId switch
+        public static string CanonicalId(string factionId)
+        {
+            if (string.IsNullOrWhiteSpace(factionId)) return Traders;
+            var key = factionId.Trim();
+            if (key.Equals("Raiders", StringComparison.OrdinalIgnoreCase) || key.Equals(Bandits, StringComparison.OrdinalIgnoreCase))
+                return Bandits;
+            if (key.Equals(FreeTraders, StringComparison.OrdinalIgnoreCase) || key.Equals(Traders, StringComparison.OrdinalIgnoreCase))
+                return Traders;
+            if (key.Equals(Government, StringComparison.OrdinalIgnoreCase) || key.Equals("Law", StringComparison.OrdinalIgnoreCase))
+                return Government;
+            if (key.Equals(Ironhaven, StringComparison.OrdinalIgnoreCase))
+                return Ironhaven;
+            if (key.Equals(Scavengers, StringComparison.OrdinalIgnoreCase))
+                return Scavengers;
+            return key;
+        }
+
+        public static string GetDisplayName(string factionId) => CanonicalId(factionId) switch
+        {
+            Traders => FreeTraders,
+            Bandits => Bandits,
+            Government => Government,
+            Ironhaven => Ironhaven,
+            Scavengers => Scavengers,
+            var other => other
+        };
+
+        public static int GetDefaultStanding(string factionId) => CanonicalId(factionId) switch
+        {
+            Government => -10,
+            Ironhaven => -15,
+            Scavengers => -20,
+            Traders => -5,
+            Bandits => -80,
+            _ => -10
+        };
+
+        public static Color GetBannerColor(string factionId) => CanonicalId(factionId) switch
         {
             Government => new Color(0.18f, 0.44f, 0.78f, 1f),
             Ironhaven => new Color(0.28f, 0.58f, 0.36f, 1f),
+            Scavengers => new Color(0.62f, 0.49f, 0.30f, 1f),
             Traders => new Color(0.84f, 0.62f, 0.18f, 1f),
             Bandits => new Color(0.78f, 0.18f, 0.22f, 1f),
             _ => new Color(0.55f, 0.56f, 0.60f, 1f)
         };
 
-        public static string GetTierId(string factionId) => factionId switch
+        public static string GetTierId(string factionId) => CanonicalId(factionId) switch
         {
             Government => FactionTierIds.PoliceOfficer,
             Ironhaven => FactionTierIds.IronhavenGuard,
@@ -38,15 +78,15 @@ namespace Zombera.GodotSpike
         {
             >= 50 => "ALLIED",
             >= 15 => "FRIENDLY",
-            >= -14 => "NEUTRAL",
-            >= -49 => "HOSTILE",
-            _ => "ENEMY"
+            >= 0 => "NEUTRAL",
+            >= -35 => "WARY",
+            _ => "HOSTILE"
         };
 
         public static Color GetStandingColor(int rep) => rep switch
         {
             >= 15 => GodotCrimsonTheme.HpGood,
-            >= -14 => GodotCrimsonTheme.AmberWarn,
+            >= -35 => GodotCrimsonTheme.AmberWarn,
             _ => GodotCrimsonTheme.CrimsonBright
         };
     }

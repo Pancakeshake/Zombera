@@ -36,7 +36,6 @@ namespace Zombera.GodotSpike
             SquadJobType.GuardGate        // 9 Scout
         };
 
-        private Button _fogToggleBtn;
         private Button _contractAcceptBtn, _contractPlotBtn;
         private ProgressBar _contractStageBar;
         private Label _stealthFeedbackLbl;
@@ -45,19 +44,6 @@ namespace Zombera.GodotSpike
         private readonly Label[] _jobSkillValLbls = new Label[8];
         private Label _jobPerksLbl, _jobActiveTaskLbl;
         private int _selJobMember;
-
-        private void BuildFogOfWarToggle(HBoxContainer mapToolbar)
-        {
-            _fogToggleBtn = CT.MakeCompactButton("FOG OF WAR", false, 11, 26);
-            _fogToggleBtn.Pressed += () =>
-            {
-                if (_seedMap == null) return;
-                _seedMap.FogOfWarEnabled = !_seedMap.FogOfWarEnabled;
-                CT.ApplyButtonTheme(_fogToggleBtn, _seedMap.FogOfWarEnabled, 11, 8, 2);
-                StatusToastRequested?.Invoke($"[F4] Fog-of-War overlay {(_seedMap.FogOfWarEnabled ? "ON" : "OFF")}");
-            };
-            mapToolbar.AddChild(_fogToggleBtn);
-        }
 
         private void AppendFogOfWarIntel(StringBuilder sb)
         {
@@ -144,6 +130,7 @@ namespace Zombera.GodotSpike
 
         private void RefreshJobsSkillsAndPerks()
         {
+            if (_activeIndex == 7) RefreshDiplomaticFactions(_lastPlaytest);
             var jobs = _liveHost?.SquadJobs;
             var unitId = $"squad_{Math.Clamp(_selJobMember, 0, 3)}";
             if (_jobActiveTaskLbl != null)
@@ -226,6 +213,9 @@ namespace Zombera.GodotSpike
 
         private void RefreshLiveContractsPanel(GameSimFrame frame, PlaytestStateSnapshot pt)
         {
+            if (_activeIndex == 4 && _hdrTitle != null)
+                _hdrTitle.Text = "F5 // MISSIONS — OPERATIONS & REGIONAL LOG";
+
             var sys = _liveHost?.MissionsSystem;
             var contracts = sys?.Contracts;
             if (contracts != null && contracts.Count > 0)
@@ -246,6 +236,7 @@ namespace Zombera.GodotSpike
                 var stage = sel.CurrentStage;
                 var totalStages = Math.Max(1, sel.Stages.Count);
                 var doneStages = sel.IsComplete ? totalStages : sel.CurrentStageIndex;
+                var factionLabel = FactionRoster.GetDisplayName(sel.FactionId);
                 if (_contractStageBar != null)
                     _contractStageBar.Value = ((doneStages + (stage?.Progress01 ?? 0f)) / totalStages) * 100f;
                 if (_contractAcceptBtn != null)
@@ -255,11 +246,11 @@ namespace Zombera.GodotSpike
                 {
                     _sb.Clear();
                     _sb.AppendLine($"{sel.Title.ToUpperInvariant()}  [{sel.State.ToString().ToUpperInvariant()}]");
-                    _sb.AppendLine($"Faction: {sel.FactionId} · Stage {Math.Min(sel.CurrentStageIndex + 1, totalStages)}/{totalStages} · Day {frame?.DayNumber ?? 1}");
+                    _sb.AppendLine($"Faction: {factionLabel} · Stage {Math.Min(sel.CurrentStageIndex + 1, totalStages)}/{totalStages} · Day {frame?.DayNumber ?? 1}");
                     _sb.AppendLine($"\n{sel.Briefing}");
                     if (stage != null)
                         _sb.AppendLine($"\nCURRENT STAGE: {stage.Title}\nObjective: {stage.ObjectiveText} ({stage.CurrentCount}/{stage.RequiredCount})");
-                    _sb.AppendLine($"\nREWARD: +${sel.RewardCash} Cash · +{sel.RewardFactionRep} {sel.FactionId} Rep · {string.Join(", ", sel.RewardItems)}");
+                    _sb.AppendLine($"\nREWARD: +${sel.RewardCash} Cash · +{sel.RewardFactionRep} {factionLabel} Rep · {string.Join(", ", sel.RewardItems)}");
                     _missionLbl.Text = _sb.ToString();
                 }
 
@@ -277,7 +268,7 @@ namespace Zombera.GodotSpike
                 _sb.AppendLine($"{Missions[_selMission]}\nStage: {(frame?.OutbreakPhase ?? "incipient").ToUpperInvariant()} · Day {frame?.DayNumber ?? 1}\n\n{MissionBriefs[_selMission]}");
                 _missionLbl.Text = _sb.ToString();
             }
-            RefreshBaseSystemsReadout(pt);
+            RefreshRegionalRadioAndOpsLog(frame);
         }
     }
 }
