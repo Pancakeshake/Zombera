@@ -144,6 +144,20 @@ function Invoke-GodotQaResetOutbreak {
     return $res
 }
 
+function Invoke-GodotCreatorFocus {
+    [CmdletBinding()]
+    param([int]$Port = 8794, [ValidateSet('full', 'face')][string]$Focus = 'full', [double]$YawDeg = [double]::NaN)
+    $body = @{ focus = $Focus }
+    if (-not [double]::IsNaN($YawDeg)) { $body['yawDeg'] = [math]::Round($YawDeg, 1) }
+    return Invoke-GodotBridgeJson -Port $Port -Route '/qa/creator-focus' -Method Post -Body $body -TimeoutSec 3 -Retries 1
+}
+
+function Invoke-GodotQaTrafficRehome {
+    [CmdletBinding()]
+    param([int]$Port = 8794, [double]$X, [double]$Z)
+    return Invoke-GodotBridgeJson -Port $Port -Route '/qa/traffic-rehome' -Method Post -Body @{ x = [math]::Round($X, 2); z = [math]::Round($Z, 2) } -TimeoutSec 3 -Retries 1
+}
+
 function Start-GodotInProcessClip {
     [CmdletBinding()]
     param(
