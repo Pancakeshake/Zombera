@@ -84,6 +84,22 @@ namespace Zombera.GodotSpike
             ClearCutawayIfActive();
         }
 
+        public void SyncExternalCutawayNow(int buildingIdx, int floor)
+        {
+            var isRestore = buildingIdx < 0 || floor < 0 || floor >= 90 || floor == int.MaxValue;
+            if (isRestore || _scene?.Buildings == null || buildingIdx >= _scene.Buildings.Count)
+            { _forceCutaway = false; if (_interiorsRoot != null) _interiorsRoot.Visible = false; _externalCutawayActive = true; ClearCutawayIfActive(); return; }
+            _cutawaySuppressed = false; _forcedMaxFloor = Math.Max(0, floor);
+            var cut = _world != null && _world.LoadedKitCount > 0 ? FindCutawayMeshNode(_interiorsRoot?.GetParent()) : null;
+            if (ActiveCutawayBuildingIndex >= 0) { _externalCutawayActive = true; ClearCutawayIfActive(); }
+            ActiveCutawayBuildingIndex = buildingIdx; _externalCutawayActive = true;
+            _lastExternalCutId = cut != null ? cut.GetInstanceId() : 0UL;
+            if (cut == null) _forceCutaway = true;
+            if (_interiorsRoot != null) _interiorsRoot.Visible = true;
+            HideBaselineShellForCutaway(buildingIdx);
+            RenderActiveBuildingCutaway(buildingIdx, cut);
+        }
+
         public void Update(Vector2 focusXZ, float cameraDist, GameSimFrame frame, float dt)
         {
             if (_scene?.Buildings == null || _scene.Buildings.Count == 0 || _world == null) return;
@@ -216,16 +232,11 @@ namespace Zombera.GodotSpike
             if (node == null) return null;
             var kitRoot = node.GetNodeOrNull<Node>("KitBuildings");
             if (kitRoot != null)
-            {
                 for (var i = kitRoot.GetChildCount() - 1; i >= 0; i--)
                     if (kitRoot.GetChild(i) is MeshInstance3D km && IsLiveCutawayMesh(km)) return km;
-            }
             if (node is MeshInstance3D mi && IsLiveCutawayMesh(mi)) return mi;
             for (var i = node.GetChildCount() - 1; i >= 0; i--)
-            {
-                var f = FindCutawayMeshNode(node.GetChild(i));
-                if (f != null) return f;
-            }
+                if (FindCutawayMeshNode(node.GetChild(i)) is { } f) return f;
             return null;
         }
 

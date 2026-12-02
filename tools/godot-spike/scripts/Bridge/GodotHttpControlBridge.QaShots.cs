@@ -62,10 +62,36 @@ namespace Zombera.GodotSpike
         {
             using var doc = JsonDocument.Parse(string.IsNullOrWhiteSpace(req.Body) ? "{}" : req.Body);
             var root = doc.RootElement;
-            var building = root.TryGetProperty("building", out var bp) && bp.TryGetInt32(out var bVal) ? bVal : -1;
-            var floor = root.TryGetProperty("floor", out var fp) && fp.TryGetInt32(out var fVal) ? fVal : int.MaxValue;
-            if (building >= 0) _host.Subsystems.WorldBuilder.SetBuildingRoofCutaway(building, floor);
-            req.CompleteJson(200, JsonSerializer.Serialize(new { ok = true, building, floor }));
+            var hasEnabled = root.TryGetProperty("enabled", out var ep) && ep.ValueKind is JsonValueKind.True or JsonValueKind.False;
+            var enabled = !hasEnabled || ep.GetBoolean();
+            var building = ReadIntProp(root, "building", ReadIntProp(root, "buildingIndex", -1));
+            var defaultFloor = hasEnabled && enabled ? 0 : int.MaxValue;
+            var rawFloor = ReadIntProp(root, "floor", defaultFloor);
+            var isRestore = !enabled || rawFloor < 0 || rawFloor >= 90 || rawFloor == int.MaxValue;
+            var dresser = _host.Subsystems.InteriorSystem as GodotInteriorDresser;
+            if (building < 0 && !isRestore)
+                building = FindNearestBuildingWithin(_host.WorldScene?.Buildings, _host.CameraController?.TargetXZ ?? _host.CityCenter, 28f);
+            var targetBuilding = isRestore && building < 0 ? (dresser?.ActiveCutawayBuildingIndex ?? -1) : building;
+            var effectiveFloor = isRestore ? int.MaxValue : rawFloor;
+            if (targetBuilding >= 0) _host.Subsystems.WorldBuilder.SetBuildingRoofCutaway(targetBuilding, effectiveFloor);
+            dresser?.SyncExternalCutawayNow(targetBuilding, effectiveFloor);
+            req.CompleteJson(200, JsonSerializer.Serialize(new { ok = true, building = targetBuilding, floor = rawFloor }));
+        }
+
+        private static int ReadIntProp(JsonElement el, string name, int fallback) =>
+            el.TryGetProperty(name, out var prop) && prop.TryGetInt32(out var val) ? val : fallback;
+
+        private static int FindNearestBuildingWithin(List<WorldSimBuildingMeta> buildings, Vector2 pos, float maxRadiusM)
+        {
+            if (buildings == null) return -1;
+            var best = -1; var bestD2 = maxRadiusM * maxRadiusM;
+            for (var i = 0; i < buildings.Count; i++)
+            {
+                var dx = buildings[i].X - pos.X; var dz = buildings[i].Z - pos.Y;
+                var d2 = dx * dx + dz * dz;
+                if (d2 <= bestD2) { bestD2 = d2; best = i; }
+            }
+            return best;
         }
 
         private static object MakeShotDto(

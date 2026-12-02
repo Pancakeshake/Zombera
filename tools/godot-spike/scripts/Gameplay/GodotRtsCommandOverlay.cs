@@ -11,6 +11,7 @@ namespace Zombera.GodotSpike
     {
         private const float RightClickDragLimitPx = 6.0f;
         private const float PulseDurationSec = 1.6f;
+        private const float MarkerLifetimeSec = 2.4f;
 
         private static readonly Color MoveRingColor = new(0.96f, 0.74f, 0.24f, 0.94f);
         private static readonly Color AttackRingColor = new(0.94f, 0.22f, 0.28f, 0.96f);
@@ -116,7 +117,7 @@ namespace Zombera.GodotSpike
 
             var isAttack = _activeOrder.Contains("Attack", StringComparison.OrdinalIgnoreCase);
             _activeColor = isAttack ? AttackRingColor : MoveRingColor;
-            ApplyMarkerTransformAndColor(0f);
+            ApplyMarkerTransformAndColor(0f, 1f);
 
             audio?.PlayCue("ui_click");
             if (simHost == null) return null;
@@ -134,15 +135,24 @@ namespace Zombera.GodotSpike
             });
         }
 
+        public void ClearMarker()
+        {
+            _markerActive = false;
+            _pulseElapsed = 0f;
+            if (_markerRoot != null) _markerRoot.Visible = false;
+        }
+
         public void Update(float dt)
         {
             if (!_markerActive || _markerRoot == null) return;
             _pulseElapsed += Math.Clamp(dt, 0f, 0.1f);
+            if (_pulseElapsed >= MarkerLifetimeSec) { ClearMarker(); return; }
             var cycle = (_pulseElapsed % PulseDurationSec) / PulseDurationSec;
-            ApplyMarkerTransformAndColor(cycle);
+            var fade = Math.Clamp((MarkerLifetimeSec - _pulseElapsed) / 0.6f, 0f, 1f);
+            ApplyMarkerTransformAndColor(cycle, fade);
         }
 
-        private void ApplyMarkerTransformAndColor(float cycle01)
+        private void ApplyMarkerTransformAndColor(float cycle01, float fade01)
         {
             if (_markerRoot == null) return;
             _markerRoot.Visible = true;
@@ -151,11 +161,11 @@ namespace Zombera.GodotSpike
             var ringScale = 0.55f + cycle01 * 1.15f;
             if (_outerRing != null) _outerRing.Scale = new Vector3(ringScale, 1f, ringScale);
 
-            var ringAlpha = Math.Clamp((1f - cycle01) * 0.92f + 0.12f, 0.12f, 0.95f);
+            var ringAlpha = Math.Clamp(((1f - cycle01) * 0.92f + 0.12f) * fade01, 0f, 0.95f);
             if (_outerMat != null)
                 _outerMat.AlbedoColor = new Color(_activeColor.R, _activeColor.G, _activeColor.B, ringAlpha);
             if (_innerMat != null)
-                _innerMat.AlbedoColor = new Color(_activeColor.R, _activeColor.G, _activeColor.B, 0.42f);
+                _innerMat.AlbedoColor = new Color(_activeColor.R, _activeColor.G, _activeColor.B, 0.42f * fade01);
 
             var bob = MathF.Sin(_pulseElapsed * 5.0f) * 0.08f;
             if (_beaconPin != null) _beaconPin.Position = new Vector3(0f, 0.36f + bob, 0f);
