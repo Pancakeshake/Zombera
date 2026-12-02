@@ -109,6 +109,7 @@ namespace Zombera.GodotSpike
             if (liveScene != null) BuildFromLiveWorldScene(liveScene);
             else ParseSeedJson(GodotTopographicMapCache.ResolveSeedJsonPath(repoRoot, ActiveSeedId));
 
+            ApplyRealTownNames();
             BuildDerivedRailAndMaritimeNetworks();
             UpdateCountsText();
             ResetView();
@@ -125,6 +126,7 @@ namespace Zombera.GodotSpike
                 _liveScene = scene;
                 ClearAllRouteData();
                 BuildFromLiveWorldScene(scene);
+                ApplyRealTownNames();
                 BuildDerivedRailAndMaritimeNetworks();
                 UpdateCountsText();
                 if (_sites.Count > 0) { SelectedSiteName = _sites[0].Name; SelectedNormXZ = new Vector2(_sites[0].NormX, _sites[0].NormZ); }
@@ -267,6 +269,16 @@ namespace Zombera.GodotSpike
             SelectedNormXZ = new Vector2(hit.NormX, hit.NormZ);
             SiteSelected?.Invoke(hit.Name, SelectedNormXZ, hit.Type);
             QueueRedraw();
+        }
+
+        private void ApplyRealTownNames()
+        {
+            for (var i = 0; i < _sites.Count; i++)
+            {
+                var s = _sites[i];
+                var real = GodotTownNameResolver.ResolveDisplayName(CanonicalSeedId, s.Name, i);
+                if (real != s.Name) _sites[i] = s with { Name = real };
+            }
         }
 
         private void ClearAllRouteData()

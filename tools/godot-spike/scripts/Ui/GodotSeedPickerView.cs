@@ -31,7 +31,7 @@ namespace Zombera.GodotSpike
         private LoadedWorldSimScene _liveScene;
         private GodotNewWorldConfig _config;
         private GodotSeedMapControl _map;
-        private GridContainer _sitesGrid;
+        private VBoxContainer _sitesList;
         private Label _spawnReadout, _countsPill;
         private bool _mapLoaded;
 
@@ -162,9 +162,16 @@ namespace Zombera.GodotSpike
             _spawnReadout = GodotCrimsonTheme.MakeLabel("Westbridge Suburbs", 13, GodotCrimsonTheme.Bone);
             col.AddChild(_spawnReadout);
 
-            _sitesGrid = new GridContainer { Columns = 2 };
-            _sitesGrid.AddThemeConstantOverride("h_separation", 6); _sitesGrid.AddThemeConstantOverride("v_separation", 5);
-            col.AddChild(_sitesGrid);
+            col.AddChild(GodotCrimsonTheme.MakeLabel("ALL SETTLEMENTS", 11, GodotCrimsonTheme.Muted));
+            var sitesScroll = new ScrollContainer
+            {
+                HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled,
+                CustomMinimumSize = new Vector2(0, 176)
+            };
+            _sitesList = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
+            _sitesList.AddThemeConstantOverride("separation", 4);
+            sitesScroll.AddChild(_sitesList);
+            col.AddChild(sitesScroll);
 
             col.AddChild(GodotCrimsonTheme.MakeHairline());
             col.AddChild(GodotCrimsonTheme.MakeLabel("OUTBREAK RULES // STAGE ESCALATION", 11, GodotCrimsonTheme.Muted));
@@ -276,15 +283,15 @@ namespace Zombera.GodotSpike
 
         private void RebuildQuickSites()
         {
-            for (var i = _sitesGrid.GetChildCount() - 1; i >= 0; i--) { var ch = _sitesGrid.GetChild(i); _sitesGrid.RemoveChild(ch); ch.QueueFree(); }
-            var limit = Math.Min(8, _map.Sites.Count);
-            for (var i = 0; i < limit; i++)
+            for (var i = _sitesList.GetChildCount() - 1; i >= 0; i--) { var ch = _sitesList.GetChild(i); _sitesList.RemoveChild(ch); ch.QueueFree(); }
+            for (var i = 0; i < _map.Sites.Count; i++)
             {
                 var site = _map.Sites[i];
-                var btn = GodotCrimsonTheme.MakeCompactButton(site.Name, i == 0, 11, 26);
+                var btn = GodotCrimsonTheme.MakeCompactButton($"{site.Name}  ·  {site.Type}", i == 0, 11, 26);
+                btn.Alignment = HorizontalAlignment.Left;
                 btn.SizeFlagsHorizontal = SizeFlags.ExpandFill;
                 btn.Pressed += () => _map.SelectSiteByName(site.Name, true);
-                _sitesGrid.AddChild(btn);
+                _sitesList.AddChild(btn);
             }
         }
 
@@ -293,9 +300,10 @@ namespace Zombera.GodotSpike
             _config.SpawnPinName = siteName;
             _config.SpawnNormXZ = normXZ;
             _spawnReadout.Text = $"{siteName} ({siteType})  ·  [{normXZ.X:F2}, {normXZ.Y:F2}]";
-            for (var i = 0; i < _sitesGrid.GetChildCount(); i++)
-                if (_sitesGrid.GetChild(i) is Button b)
-                    GodotCrimsonTheme.ApplyButtonTheme(b, b.Text.Equals(siteName, StringComparison.OrdinalIgnoreCase), 11, 6, 3);
+            var prefix = $"{siteName}  ·  ";
+            for (var i = 0; i < _sitesList.GetChildCount(); i++)
+                if (_sitesList.GetChild(i) is Button b)
+                    GodotCrimsonTheme.ApplyButtonTheme(b, b.Text.StartsWith(prefix, StringComparison.OrdinalIgnoreCase), 11, 6, 3);
         }
 
         private void SelectMapStyle(int style) { _map.MapStyle = style; HighlightGroup(_styleBtns, style, 10); }

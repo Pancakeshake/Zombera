@@ -14,18 +14,45 @@ namespace Zombera.GodotSpike
 
         private static readonly ScenarioSpec[] Scenarios =
         {
-            new("solo", "Lone Survivor", "1 Survivor", "scen_solo.jpg",
-                "You wake up to sirens and static. One backpack, one vehicle, and total autonomy over every move.", 1, false),
-            new("man_dog", "Man & Dog", "1 Survivor + K9", "scen_man_dog.jpg",
-                "You and your shepherd refuse to leave each other behind. Keen ears warn of infected long before sightlines clear.", 1, true),
-            new("couple", "Husband & Wife", "2 Survivors", "scen_couple.jpg",
-                "Two partners holding the line together. Split watch shifts, haul twice the salvage, and cover each other's blind spots.", 2, false),
-            new("family", "Young Family", "3 Survivors", "scen_family.jpg",
-                "Parents protecting their child through Stage I containment collapse. Harder to feed, impossible to abandon.", 3, false),
-            new("siblings", "Siblings", "2 Survivors", "scen_siblings.jpg",
-                "Brother and sister regrouping before bridges seal. Fast, resourceful, and fiercely loyal.", 2, false),
-            new("household", "Extended Household", "4 Survivors", "scen_household.jpg",
-                "Four adults barricading the family home together. Maximum labour and squad firepower from Hour Zero.", 4, false)
+            new("solo", "Lone Survivor", "1 Resident", "scen_solo.jpg",
+                "Fiercely independent, they answer to no one and know every shortcut in the region by heart.", 1, false),
+            new("man_dog", "Man & Dog", "1 Resident + K9", "scen_man_dog.jpg",
+                "Inseparable companions — the dog's sharp ears catch what the man's eyes miss on their long daily walks.", 1, true),
+            new("couple", "Husband & Wife", "2 Residents", "scen_couple.jpg",
+                "Two partners who split every chore and finish each other's sentences after years side by side.", 2, false),
+            new("family", "Young Family", "3 Residents", "scen_family.jpg",
+                "Busy days of school runs, work shifts, and bedtime stories hold this household together.", 3, false),
+            new("siblings", "Siblings", "2 Residents", "scen_siblings.jpg",
+                "Quick, resourceful, and endlessly competitive, they've had each other's backs since childhood.", 2, false),
+            new("household", "Extended Household", "4 Residents", "scen_household.jpg",
+                "A full house of roommates and relatives — always someone around, always another pair of hands.", 4, false)
+        };
+
+        private static readonly string[] ScenarioSubjects =
+        {
+            "One person living alone", "A man and his shepherd", "A married couple",
+            "A young family of three", "A brother and sister", "An extended household of four"
+        };
+
+        // Noun phrases keyed to WealthTiers; index 0 (Destitute) owns nothing.
+        private static readonly string[] WealthClauses =
+        {
+            "no home and no vehicle to their name",
+            "a modest starter home and a dependable sedan",
+            "a comfortable two-storey house and an SUV in the garage",
+            "a gated estate and two vehicles on hand"
+        };
+
+        private static readonly string[] HousedLocations =
+        {
+            "settled on a quiet suburban cul-de-sac", "tucked into a downtown apartment block",
+            "out on a remote rural farmstead", "on the industrial fringe of town"
+        };
+
+        private static readonly string[] DestituteLocations =
+        {
+            "drifting between the quiet suburban streets", "bedding down in the downtown core",
+            "squatting on the edge of abandoned farmland", "scavenging the industrial fringe's empty lots"
         };
 
         private static readonly string[] WealthTiers =
@@ -300,7 +327,10 @@ namespace Zombera.GodotSpike
             var s = Scenarios[_selectedScenario];
             _heroTitle.Text = s.Title.ToUpperInvariant();
             _heroMeta.Text = $"{s.Subtitle.ToUpperInvariant()}  ·  {LivingLocations[_selectedLocation].ToUpperInvariant()}";
-            _heroDesc.Text = $"{s.Description}\n\nAssets: {WealthTiers[_selectedWealth]}";
+            var subject = ScenarioSubjects[_selectedScenario];
+            var wealthClause = WealthClauses[_selectedWealth];
+            var locClause = (_selectedWealth == 0 ? DestituteLocations : HousedLocations)[_selectedLocation];
+            _heroDesc.Text = $"{subject}: {wealthClause}, {locClause}.\n\n{s.Description}";
         }
     }
 }
