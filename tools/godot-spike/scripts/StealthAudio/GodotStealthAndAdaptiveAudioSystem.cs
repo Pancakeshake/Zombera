@@ -40,6 +40,7 @@ public sealed class GodotStealthAndAdaptiveAudioSystem
     private int _prevProjectileCount;
 
     public PlayerStance CurrentStance { get; private set; } = PlayerStance.Standing;
+    public bool IsCrouched => CurrentStance == PlayerStance.Crouched;
     public NoiseRing CurrentNoise { get; private set; } = NoiseRing.ForStance(PlayerStance.Standing);
     public SurfaceType CurrentSurface { get; private set; } = SurfaceType.Grass;
     public FootstepProfile CurrentFootstep => StealthModel.Footstep(CurrentSurface);
@@ -74,7 +75,7 @@ public sealed class GodotStealthAndAdaptiveAudioSystem
         _activePips.Clear();
     }
 
-    // [C] toggles crouch/sneak <-> standing: 0.55x speed, 3x quieter ring, 0.6x zombie sight.
+    // [C] toggles crouch/sneak <-> standing: Lv 1..100 speed scaling (0.42x..1.00x), 3x quieter ring, 0.6x zombie sight.
     public void ToggleCrouch()
     {
         CurrentStance = CurrentStance == PlayerStance.Crouched ? PlayerStance.Standing : PlayerStance.Crouched;
@@ -86,6 +87,18 @@ public sealed class GodotStealthAndAdaptiveAudioSystem
         CurrentStance = stance;
         CurrentNoise = NoiseRing.ForStance(stance);
     }
+
+    public float GetStealthMoveSpeedMultiplier(int stealthSkillLevel)
+    {
+        if (CurrentStance != PlayerStance.Crouched) return 1.0f;
+        var t = Math.Clamp((stealthSkillLevel - 1f) / 99f, 0f, 1f);
+        return 0.42f + 0.58f * t;
+    }
+
+    public float GetStealthCrouchPelvisDropM() => IsCrouched ? 0.34f : 0f;
+
+    public string GetPreferredStealthClipHint(bool isMoving) =>
+        IsCrouched ? (isMoving ? "Crouch_Fwd" : "Crouch_Idle") : string.Empty;
 
     public void EmitNoisePulse(float radiusM, bool isGunshot = false)
     {
@@ -201,12 +214,22 @@ public sealed class GodotStealthAndAdaptiveAudioSystem
             && Mathf.IsEqualApprox(cr, 2.5f) && Mathf.IsEqualApprox(wk, 7.5f) && Mathf.IsEqualApprox(sp, 18f);
 
         SetStance(PlayerStance.Crouched);
+        var crouchLv1Speed = GetStealthMoveSpeedMultiplier(1);
+        var crouchLv50Speed = GetStealthMoveSpeedMultiplier(50);
+        var crouchLv100Speed = GetStealthMoveSpeedMultiplier(100);
+        var crouchApiOk = IsCrouched
+            && crouchLv1Speed < 0.50f && crouchLv1Speed >= 0.40f
+            && crouchLv50Speed > crouchLv1Speed && crouchLv50Speed < crouchLv100Speed
+            && crouchLv100Speed >= 0.99f
+            && GetStealthCrouchPelvisDropM() >= 0.33f
+            && GetPreferredStealthClipHint(isMoving: true) == "Crouch_Fwd"
+            && GetPreferredStealthClipHint(isMoving: false) == "Crouch_Idle";
         EmitNoisePulse(14f, isGunshot: true);
         _renderer.SyncNoiseRing(Vector3.Zero, 14f, showRing: true, gunshotPulse: true, echoPhase01: 0.4f, clockSec: 1f);
         bool ringShown = _host == null || (_renderer.IsRingVisible && _renderer.RingVisibleInstances >= 48 && _renderer.AllShadowless);
         _renderer.SyncNoiseRing(Vector3.Zero, 7.5f, showRing: false, gunshotPulse: false, echoPhase01: 0f, clockSec: 1f);
         bool ringHidden = _host == null || (!_renderer.IsRingVisible && _renderer.RingVisibleInstances == 0);
-        crouchNoiseOk &= ringShown && ringHidden;
+        crouchNoiseOk &= crouchApiOk && ringShown && ringHidden;
 
         // 2) Vision cone + hearing + '?'/'!' suspicion pip transitions & 1-draw MultiMesh emission
         var z = new ZombiePerception();
@@ -261,8 +284,12 @@ public sealed class GodotStealthAndAdaptiveAudioSystem
         bool pillHiddenQa = _host == null || !_hudPill.IsVisible;
         bool musicStatesOk = musicLadder && dbCrossfadeOk && pillShown && pillHiddenQa;
 
-        // Clean state reset after self-test
+        // Clean state reset after self-test + verify standing crouch reset
         SetStance(PlayerStance.Standing);
+        crouchNoiseOk &= !IsCrouched
+            && Mathf.IsEqualApprox(GetStealthMoveSpeedMultiplier(1), 1.0f)
+            && Mathf.IsEqualApprox(GetStealthCrouchPelvisDropM(), 0f)
+            && GetPreferredStealthClipHint(isMoving: true).Length == 0;
         _pulseRadiusM = 0f;
         _gunshotPulseSec = 0f;
         _music.ResetToCalm();

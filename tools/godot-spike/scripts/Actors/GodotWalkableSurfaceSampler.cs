@@ -10,7 +10,7 @@ using ZomberaOrchHub.WorldSim;
 
 namespace Zombera.GodotSpike
 {
-    public sealed class GodotWalkableSurfaceSampler
+    public sealed partial class GodotWalkableSurfaceSampler
     {
         private const float InvCellSize = 0.25f;
         private const float BaryEps = -1e-4f;
@@ -60,6 +60,9 @@ namespace Zombera.GodotSpike
         public void SyncFromRoot(Node3D worldRoot)
         {
             if (worldRoot == null) return;
+            SyncRenderedTerrain(worldRoot);
+            SyncWalkableAprons(worldRoot);
+            SyncBuildingLotPads(worldRoot);
             SyncRoadMesh(worldRoot);
             SyncPaintNodes(worldRoot);
             SyncVehicleObbs(worldRoot);
@@ -81,6 +84,8 @@ namespace Zombera.GodotSpike
                 bestY = py + 0.014f;
             if (TrySampleStripTopY(x, z, 0.46f, roadY - 0.15f, roadY + 3.60f, sidewalksOnly: true, out var sy) && sy + 0.020f > bestY)
                 bestY = sy + 0.020f;
+            if (TrySampleApronTopY(x, z, roadY - 0.15f, roadY + MaxExteriorStepUpM, out var ay) && ay + 0.015f > bestY)
+                bestY = ay + 0.015f;
             return bestY;
         }
 
@@ -177,17 +182,9 @@ namespace Zombera.GodotSpike
 
         private float SampleRoadOnlyY(WorldTerrainSampler terrain, float x, float z)
         {
-            var baseY = SampleModifiedHeight(terrain, x, z);
-            if (_tris.Count == 0) return baseY;
-            if (!_grid.TryGetValue(PackCell((int)MathF.Floor(x * InvCellSize), (int)MathF.Floor(z * InvCellSize)), out var cell)) return baseY;
-
-            var bestY = baseY;
-            for (var i = 0; i < cell.Count; i++)
-            {
-                var t = _tris[cell[i]];
-                if (TryEvalBarycentricY(in t, x, z, out var y) && y > bestY) bestY = y;
-            }
-            return bestY;
+            var hitRoad = TrySampleRoadTriangleY(x, z, out var roadTriY);
+            var baseY = SampleEffectiveTerrainY(terrain, x, z, allowLotPadFallback: !hitRoad);
+            return hitRoad && roadTriY > baseY ? roadTriY : baseY;
         }
 
         private bool TrySampleStripTopY(float x, float z, float pad, float minY, float maxY, bool sidewalksOnly, out float bestY)
