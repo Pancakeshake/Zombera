@@ -75,6 +75,9 @@ void fragment() {
 	float metal = 0.0;
 	vec3 emit = vec3(0.0);
 	vec3 nWorld = vec3(0.0, 1.0, 0.0);
+	// S1-PASS3: camera-distance close-up gate for razor-sharp foreground bitumen grain under the player.
+	float cdist = distance(CAMERA_POSITION_WORLD, v_wpos);
+	float close = smoothstep(38.0, 4.0, cdist);
 
 	// Weather painted road markings subtly with underlying coarse tarmac grit so paint sits naturally on asphalt.
 	if (isAsphalt < 0.999) {
@@ -110,6 +113,9 @@ void fragment() {
 		float lightFleck = smoothstep(0.78, 0.94, sparkle) * 0.16 * cK * (1.0 - dryK);
 		float darkPit = smoothstep(0.22, 0.06, fineGrit) * 0.14;
 		asph *= (1.0 + lightFleck - darkPit);
+		// Close-range crisp quartz sparkle + fine aggregate pit variation (dry-safe, no wet flecks).
+		asph *= 1.0 + close * smoothstep(0.85, 0.98, sparkle) * 0.18;
+		asph *= 1.0 - close * smoothstep(0.18, 0.04, fineGrit) * 0.12;
 		asph *= 0.92 + mix(0.16, 0.04, dryK) * mottle;
 		asph = mix(asph, asph * 0.76, repairPatch);
 		asph = mix(asph, asph * 0.87, oilWear * 0.55 * cK);
@@ -169,5 +175,12 @@ void fragment() {
 	ROUGHNESS = rough;
 	SPECULAR = spec;
 	METALLIC = metal;
+	// Close-range tangent-free micro-relief from the aggregate heightfield so foreground tarmac grain catches light.
+	float aggH = aggField * 0.6 + sparkle * 0.4;
+	vec3 dpx = dFdx(v_wpos);
+	vec3 dpy = dFdy(v_wpos);
+	float det = dot(dpx, cross(dpy, nWorld));
+	vec3 grad = abs(det) > 1e-6 ? (dFdx(aggH) * cross(dpy, nWorld) + dFdy(aggH) * cross(nWorld, dpx)) / det : vec3(0.0);
+	nWorld = normalize(nWorld - close * 0.8 * grad * isAsphalt);
 	NORMAL = normalize((VIEW_MATRIX * vec4(nWorld, 0.0)).xyz);
 }

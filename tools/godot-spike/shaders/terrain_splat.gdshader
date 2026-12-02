@@ -153,13 +153,23 @@ void fragment() {
 		float puddle = smoothstep(0.35, 0.55, wetness) * hollow * (1.0 - rock_mask);
 		col *= mix(1.0, 0.62, wet);
 		col = mix(col, col * 0.45 + vec3(0.02, 0.025, 0.03), puddle);
+		// S1-PASS3: razor-sharp close-range (<38 m) ground tactility under the player's boots — ultra-fine grass
+		// blade clusters, clover flush and pebble speckle, fading with distance so the overview stays natural.
+		float cdist = distance(CAMERA_POSITION_WORLD, v_world_pos);
+		float close = smoothstep(38.0, 4.0, cdist) * (1.0 - rock_mask) * (1.0 - sand_mask) * (1.0 - puddle);
+		float blades = noise2_tile(u * 1400.0, vec2(1400.0));
+		float clover = noise2_tile(u * 760.0 + 5.0, vec2(760.0));
+		float pebble = noise2_tile(u * 2200.0 + 2.0, vec2(2200.0));
+		col = mix(col, grass_lush * 1.10, close * smoothstep(0.60, 0.90, blades) * 0.30);
+		col = mix(col, grass_lush * 0.82, close * smoothstep(0.70, 0.95, clover) * 0.18);
+		col = mix(col, rock_color * 0.90, close * smoothstep(0.82, 0.97, pebble) * 0.22);
 		ALBEDO = col;
 		ROUGHNESS = mix(mix(0.96, 0.80, max(rock_mask, alpine * 0.65)), 0.18, max(wet * 0.8, puddle));
 		ROUGHNESS = mix(ROUGHNESS, 0.04, puddle);
 		SPECULAR = mix(0.25, 0.65, max(wet, puddle));
 		// Tactile tangent-free micro-relief: perturb the shading normal from the aggregate heightfield via screen-space
 		// derivatives (no tangent/UV needed) so grass tufts, gravel grain and cliff ledges catch raking sunlight.
-		float hgt = mid * 0.55 + micro * 0.30 + strata * 0.15;
+		float hgt = mid * 0.55 + micro * 0.30 + strata * 0.15 + close * (blades * 0.12 + pebble * 0.10);
 		vec3 dpx = dFdx(v_world_pos);
 		vec3 dpy = dFdy(v_world_pos);
 		float det = dot(dpx, cross(dpy, v_world_norm));
