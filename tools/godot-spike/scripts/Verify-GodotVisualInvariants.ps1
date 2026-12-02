@@ -21,36 +21,24 @@ $spike = if (-not [string]::IsNullOrWhiteSpace($Worktree)) {
     $cand = Join-Path $Worktree 'tools\godot-spike'
     if (Test-Path -LiteralPath $cand) { $cand } else { $Worktree }
 } else { Split-Path -Parent $PSScriptRoot }
-
-$checks = New-Object System.Collections.ArrayList
-$failures = New-Object System.Collections.ArrayList
+$checks = New-Object System.Collections.ArrayList; $failures = New-Object System.Collections.ArrayList
 
 # 1. Static Shader Float32 Check: v_wpos / v_world_pos into fbm/noise/hash without mod()/fract()
-$shaderDir = Join-Path $spike 'shaders'
-$shaderViolations = New-Object System.Collections.ArrayList
-$shaderCount = 0
+$shaderDir = Join-Path $spike 'shaders'; $shaderViolations = New-Object System.Collections.ArrayList; $shaderCount = 0
 if (Test-Path -LiteralPath $shaderDir) {
     foreach ($f in @(Get-ChildItem -LiteralPath $shaderDir -Filter '*.gdshader' -File | Sort-Object Name)) {
-        $shaderCount++
-        $lines = [System.IO.File]::ReadAllLines($f.FullName)
+        $shaderCount++; $lines = [System.IO.File]::ReadAllLines($f.FullName)
         for ($i = 0; $i -lt $lines.Length; $i++) {
-            $ln = $lines[$i]
-            if ($ln -match '^\s*//') { continue }
+            $ln = $lines[$i]; if ($ln -match '^\s*//') { continue }
             $code = ($ln -replace '//.*$', '')
-            if ($code -match '\b(fbm|noise\d*|hash\d*)\s*\([^;]*\b(v_wpos|v_world_pos)\b') {
-                if ($code -notmatch '\b(mod|fract)\s*\([^;]*\b(v_wpos|v_world_pos)\b') {
-                    $msg = "$($f.Name):$($i + 1): unwrapped world coord into noise/fbm/hash ($($code.Trim()))"
-                    [void]$shaderViolations.Add($msg)
-                    [void]$failures.Add("[SHADER_FLOAT32] $msg")
-                }
+            if (($code -match '\b(fbm|noise\d*|hash\d*)\s*\([^;]*\b(v_wpos|v_world_pos)\b') -and ($code -notmatch '\b(mod|fract)\s*\([^;]*\b(v_wpos|v_world_pos)\b')) {
+                $msg = "$($f.Name):$($i + 1): unwrapped world coord into noise/fbm/hash ($($code.Trim()))"
+                [void]$shaderViolations.Add($msg); [void]$failures.Add("[SHADER_FLOAT32] $msg")
             }
         }
     }
 }
-[void]$checks.Add([ordered]@{
-    name = 'shader_float32_wrap'; ok = ($shaderViolations.Count -eq 0)
-    filesScanned = $shaderCount; violations = @($shaderViolations.ToArray())
-})
+[void]$checks.Add([ordered]@{ name = 'shader_float32_wrap'; ok = ($shaderViolations.Count -eq 0); filesScanned = $shaderCount; violations = @($shaderViolations.ToArray()) })
 
 # 1b. Static Shader Processor Return Check (EXP-059a): return; inside vertex/fragment/light/sky/start/process is illegal in Godot 4
 $procReturnViolations = New-Object System.Collections.ArrayList
@@ -59,93 +47,57 @@ if (Test-Path -LiteralPath $shaderDir) {
         $lines = [System.IO.File]::ReadAllLines($f.FullName)
         $inBlockComment = $false; $inProc = $false; $awaitOpen = $false; $procName = ''; $depth = 0
         for ($i = 0; $i -lt $lines.Length; $i++) {
-            $ln = $lines[$i]
-            # Strip /* ... */ block comments (single or multi-line) and // line comments
-            $clean = ''
-            $pos = 0
+            $ln = $lines[$i]; $clean = ''; $pos = 0
             while ($pos -lt $ln.Length) {
                 if ($inBlockComment) {
-                    $endIdx = $ln.IndexOf('*/', $pos)
-                    if ($endIdx -lt 0) { $pos = $ln.Length; break }
+                    $endIdx = $ln.IndexOf('*/', $pos); if ($endIdx -lt 0) { $pos = $ln.Length; break }
                     $inBlockComment = $false; $pos = $endIdx + 2
                 } else {
-                    $blkIdx = $ln.IndexOf('/*', $pos)
-                    $slIdx  = $ln.IndexOf('//', $pos)
-                    if ($slIdx -ge 0 -and ($blkIdx -lt 0 -or $slIdx -lt $blkIdx)) {
-                        $clean += $ln.Substring($pos, $slIdx - $pos); break
-                    } elseif ($blkIdx -ge 0) {
-                        $clean += $ln.Substring($pos, $blkIdx - $pos); $inBlockComment = $true; $pos = $blkIdx + 2
-                    } else {
-                        $clean += $ln.Substring($pos); break
-                    }
+                    $blkIdx = $ln.IndexOf('/*', $pos); $slIdx = $ln.IndexOf('//', $pos)
+                    if ($slIdx -ge 0 -and ($blkIdx -lt 0 -or $slIdx -lt $blkIdx)) { $clean += $ln.Substring($pos, $slIdx - $pos); break }
+                    elseif ($blkIdx -ge 0) { $clean += $ln.Substring($pos, $blkIdx - $pos); $inBlockComment = $true; $pos = $blkIdx + 2 }
+                    else { $clean += $ln.Substring($pos); break }
                 }
             }
             if ([string]::IsNullOrWhiteSpace($clean)) { continue }
             $scan = $clean
             if (-not $inProc -and -not $awaitOpen) {
                 $pm = [regex]::Match($clean, '\bvoid\s+(vertex|fragment|light|sky|start|process)\s*\(\s*\)')
-                if ($pm.Success) {
-                    $procName = $pm.Groups[1].Value; $awaitOpen = $true; $depth = 0
-                    $scan = $clean.Substring($pm.Index + $pm.Length)
-                } else { continue }
+                if ($pm.Success) { $procName = $pm.Groups[1].Value; $awaitOpen = $true; $depth = 0; $scan = $clean.Substring($pm.Index + $pm.Length) } else { continue }
             }
-            $wasInProc = $inProc
-            $bodyText = ''
+            $wasInProc = $inProc; $bodyText = ''
             for ($ci = 0; $ci -lt $scan.Length; $ci++) {
                 $ch = $scan[$ci]
-                if ($ch -eq '{') {
-                    if ($awaitOpen) { $awaitOpen = $false; $inProc = $true }
-                    $depth++
-                } elseif ($ch -eq '}') {
-                    if ($inProc) {
-                        $depth--
-                        if ($depth -le 0) { $inProc = $false; $depth = 0 }
-                    }
-                } elseif ($inProc) {
-                    $bodyText += $ch
-                }
+                if ($ch -eq '{') { if ($awaitOpen) { $awaitOpen = $false; $inProc = $true }; $depth++ }
+                elseif ($ch -eq '}') { if ($inProc) { $depth--; if ($depth -le 0) { $inProc = $false; $depth = 0 } } }
+                elseif ($inProc) { $bodyText += $ch }
             }
             if (($wasInProc -or $inProc -or $bodyText.Length -gt 0) -and ($bodyText -match '\breturn(?:\s+[^;]*)?\s*;')) {
                 $msg = "$($f.Name):$($i + 1): illegal return inside void ${procName}() processor ($($clean.Trim()))"
-                [void]$procReturnViolations.Add($msg)
-                [void]$failures.Add("[SHADER_NO_RETURN_IN_PROCESSOR] $msg")
+                [void]$procReturnViolations.Add($msg); [void]$failures.Add("[SHADER_NO_RETURN_IN_PROCESSOR] $msg")
             }
         }
     }
 }
-[void]$checks.Add([ordered]@{
-    name = 'shader_no_return_in_processor'; ok = ($procReturnViolations.Count -eq 0)
-    filesScanned = $shaderCount; violations = @($procReturnViolations.ToArray())
-})
+[void]$checks.Add([ordered]@{ name = 'shader_no_return_in_processor'; ok = ($procReturnViolations.Count -eq 0); filesScanned = $shaderCount; violations = @($procReturnViolations.ToArray()) })
 
 # 2. Static MultiMesh sRGB Check: SetInstanceColor() must use .SrgbToLinear() (unless // linear or constant white/black)
-$scriptsDir = Join-Path $spike 'scripts'
-$srgbViolations = New-Object System.Collections.ArrayList
-$csCount = 0; $setColorCalls = 0
+$scriptsDir = Join-Path $spike 'scripts'; $srgbViolations = New-Object System.Collections.ArrayList; $csCount = 0; $setColorCalls = 0
 if (Test-Path -LiteralPath $scriptsDir) {
     foreach ($f in @(Get-ChildItem -LiteralPath $scriptsDir -Recurse -Filter '*.cs' -File | Sort-Object FullName)) {
-        $csCount++
-        $lines = [System.IO.File]::ReadAllLines($f.FullName)
+        $csCount++; $lines = [System.IO.File]::ReadAllLines($f.FullName)
         for ($i = 0; $i -lt $lines.Length; $i++) {
-            $ln = $lines[$i]
-            if ($ln -notmatch 'SetInstanceColor\s*\(' -or $ln -match '^\s*//') { continue }
-            $setColorCalls++
-            $prev = if ($i -gt 0) { $lines[$i - 1] } else { '' }
-            $isLinearOk = ($ln -match '\.SrgbToLinear\s*\(') -or ($ln -match '//.*\blinear\b') -or ($prev -match '//.*\blinear\b') `
-                -or ($ln -match 'SetInstanceColor\s*\([^,]+,\s*(Colors\.(White|Black)|linear[A-Za-z0-9_]*)\s*\)')
+            $ln = $lines[$i]; if ($ln -notmatch 'SetInstanceColor\s*\(' -or $ln -match '^\s*//') { continue }
+            $setColorCalls++; $prev = if ($i -gt 0) { $lines[$i - 1] } else { '' }
+            $isLinearOk = ($ln -match '\.SrgbToLinear\s*\(') -or ($ln -match '//.*\blinear\b') -or ($prev -match '//.*\blinear\b') -or ($ln -match 'SetInstanceColor\s*\([^,]+,\s*(Colors\.(White|Black)|linear[A-Za-z0-9_]*)\s*\)')
             if (-not $isLinearOk) {
-                $rel = $f.FullName.Substring($spike.Length).TrimStart('\')
-                $msg = "${rel}:$($i + 1): SetInstanceColor without .SrgbToLinear()"
-                [void]$srgbViolations.Add($msg)
-                [void]$failures.Add("[MULTIMESH_SRGB] $msg")
+                $rel = $f.FullName.Substring($spike.Length).TrimStart('\'); $msg = "${rel}:$($i + 1): SetInstanceColor without .SrgbToLinear()"
+                [void]$srgbViolations.Add($msg); [void]$failures.Add("[MULTIMESH_SRGB] $msg")
             }
         }
     }
 }
-[void]$checks.Add([ordered]@{
-    name = 'multimesh_srgb_linear'; ok = ($srgbViolations.Count -eq 0)
-    filesScanned = $csCount; callsChecked = $setColorCalls; violations = @($srgbViolations.ToArray())
-})
+[void]$checks.Add([ordered]@{ name = 'multimesh_srgb_linear'; ok = ($srgbViolations.Count -eq 0); filesScanned = $csCount; callsChecked = $setColorCalls; violations = @($srgbViolations.ToArray()) })
 
 # 3. Static Night OmniLight Cap Check (GodotForwardPlusDirector.Lights.cs <= MaxNightOmniLights)
 $lightsFile = Join-Path $spike 'scripts\Rendering\GodotForwardPlusDirector.Lights.cs'
@@ -435,6 +387,58 @@ if (Test-Path -LiteralPath $roadAsphPath -PathType Leaf) {
 } else {
     [void]$checks.Add([ordered]@{ name = 'road_overcast_wetness_guard'; ok = $true; present = $false; note = 'road_asphalt.gdshader not on this branch' })
 }
+
+# 3h. Guards #54 & #55: Spatial GDShader no-dFdx-on-hash/floor/fract (TV-static ban) + ALU heavy-math tap cap (<= 28)
+$dfdxBad = New-Object System.Collections.ArrayList; $aluBad = New-Object System.Collections.ArrayList
+$spatialFiles = 0; $aluCap = 28; $aluMaxSeen = 0; $aluMaxFile = ''
+if (Test-Path -LiteralPath $shaderDir) {
+    foreach ($sf in @(Get-ChildItem -LiteralPath $shaderDir -Filter '*.gdshader' -File | Sort-Object Name)) {
+        $rawS = [System.IO.File]::ReadAllText($sf.FullName)
+        $cleanS = [regex]::Replace([regex]::Replace($rawS, '/\*[\s\S]*?\*/', ''), '//[^\r\n]*', '')
+        if ($cleanS -notmatch '\bshader_type\s+spatial\b') { continue }
+        $spatialFiles++
+        # Guard #54: ban dFdx/dFdy directly wrapping hash/floor/fract or a variable assigned from hash on same/preceding line
+        $sLines = $cleanS -split "`r?`n"
+        $recentHashVars = @()
+        for ($li = 0; $li -lt $sLines.Length; $li++) {
+            $sl = $sLines[$li]
+            $curHashVars = New-Object System.Collections.Generic.List[string]
+            foreach ($hm in [regex]::Matches($sl, '(?:float|vec[234]\s+)?(\b[A-Za-z_]\w*)\s*=\s*[^;]*\bhash\w*\s*\(')) { $curHashVars.Add($hm.Groups[1].Value) }
+            $checkVars = @($recentHashVars + $curHashVars.ToArray())
+            foreach ($dm in [regex]::Matches($sl, '\bdFd[xy]\s*\(')) {
+                $p = $dm.Index + $dm.Length; $d = 1; $a0 = $p; $a1 = $p
+                while ($p -lt $sl.Length -and $d -gt 0) {
+                    if ($sl[$p] -eq '(') { $d++ } elseif ($sl[$p] -eq ')') { $d--; if ($d -eq 0) { $a1 = $p; break } }
+                    $p++
+                }
+                $dArg = $sl.Substring($a0, $a1 - $a0).Trim()
+                $isBadDfd = ($dArg -match '\b(hash\w*|floor|fract)\s*\(')
+                if (-not $isBadDfd) {
+                    foreach ($hv in $checkVars) { if (-not [string]::IsNullOrEmpty($hv) -and $dArg -match ("\b" + [regex]::Escape($hv) + "\b")) { $isBadDfd = $true; break } }
+                }
+                if ($isBadDfd) {
+                    $dMsg = "$($sf.Name):$($li + 1): dFdx/dFdy wraps discontinuous hash/floor/fract ($dArg)"
+                    [void]$dfdxBad.Add($dMsg); [void]$failures.Add("[SHADER_NO_DFDX_ON_HASH] $dMsg")
+                }
+            }
+            if (-not [string]::IsNullOrWhiteSpace($sl)) { $recentHashVars = $curHashVars.ToArray() }
+        }
+        # Guard #55: ALU heavy-math tap budget (fbm*/noise2*/hash31/pow <= 28 per spatial shader, excluding declarations)
+        $taps = 0
+        foreach ($tm in [regex]::Matches($cleanS, '\b(fbm\w*|noise2\w*|hash31|pow)\s*\(')) {
+            $preT = $cleanS.Substring([Math]::Max(0, $tm.Index - 16), [Math]::Min(16, $tm.Index))
+            if ($preT -match '(?:float|int|vec2|vec3|vec4)\s+$') { continue }
+            $taps++
+        }
+        if ($taps -gt $aluMaxSeen) { $aluMaxSeen = $taps; $aluMaxFile = $sf.Name }
+        if ($taps -gt $aluCap) {
+            $aMsg = "$($sf.Name): $taps heavy-math calls (fbm*/noise2*/hash31/pow) exceeds budget $aluCap"
+            [void]$aluBad.Add($aMsg); [void]$failures.Add("[SHADER_ALU_BUDGET] $aMsg")
+        }
+    }
+}
+[void]$checks.Add([ordered]@{ name = 'shader_no_dfdx_on_hash_guard'; ok = ($dfdxBad.Count -eq 0); filesScanned = $spatialFiles; violations = @($dfdxBad.ToArray()) })
+[void]$checks.Add([ordered]@{ name = 'shader_alu_budget_guard'; ok = ($aluBad.Count -eq 0); filesScanned = $spatialFiles; limit = $aluCap; maxSeen = $aluMaxSeen; maxFile = $aluMaxFile; violations = @($aluBad.ToArray()) })
 
 # 3d. Guard #43: BuildingKitAssigner.cs zkit1 cache injection line headroom (<=455L unpatched, <=500L patched)
 $bkaInv = Join-Path $scriptsDir 'World\BuildingKitAssigner.cs'

@@ -1,12 +1,12 @@
 ﻿<#
 .SYNOPSIS
-  Autonomous Pre-Playtest 18-Strip Video QA Sweep (VQ-4).
-  Uses non-blocking ffmpeg -f gdigrab by default (zero VRAM readback stall) with 1 Hz /state +
-  /playtest/world-visuals telemetry polling and automatic graceful fallback to /screenshot if
-  gdigrab yields 0 frames (or when -UseScreenshotBridge is explicitly set).
-  Produces per-probe clip.mp4 + 1920x1080 3x3 timestamped contact_sheet.png + sweep-summary.json.
-  Supports -SelfTest (100% ZERO-GPU) verifying all 18 probes, local ffmpeg, MP4 + contact sheet,
-  and 6/6 telemetry anomaly detection. Strictly PowerShell 5.1 compatible (< 450L).
+  Autonomous Pre-Playtest 18-Strip Video QA Sweep (AF-2).
+  Primary capture mode: Godot's in-process GodotVideoClipRecorder via POST /qa/record_clip +
+  GET /qa/record_status (zero Session-0 gdigrab error 5, zero /screenshot VRAM readback stall),
+  anchored on live GET /qa/landmarks sightlines with 1 Hz /state + /playtest/world-visuals
+  telemetry polling and automatic graceful fallback to /screenshot if /qa/record_clip is 404.
+  Outputs clip.mp4, 1920x1080 3x3 timestamped contact_sheet.png, sweep-summary.json, and
+  defects-template.json. Supports -SelfTest (100% ZERO-GPU). PowerShell 5.1 clean (< 450L).
 #>
 [CmdletBinding()]
 param(
@@ -16,7 +16,6 @@ param(
     [string[]]$Probes = @(),
     [int]$ClipSeconds = 3,
     [int]$CaptureFps = 8,
-    [switch]$UseGdiGrab,
     [switch]$UseScreenshotBridge,
     [switch]$SelfTest,
     [switch]$KeepFrames,
@@ -62,8 +61,21 @@ function Invoke-VideoQaSelfTest {
     $ff = Find-ZomberaFfmpeg
     if (-not $ff.Found) { throw "SelfTest FAILED: ffmpeg.exe not found on PATH, CapCut, or C:\ffmpeg\bin" }
 
-    $catalog = Get-VideoQaProbeCatalog
+    $mockLandmarks = [PSCustomObject]@{
+        ok = $true
+        house78    = [PSCustomObject]@{ x = 10088.76; z = 667.99; camX = 10099.2; camZ = 676.1; yaw = 32.0; building = 78 }
+        fencedYard = [PSCustomObject]@{ x = 10115.0; z = 639.0; yaw = 50.0 }
+        boulevard  = [PSCustomObject]@{ x = 10140.0; z = 620.0; yaw = 12.0 }
+        commercial = [PSCustomObject]@{ x = 10180.0; z = 610.0; building = 14 }
+        shoreline  = [PSCustomObject]@{ x = 10040.0; z = 710.0; yaw = 225.0 }
+    }
+    $catalog = Get-VideoQaProbeCatalog -Landmarks $mockLandmarks
     if ($catalog.Count -ne 18) { throw "SelfTest FAILED: expected 18 registered video probes, got $($catalog.Count)" }
+    if ($catalog['house_exterior_windows_night'].Cam.x -ne 10099.2) { throw "SelfTest FAILED: house78.camX landmark not applied" }
+    if ($catalog['house_enter_cutaway_interiors'].Anchor.building -ne 78 -or $catalog['house_enter_cutaway_interiors'].Commercial.building -ne 14) {
+        throw "SelfTest FAILED: house78/commercial cutaway building indices not applied"
+    }
+
     $suiteCounts = [ordered]@{}
     foreach ($sn in @('all', 'core', 'character', 'combat', 'world', 'sandbox')) {
         $suiteCounts[$sn] = (Resolve-VideoQaSuiteProbes -Suite $sn -Catalog $catalog).Count
@@ -72,9 +84,7 @@ function Invoke-VideoQaSelfTest {
 
     $tag = [Guid]::NewGuid().ToString('N').Substring(0, 8)
     $tmpRoot = Join-Path ([System.IO.Path]::GetTempPath()) "zombera-video-qa-selftest-$tag"
-    $frameDir = Join-Path $tmpRoot 'frames'
-    $outDir = Join-Path $tmpRoot 'out'
-    $vidOutDir = Join-Path $tmpRoot 'from_clip'
+    $frameDir = Join-Path $tmpRoot 'frames'; $outDir = Join-Path $tmpRoot 'out'; $vidOutDir = Join-Path $tmpRoot 'from_clip'
     New-Item -ItemType Directory -Force -Path $vidOutDir | Out-Null
 
     try {
@@ -85,9 +95,7 @@ function Invoke-VideoQaSelfTest {
             [PSCustomObject]@{ Fps = 58.2; FrameMs = 17.2; Zombies = 0; Day = 1; OutbreakPhase = 'STAGE I - INCIPIENT'; ExpectPeaceful = $true; PlayerX = 10096.40; PlayerY = 19.9; PlayerZ = 670.90; TerrainY = 20.0; IsCutawayTransition = $true }
         )
         $cleanEval = Test-VideoQaTelemetryAnomalies -ProbeId 'selftest_clean' -Samples $cleanSamples -ExpectDay1Peaceful -ExpectMovement -ExpectCutaway
-        if (-not $cleanEval.Passed -or $cleanEval.AnomalyCount -ne 0) {
-            throw "SelfTest FAILED: clean telemetry raised unexpected anomalies: $($cleanEval.AnomalyCodes -join ',')"
-        }
+        if (-not $cleanEval.Passed -or $cleanEval.AnomalyCount -ne 0) { throw "SelfTest FAILED: clean telemetry raised anomalies" }
 
         $faultSamples = @(
             [PSCustomObject]@{ Fps = 26.0; FrameMs = 52.4; Zombies = 3; Day = 1; OutbreakPhase = 'STAGE I - INCIPIENT'; ExpectPeaceful = $true; PlayerX = 10088.76; PlayerY = 19.40; PlayerZ = 667.99; TerrainY = 20.0; IsCutawayTransition = $true },
@@ -101,37 +109,21 @@ function Invoke-VideoQaSelfTest {
         $media = New-VideoClipAndContactSheet -FrameDir $frameDir -OutDir $outDir -FfmpegPath $ff.Path `
             -PreferredEncoder $ff.PreferredEncoder -Fps 8 -ProbeLabel '00-selftest-synthetic' `
             -FrameTelemetry $cleanSamples -AnomalyCodes @() -ClipWidth 1280 -ContactWidth 1920
-        if (-not $media.Ok -or $media.ClipBytes -le 0 -or $media.ContactSheetBytes -le 0 -or $media.ContactWidth -ne 1920) {
-            throw "SelfTest FAILED: invalid media output ($($media | ConvertTo-Json -Compress))"
-        }
+        if (-not $media.Ok -or $media.ClipBytes -le 0 -or $media.ContactSheetBytes -le 0 -or $media.ContactWidth -ne 1920) { throw "SelfTest FAILED: invalid media output" }
 
         $fromVid = New-ContactSheetFromVideoClip -ClipPath $media.ClipPath -OutDir $vidOutDir -FfmpegPath $ff.Path `
-            -Fps 8 -ProbeLabel '00-selftest-gdigrab-extract' -FrameTelemetry $cleanSamples -AnomalyCodes @() -ContactWidth 1920
-        if (-not $fromVid.Ok -or $fromVid.ContactSheetBytes -le 0 -or $fromVid.ContactWidth -ne 1920) {
-            throw "SelfTest FAILED: video-to-contact-sheet extraction failed"
-        }
+            -Fps 8 -ProbeLabel '00-selftest-inprocess-extract' -FrameTelemetry $cleanSamples -AnomalyCodes @() -ContactWidth 1920
+        if (-not $fromVid.Ok -or $fromVid.ContactSheetBytes -le 0 -or $fromVid.ContactWidth -ne 1920) { throw "SelfTest FAILED: clip extract failed" }
 
         return [ordered]@{
-            ok                    = $true
-            mode                  = 'self_test_zero_gpu'
-            registeredProbeCount  = $catalog.Count
-            registeredProbes      = @($catalog.Values | ForEach-Object { $_.Folder })
-            suiteCounts           = $suiteCounts
-            defaultCaptureMode    = 'gdigrab_nonblocking_1hz_state'
-            ffmpegPath            = $ff.Path
-            ffmpegSource          = $ff.Source
-            encoderUsed           = $media.EncoderUsed
-            clipBytes             = $media.ClipBytes
-            contactSheetBytes     = $media.ContactSheetBytes
-            contactDimensions     = "$($media.ContactWidth)x$($media.ContactHeight)"
-            videoExtractBytes     = $fromVid.ContactSheetBytes
-            anomalyDetector       = [ordered]@{
-                cleanPassed    = $cleanEval.Passed
-                faultsDetected = $faultEval.AnomalyCount
-                expectedFaults = $expectedCodes.Count
-                codes          = $faultEval.AnomalyCodes
-            }
-            cleanedUp             = (-not $KeepArtifacts)
+            ok = $true; mode = 'self_test_zero_gpu'; primaryCaptureMode = 'inprocess_recorder'
+            registeredProbeCount = $catalog.Count; registeredProbes = @($catalog.Values | ForEach-Object { $_.Folder })
+            suiteCounts = $suiteCounts; landmarksVerified = $true
+            ffmpegPath = $ff.Path; ffmpegSource = $ff.Source; encoderUsed = $media.EncoderUsed
+            clipBytes = $media.ClipBytes; contactSheetBytes = $media.ContactSheetBytes
+            contactDimensions = "$($media.ContactWidth)x$($media.ContactHeight)"; videoExtractBytes = $fromVid.ContactSheetBytes
+            anomalyDetector = [ordered]@{ cleanPassed = $cleanEval.Passed; faultsDetected = $faultEval.AnomalyCount; expectedFaults = $expectedCodes.Count; codes = $faultEval.AnomalyCodes }
+            cleanedUp = (-not $KeepArtifacts)
         }
     } finally {
         if (-not $KeepArtifacts -and (Test-Path -LiteralPath $tmpRoot)) {
@@ -142,44 +134,32 @@ function Invoke-VideoQaSelfTest {
 
 function Get-BridgeTelemetrySample {
     [CmdletBinding()]
-    param(
-        [int]$Port,
-        [switch]$IsCutawayTransition,
-        [bool]$ExpectPeaceful = $true
-    )
+    param([int]$Port, [switch]$IsCutawayTransition, [bool]$ExpectPeaceful = $true)
 
     $st = Invoke-GodotBridgeJson -Port $Port -Route '/state' -Method Get -TimeoutSec 3 -Retries 1
     $wv = Invoke-GodotBridgeJson -Port $Port -Route '/playtest/world-visuals' -Method Get -TimeoutSec 3 -Retries 1
-
     $px = $null; $py = $null; $pz = $null; $ty = $null
     if ($null -ne $wv) {
-        if ([bool]$wv.driveActive) {
-            $px = [double]$wv.drivePosX; $pz = [double]$wv.drivePosZ
-        } elseif ($null -ne $wv.playerX -and ([math]::Abs([double]$wv.playerX) -gt 0.01 -or [math]::Abs([double]$wv.playerZ) -gt 0.01)) {
-            $px = [double]$wv.playerX; $pz = [double]$wv.playerZ
-        } elseif ($null -ne $wv.rtsTargetX -and ([math]::Abs([double]$wv.rtsTargetX) -gt 0.01 -or [math]::Abs([double]$wv.rtsTargetZ) -gt 0.01)) {
-            $px = [double]$wv.rtsTargetX; $pz = [double]$wv.rtsTargetZ
-        }
+        if ([bool]$wv.driveActive) { $px = [double]$wv.drivePosX; $pz = [double]$wv.drivePosZ }
+        elseif ($null -ne $wv.playerX -and ([math]::Abs([double]$wv.playerX) -gt 0.01 -or [math]::Abs([double]$wv.playerZ) -gt 0.01)) { $px = [double]$wv.playerX; $pz = [double]$wv.playerZ }
+        elseif ($null -ne $wv.rtsTargetX -and ([math]::Abs([double]$wv.rtsTargetX) -gt 0.01 -or [math]::Abs([double]$wv.rtsTargetZ) -gt 0.01)) { $px = [double]$wv.rtsTargetX; $pz = [double]$wv.rtsTargetZ }
         if ($null -ne $wv.playerY) { $py = [double]$wv.playerY }
         if ($null -ne $wv.terrainY) { $ty = [double]$wv.terrainY }
     }
-
     return [PSCustomObject]@{
-        Utc                 = (Get-Date).ToUniversalTime().ToString('o')
-        Fps                 = if ($null -ne $st) { [double]$st.fps } else { 0.0 }
-        FrameMs             = if ($null -ne $st) { [double]$st.frameMs } else { 0.0 }
-        DrawCalls           = if ($null -ne $st) { [int]$st.drawCalls } else { 0 }
-        Zombies             = if ($null -ne $st) { [int]$st.zombies } else { 0 }
-        Cars                = if ($null -ne $st) { [int]$st.cars } else { 0 }
-        Peds                = if ($null -ne $st) { [int]$st.peds } else { 0 }
-        Day                 = if ($null -ne $st) { [int]$st.day } else { 0 }
-        OutbreakPhase       = if ($null -ne $st) { [string]$st.outbreakPhase } else { '' }
-        PlayerX             = $px; PlayerY = $py; PlayerZ = $pz; TerrainY = $ty
-        EquippedWeaponKey   = if ($null -ne $wv -and $null -ne $wv.equippedWeaponKey) { [string]$wv.equippedWeaponKey } else { '' }
-        DriveActive         = if ($null -ne $wv) { [bool]$wv.driveActive } else { $false }
-        DriveHeadlightsOn   = if ($null -ne $wv) { [bool]$wv.driveHeadlightsOn } else { $false }
-        ExpectPeaceful      = $ExpectPeaceful
-        IsCutawayTransition = [bool]$IsCutawayTransition
+        Utc = (Get-Date).ToUniversalTime().ToString('o')
+        Fps = if ($null -ne $st) { [double]$st.fps } else { 0.0 }
+        FrameMs = if ($null -ne $st) { [double]$st.frameMs } else { 0.0 }
+        DrawCalls = if ($null -ne $st) { [int]$st.drawCalls } else { 0 }
+        Zombies = if ($null -ne $st) { [int]$st.zombies } else { 0 }
+        Cars = if ($null -ne $st) { [int]$st.cars } else { 0 }
+        Peds = if ($null -ne $st) { [int]$st.peds } else { 0 }
+        Day = if ($null -ne $st) { [int]$st.day } else { 0 }
+        OutbreakPhase = if ($null -ne $st) { [string]$st.outbreakPhase } else { '' }
+        PlayerX = $px; PlayerY = $py; PlayerZ = $pz; TerrainY = $ty
+        EquippedWeaponKey = if ($null -ne $wv -and $null -ne $wv.equippedWeaponKey) { [string]$wv.equippedWeaponKey } else { '' }
+        DriveActive = if ($null -ne $wv) { [bool]$wv.driveActive } else { $false }
+        ExpectPeaceful = $ExpectPeaceful; IsCutawayTransition = [bool]$IsCutawayTransition
     }
 }
 
@@ -187,18 +167,16 @@ function Invoke-LiveProbeCaptureFallback {
     [CmdletBinding()]
     param(
         [int]$Port, [string]$ProbeId, [hashtable]$Spec, [string]$ProbeDir, [string]$FfmpegPath,
-        [string]$PreferredEncoder, [int]$CaptureFps, [double]$LiveX, [double]$LiveZ, [object[]]$ExistingSamples
+        [string]$PreferredEncoder, [int]$CaptureFps, [double]$LiveX, [double]$LiveZ
     )
-
     $frameDir = Join-Path $ProbeDir '_frames'
     New-Item -ItemType Directory -Force -Path $frameDir | Out-Null
     $samples = New-Object System.Collections.Generic.List[object]
-    foreach ($es in $ExistingSamples) { $samples.Add($es) }
     $totalFrames = 9
     for ($f = 0; $f -lt $totalFrames; $f++) {
         if ($Spec.Index -le 9) { Invoke-VideoQaProbeStepCore -Port $Port -ProbeId $ProbeId -Spec $Spec -StepIndex $f -TotalSteps $totalFrames -LiveX $LiveX -LiveZ $LiveZ }
         else { Invoke-VideoQaProbeStepExt -Port $Port -ProbeId $ProbeId -Spec $Spec -StepIndex $f -TotalSteps $totalFrames -LiveX $LiveX -LiveZ $LiveZ }
-        $isCut = ($ProbeId -eq 'house_enter_cutaway_interiors' -and $f -eq 1)
+        $isCut = ($ProbeId -eq 'house_enter_cutaway_interiors' -and ($f -eq 0 -or $f -eq 2))
         $isPeace = [bool]$Spec.Day1 -or ($ProbeId -eq 'outbreak_stage1_vs_stage3_horde' -and $f -eq 0)
         if ($f -eq 0 -or $f -eq 4 -or $f -eq 8 -or $isCut) {
             $s = Get-BridgeTelemetrySample -Port $Port -IsCutawayTransition:$isCut -ExpectPeaceful:$isPeace
@@ -224,24 +202,22 @@ function Invoke-LiveVideoQaSweep {
 
     $ff = Find-ZomberaFfmpeg
     if (-not $ff.Found) { throw "ffmpeg.exe not found on PATH, CapCut, or C:\ffmpeg\bin" }
-
     $health = Invoke-GodotBridgeJson -Port $Port -Route '/health' -Method Get -TimeoutSec 4 -Retries 3 -ThrowOnError
     if ($null -eq $health -or -not $health.ok) { throw "Godot bridge on 127.0.0.1:$Port did not return ok=true" }
 
     $plan = Invoke-GodotBridgeJson -Port $Port -Route '/qa/plan' -Method Get -TimeoutSec 6 -Retries 2
+    $landmarks = Invoke-GodotBridgeJson -Port $Port -Route '/qa/landmarks' -Method Get -TimeoutSec 4 -Retries 1
+    $landmarksUsed = ($null -ne $landmarks -and [bool]$landmarks.ok)
     $initSample = Get-BridgeTelemetrySample -Port $Port
-    $catalog = Get-VideoQaProbeCatalog -Plan $plan -LiveAnchor $initSample
+    $catalog = Get-VideoQaProbeCatalog -Plan $plan -LiveAnchor $initSample -Landmarks $landmarks
     $selectedIds = Resolve-VideoQaSuiteProbes -Suite $Suite -ExplicitProbes $Probes -Catalog $catalog
     if ($selectedIds.Count -eq 0) { throw "No valid probes matched Suite='$Suite' Probes='$($Probes -join ',')'" }
 
-    $useGdi = (-not $UseScreenshotBridge) -or $UseGdiGrab
-    $grabInput = if ($useGdi) { Resolve-GodotGdiGrabInput -GodotPid ([int]$health.pid) } else { '' }
     $stamp = (Get-Date).ToString('yyyyMMdd-HHmmss')
     $runDir = Join-Path $OutRoot "sweep-$stamp"
     New-Item -ItemType Directory -Force -Path $runDir | Out-Null
-
     $probeReports = New-Object System.Collections.Generic.List[object]
-    $stepCount = [math]::Max(3, $ClipSeconds + 1)
+    $stepCount = [math]::Max(4, $ClipSeconds + 1)
 
     foreach ($pidKey in $selectedIds) {
         $spec = $catalog[$pidKey]
@@ -258,43 +234,48 @@ function Invoke-LiveVideoQaSweep {
         }
         [void](Invoke-GodotBridgeJson -Port $Port -Route '/atmosphere' -Method Post -Body $spec.Atm -Retries 1)
         [void](Invoke-GodotBridgeJson -Port $Port -Route '/camera' -Method Post -Body $camBody -Retries 1)
-        Start-Sleep -Milliseconds 160
+        Start-Sleep -Milliseconds 150
 
         $resultObj = $null
-        if ($useGdi) {
-            $clipPath = Join-Path $probeDir 'clip.mp4'
-            $gdiProc = Start-GodotGdiGrabClip -FfmpegPath $ff.Path -ClipPath $clipPath -PreferredEncoder $ff.PreferredEncoder `
-                -GrabInput $grabInput -Fps $CaptureFps -Seconds ([double]$ClipSeconds + 0.3)
-            $samples = New-Object System.Collections.Generic.List[object]
-            $stepMs = [int][math]::Max(650, [math]::Round(($ClipSeconds * 1000.0) / [double]$stepCount))
-            for ($sIdx = 0; $sIdx -lt $stepCount; $sIdx++) {
-                $tSw = [System.Diagnostics.Stopwatch]::StartNew()
-                if ($spec.Index -le 9) { Invoke-VideoQaProbeStepCore -Port $Port -ProbeId $pidKey -Spec $spec -StepIndex $sIdx -TotalSteps $stepCount -LiveX $liveX -LiveZ $liveZ }
-                else { Invoke-VideoQaProbeStepExt -Port $Port -ProbeId $pidKey -Spec $spec -StepIndex $sIdx -TotalSteps $stepCount -LiveX $liveX -LiveZ $liveZ }
-                $isCut = ($pidKey -eq 'house_enter_cutaway_interiors' -and $sIdx -eq 1)
-                $isPeace = [bool]$spec.Day1 -or ($pidKey -eq 'outbreak_stage1_vs_stage3_horde' -and $sIdx -eq 0)
-                $smp = Get-BridgeTelemetrySample -Port $Port -IsCutawayTransition:$isCut -ExpectPeaceful:$isPeace
-                $samples.Add($smp)
-                if ($null -ne $smp.PlayerX -and $null -ne $smp.PlayerZ) { $liveX = [double]$smp.PlayerX; $liveZ = [double]$smp.PlayerZ }
-                $tSw.Stop()
-                $rem = $stepMs - [int]$tSw.ElapsedMilliseconds
-                if ($rem -gt 15) { Start-Sleep -Milliseconds $rem }
-            }
-            if ($null -ne $gdiProc -and -not $gdiProc.HasExited) { [void]$gdiProc.WaitForExit(10000) }
-
-            $sampleArr = $samples.ToArray()
-            $eval = Test-VideoQaTelemetryAnomalies -ProbeId $pidKey -Samples $sampleArr `
-                -ExpectDay1Peaceful:([bool]$spec.Day1) -ExpectMovement:([bool]$spec.Move) -ExpectCutaway:([bool]$spec.Cutaway)
-            $media = New-ContactSheetFromVideoClip -ClipPath $clipPath -OutDir $probeDir -FfmpegPath $ff.Path `
-                -Fps $CaptureFps -ProbeLabel $spec.Folder -FrameTelemetry $sampleArr -AnomalyCodes $eval.AnomalyCodes
-            if ($media.Ok) {
-                $resultObj = [PSCustomObject]@{ Eval = $eval; Media = $media; Samples = $sampleArr; Mode = "gdigrab ($grabInput)" }
+        if (-not $UseScreenshotBridge) {
+            $started = Start-GodotInProcessClip -Port $Port -DurationSec ([double]$ClipSeconds) -OutDir $probeDir -ProbeId $pidKey
+            if ($started) {
+                $samples = New-Object System.Collections.Generic.List[object]
+                $stepMs = [int][math]::Max(650, [math]::Round(($ClipSeconds * 1000.0) / [double]$stepCount))
+                for ($sIdx = 0; $sIdx -lt $stepCount; $sIdx++) {
+                    $tSw = [System.Diagnostics.Stopwatch]::StartNew()
+                    if ($spec.Index -le 9) { Invoke-VideoQaProbeStepCore -Port $Port -ProbeId $pidKey -Spec $spec -StepIndex $sIdx -TotalSteps $stepCount -LiveX $liveX -LiveZ $liveZ }
+                    else { Invoke-VideoQaProbeStepExt -Port $Port -ProbeId $pidKey -Spec $spec -StepIndex $sIdx -TotalSteps $stepCount -LiveX $liveX -LiveZ $liveZ }
+                    $isCut = ($pidKey -eq 'house_enter_cutaway_interiors' -and ($sIdx -eq 0 -or $sIdx -eq 2))
+                    $isPeace = [bool]$spec.Day1 -or ($pidKey -eq 'outbreak_stage1_vs_stage3_horde' -and $sIdx -eq 0)
+                    $smp = Get-BridgeTelemetrySample -Port $Port -IsCutawayTransition:$isCut -ExpectPeaceful:$isPeace
+                    $samples.Add($smp)
+                    if ($null -ne $smp.PlayerX -and $null -ne $smp.PlayerZ) { $liveX = [double]$smp.PlayerX; $liveZ = [double]$smp.PlayerZ }
+                    $tSw.Stop()
+                    $rem = $stepMs - [int]$tSw.ElapsedMilliseconds
+                    if ($rem -gt 15) { Start-Sleep -Milliseconds $rem }
+                }
+                $recDone = Wait-GodotInProcessClipDone -Port $Port -TimeoutSec 25
+                $sampleArr = $samples.ToArray()
+                $eval = Test-VideoQaTelemetryAnomalies -ProbeId $pidKey -Samples $sampleArr `
+                    -ExpectDay1Peaceful:([bool]$spec.Day1) -ExpectMovement:([bool]$spec.Move) -ExpectCutaway:([bool]$spec.Cutaway)
+                $clipFile = if ($null -ne $recDone.Status -and -not [string]::IsNullOrWhiteSpace([string]$recDone.Status.clipPath)) { [string]$recDone.Status.clipPath } else { Join-Path $probeDir 'clip.mp4' }
+                $sheetFile = if ($null -ne $recDone.Status -and -not [string]::IsNullOrWhiteSpace([string]$recDone.Status.contactSheetPath)) { [string]$recDone.Status.contactSheetPath } else { Join-Path $probeDir 'contact_sheet.png' }
+                $media = New-ContactSheetFromVideoClip -ClipPath $clipFile -OutDir $probeDir -FfmpegPath $ff.Path `
+                    -Fps $CaptureFps -ProbeLabel $spec.Folder -FrameTelemetry $sampleArr -AnomalyCodes $eval.AnomalyCodes
+                if (-not $media.Ok -and (Test-Path -LiteralPath $sheetFile)) {
+                    $stamped = Join-Path $probeDir 'contact_sheet.png'
+                    New-TimestampedContactOverlay -RawGridPath $sheetFile -OutPath $stamped -ProbeLabel $spec.Folder -AnomalyCodes $eval.AnomalyCodes
+                    $cLen = if (Test-Path -LiteralPath $clipFile) { (Get-Item -LiteralPath $clipFile).Length } else { 0 }
+                    $media = [PSCustomObject]@{ Ok = $true; ClipPath = $clipFile; ClipBytes = $cLen; ContactSheetPath = $stamped; ContactSheetBytes = (Get-Item -LiteralPath $stamped).Length; FrameCount = 9 }
+                }
+                if ($media.Ok) { $resultObj = [PSCustomObject]@{ Eval = $eval; Media = $media; Samples = $sampleArr; Mode = 'inprocess_recorder' } }
             }
         }
 
         if ($null -eq $resultObj) {
             $resultObj = Invoke-LiveProbeCaptureFallback -Port $Port -ProbeId $pidKey -Spec $spec -ProbeDir $probeDir `
-                -FfmpegPath $ff.Path -PreferredEncoder $ff.PreferredEncoder -CaptureFps $CaptureFps -LiveX $liveX -LiveZ $liveZ -ExistingSamples @()
+                -FfmpegPath $ff.Path -PreferredEncoder $ff.PreferredEncoder -CaptureFps $CaptureFps -LiveX $liveX -LiveZ $liveZ
         }
 
         Invoke-VideoQaProbeCleanup -Port $Port -ProbeId $pidKey -Spec $spec
@@ -313,22 +294,27 @@ function Invoke-LiveVideoQaSweep {
     }
 
     $reportArr = $probeReports.ToArray()
-    $totalAnom = 0
-    foreach ($pr in $reportArr) { $totalAnom += [int]$pr.anomalyCount }
+    $totalAnom = 0; $inProcCount = 0
+    foreach ($pr in $reportArr) {
+        $totalAnom += [int]$pr.anomalyCount
+        if ($pr.captureMode -eq 'inprocess_recorder') { $inProcCount++ }
+    }
+    $effMode = if ($inProcCount -eq $reportArr.Length -and $inProcCount -gt 0) { 'inprocess_recorder' } elseif ($inProcCount -gt 0) { 'mixed_inprocess_and_fallback' } else { 'bridge_screenshot_fallback' }
+    $defectsTemplatePath = Join-Path $runDir 'defects-template.json'
+    $defectsTemplate = [ordered]@{
+        utc = (Get-Date).ToUniversalTime().ToString('o'); runDir = $runDir; captureMode = $effMode; landmarksUsed = $landmarksUsed
+        probes = @($reportArr | ForEach-Object { [ordered]@{ index = $_.index; probeId = $_.probeId; folder = $_.folder; contactSheetPath = $_.contactSheetPath; clipPath = $_.clipPath; telemetryAnomalies = $_.anomalyCodes; status = 'pending_review'; visualDefects = @() } })
+    }
+    Set-Content -LiteralPath $defectsTemplatePath -Value ($defectsTemplate | ConvertTo-Json -Depth 6) -Encoding UTF8
+
     $summary = [ordered]@{
-        ok                        = $true
-        suite                     = $Suite
-        captureMode               = if ($useGdi) { "gdigrab ($grabInput)" } else { 'bridge_screenshot' }
-        utc                       = (Get-Date).ToUniversalTime().ToString('o')
-        port                      = $Port
-        runDir                    = $runDir
-        ffmpegPath                = $ff.Path
-        encoderUsed               = $ff.PreferredEncoder
-        probesRun                 = $reportArr.Length
-        totalAnomalies            = $totalAnom
-        contactSheets             = @($reportArr | ForEach-Object { $_.contactSheetPath })
+        ok = $true; suite = $Suite; captureMode = $effMode; landmarksUsed = $landmarksUsed
+        utc = (Get-Date).ToUniversalTime().ToString('o'); port = $Port; runDir = $runDir
+        defectsTemplatePath = $defectsTemplatePath; ffmpegPath = $ff.Path; encoderUsed = $ff.PreferredEncoder
+        probesRun = $reportArr.Length; totalAnomalies = $totalAnom
+        contactSheets = @($reportArr | ForEach-Object { $_.contactSheetPath })
         recommendedClipsToInspect = @($reportArr | Where-Object { $_.anomalyCount -gt 0 } | ForEach-Object { $_.clipPath })
-        probes                    = $reportArr
+        probes = $reportArr
     }
     $json = $summary | ConvertTo-Json -Depth 8
     Set-Content -LiteralPath (Join-Path $runDir 'sweep-summary.json') -Value $json -Encoding UTF8

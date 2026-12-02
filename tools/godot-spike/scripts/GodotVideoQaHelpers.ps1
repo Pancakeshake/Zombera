@@ -1,9 +1,10 @@
 <#
 .SYNOPSIS
-  Shared helpers for autonomous Video QA sweeps (V2/VQ-4):
-  ffmpeg auto-discovery, non-blocking gdigrab MP4 capture + 9-frame 1920x1080
-  timestamped 3x3 contact-sheet builder, telemetry anomaly analyzer, and retry-safe
-  HTTP :8794 bridge helpers. Strictly PowerShell 5.1 compatible (< 450L).
+  Shared helpers for autonomous Video QA sweeps (V2/VQ-4/AF-2):
+  in-process GodotVideoClipRecorder HTTP driver (/qa/record_clip, /qa/record_status),
+  UI/camera helpers (/qa/ui-screen, /qa/camera-mode), ffmpeg auto-discovery,
+  1920x1080 3x3 timestamped contact-sheet builder, and 6-flag telemetry anomaly detector.
+  Strictly PowerShell 5.1 compatible (< 450L).
 #>
 
 $script:ZomberaEncoderCache = @{}
@@ -99,6 +100,50 @@ function Invoke-GodotBridgeJson {
     return $null
 }
 
+function Invoke-GodotQaUiScreen {
+    [CmdletBinding()]
+    param([int]$Port = 8794, [Parameter(Mandatory = $true)][string]$Screen)
+    $res = Invoke-GodotBridgeJson -Port $Port -Route '/qa/ui-screen' -Method Post -Body @{ screen = $Screen } -TimeoutSec 3 -Retries 1
+    if ($null -ne $res -and [bool]$res.ok) { return $res }
+    return Invoke-GodotBridgeJson -Port $Port -Route '/ui-screen' -Method Post -Body @{ screen = $Screen } -TimeoutSec 3 -Retries 1
+}
+
+function Invoke-GodotQaCameraMode {
+    [CmdletBinding()]
+    param([int]$Port = 8794, [ValidateSet('3rd', '1st', 'rts')][string]$Mode)
+    return Invoke-GodotBridgeJson -Port $Port -Route '/qa/camera-mode' -Method Post -Body @{ mode = $Mode } -TimeoutSec 3 -Retries 1
+}
+
+function Start-GodotInProcessClip {
+    [CmdletBinding()]
+    param(
+        [int]$Port = 8794, [double]$DurationSec = 3.0,
+        [Parameter(Mandatory = $true)][string]$OutDir, [Parameter(Mandatory = $true)][string]$ProbeId
+    )
+    $res = Invoke-GodotBridgeJson -Port $Port -Route '/qa/record_clip' -Method Post -Body @{
+        durationSec = [math]::Round($DurationSec, 2); outDir = $OutDir; probeId = $ProbeId
+    } -TimeoutSec 4 -Retries 1
+    return ($null -ne $res -and [bool]$res.ok -and [bool]$res.started)
+}
+
+function Wait-GodotInProcessClipDone {
+    [CmdletBinding()]
+    param([int]$Port = 8794, [int]$TimeoutSec = 25)
+    $deadline = (Get-Date).AddSeconds($TimeoutSec)
+    $last = $null
+    while ((Get-Date) -lt $deadline) {
+        $st = Invoke-GodotBridgeJson -Port $Port -Route '/qa/record_status' -Method Get -TimeoutSec 3 -Retries 1
+        if ($null -ne $st -and [bool]$st.ok) {
+            $last = $st
+            if ([bool]$st.done -or ((-not [bool]$st.recording) -and (-not [bool]$st.encoding))) {
+                return [PSCustomObject]@{ Ok = [bool]$st.done; Status = $st; TimedOut = $false }
+            }
+        }
+        Start-Sleep -Milliseconds 250
+    }
+    return [PSCustomObject]@{ Ok = $false; Status = $last; TimedOut = $true }
+}
+
 function Save-GodotBridgeFrame {
     [CmdletBinding()]
     param([int]$Port = 8794, [Parameter(Mandatory = $true)][string]$OutPath, [int]$Retries = 2)
@@ -119,33 +164,6 @@ function Save-GodotBridgeFrame {
     }
     $sw.Stop()
     return [PSCustomObject]@{ Ok = $false; Path = $OutPath; Bytes = 0; ElapsedMs = [int]$sw.ElapsedMilliseconds }
-}
-
-function Resolve-GodotGdiGrabInput {
-    [CmdletBinding()]
-    param([int]$GodotPid = 0)
-    if ($GodotPid -gt 0) {
-        $p = Get-Process -Id $GodotPid -ErrorAction SilentlyContinue
-        if ($null -ne $p -and $p.MainWindowHandle -ne [IntPtr]::Zero -and -not [string]::IsNullOrWhiteSpace($p.MainWindowTitle)) { return "title=$($p.MainWindowTitle)" }
-    }
-    $cand = Get-Process -ErrorAction SilentlyContinue | Where-Object {
-        $_.MainWindowHandle -ne [IntPtr]::Zero -and ($_.MainWindowTitle -like '*Zombera*' -or $_.ProcessName -like '*Godot*')
-    } | Select-Object -First 1
-    if ($null -ne $cand -and -not [string]::IsNullOrWhiteSpace($cand.MainWindowTitle)) { return "title=$($cand.MainWindowTitle)" }
-    return 'desktop'
-}
-
-function Start-GodotGdiGrabClip {
-    [CmdletBinding()]
-    param(
-        [Parameter(Mandatory = $true)][string]$FfmpegPath, [Parameter(Mandatory = $true)][string]$ClipPath,
-        [string]$PreferredEncoder = 'h264_mf', [string]$GrabInput = 'desktop',
-        [int]$Fps = 8, [double]$Seconds = 3.2, [int]$ClipWidth = 1280
-    )
-    $encArgs = Get-FfmpegVideoEncoderArgs -Encoder $PreferredEncoder
-    $secStr = [string]::Format([System.Globalization.CultureInfo]::InvariantCulture, '{0:F1}', $Seconds)
-    $argList = @('-y', '-hide_banner', '-loglevel', 'error', '-f', 'gdigrab', '-framerate', "$Fps", '-draw_mouse', '0', '-t', $secStr, '-i', $GrabInput, '-vf', "scale=${ClipWidth}:-2:flags=lanczos") + $encArgs + @('-an', '-movflags', '+faststart', $ClipPath)
-    return Start-Process -FilePath $FfmpegPath -ArgumentList $argList -PassThru -NoNewWindow
 }
 
 function New-TimestampedContactOverlay {
@@ -237,7 +255,6 @@ function Build-ContactSheetFromFrames {
     } finally {
         try { if (Test-Path -LiteralPath $kfTemp) { Remove-Item -Recurse -Force -LiteralPath $kfTemp -ErrorAction SilentlyContinue } } catch {}
     }
-
     $sheetBytes = [System.IO.File]::ReadAllBytes($contactPath)
     Add-Type -AssemblyName System.Drawing
     $msChk = New-Object System.IO.MemoryStream(, $sheetBytes); $imgProbe = [System.Drawing.Image]::FromStream($msChk)
@@ -257,7 +274,6 @@ function New-VideoClipAndContactSheet {
     if (-not (Test-Path -LiteralPath $OutDir)) { New-Item -ItemType Directory -Force -Path $OutDir | Out-Null }
     $frames = @(Get-ChildItem -LiteralPath $FrameDir -Filter 'frame_*.png' -File | Sort-Object Name)
     if ($frames.Count -eq 0) { throw "No frame_*.png files found in $FrameDir" }
-
     $clipPath = Join-Path $OutDir 'clip.mp4'
     $encTryList = @($PreferredEncoder); if ($encTryList -notcontains 'mpeg4') { $encTryList += 'mpeg4' }
     $usedEncoder = ''; $lastErr = ''
@@ -268,7 +284,6 @@ function New-VideoClipAndContactSheet {
         $lastErr = $run.Output
     }
     if ([string]::IsNullOrEmpty($usedEncoder)) { throw "ffmpeg failed to encode clip.mp4: $lastErr" }
-
     $sheet = Build-ContactSheetFromFrames -Frames $frames -OutDir $OutDir -FfmpegPath $FfmpegPath `
         -Fps $Fps -ProbeLabel $ProbeLabel -FrameTelemetry $FrameTelemetry -AnomalyCodes $AnomalyCodes -ContactWidth $ContactWidth
     $clipLen = (Get-Item -LiteralPath $clipPath).Length
