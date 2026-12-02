@@ -72,6 +72,19 @@ void fragment() {
 	col *= 1.0 + grain * 0.08;
 	col *= 1.0 - joint * 0.10;
 	rough = clamp(base_roughness + grain * 0.045, 0.86, 0.95);
+	// R43-C3 (02 #4): vertical cast-concrete formwork on plinth side faces (abs(v_wnorm.y) < 0.5) so exposed
+	// faces read as architectural concrete, not blank. Grain uses height v_wpos.y to break the flat wall in 2D.
+	float faceV = 1.0 - smoothstep(0.42, 0.5, abs(v_wnorm.y));
+	if (faceV > 0.001) {
+		float hpos = w.x + w.y; // horizontal run along world X+Z (already wrapped mod 256.0)
+		float vJoint = smoothstep(0.045, 0.0, abs(fract(hpos / 1.8) - 0.5)); // panel control joints every 1.8 m
+		// shortcut: lift bands repeat every 2 m of height, not keyed to the plinth top (shader can't know top Y);
+		// upgrade if plinth height reaches the shader as a uniform.
+		float lift = smoothstep(0.03, 0.0, abs(fract(v_wpos.y * 0.5) - 0.5));
+		float fgrain = pfbm(vec2(hpos, v_wpos.y) * 6.0, 256.0) - 0.5; // fine aggregate grain, varies with height
+		col *= 1.0 + faceV * (fgrain * 0.12 - (vJoint + lift) * 0.12);
+		rough = mix(rough, clamp(0.87 + fgrain * 0.14, 0.80, 0.94), faceV);
+	}
 
 	// Upward-facing exposed paving only; mask is 0 unless rain_wetness > 0.1 so dry shots keep the dry look above.
 	float storm = step(0.1, rain_wetness) * smoothstep(0.7, 0.85, v_wnorm.y);
