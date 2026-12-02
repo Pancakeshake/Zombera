@@ -15,6 +15,7 @@ namespace Zombera.GodotSpike
             Vector3 wRight, Vector3 wOut, int wordIdx, float townX, float townZ,
             List<Vector2> vehicleAnchors, List<Vector2> cartAnchors, ShopfrontBuffers buf)
         {
+            if (!_avenueOverviewStaged) StageMainAvenueOverviewClusters(townX, townZ, vehicleAnchors, buf); // 01 #3: seed avenues before the cap drains
             float dtx = cx - townX, dtz = cz - townZ;
             float dTownSq = dtx * dtx + dtz * dtz;
             if (dTownSq < 12f * 12f || dTownSq > 185f * 185f) return;
