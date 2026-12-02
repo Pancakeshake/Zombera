@@ -21,6 +21,95 @@ namespace Zombera.GodotSpike
             return (wRight - wOut * 0.46f).Normalized();
         }
 
+        // R38-C1 01 #3: before side-street shops drain the vehicle cap, seed wide commercial avenues near town
+        // center with a few bright irregular 2-3 vehicle clusters + one angled delivery stop, so the Main Shopping
+        // Avenue reads busy in 01's overview. Clusters stay >= 26 m off town center so 02 & 05's center stay clear.
+        private bool _avenueOverviewStaged;
+        private bool _avenueOverviewDelivered;
+
+        private void StageMainAvenueOverviewClusters(float townX, float townZ, List<Vector2> vehicleAnchors, ShopfrontBuffers buf)
+        {
+            _avenueOverviewStaged = true;
+            if (_scene?.Polylines == null) return;
+            int placed = 0;
+            foreach (var road in _scene.Polylines)
+            {
+                if (placed >= 6 || road?.pointsXZ == null || road.pointsXZ.Count < 2) continue;
+                float hw = road.widthMeters > 0f ? road.widthMeters * 0.5f : 0f;
+                if (hw < 6.8f) continue;
+                placed += StageAvenueClusters(road.pointsXZ, hw, townX, townZ, 6 - placed, vehicleAnchors, buf);
+            }
+        }
+
+        private int StageAvenueClusters(
+            List<UnityEngine.Vector2> pts, float hw, float townX, float townZ, int budget, List<Vector2> vehicleAnchors, ShopfrontBuffers buf)
+        {
+            int placed = 0;
+            float sinceLast = 48f; // allow an early first drop
+            for (int i = 1; i < pts.Count && placed < budget && placed < 4; i++)
+            {
+                float ax = pts[i - 1].x, az = pts[i - 1].y, sx = pts[i].x - ax, sz = pts[i].y - az;
+                float segLen = MathF.Sqrt(sx * sx + sz * sz);
+                if (segLen < 1f) continue;
+                sinceLast += segLen;
+                if (sinceLast < 56f) continue;
+                float mx = ax + sx * 0.5f, mz = az + sz * 0.5f;
+                float dtx = mx - townX, dtz = mz - townZ;
+                float d2 = dtx * dtx + dtz * dtz;
+                if (d2 < 26f * 26f || d2 > 220f * 220f) continue;
+                sinceLast = 0f;
+                var mid = new Vector2(mx, mz);
+                var dir = new Vector2(sx / segLen, sz / segLen);
+                bool delivery = !_avenueOverviewDelivered && dtx > 0f; // one angled delivery stop toward the NE end
+                bool ok = delivery ? EmitAvenueDeliveryStop(mid, dir, hw, vehicleAnchors, buf)
+                                   : EmitAvenueCarRow(mid, dir, hw, vehicleAnchors);
+                if (ok) placed++;
+            }
+            return placed;
+        }
+
+        private bool EmitAvenueCarRow(Vector2 mid, Vector2 dir, float hw, List<Vector2> vehicleAnchors)
+        {
+            var n = new Vector2(-dir.Y, dir.X);          // left-hand curb normal
+            float curb = hw + 1.9f;
+            var fwd = new Vector3(dir.X, 0f, dir.Y);
+            int count = 2 + (int)(Hash2(mid.X, mid.Y) * 1.99f); // 2 or 3 vehicles
+            int got = 0;
+            for (int k = 0; k < count; k++)
+            {
+                float along = (k - (count - 1) * 0.5f) * 5.6f + (Hash2(mid.X + k, mid.Y) - 0.5f) * 1.4f;
+                float px = mid.X + n.X * curb + dir.X * along;
+                float pz = mid.Y + n.Y * curb + dir.Y * along;
+                if (HasAnchorWithin(vehicleAnchors, px, pz, 7.5f) || InDriveway(px, pz)) continue;
+                if (_fields != null && _fields.InsideBuilding(px, pz, 1.8f)) continue;
+                float roadY = SampleNearestRoadDeckY(px, pz);
+                if ((k & 1) == 0) PlaceCurbParkedSedan(px, roadY, pz, fwd);
+                else PlaceCurbDeliveryVan(px, roadY, pz, fwd);
+                vehicleAnchors.Add(new Vector2(px, pz));
+                got++;
+            }
+            return got > 0;
+        }
+
+        private bool EmitAvenueDeliveryStop(Vector2 mid, Vector2 dir, float hw, List<Vector2> vehicleAnchors, ShopfrontBuffers buf)
+        {
+            var n = new Vector2(-dir.Y, dir.X);
+            float curb = hw + 1.9f;
+            float vx = mid.X + n.X * curb, vz = mid.Y + n.Y * curb;
+            if (HasAnchorWithin(vehicleAnchors, vx, vz, 7.5f) || InDriveway(vx, vz)) return false;
+            if (_fields != null && _fields.InsideBuilding(vx, vz, 1.8f)) return false;
+            var r = new Vector3(dir.X, 0f, dir.Y);
+            var o = new Vector3(n.X, 0f, n.Y);
+            float roadY = SampleNearestRoadDeckY(vx, vz);
+            PlaceCurbDeliveryVan(vx, roadY, vz, (r - o * 0.42f).Normalized()); // ~25 deg angled toward the curb
+            vehicleAnchors.Add(new Vector2(vx, vz));
+            _avenueOverviewDelivered = true;
+            EmitSlattedCrate(vx, roadY, vz, 0.10f, -2.4f, 0.64f, 0.52f, 0.56f, r, o, buf); // slatted crates behind the rear bumper
+            EmitTrafficCone(vx, roadY, vz, -0.40f, -3.3f, r, o, buf);
+            EmitTrafficCone(vx, roadY, vz, -1.05f, -3.0f, r, o, buf);
+            return true;
+        }
+
         private void PlaceCurbDeliveryVan(float x, float roadY, float z, Vector3 forwardAxis)
         {
             int proto = ResolveCurbVanProto(x, z);
@@ -61,15 +150,15 @@ namespace Zombera.GodotSpike
             float maxOut = wallToRoadEdge + roadHalfW - 7.5f; // never within 7.5 m of the centerline (keeps 05 clear)
             float bayOut = MathF.Min(wallToRoadEdge + (roadHalfW >= 7.5f ? 1.72f : 1.32f), maxOut);
             if (bayOut < wallToRoadEdge + 1.2f) return; // road too narrow to seat the van clear of the duel lane
-            const float downCurb = 4.6f; // right of MARKET's steps toward 02's lower-right; steps + CAFE-side bay stay clear
+            const float downCurb = 2.2f; // van body +0.2..+4.2 m sits squarely in 02's lower-right bay; steps + CAFE-side bay stay clear
             float vanX = cx + wOut.X * bayOut + wRight.X * downCurb;
             float vanZ = cz + wOut.Z * bayOut + wRight.Z * downCurb;
             if (HasAnchorWithin(vehicleAnchors, vanX, vanZ, 10f) || InDriveway(vanX, vanZ)) return;
             if (_fields != null && _fields.InsideBuilding(vanX, vanZ, 1.8f)) return;
             float roadY = SampleNearestRoadDeckY(vanX, vanZ);
             PlaceCurbDeliveryVan(vanX, roadY, vanZ, wRight);
-            EmitSlattedCargoCluster(cx, roadY, cz, bayOut - 0.20f, downCurb - 2.6f, wRight, wOut, withTarp: false, buf);
-            EmitShoppingCart(cx, roadY, cz, bayOut + 0.30f, downCurb - 3.6f, -0.55f, wRight, wOut, buf); // displaced red-handled metal handcart
+            EmitSlattedCargoCluster(cx, roadY, cz, bayOut - 0.20f, downCurb - 2.3f, wRight, wOut, withTarp: false, buf);
+            EmitShoppingCart(cx, roadY, cz, bayOut + 0.30f, downCurb - 2.3f, -0.55f, wRight, wOut, buf); // displaced red-handled metal handcart behind the rear bumper
             EmitTrafficCone(cx, roadY, cz, bayOut + 1.05f, downCurb - 3.3f, wRight, wOut, buf);
             EmitTrafficCone(cx, roadY, cz, bayOut + 1.05f, downCurb - 1.9f, wRight, wOut, buf);
             vehicleAnchors.Add(new Vector2(vanX, vanZ));
