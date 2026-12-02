@@ -115,7 +115,7 @@ namespace Zombera.GodotSpike
 
             var dir = _liveShotImpactPos - _liveShotMuzzlePos;
             var aimYaw = dir.LengthSquared() > 1e-4f ? MathF.Atan2(dir.X, dir.Z) : _directVisualYaw;
-            var shotArgs = MergeDefaults(args, ("aimYaw", aimYaw), ("aimX", _liveShotImpactPos.X), ("aimZ", _liveShotImpactPos.Z));
+            var shotArgs = MergeDefaults(args, ("aimYaw", aimYaw), ("aimX", _liveShotImpactPos.X), ("aimZ", _liveShotImpactPos.Z), ("targetId", reqTargetId));
             var targetAction = isMelee ? "combat.melee" : "combat.fire";
             var res = _simHost.ExecutePlaytestAction(new PlaytestActionRequest { Action = targetAction, Args = shotArgs });
             if (!res.Ok && !isMelee && requestedAction == "combat_attack")

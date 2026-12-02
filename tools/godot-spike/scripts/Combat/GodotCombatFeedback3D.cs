@@ -180,7 +180,7 @@ namespace Zombera.GodotSpike
             slot.BaseScale = scale;
             slot.RiseM = kind == CombatFeedbackKind.Crit ? DefaultRiseM * 1.18f : DefaultRiseM;
             slot.Elapsed = 0f;
-            slot.Duration = Math.Clamp(durationSec, 0.5f, 6.0f);
+            slot.Duration = Math.Clamp(durationSec, 0.5f, 1.2f);
             slot.Active = true;
 
             slot.Label.Text = text;
