@@ -95,8 +95,13 @@ void fragment() {
 	float foam = clamp(shore_foam + crest_foam + rain * 0.25, 0.0, 1.0);
 	col = mix(col, foam_color, foam);
 	ALBEDO = col;
-	ROUGHNESS = clamp(mix(0.14, 0.4, rain) - fres * 0.1 - sparkle * 0.6 * distFade, 0.02, 0.9);
+	// S1-PASS5: broad drifting wind-gust patches ruffle calm vs breeze-ruffled bands (slow low-freq scroll, wrapped mod 256).
+	float gust = noise2(mod(wp, 256.0) * 0.012 + vec2(t * 0.013, -t * 0.009));
+	float gustRough = smoothstep(0.45, 0.85, gust) * 0.14 * distFade;
+	ROUGHNESS = clamp(mix(0.14, 0.4, rain) + gustRough - fres * 0.1 - sparkle * 0.6 * distFade, 0.02, 0.9);
 	METALLIC = 0.0;
 	SPECULAR = clamp(0.3 + fres * 0.5 + sparkle * 0.7 * distFade, 0.0, 1.0);
-	ALPHA = clamp(mix(0.5, 0.95, deep) + foam * 0.4 + fres * 0.2, 0.0, 1.0);
+	// S1-PASS5: feather alpha to 0 at ultra-shallow shoreline so water dissolves into beaches/banks with no hard clip seam.
+	float shoreEdge = smoothstep(0.0, 0.045, deep);
+	ALPHA = clamp((mix(0.5, 0.95, deep) + foam * 0.4 + fres * 0.2) * shoreEdge, 0.0, 1.0);
 }

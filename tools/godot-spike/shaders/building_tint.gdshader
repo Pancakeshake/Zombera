@@ -65,6 +65,11 @@ void fragment() {
 	vec3 g_albedo = g_interior + g_sky * g_fres * 0.42 * g_day;
 	// S1-PASS4: deepen floor-to-ceiling recess contrast so mullions/recesses read dimensional (bayHash-varied, never repeating bars).
 	g_albedo = mix(g_albedo * 0.82, g_albedo, smoothstep(0.08, 0.92, g_par));
+	// S1-PASS5: crisp recessed mullion framing at pane edges + subtle warm-ambient depth variation per bay (no flat bright blocks/bars).
+	vec2 g_cell = fract(vec2(g_wp.x / 1.55, v_wpos.y / 1.25));
+	float g_mull = max(smoothstep(0.44, 0.5, abs(g_cell.x - 0.5)), smoothstep(0.45, 0.5, abs(g_cell.y - 0.5)));
+	g_albedo = mix(g_albedo, albedo * 0.28, g_mull * 0.65);
+	g_albedo *= 1.0 + (bayHash - 0.5) * 0.12;
 	albedo = mix(albedo, g_albedo, glass);
 	rough = mix(rough, 0.06, glass);
 	metal = mix(metal, 0.18, glass);
@@ -83,6 +88,10 @@ void fragment() {
 		float streak = smoothstep(0.55, 1.0, hash31(vec3(floor(mod(v_wpos.xz, 256.0) * 6.0), 2.0)));
 		albedo *= 1.0 - smoothstep(2.6, 4.2, v_localY) * streak * 0.10; // eave weathering streaks
 		albedo *= 1.0 - smoothstep(3.2, 4.6, v_localY) * 0.12; // S1-PASS4: roof-eave overhang contact shadow on top wall edge
+		// S1-PASS5: rain-wet darkening on exposed upper walls when wet (upper storey catches the rain, base stays sheltered).
+		float wetWall = rain_wetness * smoothstep(1.5, 3.2, v_localY);
+		albedo *= 1.0 - wetWall * 0.25;
+		rough = mix(rough, max(rough - 0.12, 0.2), wetWall);
 		// S1-PASS3: close-range (<32 m) tangent-free horizontal siding/brick course micro-relief + mortar-groove
 		// roughening so walls read tactile up close; fades with distance, distant silhouette colour unchanged.
 		float cdist = distance(CAMERA_POSITION_WORLD, v_wpos);

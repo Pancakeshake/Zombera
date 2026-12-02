@@ -130,6 +130,9 @@ void fragment() {
 		float bands = triplanar_rock(mod(v_world_pos, 256.0), v_world_norm, 3.0);
 		vec3 rock = rock_color * (0.60 + 0.55 * strata + 0.20 * bands * bands);
 		col = mix(col, rock, rock_mask);
+		// S1-PASS5: cool moss/olive lichen pockets tucked into shaded upward-angled rock shelves (not sheer faces).
+		float moss = rock_mask * smoothstep(0.2, 0.65, v_world_norm.y) * smoothstep(0.45, 0.75, fbm_tile(u * 9.0 + 4.0, vec2(9.0)));
+		col = mix(col, vec3(0.16, 0.22, 0.12), moss * 0.45);
 		// Crisp scree/talus gravel apron on the grass->cliff transition (slope 0.34..0.68).
 		float scree = smoothstep(0.34, 0.50, slope) * (1.0 - smoothstep(0.58, 0.68, slope)) * (1.0 - rock_mask * 0.5);
 		vec3 gravel = mix(dirt_color, rock_color, 0.5) * (0.7 + 0.5 * mid + 0.2 * micro);
@@ -170,6 +173,10 @@ void fragment() {
 		col = mix(col, grass_lush * 1.10, close * smoothstep(0.60, 0.90, blades) * 0.30);
 		col = mix(col, grass_lush * 0.82, close * smoothstep(0.70, 0.95, clover) * 0.18);
 		col = mix(col, rock_color * 0.90, close * smoothstep(0.82, 0.97, pebble) * 0.22);
+		// S1-PASS5: gentle grazing-angle sunlit sheen on dry meadow grass — subtle warm rim, never blown out.
+		float grazeV = 1.0 - clamp(dot(normalize(v_world_norm), normalize(CAMERA_POSITION_WORLD - v_world_pos)), 0.0, 1.0);
+		float grassDry = (1.0 - rock_mask) * (1.0 - sand_mask) * smoothstep(0.52, 0.16, biome);
+		col += vec3(0.05, 0.045, 0.02) * pow(grazeV, 3.0) * grassDry;
 		ALBEDO = col;
 		ROUGHNESS = mix(mix(0.96, 0.80, max(rock_mask, alpine * 0.65)), 0.18, max(wet * 0.8, puddle));
 		ROUGHNESS = mix(ROUGHNESS, 0.04, puddle);

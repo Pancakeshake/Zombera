@@ -85,6 +85,10 @@ void fragment() {
 	float broom = pnoise(vec2(w.x, w.y * 0.12) * 8.0, 2048.0);
 	col *= 1.0 - up * broom * 0.05;
 	rough = mix(rough, clamp(rough + (broom - 0.5) * 0.06, 0.80, 0.96), up);
+	// S1-PASS5: soft bevel micro-shadow flanking each 2 m expansion joint so grooves read recessed, not a flat dark line.
+	float jBevel = max(smoothstep(0.1, 0.0, abs(fract(w.x * 0.5) - 0.5)),
+					   smoothstep(0.1, 0.0, abs(fract(w.y * 0.5) - 0.5)));
+	col *= 1.0 - up * (jBevel - joint) * 0.08;
 	// R43-C3 (02 #4): vertical cast-concrete formwork on plinth side faces (abs(v_wnorm.y) < 0.5) so exposed
 	// faces read as architectural concrete, not blank. Grain uses height v_wpos.y to break the flat wall in 2D.
 	float faceV = 1.0 - smoothstep(0.42, 0.5, abs(v_wnorm.y));

@@ -140,6 +140,9 @@ void fragment() {
 		float glintClose = smoothstep(24.0, 2.0, cdist);
 		float viewGlint = pow(1.0 - max(dot(NORMAL, VIEW), 0.0), 5.0);
 		asph += vec3(0.90, 0.86, 0.72) * glintClose * viewGlint * smoothstep(0.88, 0.99, sparkle) * 0.06 * dryK;
+		// S1-PASS5: fine repaired tar-patch contrast — crisp darker rectangular resurfacing patches on dry lanes (dryK-gated).
+		float tarPatch = smoothstep(0.62, 0.66, pfbm(w * 0.09 + vec2(5.0, 19.0), 32.0));
+		asph *= 1.0 - tarPatch * 0.10 * dryK;
 		float aged = pfbm(w * 0.04 + vec2(31.0, 13.0), 32.0);
 		asph *= 1.0 + (aged - 0.5) * 0.12 * dryK;
 
