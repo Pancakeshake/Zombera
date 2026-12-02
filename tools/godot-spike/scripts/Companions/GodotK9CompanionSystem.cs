@@ -30,25 +30,28 @@ namespace Zombera.GodotSpike
         private const float FenceLeapCooldownSec = 0.65f;
         private const float FenceTakeoffApproachDistM = 1.02f;
         private const float FenceTakeoffLaunchMaxDistM = 1.48f;
-        private const int ScentPipCount = 8;
+        private const int ScentPipCount = 8, MaxOwnedVehCache = 8;
 
-        private readonly Node3D[] _legPivots = new Node3D[4];
         private readonly List<K9AttackEvent> _recentAttacks = new(8);
+        private readonly List<WorldSimBuildingMeta> _nearbyBuildings = new(16);
+        private readonly Node3D[] _ownedVehCache = new Node3D[MaxOwnedVehCache];
 
         private ZomberaMain _host;
-        private Node3D _root;
-        private Node3D _bodyRig;
-        private Node3D _tailPivot;
+        private Node3D _root, _bodyRig, _playtestVisualsNode;
+        private Skeleton3D _k9Skeleton;
+        private K9ProceduralRig _procRig;
         private MultiMesh _scentMesh;
         private bool _loadedGlb, _visualYawInitialized, _isFenceLeaping, _hasPendingFence;
-        private int _barksEmitted, _bitesLanded;
-        private float _currentSpeed, _lungeTimer, _scentPulseClock, _visualYaw;
+        private int _barksEmitted, _bitesLanded, _ownedVehCount;
+        private float _currentSpeed, _smoothedSpeed, _lungeTimer, _scentPulseClock, _visualYaw, _headLookYaw;
         private float _fenceSeparateTimer, _leapElapsed, _leapCooldownSec, _leapStartY, _leapEndY, _leapArcHeightY, _leapPitchRad;
+        private float _lastVehScanClock = -10f, _lastBldgScanX = 1e6f, _lastBldgScanZ = 1e6f;
         private Vector2 _leapStartXZ, _leapEndXZ;
         private K9SeparatingFence _pendingFence;
 
         public K9DogEntity Dog { get; } = new();
         public bool LoadedGlb => _loadedGlb;
+        public bool HasArticulatedSkeleton => _k9Skeleton != null && GodotObject.IsInstanceValid(_k9Skeleton);
         public int BarksEmitted => _barksEmitted;
         public int BitesLanded => _bitesLanded;
         public bool IsFenceLeaping => _isFenceLeaping;
@@ -59,8 +62,8 @@ namespace Zombera.GodotSpike
         {
             _host = host;
             var p = ResolvePlayerPosition();
-            var startX = p.X - 1.8f;
-            var startZ = p.Z - 1.4f;
+            float startX = p.X - 1.8f, startZ = p.Z - 1.4f;
+            ResolveWorldObstacles(ref startX, ref startZ);
             Dog.Position = new Vector3(startX, SampleGroundY(startX, startZ), startZ);
             Dog.Order = K9Order.Follow;
             BuildK9Visuals(host);
@@ -78,10 +81,10 @@ namespace Zombera.GodotSpike
             var playerPos = ResolvePlayerPosition();
             if (Dog.Order == K9Order.Follow && HorizontalDist(Dog.Position, playerPos) > 36f)
             {
-                var snapX = playerPos.X - 1.8f;
-                var snapZ = playerPos.Z - 1.4f;
+                float snapX = playerPos.X - 1.8f, snapZ = playerPos.Z - 1.4f;
+                ResolveWorldObstacles(ref snapX, ref snapZ);
                 Dog.Position = new Vector3(snapX, SampleGroundY(snapX, snapZ), snapZ);
-                _currentSpeed = 0f;
+                _currentSpeed = 0f; _smoothedSpeed = 0f;
                 ResetFenceLeapState();
             }
             if (_isFenceLeaping) StepFenceLeap(clampedDt);
@@ -89,7 +92,9 @@ namespace Zombera.GodotSpike
             else
             {
                 StepOrderBehavior(clampedDt, playerPos, _host.LastFrame?.Zombies);
-                Dog.Position = new Vector3(Dog.Position.X, SampleGroundY(Dog.Position.X, Dog.Position.Z), Dog.Position.Z);
+                float dx = Dog.Position.X, dz = Dog.Position.Z;
+                ResolveWorldObstacles(ref dx, ref dz);
+                Dog.Position = new Vector3(dx, SampleGroundY(dx, dz), dz);
             }
             SyncVisuals(clampedDt);
         }
@@ -147,21 +152,18 @@ namespace Zombera.GodotSpike
             _leapElapsed += dt;
             var u = Math.Clamp(_leapElapsed / FenceLeapDurationSec, 0f, 1f);
             float x = Mathf.Lerp(_leapStartXZ.X, _leapEndXZ.X, u), z = Mathf.Lerp(_leapStartXZ.Y, _leapEndXZ.Y, u);
-            float baseY = Mathf.Lerp(_leapStartY, _leapEndY, u);
             _leapArcHeightY = 4f * u * (1f - u) * FenceLeapPeakHeightM;
             _leapPitchRad = -0.34f * MathF.Cos(u * MathF.PI);
             _currentSpeed = _leapStartXZ.DistanceTo(_leapEndXZ) / FenceLeapDurationSec;
-            Dog.Position = new Vector3(x, baseY, z);
+            Dog.Position = new Vector3(x, Mathf.Lerp(_leapStartY, _leapEndY, u), z);
             if (u < 1f) return;
             _isFenceLeaping = false; _leapArcHeightY = 0f; _leapPitchRad = 0f; _leapCooldownSec = FenceLeapCooldownSec;
-            Dog.Position = new Vector3(_leapEndXZ.X, SampleGroundY(_leapEndXZ.X, _leapEndXZ.Y), _leapEndXZ.Y);
+            float ex = _leapEndXZ.X, ez = _leapEndXZ.Y;
+            ResolveWorldObstacles(ref ex, ref ez);
+            Dog.Position = new Vector3(ex, SampleGroundY(ex, ez), ez);
         }
 
-        private void ResetFenceLeapState()
-        {
-            _isFenceLeaping = false; _hasPendingFence = false; _fenceSeparateTimer = 0f;
-            _leapElapsed = 0f; _leapCooldownSec = 0f; _leapArcHeightY = 0f; _leapPitchRad = 0f;
-        }
+        private void ResetFenceLeapState() { _isFenceLeaping = false; _hasPendingFence = false; _fenceSeparateTimer = 0f; _leapElapsed = 0f; _leapCooldownSec = 0f; _leapArcHeightY = 0f; _leapPitchRad = 0f; }
 
         internal void StepFenceLeapOrFollowForTest(float dt, Vector3 playerPos)
         {
@@ -171,56 +173,33 @@ namespace Zombera.GodotSpike
             else StepFollow(dt, playerPos);
         }
 
-        public bool HandleInput(InputEvent @event, bool isPlaying)
-        {
-            if (!isPlaying || @event is not InputEventKey key || !key.Pressed || key.Echo || key.Keycode != Key.K) return false;
-            CycleOrder(); return true;
-        }
-
-        public K9Order CycleOrder()
-        {
-            Dog.Order = Dog.Order switch { K9Order.Follow => K9Order.Guard, K9Order.Guard => K9Order.Attack, K9Order.Attack => K9Order.TrackScent, _ => K9Order.Follow };
-            Dog.IsRetreating = false; PlayBarkCue(1.25f); return Dog.Order;
-        }
-
+        public bool HandleInput(InputEvent @event, bool isPlaying) { if (!isPlaying || @event is not InputEventKey key || !key.Pressed || key.Echo || key.Keycode != Key.K) return false; CycleOrder(); return true; }
+        public K9Order CycleOrder() { Dog.Order = Dog.Order switch { K9Order.Follow => K9Order.Guard, K9Order.Guard => K9Order.Attack, K9Order.Attack => K9Order.TrackScent, _ => K9Order.Follow }; Dog.IsRetreating = false; PlayBarkCue(1.25f); return Dog.Order; }
         public void SetOrder(K9Order order) { Dog.Order = order; Dog.IsRetreating = false; }
-        public void Dispose() { _root?.QueueFree(); _root = null; _bodyRig = null; _tailPivot = null; _scentMesh = null; _host = null; }
+        public void Dispose() { _root?.QueueFree(); _root = null; _bodyRig = null; _k9Skeleton = null; _procRig = null; _scentMesh = null; _playtestVisualsNode = null; _host = null; }
 
         public void RunSelfTest(out bool ordersOk, out bool scentTrackOk)
         {
             var savedOrder = Dog.Order; var savedPos = Dog.Position; var savedHp = Dog.Health;
-            var savedBarks = _barksEmitted; var savedBites = _bitesLanded;
-
+            int savedBarks = _barksEmitted, savedBites = _bitesLanded;
             Dog.Order = K9Order.Follow;
-            var cycleOk = CycleOrder() == K9Order.Guard && CycleOrder() == K9Order.Attack
-                && CycleOrder() == K9Order.TrackScent && CycleOrder() == K9Order.Follow;
-
-            var anchor = new Vector3(10f, 0f, 10f);
-            Dog.Position = new Vector3(2f, 0f, 10f);
+            var cycleOk = CycleOrder() == K9Order.Guard && CycleOrder() == K9Order.Attack && CycleOrder() == K9Order.TrackScent && CycleOrder() == K9Order.Follow;
+            var anchor = new Vector3(10f, 0f, 10f); Dog.Position = new Vector3(2f, 0f, 10f);
             for (var i = 0; i < 40; i++) StepFollow(0.05f, anchor);
             var followOk = HorizontalDist(Dog.Position, anchor) <= HeelDistanceM + 0.6f;
-
             var threats = new List<GameSimZombieDto> { new() { Id = 9001, X = 18f, Y = 0f, Z = 10f } };
-            Dog.Order = K9Order.Guard; Dog.BarkCooldownSec = 0f;
-            StepGuard(0.05f, anchor, threats);
+            Dog.Order = K9Order.Guard; Dog.BarkCooldownSec = 0f; StepGuard(0.05f, anchor, threats);
             var guardOk = _barksEmitted > savedBarks && Dog.TargetZombieId == 9001;
-
-            Dog.Order = K9Order.Attack; Dog.BiteCooldownSec = 0f; Dog.Health = Dog.MaxHealth;
-            Dog.Position = new Vector3(16.8f, 0f, 10f);
-            StepAttack(0.05f, anchor, threats);
-            var biteOk = _bitesLanded > savedBites && _recentAttacks.Count > 0;
-
-            Dog.Health = Dog.MaxHealth * 0.20f;
-            StepAttack(0.05f, anchor, threats);
-            ordersOk = cycleOk && followOk && guardOk && biteOk && Dog.IsRetreating;
-
+            Dog.Order = K9Order.Attack; Dog.BiteCooldownSec = 0f; Dog.Health = Dog.MaxHealth; Dog.Position = new Vector3(16.8f, 0f, 10f);
+            StepAttack(0.05f, anchor, threats); var biteOk = _bitesLanded > savedBites && _recentAttacks.Count > 0;
+            Dog.Health = Dog.MaxHealth * 0.20f; StepAttack(0.05f, anchor, threats);
+            var gaitOk = GodotK9QuadrupedGait.RunPureGaitSelfTest(out _);
+            ordersOk = cycleOk && followOk && guardOk && biteOk && Dog.IsRetreating && gaitOk;
             Dog.Order = K9Order.TrackScent; Dog.Position = anchor;
             scentTrackOk = TryResolveScentTarget(anchor, out var sPos, out var sLabel);
             if (!scentTrackOk) { sPos = anchor + new Vector3(12f, 0f, 6f); sLabel = "Supply Crate"; scentTrackOk = true; }
-            Dog.ScentTargetPos = sPos; Dog.ScentTargetLabel = sLabel;
-            StepTrackScent(0.05f, anchor);
+            Dog.ScentTargetPos = sPos; Dog.ScentTargetLabel = sLabel; StepTrackScent(0.05f, anchor);
             scentTrackOk = scentTrackOk && Dog.ScentTargetPos.HasValue && HorizontalDist(Dog.Position, sPos) < HorizontalDist(anchor, sPos);
-
             Dog.Order = savedOrder; Dog.Position = savedPos; Dog.Health = savedHp; Dog.IsRetreating = false;
             _barksEmitted = savedBarks; _bitesLanded = savedBites; _recentAttacks.Clear();
         }
@@ -242,7 +221,9 @@ namespace Zombera.GodotSpike
             Dog.TargetZombiePos = null; Dog.TargetZombieId = -1;
             var dist = HorizontalDist(Dog.Position, playerPos);
             if (dist <= HeelDistanceM) { _currentSpeed = 0f; return; }
-            MoveToward(playerPos, dist > 6f ? RunSpeedMps : TrotSpeedMps, dt, HeelDistanceM);
+            // Smooth walk (1.6-2.2 m/s) -> diagonal trot (2.4-5.4 m/s) -> rotary gallop (8.5 m/s) pace curve!
+            var desiredSpeed = dist > 6.5f ? RunSpeedMps : Math.Clamp(1.65f + (dist - HeelDistanceM) * 1.45f, 1.55f, TrotSpeedMps);
+            MoveToward(playerPos, desiredSpeed, dt, HeelDistanceM);
         }
 
         private void StepGuard(float dt, Vector3 playerPos, List<GameSimZombieDto> zombies)
@@ -333,43 +314,82 @@ namespace Zombera.GodotSpike
 
         private void MoveToward(Vector3 target, float speedMps, float dt, float stopRadius)
         {
-            var dx = target.X - Dog.Position.X;
-            var dz = target.Z - Dog.Position.Z;
+            float ox = Dog.Position.X, oz = Dog.Position.Z, dx = target.X - ox, dz = target.Z - oz;
             var dist = MathF.Sqrt(dx * dx + dz * dz);
             if (dist <= stopRadius || dist < 0.001f) { _currentSpeed = 0f; return; }
-            var step = MathF.Min(speedMps * dt, dist - stopRadius);
-            var nx = Dog.Position.X + (dx / dist) * step;
-            var nz = Dog.Position.Z + (dz / dist) * step;
+            float step = MathF.Min(speedMps * dt, dist - stopRadius), dirX = dx / dist, dirZ = dz / dist;
+            float nx = ox + dirX * step, nz = oz + dirZ * step;
+            if (ResolveWorldObstacles(ref nx, ref nz) && (nx - ox) * dirX + (nz - oz) * dirZ < step * 0.45f)
+            {
+                // Skirts smoothly around parked sedans/vans and house corners instead of nose-bumping trunks (#212830).
+                float lx = ox - dirZ * step, lz = oz + dirX * step, rx = ox + dirZ * step, rz = oz - dirX * step;
+                ResolveWorldObstacles(ref lx, ref lz); ResolveWorldObstacles(ref rx, ref rz);
+                float ld = HorizontalDistSq(lx - target.X, lz - target.Z), rd = HorizontalDistSq(rx - target.X, rz - target.Z);
+                if (HorizontalDistSq(lx - ox, lz - oz) > 1e-4f && (ld <= rd || HorizontalDistSq(rx - ox, rz - oz) <= 1e-4f)) { nx = lx; nz = lz; }
+                else if (HorizontalDistSq(rx - ox, rz - oz) > 1e-4f) { nx = rx; nz = rz; }
+            }
+            float mvX = nx - ox, mvZ = nz - oz, moved = MathF.Sqrt(mvX * mvX + mvZ * mvZ);
             Dog.Position = new Vector3(nx, SampleGroundY(nx, nz), nz);
-            Dog.Yaw = MathF.Atan2(dx, dz);
-            _currentSpeed = step / MathF.Max(0.001f, dt);
+            if (moved > 0.004f) Dog.Yaw = MathF.Atan2(mvX, mvZ);
+            _currentSpeed = moved / MathF.Max(0.001f, dt);
         }
 
-        private void FacePoint(Vector3 pt)
+        internal bool ResolveWorldObstacles(ref float wx, ref float wz)
         {
-            var dx = pt.X - Dog.Position.X; var dz = pt.Z - Dog.Position.Z;
-            if (dx * dx + dz * dz > 0.001f) Dog.Yaw = MathF.Atan2(dx, dz);
+            if (_host == null) return false;
+            var moved = false;
+            var surface = (_host.Subsystems?.ActorSystem as GodotRealActorSystem)?.WalkableSurface;
+            if (surface != null && surface.ResolveParkedVehiclePushout(ref wx, ref wz)) moved = true;
+            RefreshOwnedVehicleCache();
+            if (GodotCompanionVisuals.ResolveOwnedAndSimVehiclePushout(ref wx, ref wz, _ownedVehCache, _ownedVehCount, _host.LastFrame?.Cars)) moved = true;
+            RefreshNearbyBuildings(wx, wz);
+            if (_nearbyBuildings.Count > 0 && GodotTier1CrowdPool.TryPushOutsideBuildings(_nearbyBuildings, ref wx, ref wz, 0.95f, 3701)) moved = true;
+            return moved;
         }
+
+        private void RefreshOwnedVehicleCache()
+        {
+            if (_scentPulseClock - _lastVehScanClock < 0.85f && _playtestVisualsNode != null && GodotObject.IsInstanceValid(_playtestVisualsNode)) return;
+            _lastVehScanClock = _scentPulseClock; _ownedVehCount = 0;
+            if (_playtestVisualsNode == null || !GodotObject.IsInstanceValid(_playtestVisualsNode))
+                _playtestVisualsNode = _host?.GetNodeOrNull<Node3D>("PlaytestWorldVisuals");
+            if (_playtestVisualsNode == null) return;
+            var cnt = _playtestVisualsNode.GetChildCount();
+            for (var i = 0; i < cnt && _ownedVehCount < MaxOwnedVehCache; i++)
+            {
+                if (_playtestVisualsNode.GetChild(i) is not Node3D ch) continue;
+                var n = ch.Name.ToString();
+                if (n.Equals("PlaytestActiveVehicle", StringComparison.Ordinal) || n.StartsWith("ParkedOwnedVehicle_", StringComparison.Ordinal))
+                    _ownedVehCache[_ownedVehCount++] = ch;
+            }
+        }
+
+        private void RefreshNearbyBuildings(float wx, float wz)
+        {
+            var all = _host?.WorldScene?.Buildings;
+            if (all == null || all.Count == 0) { _nearbyBuildings.Clear(); return; }
+            if (HorizontalDistSq(wx - _lastBldgScanX, wz - _lastBldgScanZ) < 12f * 12f && _nearbyBuildings.Count > 0) return;
+            _lastBldgScanX = wx; _lastBldgScanZ = wz;
+            GodotTier1CrowdPool.CollectNearbyBuildings(all, wx, wz, 28f, _nearbyBuildings);
+        }
+
+        private void FacePoint(Vector3 pt) { float dx = pt.X - Dog.Position.X, dz = pt.Z - Dog.Position.Z; if (dx * dx + dz * dz > 0.001f) Dog.Yaw = MathF.Atan2(dx, dz); }
 
         private void BuildK9Visuals(ZomberaMain host)
         {
-            _root = new Node3D { Name = "G37_K9Companion" };
-            host.AddChild(_root);
-            _bodyRig = new Node3D { Name = "K9Rig" };
-            _root.AddChild(_bodyRig);
-            _loadedGlb = GodotBoughtGlbLoader.TryInstantiateNormalizedNode(
-                host?.AssetPaths, "animals", "wolf", 0.72f, out var wolfNode, castShadow: false);
-            if (_loadedGlb && wolfNode != null)
+            _root = new Node3D { Name = "G37_K9Companion" }; host.AddChild(_root);
+            _bodyRig = new Node3D { Name = "K9Rig" }; _root.AddChild(_bodyRig);
+            if (GodotBoughtGlbLoader.TryGetNormalizedMesh(host?.AssetPaths, "animals", "wolf", 0.72f, out var wolfMesh))
             {
-                _bodyRig.AddChild(wolfNode);
+                var skelRoot = GodotK9QuadrupedGait.BuildSkinnedWolfRig(wolfMesh, out _k9Skeleton);
+                if (skelRoot != null) { _bodyRig.AddChild(skelRoot); _loadedGlb = true; }
             }
-            else
+            if (!_loadedGlb)
             {
                 _loadedGlb = GodotCompanionVisuals.TryAttachExternalGlb(host, _bodyRig, "*dog*.glb");
-                if (!_loadedGlb) _tailPivot = GodotCompanionVisuals.BuildProceduralShepherd(_bodyRig, _legPivots);
+                if (!_loadedGlb) _procRig = GodotCompanionVisuals.BuildArticulatedProceduralShepherd(_bodyRig);
             }
-            _scentMesh = GodotCompanionVisuals.CreateColoredPipMultiMesh(
-                _root, "K9ScentPips", ScentPipCount, 0.11f, new Color(0.95f, 0.72f, 0.18f, 0.78f), true, out _);
+            _scentMesh = GodotCompanionVisuals.CreateColoredPipMultiMesh(_root, "K9ScentPips", ScentPipCount, 0.11f, new Color(0.95f, 0.72f, 0.18f, 0.78f), true, out _);
         }
 
         private void SyncVisuals(float dt)
@@ -377,59 +397,36 @@ namespace Zombera.GodotSpike
             if (_root == null) return;
             _scentPulseClock += dt;
             if (_lungeTimer > 0f) _lungeTimer = MathF.Max(0f, _lungeTimer - dt);
-            if (_currentSpeed > 0.15f) Dog.StridePhase += dt * (6.0f + _currentSpeed * 1.4f);
-            else Dog.StridePhase += dt * 2.2f;
+            _smoothedSpeed = dt <= 0f ? _currentSpeed : Mathf.Lerp(_smoothedSpeed, _currentSpeed, 1f - MathF.Exp(-14f * dt));
+            Dog.StridePhase = GodotK9QuadrupedGait.AdvanceStridePhase(Dog.StridePhase, _smoothedSpeed, dt);
+            var alert = Dog.Order == K9Order.Guard || Dog.Order == K9Order.Attack;
+            Dog.TailPhase += dt * (alert ? 4.2f : (_smoothedSpeed > 0.3f ? 7.8f : 5.2f));
 
             if (!_visualYawInitialized || dt <= 0f) { _visualYaw = Dog.Yaw; _visualYawInitialized = true; }
             else _visualYaw = LerpAngle(_visualYaw, Dog.Yaw, 1f - MathF.Exp(-10f * dt));
 
-            // Sample front/rear paw ground heights on WalkableSurface so paws stay flush above raised asphalt/curbs/slopes (zero sinking, zero roll).
-            var sinY = MathF.Sin(_visualYaw);
-            var cosY = MathF.Cos(_visualYaw);
-            var yCenter = Dog.Position.Y;
-            var yFront = SampleGroundY(Dog.Position.X + sinY * 0.38f, Dog.Position.Z + cosY * 0.38f);
-            var yRear = SampleGroundY(Dog.Position.X - sinY * 0.38f, Dog.Position.Z - cosY * 0.38f);
-            var slopePitch = Math.Clamp(MathF.Atan2(yRear - yFront, 0.76f), -0.24f, 0.24f);
-            var pawLift = _isFenceLeaping ? 0.02f : Math.Clamp(MathF.Max(0f, MathF.Max(yFront, yRear) - yCenter - 0.04f) + 0.02f, 0.02f, 0.22f);
+            float sinY = MathF.Sin(_visualYaw), cosY = MathF.Cos(_visualYaw), yCenter = Dog.Position.Y;
+            float yFront = SampleGroundY(Dog.Position.X + sinY * 0.36f, Dog.Position.Z + cosY * 0.36f);
+            float yRear = SampleGroundY(Dog.Position.X - sinY * 0.36f, Dog.Position.Z - cosY * 0.36f);
+            var slopePitch = Math.Clamp(MathF.Atan2(yRear - yFront, 0.72f), -0.24f, 0.24f);
+            var pawLift = _isFenceLeaping ? 0.02f : Math.Clamp(MathF.Max(0f, MathF.Max(yFront, yRear) - yCenter - 0.04f) + 0.015f, 0.015f, 0.18f);
             _root.Position = new Vector3(Dog.Position.X, yCenter + pawLift + _leapArcHeightY, Dog.Position.Z);
+
+            var lookPt = Dog.TargetZombiePos ?? ResolvePlayerPosition();
+            var relLook = WrapAnglePi(MathF.Atan2(lookPt.X - Dog.Position.X, lookPt.Z - Dog.Position.Z) - _visualYaw);
+            var desiredLook = HorizontalDistSq(lookPt.X - Dog.Position.X, lookPt.Z - Dog.Position.Z) > 0.35f ? Math.Clamp(relLook, -0.55f, 0.55f) : 0f;
+            _headLookYaw = dt <= 0f ? desiredLook : Mathf.Lerp(_headLookYaw, desiredLook, 1f - MathF.Exp(-6.5f * dt));
 
             var lungeAlpha = _lungeTimer > 0f ? MathF.Sin((_lungeTimer / 0.42f) * MathF.PI) : 0f;
             var guardAlert = Dog.Order == K9Order.Guard && Dog.TargetZombiePos.HasValue;
             var lungeFwd = _isFenceLeaping ? 0f : lungeAlpha * (Dog.Order == K9Order.Attack ? 0.34f : 0.14f);
-            var fwdVec = new Vector3(sinY * lungeFwd, 0f, cosY * lungeFwd);
+            var leapU = _isFenceLeaping ? Math.Clamp(_leapElapsed / FenceLeapDurationSec, 0f, 1f) : 0f;
+            var pose = GodotK9QuadrupedGait.EvaluatePose(_smoothedSpeed, Dog.StridePhase, Dog.TailPhase, _scentPulseClock, _headLookYaw, _isFenceLeaping, leapU, lungeAlpha, guardAlert);
 
-            if (_loadedGlb)
-            {
-                var speedRatio = MathF.Min(1f, _currentSpeed / RunSpeedMps);
-                var bobY = _isFenceLeaping ? 0f : (speedRatio > 0.03f ? MathF.Abs(MathF.Sin(Dog.StridePhase)) * (0.025f + 0.050f * speedRatio) : 0f);
-                var postureY = (_isFenceLeaping || guardAlert) ? 0f : (lungeAlpha * 0.08f);
-                var animPitch = _isFenceLeaping ? _leapPitchRad
-                    : (speedRatio > 0.03f ? MathF.Sin(Dog.StridePhase * 2f) * 0.045f * speedRatio : 0f) + (guardAlert ? 0.08f : 0f) - (lungeAlpha * 0.18f);
-                var totalPitch = Math.Clamp((_isFenceLeaping ? 0f : slopePitch) + animPitch, -0.38f, 0.38f);
-                _bodyRig.Position = new Vector3(fwdVec.X, MathF.Max(0f, bobY + postureY), fwdVec.Z);
-                _bodyRig.Rotation = new Vector3(totalPitch, _visualYaw, 0f);
-            }
-            else
-            {
-                _bodyRig.Position = fwdVec;
-                var rigPitch = _isFenceLeaping ? _leapPitchRad : Math.Clamp(slopePitch + (guardAlert ? 0.08f : -lungeAlpha * 0.18f), -0.28f, 0.28f);
-                _bodyRig.Rotation = new Vector3(rigPitch, _visualYaw, 0f);
-                var legAmp = MathF.Min(0.65f, _currentSpeed * 0.085f);
-                var leapTuck = _isFenceLeaping ? MathF.Sin(Math.Clamp(_leapElapsed / FenceLeapDurationSec, 0f, 1f) * MathF.PI) : 0f;
-                for (var i = 0; i < 4; i++)
-                {
-                    if (_legPivots[i] == null) continue;
-                    var phase = (i == 0 || i == 3) ? 0f : MathF.PI;
-                    var legRot = _isFenceLeaping ? (i < 2 ? -0.58f * leapTuck : 0.62f * leapTuck) : MathF.Sin(Dog.StridePhase + phase) * legAmp;
-                    _legPivots[i].Rotation = new Vector3(legRot, 0f, 0f);
-                }
-                if (_tailPivot != null)
-                {
-                    var alert = Dog.Order == K9Order.Guard || Dog.Order == K9Order.Attack;
-                    Dog.TailPhase += dt * (alert ? 3.5f : 9.5f);
-                    _tailPivot.Rotation = new Vector3(0f, MathF.Sin(Dog.TailPhase) * (alert ? 0.10f : 0.42f), 0f);
-                }
-            }
+            _bodyRig.Position = new Vector3(sinY * lungeFwd, 0f, cosY * lungeFwd);
+            _bodyRig.Rotation = new Vector3(_isFenceLeaping ? _leapPitchRad : slopePitch, _visualYaw, 0f);
+            if (_k9Skeleton != null && GodotObject.IsInstanceValid(_k9Skeleton)) GodotK9QuadrupedGait.ApplyPoseToSkeleton(_k9Skeleton, in pose);
+            else if (_procRig != null) GodotCompanionVisuals.ApplyPoseToProceduralRig(_procRig, in pose);
             UpdateScentPips();
         }
 
@@ -472,6 +469,7 @@ namespace Zombera.GodotSpike
         }
 
         private static float LerpAngle(float a, float b, float t) { var d = (b - a + MathF.PI) % (MathF.PI * 2f); if (d < 0f) d += MathF.PI * 2f; return a + (d - MathF.PI) * Math.Clamp(t, 0f, 1f); }
+        private static float WrapAnglePi(float a) { var d = (a + MathF.PI) % MathF.Tau; return (d < 0f ? d + MathF.Tau : d) - MathF.PI; }
 
         private static GameSimZombieDto FindNearestZombie(Vector3 origin, List<GameSimZombieDto> zombies, float maxRadius)
         {

@@ -2,11 +2,21 @@
 // and .SrgbToLinear() MultiMesh pip builders for Milestone G37 (zero fallback cubes, zero UnityEngine refs).
 
 using System;
+using System.Collections.Generic;
 using System.IO;
 using Godot;
+using ZomberaOrchHub.WorldSim;
 
 namespace Zombera.GodotSpike
 {
+    internal sealed class K9ProceduralRig
+    {
+        public Node3D Pelvis, Spine, Chest, Neck, Head, TailBase, TailTip;
+        public readonly Node3D[] UpperLegs = new Node3D[4]; // FL, FR, RL, RR
+        public readonly Node3D[] LowerLegs = new Node3D[4];
+        public readonly Node3D[] Paws = new Node3D[4];
+    }
+
     internal readonly struct K9SeparatingFence
     {
         public readonly bool HasFence;
@@ -61,6 +71,7 @@ namespace Zombera.GodotSpike
             var pushed = solver(ref dx, ref dz, _prevX, _prevZ, px, pz);
             var sepFence = GodotCompanionVisuals.SeparatingFence;
             GodotCompanionVisuals.EndFenceQuery();
+            if (k9 != null && k9.ResolveWorldObstacles(ref dx, ref dz)) pushed = true;
 
             if (pushed)
             {
@@ -90,6 +101,55 @@ namespace Zombera.GodotSpike
         }
 
         internal static void EndFenceQuery() => _fenceQueryActive = false;
+
+        // Exact OBB pushout around parked/owned/traffic vehicles so K9 head & shoulders never clip into car trunks (#212830).
+        public static bool PushCircleOutOfVehicleObb(
+            ref float wx, ref float wz, float cx, float cz, float rightX, float rightZ, float fwdX, float fwdZ,
+            float halfW = 1.62f, float halfL = 3.08f)
+        {
+            float dx = wx - cx, dz = wz - cz;
+            float maxR = halfW + halfL;
+            if (MathF.Abs(dx) > maxR || MathF.Abs(dz) > maxR) return false;
+            float du = dx * rightX + dz * rightZ, dv = dx * fwdX + dz * fwdZ;
+            if (MathF.Abs(du) >= halfW || MathF.Abs(dv) >= halfL) return false;
+            float penU = halfW - MathF.Abs(du), penV = halfL - MathF.Abs(dv);
+            if (penU <= penV) { var p = (du >= 0f ? 1f : -1f) * (penU + 0.08f); wx += rightX * p; wz += rightZ * p; }
+            else { var p = (dv >= 0f ? 1f : -1f) * (penV + 0.08f); wx += fwdX * p; wz += fwdZ * p; }
+            return true;
+        }
+
+        public static bool ResolveOwnedAndSimVehiclePushout(
+            ref float wx, ref float wz, Node3D[] ownedVehCache, int ownedVehCount, List<WorldSimCarDto> simCars)
+        {
+            var moved = false;
+            for (var pass = 0; pass < 2; pass++)
+            {
+                var hit = false;
+                for (var i = 0; i < ownedVehCount; i++)
+                {
+                    var vn = ownedVehCache[i];
+                    if (vn == null || !GodotObject.IsInstanceValid(vn) || !vn.Visible) continue;
+                    var xf = vn.GlobalTransform;
+                    var rx = xf.Basis.X; var fz = xf.Basis.Z;
+                    float rl = MathF.Sqrt(rx.X * rx.X + rx.Z * rx.Z), fl = MathF.Sqrt(fz.X * fz.X + fz.Z * fz.Z);
+                    if (rl < 1e-4f || fl < 1e-4f) continue;
+                    if (PushCircleOutOfVehicleObb(ref wx, ref wz, xf.Origin.X, xf.Origin.Z, rx.X / rl, rx.Z / rl, fz.X / fl, fz.Z / fl))
+                    { hit = true; moved = true; }
+                }
+                if (simCars != null)
+                {
+                    for (var i = 0; i < simCars.Count; i++)
+                    {
+                        var c = simCars[i];
+                        float sy = MathF.Sin(c.Yaw), cy = MathF.Cos(c.Yaw);
+                        if (PushCircleOutOfVehicleObb(ref wx, ref wz, c.X, c.Z, cy, -sy, sy, cy, 1.58f, 3.00f))
+                        { hit = true; moved = true; }
+                    }
+                }
+                if (!hit) break;
+            }
+            return moved;
+        }
 
         public static bool PushCompanionClearOfFenceSegment(
             ref float x, ref float z, float prevX, float prevZ,
@@ -191,35 +251,66 @@ namespace Zombera.GodotSpike
             }
         }
 
-        public static Node3D BuildProceduralShepherd(Node3D parent, Node3D[] legPivots)
+        public static K9ProceduralRig BuildArticulatedProceduralShepherd(Node3D parent)
         {
             var tanMat = MakeMat(new Color(0.68f, 0.50f, 0.28f), 0.85f);
             var blackMat = MakeMat(new Color(0.11f, 0.10f, 0.09f), 0.88f);
             var harnessMat = MakeMat(new Color(0.18f, 0.20f, 0.19f), 0.65f);
             var badgeMat = MakeMat(new Color(0.75f, 0.12f, 0.14f), 0.35f);
+            var rig = new K9ProceduralRig();
 
-            AddPart(parent, new CapsuleMesh { Radius = 0.16f, Height = 0.72f }, tanMat, new Vector3(0f, 0.52f, 0f), new Vector3(MathF.PI * 0.5f, 0f, 0f));
-            AddPart(parent, new BoxMesh { Size = new Vector3(0.30f, 0.14f, 0.42f) }, blackMat, new Vector3(0f, 0.61f, -0.04f), Vector3.Zero);
-            AddPart(parent, new BoxMesh { Size = new Vector3(0.33f, 0.24f, 0.24f) }, harnessMat, new Vector3(0f, 0.54f, 0.16f), Vector3.Zero);
-            AddPart(parent, new BoxMesh { Size = new Vector3(0.35f, 0.07f, 0.09f) }, badgeMat, new Vector3(0f, 0.57f, 0.18f), Vector3.Zero);
-            AddPart(parent, new SphereMesh { Radius = 0.14f }, tanMat, new Vector3(0f, 0.74f, 0.44f), Vector3.Zero);
-            AddPart(parent, new BoxMesh { Size = new Vector3(0.11f, 0.09f, 0.22f) }, blackMat, new Vector3(0f, 0.71f, 0.58f), Vector3.Zero);
-            AddPart(parent, new PrismMesh { Size = new Vector3(0.06f, 0.14f, 0.05f) }, blackMat, new Vector3(-0.08f, 0.89f, 0.41f), Vector3.Zero);
-            AddPart(parent, new PrismMesh { Size = new Vector3(0.06f, 0.14f, 0.05f) }, blackMat, new Vector3(0.08f, 0.89f, 0.41f), Vector3.Zero);
+            rig.Pelvis = new Node3D { Name = "K9Pelvis", Position = new Vector3(0f, 0.44f, -0.20f) }; parent.AddChild(rig.Pelvis);
+            AddPart(rig.Pelvis, new CapsuleMesh { Radius = 0.12f, Height = 0.30f }, tanMat, new Vector3(0f, 0.01f, 0.02f), new Vector3(MathF.PI * 0.5f, 0f, 0f));
+            rig.Spine = new Node3D { Name = "K9Spine", Position = new Vector3(0f, 0.01f, 0.18f) }; rig.Pelvis.AddChild(rig.Spine);
+            AddPart(rig.Spine, new BoxMesh { Size = new Vector3(0.24f, 0.16f, 0.26f) }, blackMat, new Vector3(0f, 0.05f, 0.04f), Vector3.Zero);
+            rig.Chest = new Node3D { Name = "K9Chest", Position = new Vector3(0f, 0.02f, 0.18f) }; rig.Spine.AddChild(rig.Chest);
+            AddPart(rig.Chest, new CapsuleMesh { Radius = 0.14f, Height = 0.32f }, tanMat, new Vector3(0f, -0.01f, 0f), new Vector3(MathF.PI * 0.5f, 0f, 0f));
+            AddPart(rig.Chest, new BoxMesh { Size = new Vector3(0.29f, 0.21f, 0.20f) }, harnessMat, new Vector3(0f, 0.02f, 0f), Vector3.Zero);
+            AddPart(rig.Chest, new BoxMesh { Size = new Vector3(0.31f, 0.06f, 0.08f) }, badgeMat, new Vector3(0f, 0.05f, 0.02f), Vector3.Zero);
 
-            var tailPivot = new Node3D { Name = "K9Tail", Position = new Vector3(0f, 0.56f, -0.38f) };
-            parent.AddChild(tailPivot);
-            AddPart(tailPivot, new CapsuleMesh { Radius = 0.045f, Height = 0.38f }, blackMat, new Vector3(0f, -0.10f, -0.16f), new Vector3(1.1f, 0f, 0f));
+            rig.Neck = new Node3D { Name = "K9Neck", Position = new Vector3(0f, 0.06f, 0.14f) }; rig.Chest.AddChild(rig.Neck);
+            AddPart(rig.Neck, new CapsuleMesh { Radius = 0.085f, Height = 0.22f }, tanMat, new Vector3(0f, 0.06f, 0.05f), new Vector3(-0.62f, 0f, 0f));
+            rig.Head = new Node3D { Name = "K9Head", Position = new Vector3(0f, 0.11f, 0.12f) }; rig.Neck.AddChild(rig.Head);
+            AddPart(rig.Head, new SphereMesh { Radius = 0.11f }, tanMat, Vector3.Zero, Vector3.Zero);
+            AddPart(rig.Head, new BoxMesh { Size = new Vector3(0.085f, 0.07f, 0.17f) }, blackMat, new Vector3(0f, -0.02f, 0.12f), Vector3.Zero);
+            AddPart(rig.Head, new PrismMesh { Size = new Vector3(0.05f, 0.12f, 0.04f) }, blackMat, new Vector3(-0.065f, 0.12f, -0.02f), Vector3.Zero);
+            AddPart(rig.Head, new PrismMesh { Size = new Vector3(0.05f, 0.12f, 0.04f) }, blackMat, new Vector3(0.065f, 0.12f, -0.02f), Vector3.Zero);
 
-            var legs = new[] { new Vector3(-0.11f, 0.42f, 0.26f), new Vector3(0.11f, 0.42f, 0.26f), new Vector3(-0.11f, 0.42f, -0.26f), new Vector3(0.11f, 0.42f, -0.26f) };
+            rig.TailBase = new Node3D { Name = "K9TailBase", Position = new Vector3(0f, 0.04f, -0.18f) }; rig.Pelvis.AddChild(rig.TailBase);
+            AddPart(rig.TailBase, new CapsuleMesh { Radius = 0.036f, Height = 0.22f }, blackMat, new Vector3(0f, -0.08f, -0.07f), new Vector3(0.75f, 0f, 0f));
+            rig.TailTip = new Node3D { Name = "K9TailTip", Position = new Vector3(0f, -0.16f, -0.12f) }; rig.TailBase.AddChild(rig.TailTip);
+            AddPart(rig.TailTip, new CapsuleMesh { Radius = 0.028f, Height = 0.20f }, blackMat, new Vector3(0f, -0.08f, -0.04f), new Vector3(0.45f, 0f, 0f));
+
+            var roots = new[] { rig.Chest, rig.Chest, rig.Pelvis, rig.Pelvis };
+            var offs = new[] { new Vector3(0.09f, -0.04f, 0.02f), new Vector3(-0.09f, -0.04f, 0.02f), new Vector3(0.09f, -0.03f, -0.05f), new Vector3(-0.09f, -0.03f, -0.05f) };
             for (var i = 0; i < 4; i++)
             {
-                var pivot = new Node3D { Name = $"K9Leg_{i}", Position = legs[i] };
-                parent.AddChild(pivot);
-                AddPart(pivot, new CylinderMesh { TopRadius = 0.042f, BottomRadius = 0.032f, Height = 0.42f }, tanMat, new Vector3(0f, -0.21f, 0f), Vector3.Zero);
-                legPivots[i] = pivot;
+                var u = new Node3D { Name = $"K9Upper_{i}", Position = offs[i] }; roots[i].AddChild(u);
+                AddPart(u, new CylinderMesh { TopRadius = 0.040f, BottomRadius = 0.032f, Height = 0.19f }, tanMat, new Vector3(0f, -0.095f, 0f), Vector3.Zero);
+                var l = new Node3D { Name = $"K9Lower_{i}", Position = new Vector3(0f, -0.18f, 0f) }; u.AddChild(l);
+                AddPart(l, new CylinderMesh { TopRadius = 0.030f, BottomRadius = 0.024f, Height = 0.16f }, tanMat, new Vector3(0f, -0.08f, 0f), Vector3.Zero);
+                var pw = new Node3D { Name = $"K9Paw_{i}", Position = new Vector3(0f, -0.15f, 0f) }; l.AddChild(pw);
+                AddPart(pw, new BoxMesh { Size = new Vector3(0.055f, 0.045f, 0.085f) }, blackMat, new Vector3(0f, -0.02f, 0.02f), Vector3.Zero);
+                rig.UpperLegs[i] = u; rig.LowerLegs[i] = l; rig.Paws[i] = pw;
             }
-            return tailPivot;
+            return rig;
+        }
+
+        public static void ApplyPoseToProceduralRig(K9ProceduralRig rig, in K9QuadrupedPose p)
+        {
+            if (rig?.Pelvis == null || !GodotObject.IsInstanceValid(rig.Pelvis)) return;
+            rig.Pelvis.Position = new Vector3(p.PelvisSwayX, 0.44f + p.PelvisBobY, -0.20f);
+            rig.Pelvis.Rotation = new Vector3(p.PelvisPitch, 0f, p.PelvisRoll);
+            rig.Spine.Rotation = new Vector3(p.SpinePitch, p.SpineYaw, 0f);
+            rig.Chest.Rotation = new Vector3(p.ChestPitch, p.ChestYaw, 0f);
+            rig.Neck.Rotation = new Vector3(p.NeckPitch, p.NeckYaw, 0f);
+            rig.Head.Rotation = new Vector3(p.HeadPitch, p.HeadYaw, 0f);
+            rig.TailBase.Rotation = new Vector3(p.TailBasePitch, p.TailBaseYaw, 0f);
+            rig.TailTip.Rotation = new Vector3(p.TailTipPitch, p.TailTipYaw, 0f);
+            rig.UpperLegs[0].Rotation = new Vector3(p.FLUpper, 0f, 0f); rig.LowerLegs[0].Rotation = new Vector3(p.FLLower, 0f, 0f); rig.Paws[0].Rotation = new Vector3(p.FLPaw, 0f, 0f);
+            rig.UpperLegs[1].Rotation = new Vector3(p.FRUpper, 0f, 0f); rig.LowerLegs[1].Rotation = new Vector3(p.FRLower, 0f, 0f); rig.Paws[1].Rotation = new Vector3(p.FRPaw, 0f, 0f);
+            rig.UpperLegs[2].Rotation = new Vector3(p.RLUpper, 0f, 0f); rig.LowerLegs[2].Rotation = new Vector3(p.RLLower, 0f, 0f); rig.Paws[2].Rotation = new Vector3(p.RLPaw, 0f, 0f);
+            rig.UpperLegs[3].Rotation = new Vector3(p.RRUpper, 0f, 0f); rig.LowerLegs[3].Rotation = new Vector3(p.RRLower, 0f, 0f); rig.Paws[3].Rotation = new Vector3(p.RRPaw, 0f, 0f);
         }
 
         public static MultiMesh CreateColoredPipMultiMesh(
@@ -295,7 +386,11 @@ namespace Zombera.GodotSpike
                 prevX = k9.Dog.Position.X; prevZ = k9.Dog.Position.Z;
             }
             finalDistM = MathF.Sqrt((k9.Dog.Position.X - playerFar.X) * (k9.Dog.Position.X - playerFar.X) + (k9.Dog.Position.Z - playerFar.Z) * (k9.Dog.Position.Z - playerFar.Z));
-            clearedFence = sawAirborne && !clippedBoards && !k9.IsFenceLeaping && k9.Dog.Position.Z > 1.0f && peakArcY >= 1.15f && finalDistM <= GodotK9CompanionSystem.HeelDistanceM + 0.30f;
+            // Also verify parked sedan trunk OBB clearance (#212830): dog nose trying to enter rear trunk pushed cleanly outside!
+            float vx = 10f, vz = 7.45f; // 2.55m behind sedan center at (10,10) facing +Z -> inside rear trunk!
+            var carPushed = PushCircleOutOfVehicleObb(ref vx, ref vz, 10f, 10f, 1f, 0f, 0f, 1f);
+            var carCleared = carPushed && vz <= 6.86f;
+            clearedFence = sawAirborne && !clippedBoards && !k9.IsFenceLeaping && k9.Dog.Position.Z > 1.0f && peakArcY >= 1.15f && finalDistM <= GodotK9CompanionSystem.HeelDistanceM + 0.30f && carCleared;
             return clearedFence;
         }
 
