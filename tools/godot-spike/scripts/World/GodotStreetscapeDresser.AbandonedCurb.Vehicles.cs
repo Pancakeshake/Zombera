@@ -49,15 +49,23 @@ namespace Zombera.GodotSpike
             List<(float axis, Vector2 mid, Vector2 dir, float hw, Zombera.World.Roads.RoadPolyline road)> stations)
         {
             var pts = road.pointsXZ;
+            float accum = 10f; // walk cumulative arc length so 4-6 m resampled segments AND long straights both emit stations
             for (int i = 1; i < pts.Count; i++)
             {
                 float ax = pts[i - 1].x, az = pts[i - 1].y, sx = pts[i].x - ax, sz = pts[i].y - az;
                 float segLen = MathF.Sqrt(sx * sx + sz * sz);
-                if (segLen < 8f) continue; // skip tiny junction stubs
-                float mx = ax + sx * 0.5f, mz = az + sz * 0.5f;
-                float dtx = mx - townX, dtz = mz - townZ, d2 = dtx * dtx + dtz * dtz;
-                if (d2 < 30f * 30f || d2 > 220f * 220f) continue; // >= 30 m clears MARKET/CAFE close-ups & 05's duel
-                stations.Add(((mx + mz) * 0.70710678f, new Vector2(mx, mz), new Vector2(sx / segLen, sz / segLen), hw, road));
+                if (segLen < 0.25f) continue;
+                var dir = new Vector2(sx / segLen, sz / segLen);
+                float pos = MathF.Max(0f, 10f - accum);
+                while (pos <= segLen)
+                {
+                    float mx = ax + dir.X * pos, mz = az + dir.Y * pos;
+                    float dtx = mx - townX, dtz = mz - townZ, d2 = dtx * dtx + dtz * dtz;
+                    if (d2 >= 28f * 28f && d2 <= 240f * 240f) // >= 28 m clears MARKET/CAFE close-ups & 05's duel
+                        stations.Add(((mx + mz) * 0.70710678f, new Vector2(mx, mz), dir, hw, road));
+                    pos += 10f;
+                }
+                accum = (accum + segLen) % 10f;
             }
         }
 
@@ -70,11 +78,11 @@ namespace Zombera.GodotSpike
             bool have = false;
             foreach (var st in stations)
             {
-                if (placed >= 7) break;
-                float spacing = 24f + Hash2(st.mid.X, st.mid.Y) * 11f; // irregular gaps leave clear open space between clusters
+                if (placed >= 12) break;
+                float spacing = 19f + Hash2(st.mid.X, st.mid.Y) * 9f; // irregular gaps leave clear open space between clusters
                 if (have && (st.mid - lastMid).Length() < spacing) continue;
                 if (IsInsideIntersectingRoad(st.road, st.mid.X, st.mid.Y)) continue; // skip intersections
-                bool delivery = _avenueOverviewDeliveries < 2 && (placed % 3) == 1; // 2 delivery stops spread down the avenue
+                bool delivery = _avenueOverviewDeliveries < 2 && (placed % 4) == 2; // 2 delivery stops spread down the avenue
                 int side = (placed & 1) == 0 ? 1 : -1; // alternate curbs so both sides of the avenue fill
                 bool ok = delivery ? EmitAvenueDeliveryStop(st.mid, st.dir, st.hw, vehicleAnchors, buf)
                                    : EmitAvenueCarRow(st.mid, st.dir, st.hw, side, vehicleAnchors);
@@ -97,21 +105,21 @@ namespace Zombera.GodotSpike
             var n = new Vector2(-dir.Y * side, dir.X * side); // chosen curb normal
             float curb = hw - 1.4f; // 0.2 m further off the NW wall so SE-curb cars clear the building shadow at 320 m
             var fwd = new Vector3(dir.X, 0f, dir.Y);
-            int count = angledTail ? 3 : 2; // 2-3 cars per curb -> ~4-5 per stop reads as a packed cluster from overhead
+            int count = angledTail ? 4 : 3; // 3-4 cars per curb -> ~6-7 per stop reads as a crisp evacuation cluster from overhead
             int got = 0;
             for (int k = 0; k < count; k++)
             {
                 bool angled = angledTail && k == count - 1; // last car pulled into the parking lane, nosed out
                 float lane = angled ? hw - 2.6f : curb; // angled tail pulled well into the sunlit outer lane
-                float along = (k - (count - 1) * 0.5f) * 6.3f + (Hash2(mid.X + k, mid.Y + side) - 0.5f) * 0.9f;
+                float along = (k - (count - 1) * 0.5f) * 5.8f + (Hash2(mid.X + k, mid.Y + side) - 0.5f) * 0.8f;
                 float px = mid.X + n.X * lane + dir.X * along;
                 float pz = mid.Y + n.Y * lane + dir.Y * along;
                 if (HasAnchorWithin(vehicleAnchors, px, pz, 5.2f) || InDriveway(px, pz)) continue;
                 if (_fields != null && _fields.InsideBuilding(px, pz, 1.8f)) continue;
                 float roadY = SampleNearestRoadDeckY(px, pz);
                 var yaw = angled ? new Vector3(dir.X - n.X * 0.4f, 0f, dir.Y - n.Y * 0.4f) : fwd;
-                if ((k & 1) == 0) PlaceCurbParkedSedan(px, roadY, pz, yaw); // bright svp_sedan variants
-                else PlaceCurbDeliveryVan(px, roadY, pz, yaw);              // bright svp_microbus variants
+                if (((k + (side > 0 ? 0 : 1)) & 1) == 0) PlaceCurbParkedSedan(px, roadY, pz, yaw); // bright svp_sedan variants
+                else PlaceCurbDeliveryVan(px, roadY, pz, yaw);                                     // bright svp_microbus variants
                 vehicleAnchors.Add(new Vector2(px, pz));
                 got++;
             }
