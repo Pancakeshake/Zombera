@@ -64,7 +64,8 @@ namespace Zombera.GodotSpike
         public const int WindowFrames = 30;
         public const float TargetFrameMs = 16.667f, SteadyVfxBudgetMs = 1.5f, SpikeVfxBudgetMs = 2.5f, MaxVfxCullDistanceM = 70.0f;
         public const float DenseLoadEnterMs = 28.0f, DenseLoadExitMs = 22.0f, DenseShadowHighM = 120.0f, DenseShadowLowM = 55.0f;
-        public const float DenseCameraFarHighM = 600.0f, DenseCameraFarLowM = 380.0f;
+        public const float DenseCameraFarHighM = 600.0f, DenseCameraFarLowM = 380.0f, DrawCallShadowClampM = 65.0f;
+        private const ulong DrawCallShadowClampCount = 480;
         private const float SignLabelRefreshIntervalSec = 0.25f;
         private const int MaxManagedPools = 128;
 
@@ -348,9 +349,11 @@ namespace Zombera.GodotSpike
         {
             if (_sunLight != null && GodotObject.IsInstanceValid(_sunLight))
             {
+                var heavyDraw = RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TotalDrawCallsInFrame) > DrawCallShadowClampCount;
                 var targetShadow = Math.Clamp(ActiveShadowDistanceM, DenseShadowLowM, _baseShadowDistance);
+                if (heavyDraw) targetShadow = MathF.Min(targetShadow, DrawCallShadowClampM);
                 if (MathF.Abs(targetShadow - _lastAppliedShadowDist) >= 1.5f) { _sunLight.DirectionalShadowMaxDistance = targetShadow; _lastAppliedShadowDist = targetShadow; }
-                var wantMode = (DenseReliefActive || CurrentTier >= FrameBudgetTier.Performance) ? DirectionalLight3D.ShadowMode.Parallel2Splits : _baseShadowMode;
+                var wantMode = (heavyDraw || DenseReliefActive || CurrentTier >= FrameBudgetTier.Performance) ? DirectionalLight3D.ShadowMode.Parallel2Splits : _baseShadowMode;
                 if (wantMode != _lastAppliedShadowMode) { _sunLight.DirectionalShadowMode = wantMode; _lastAppliedShadowMode = wantMode; }
             }
             var cam = _host?.CameraController?.Camera;
