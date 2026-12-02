@@ -176,6 +176,12 @@ void fragment() {
 		float aspAmt = smoothstep(0.08, 0.45, slope);
 		col = mix(col, col * vec3(1.10, 1.05, 0.88), smoothstep(0.10, 0.60, aspect) * aspAmt * 0.35);
 		col = mix(col, col * vec3(0.86, 0.94, 1.06), smoothstep(0.10, -0.30, aspect) * aspAmt * 0.35);
+		// S1-PASS12: broad rolling-hill relief on the gentle grassy slopes the slope-gated aspect tint above skips —
+		// sun-facing ridge brows warm & lift, shaded valley hollows sink to a cooler ambient so towns sit in
+		// painterly hills, not a uniform lime-olive slope (keyed on v_world_norm.y & aspect, zero speckle).
+		float grassHill = (1.0 - rock_mask) * (1.0 - sand_mask) * smoothstep(0.55, 0.92, v_world_norm.y);
+		col = mix(col, col * vec3(1.06, 1.04, 0.95), smoothstep(0.0, 0.6, aspect) * grassHill * 0.26);
+		col *= 1.0 - smoothstep(0.4, -0.2, aspect) * grassHill * 0.14;
 		col *= 1.0 - smoothstep(0.40, 0.70, slope) * (1.0 - smoothstep(0.30, 0.55, bands)) * 0.22;
 		// Wet sand: darker and glossier at the waterline, always; rain wets everything.
 		float wet_sand = sand_mask * smoothstep(0.2, 1.0, shore);
