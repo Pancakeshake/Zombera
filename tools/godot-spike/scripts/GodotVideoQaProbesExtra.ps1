@@ -50,7 +50,7 @@ function Merge-VideoQaProbeCatalogExtra {
         Day1 = $true; Move = $true; Cutaway = $true; FollowPlayer = $false; UseThirdPerson = $false
         StepCount = 6; HighCadenceFrames = 9; ClipDurationSec = 3.6
         Anchor = $houseWalkAnchor
-        Cam = @{ x = $walkCamX; z = $walkCamZ; yaw = $walkCamYaw; pitch = 38; dist = 17.6 }
+        Cam = @{ x = $walkCamX; z = $walkCamZ; yaw = $walkCamYaw; pitch = 41; dist = 23.5 }
         Atm = @{ hour = 13.5; weather = 'clear'; horde = 0; outbreak = 0.0; hud = $true }
     }
 
@@ -108,8 +108,8 @@ function Invoke-VideoQaProbeSetupExtra {
             Start-Sleep -Milliseconds 140
         }
         # Stage 3.4m outside CLOSED front door (> 2.6m close radius) with ONE rock-steady oblique camera showing full house, porch, door & interior!
-        [void](Invoke-GodotStagePlayer -Port $Port -X ([double]$a.startX) -Z ([double]$a.startZ) -YawDeg $faceDoorYaw -CamYawDeg $camYaw -Mode 'rts' -Dist 17.6 -Pitch 38.0 -PivotY 1.50)
-        Sync-CloseFollowCamera -Port $Port -X $camX -Z $camZ -Yaw $camYaw -Pitch 38.0 -Dist 17.6 -PivotY 1.50
+        [void](Invoke-GodotStagePlayer -Port $Port -X ([double]$a.startX) -Z ([double]$a.startZ) -YawDeg $faceDoorYaw -CamYawDeg $camYaw -Mode 'rts' -Dist 23.5 -Pitch 41.0 -PivotY 2.60)
+        Sync-CloseFollowCamera -Port $Port -X $camX -Z $camZ -Yaw $camYaw -Pitch 41.0 -Dist 23.5 -PivotY 2.60
         Start-Sleep -Milliseconds 160
         return $true
     }
@@ -173,11 +173,11 @@ function Invoke-VideoQaProbeStepExtra {
             # #8-#9: Back on front lawn -> restore full intact exterior roof (floor=99 + 1.5s restore-hold) well inside clip window!
             [void](Invoke-GodotBridgeJson -Port $Port -Route '/playtest/action' -Method Post -Body @{ action = 'rts_move_order'; x = $a.exitX; z = $a.exitZ; order = 'MoveTo'; squadIdx = 0 } -Retries 1)
             if ($hBld -ge 0) { [void](Invoke-GodotBridgeJson -Port $Port -Route '/qa/cutaway' -Method Post -Body @{ building = $hBld; floor = 99 } -Retries 1) }
-            Sync-CloseFollowCamera -Port $Port -X $camX -Z $camZ -Yaw $camYaw -Pitch 38.0 -Dist 17.6 -PivotY 1.50
+            Sync-CloseFollowCamera -Port $Port -X $camX -Z $camZ -Yaw $camYaw -Pitch 41.0 -Dist 23.5 -PivotY 2.60
             Start-Sleep -Milliseconds 220
             return $true
         }
-        Sync-CloseFollowCamera -Port $Port -X $camX -Z $camZ -Yaw $camYaw -Pitch 38.0 -Dist 17.6 -PivotY 1.50
+        Sync-CloseFollowCamera -Port $Port -X $camX -Z $camZ -Yaw $camYaw -Pitch 41.0 -Dist 23.5 -PivotY 2.60
         return $true
     }
 

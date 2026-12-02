@@ -1,4 +1,4 @@
-﻿<#
+<#
 .SYNOPSIS
   Video QA Probe Catalog (Probes 01..09) + Landmarks Anchor Resolver + Core Drivers (W4-A4).
   Uses live GET /qa/landmarks (house78 + real front door, fencedYard, vaultFence, hillsideFence, openWalk,
@@ -349,16 +349,16 @@ function Invoke-VideoQaProbeSetup {
             Sync-CloseFollowCamera -Port $Port -X ([double]$Spec.Anchor.x) -Z ([double]$Spec.Anchor.z) -Yaw ([double]$Spec.Anchor.yaw) -Pitch 15.0 -Dist 14.0 -PivotY 2.0
         }
         'house_exterior_windows_night' {
-            if ($null -ne $Spec.TuckSpot) { [void](Invoke-GodotStagePlayer -Port $Port -X ([double]$Spec.TuckSpot.x) -Z ([double]$Spec.TuckSpot.z) -YawDeg 38.0 -Mode 'rts' -Dist 11.0 -Pitch 15.0) }
+            if ($null -ne $Spec.TuckSpot) { [void](Invoke-GodotStagePlayer -Port $Port -X ([double]$Spec.TuckSpot.x) -Z ([double]$Spec.TuckSpot.z) -YawDeg 38.0 -Mode 'rts' -Dist 17.5 -Pitch 13.5) }
             $tx = if ($null -ne $Spec.Anchor.targetX) { [double]$Spec.Anchor.targetX } else { [double]$Spec.Anchor.x }
             $tz = if ($null -ne $Spec.Anchor.targetZ) { [double]$Spec.Anchor.targetZ } else { [double]$Spec.Anchor.z }
             $by = [double]$Spec.Anchor.yaw; $rad = $by * [math]::PI / 180.0
-            Sync-CloseFollowCamera -Port $Port -X ($tx + [math]::Cos($rad) * 1.4) -Z ($tz - [math]::Sin($rad) * 1.4) -Yaw ($by - 2.0) -Pitch 15.0 -Dist 11.0
+            Sync-CloseFollowCamera -Port $Port -X ($tx + [math]::Cos($rad) * 1.4) -Z ($tz - [math]::Sin($rad) * 1.4) -Yaw ($by - 2.0) -Pitch 13.5 -Dist 17.5 -PivotY 3.2
         }
         'house_enter_cutaway_interiors' {
             $hBld = if ($null -ne $Spec.Anchor.building) { [int]$Spec.Anchor.building } else { 0 }
             if ($hBld -ge 0) { [void](Invoke-GodotBridgeJson -Port $Port -Route '/qa/cutaway' -Method Post -Body @{ building = $hBld; floor = 99 } -Retries 1) }
-            Sync-CloseFollowCamera -Port $Port -X ([double]$Spec.Anchor.x) -Z ([double]$Spec.Anchor.z) -Yaw 42.0 -Pitch 42.0 -Dist 15.0
+            Sync-CloseFollowCamera -Port $Port -X ([double]$Spec.Anchor.x) -Z ([double]$Spec.Anchor.z) -Yaw 42.0 -Pitch 44.0 -Dist 24.0 -PivotY 2.4
         }
         'day_dusk_night_rain_cycle' { Sync-CloseFollowCamera -Port $Port -X ([double]$Spec.Anchor.x) -Z ([double]$Spec.Anchor.z) -Yaw ([double]$Spec.Anchor.yaw - 3.0) -Pitch 9.5 -Dist 24.0 -PivotY 3.0 }
         'build_mode_blueprint_craft' { [void](Invoke-GodotStagePlayer -Port $Port -X ([double]$Spec.Anchor.x) -Z ([double]$Spec.Anchor.z) -YawDeg ([double]$Spec.Anchor.yaw) -CamYawDeg ([double]$Spec.Anchor.yaw) -Mode '3rd' -Dist 9.5 -Pitch 26.0) }
