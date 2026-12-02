@@ -90,7 +90,7 @@ void fragment() {
 		g_albedo = mix(g_albedo, g_albedo * 0.6, sill * 0.4);
 		g_albedo *= 1.0 + (bayHash - 0.5) * 0.12;
 		albedo = mix(albedo, g_albedo, glass);
-		rough = mix(rough, 0.06, glass);
+		rough = mix(rough, 0.045, glass); // S1-PASS27: crisper low-roughness glass vs matte siding/brick
 		metal = mix(metal, 0.18, glass);
 	}
 	// Opaque wall craft (walls carry COLOR.a==1): multi-scale plaster/brick/siding micro-roughness grain, capillary
@@ -209,7 +209,7 @@ void fragment() {
 	ALBEDO = clamp(albedo, vec3(0.0), vec3(0.92));
 	ROUGHNESS = rough;
 	METALLIC = metal;
-	SPECULAR = mix(0.5, 0.92, glass);
+	SPECULAR = mix(0.5, 0.96, glass); // S1-PASS27: sharper pane glint contrast
 	// S1-PASS8: room-coherent night windows. Whole-room cells (4.2x3.2x4.2 m) keep one lit state per pane (no 1.6m 2x2 checkerboard); warm ceiling-pooled glow high in the pane via recessed g_par; dark painted mullions (g_mull) kill emission so panes read as real glass over a furnished room; toned to <=0.42 so up close the recessed interior (g_interior) shows through.
 	vec3 g_rcell = floor(wmod / vec3(4.2, 3.2, 4.2)); float g_lit = hash31(g_rcell); float em = g_lit < 0.45 ? 0.0 : (g_lit < 0.72 ? 0.5 : 1.0); float g_pool = mix(0.32, 1.0, smoothstep(0.08, 0.95, g_par)); em *= (1.0 - g_mull * 0.9) * g_pool; EMISSION = vec3(1.0, 0.74, 0.46) * glass * night_windows * em * mix(0.22, 0.42, bayHash) + cut_em;
 }
