@@ -13,7 +13,8 @@ namespace Zombera.GodotSpike
     {
         public const int MaxSquadMembers = 4;
         private const int MaxBeaconRings = 4;
-        private const float OrderPulseDurationSec = 4.5f;
+        private const float OrderPulseDurationSec = 2.4f;
+        private const float FormationPreviewDurationSec = 2.4f;
 
         private static readonly Aabb WorldBoundsAabb = new(new Vector3(-20000f, -500f, -20000f), new Vector3(40000f, 3000f, 40000f));
         private static readonly Color LeaderCrimsonRing = new(0.90f, 0.20f, 0.26f, 0.96f);
@@ -38,7 +39,7 @@ namespace Zombera.GodotSpike
         private int _selectedSquadIdx, _visibleRingCount;
         private string _activeFormation = "Wedge";
         private Vector3 _formationCenter, _orderBeaconPos, _gpsBeaconPos;
-        private float _formationYawRad, _formationSpacingM = 3.2f, _animTime, _selectBurstTimer, _orderBeaconTimer;
+        private float _formationYawRad, _formationSpacingM = 3.2f, _animTime, _selectBurstTimer, _orderBeaconTimer, _formationPreviewTimer;
 
         public int VisibleRingCount => _visibleRingCount;
         public int SelectedSquadIndex => _selectedSquadIdx;
@@ -114,12 +115,14 @@ namespace Zombera.GodotSpike
             _formationYawRad = yawRad;
             _formationSpacingM = Math.Clamp(spacingM, 1.8f, 6.0f);
             _formationPreviewActive = true;
+            _formationPreviewTimer = FormationPreviewDurationSec;
             LayoutFormationPips(sampleGroundY);
         }
 
         public void ClearFormationPreview()
         {
             _formationPreviewActive = false;
+            _formationPreviewTimer = 0f;
             if (_formationRoot != null && GodotObject.IsInstanceValid(_formationRoot)) _formationRoot.Visible = false;
         }
 
@@ -136,6 +139,12 @@ namespace Zombera.GodotSpike
             _animTime += clampedDt;
             if (_selectBurstTimer > 0f) _selectBurstTimer = MathF.Max(0f, _selectBurstTimer - clampedDt);
             if (_orderBeaconTimer > 0f) _orderBeaconTimer = MathF.Max(0f, _orderBeaconTimer - clampedDt);
+            if (_formationPreviewActive)
+            {
+                _formationPreviewTimer = MathF.Max(0f, _formationPreviewTimer - clampedDt);
+                if (_formationPreviewTimer <= 0f || (frame?.Squad != null && frame.Squad.Count <= 1))
+                    ClearFormationPreview();
+            }
 
             UpdateSquadRings(frame, sampleGroundY);
             UpdateWaypointBeacons(sampleGroundY);
@@ -311,7 +320,8 @@ namespace Zombera.GodotSpike
         {
             if (!_formationPreviewActive || _formationRoot == null) return;
             _formationRoot.Visible = true;
-            var glow = 0.72f + 0.26f * MathF.Sin(_animTime * 3.6f);
+            var fade = Math.Clamp(_formationPreviewTimer / 0.6f, 0f, 1f);
+            var glow = (0.72f + 0.26f * MathF.Sin(_animTime * 3.6f)) * fade;
             _pipMat.AlbedoColor = new Color(FormationPipColor.R, FormationPipColor.G, FormationPipColor.B, glow);
             _railMat.AlbedoColor = new Color(FormationRailColor.R, FormationRailColor.G, FormationRailColor.B, glow * 0.55f);
             for (var i = 0; i < MaxSquadMembers; i++) _pipRoots[i].Rotation = new Vector3(0f, _animTime * 1.4f, 0f);

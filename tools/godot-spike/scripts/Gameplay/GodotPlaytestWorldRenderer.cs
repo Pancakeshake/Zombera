@@ -20,7 +20,7 @@ namespace Zombera.GodotSpike
         private sealed class FireVisual { public int Id; public Node3D Root; public MeshInstance3D Flame, AshDisc; public OmniLight3D Light; public bool Lit; }
         private sealed class FxSlot { public MeshInstance3D Mesh; public StandardMaterial3D Mat; public Color BaseColor; public float Remaining; }
 
-        private readonly Dictionary<int, MeshInstance3D> _pieceNodes = new(32);
+        private readonly Dictionary<int, Node3D> _pieceNodes = new(32);
         private readonly Dictionary<string, PowerVisual> _powerNodes = new(16, StringComparer.Ordinal);
         private readonly Dictionary<long, FarmVisual> _farmNodes = new(16);
         private readonly Dictionary<int, FireVisual> _fireNodes = new(16);
@@ -47,7 +47,8 @@ namespace Zombera.GodotSpike
 
         private BoxMesh _unitBoxMesh, _genBoxMesh, _lampHeadMesh, _planterMesh, _fxBeamMesh;
         private CylinderMesh _poleMesh, _cropMesh, _logMesh, _flameMesh;
-        private StandardMaterial3D _woodMat, _metalMat, _genMat, _poleMat, _lampOnMat, _lampOffMat;
+        private ImageTexture _timberPlankTex;
+        private StandardMaterial3D _woodMat, _woodTrimMat, _metalMat, _genMat, _poleMat, _lampOnMat, _lampOffMat;
         private StandardMaterial3D _soilMat, _soilWetMat, _sproutMat, _matureMat, _logMat, _flameMat;
 
         public void Initialize(Node3D parent)
@@ -64,32 +65,22 @@ namespace Zombera.GodotSpike
         public void SetAnchorXZ(Vector2 anchorXZ)
         {
             _anchorXZ = anchorXZ;
-            if (_campAnchorLatched) return;   // latch safehouse origin once at spawn so props don't follow the player
-            _campAnchorXZ = anchorXZ;
-            _campAnchorLatched = true;
+            if (_campAnchorLatched) return; // latch safehouse origin once at spawn so props don't follow the player
+            _campAnchorXZ = anchorXZ; _campAnchorLatched = true;
         }
 
-        public void SetAnchorPose(Vector2 anchorXZ, float headingYawRad)
-        {
-            _anchorXZ = anchorXZ;
-            _anchorYawRad = headingYawRad;
-        }
+        public void SetAnchorPose(Vector2 anchorXZ, float headingYawRad) { _anchorXZ = anchorXZ; _anchorYawRad = headingYawRad; }
 
         public void SyncFromSnapshot(PlaytestStateSnapshot pt, LoadedWorldSimScene scene)
         {
             if (_root == null || pt == null || !_root.Visible) return;
-            var terrain = scene?.Terrain;
-            _terrain = terrain;
-            var b = pt.Base;
-            if (b != null)
+            var terrain = scene?.Terrain; _terrain = terrain;
+            if (pt.Base is { } b)
             {
-                SyncPlacedPieces(b.PlacedPieces, terrain);
-                SyncPowerNodes(b.PowerNodes, terrain);
-                SyncPowerLines(b.PowerNodes, terrain);
-                SyncFarmPlots(b.FarmPlots, b, terrain);
-                SyncFires(b.Fires, terrain);
+                SyncPlacedPieces(b.PlacedPieces, terrain); SyncPowerNodes(b.PowerNodes, terrain);
+                SyncPowerLines(b.PowerNodes, terrain); SyncFarmPlots(b.FarmPlots, b, terrain); SyncFires(b.Fires, terrain);
             }
-            SyncLootContainer(pt.Inventory, b, terrain);
+            SyncLootContainer(pt.Inventory, pt.Base, terrain);
             SyncVehicleAndMountState(pt.WorldMeta, terrain);
             SyncRecentFx(pt.RecentFx);
         }
@@ -123,27 +114,23 @@ namespace Zombera.GodotSpike
 
         private void InitSharedAssets()
         {
-            _unitBoxMesh = new BoxMesh { Size = Vector3.One };
+            _unitBoxMesh = new BoxMesh { Size = Vector3.One }; _fxBeamMesh = new BoxMesh { Size = Vector3.One };
             _genBoxMesh = new BoxMesh { Size = new Vector3(1.15f, 0.85f, 0.78f) };
             _lampHeadMesh = new BoxMesh { Size = new Vector3(0.45f, 0.16f, 0.25f) };
             _planterMesh = new BoxMesh { Size = new Vector3(1.65f, 0.22f, 1.25f) };
-            _fxBeamMesh = new BoxMesh { Size = Vector3.One };
             _poleMesh = new CylinderMesh { TopRadius = 0.06f, BottomRadius = 0.08f, Height = 3.5f, RadialSegments = 8 };
             _cropMesh = new CylinderMesh { TopRadius = 0.14f, BottomRadius = 0.24f, Height = 0.52f, RadialSegments = 6 };
             _logMesh = new CylinderMesh { TopRadius = 0.065f, BottomRadius = 0.08f, Height = 0.75f, RadialSegments = 6 };
             _flameMesh = new CylinderMesh { TopRadius = 0.02f, BottomRadius = 0.26f, Height = 0.70f, RadialSegments = 8 };
 
-            _woodMat = MakeMat(new Color(0.54f, 0.37f, 0.23f), 0.86f, 0.05f);
-            _metalMat = MakeMat(new Color(0.38f, 0.43f, 0.48f), 0.42f, 0.55f);
-            _genMat = MakeMat(new Color(0.86f, 0.66f, 0.12f), 0.48f, 0.25f);
-            _poleMat = MakeMat(new Color(0.24f, 0.27f, 0.31f), 0.52f, 0.45f);
-            _lampOnMat = MakeEmissiveMat(new Color(1.0f, 0.88f, 0.58f), 2.4f);
-            _lampOffMat = MakeMat(new Color(0.25f, 0.27f, 0.30f), 0.35f, 0.15f);
-            _soilMat = MakeMat(new Color(0.30f, 0.21f, 0.14f), 0.92f, 0f);
-            _soilWetMat = MakeMat(new Color(0.17f, 0.11f, 0.07f), 0.52f, 0f);
-            _sproutMat = MakeMat(new Color(0.30f, 0.66f, 0.26f), 0.78f, 0f);
-            _matureMat = MakeMat(new Color(0.78f, 0.62f, 0.16f), 0.72f, 0f);
-            _logMat = MakeMat(new Color(0.24f, 0.15f, 0.09f), 0.92f, 0f);
+            _timberPlankTex = BuildTimberPlankTexture();
+            _woodMat = MakeTimberMat(new Color(0.42f, 0.30f, 0.19f), 0.86f, 0.02f);
+            _woodTrimMat = MakeTimberMat(new Color(0.24f, 0.17f, 0.11f), 0.90f, 0.02f);
+            _metalMat = MakeMat(new Color(0.38f, 0.43f, 0.48f), 0.42f, 0.55f); _genMat = MakeMat(new Color(0.86f, 0.66f, 0.12f), 0.48f, 0.25f);
+            _poleMat = MakeMat(new Color(0.24f, 0.27f, 0.31f), 0.52f, 0.45f); _lampOnMat = MakeEmissiveMat(new Color(1.0f, 0.88f, 0.58f), 2.4f);
+            _lampOffMat = MakeMat(new Color(0.25f, 0.27f, 0.30f), 0.35f, 0.15f); _soilMat = MakeMat(new Color(0.30f, 0.21f, 0.14f), 0.92f, 0f);
+            _soilWetMat = MakeMat(new Color(0.17f, 0.11f, 0.07f), 0.52f, 0f); _sproutMat = MakeMat(new Color(0.30f, 0.66f, 0.26f), 0.78f, 0f);
+            _matureMat = MakeMat(new Color(0.78f, 0.62f, 0.16f), 0.72f, 0f); _logMat = MakeMat(new Color(0.24f, 0.15f, 0.09f), 0.92f, 0f);
             _flameMat = MakeEmissiveMat(new Color(1.0f, 0.46f, 0.10f), 3.2f);
             _flameMat.ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded;
             InitPropVisualAssets();
@@ -153,12 +140,7 @@ namespace Zombera.GodotSpike
         {
             for (var i = 0; i < FxPoolSize; i++)
             {
-                var mat = new StandardMaterial3D
-                {
-                    AlbedoColor = new Color(1f, 0.92f, 0.35f, 0f),
-                    Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
-                    ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded
-                };
+                var mat = new StandardMaterial3D { AlbedoColor = new Color(1f, 0.92f, 0.35f, 0f), Transparency = BaseMaterial3D.TransparencyEnum.Alpha, ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded };
                 var mi = new MeshInstance3D { Name = $"PlaytestFx_{i}", Mesh = _fxBeamMesh, MaterialOverride = mat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, Visible = false };
                 _root.AddChild(mi);
                 _fxPool[i] = new FxSlot { Mesh = mi, Mat = mat, BaseColor = new Color(1f, 0.92f, 0.35f) };
@@ -175,21 +157,40 @@ namespace Zombera.GodotSpike
                     var p = pieces[i];
                     _keepInts.Add(p.Id);
                     if (_pieceNodes.ContainsKey(p.Id)) continue;
-
-                    var baseY = MathF.Abs(p.Y) > 0.001f ? p.Y : SampleY(terrain, p.X, p.Z);
-                    var h = Math.Clamp(p.Height, 0.2f, 12f);
-                    var mi = new MeshInstance3D
-                    {
-                        Name = $"PtPiece_{p.Id}", Mesh = _unitBoxMesh, MaterialOverride = p.Tier >= 2 ? _metalMat : _woodMat,
-                        Position = new Vector3(p.X, baseY + h * 0.5f, p.Z),
-                        Rotation = new Vector3(0f, Mathf.DegToRad(p.YawDeg), 0f),
-                        Scale = new Vector3(Math.Clamp(p.Width, 0.3f, 12f), h, Math.Clamp(p.Depth, 0.2f, 12f))
-                    };
-                    _root.AddChild(mi);
-                    _pieceNodes[p.Id] = mi;
+                    var node = BuildPlacedPieceVisual(p, terrain);
+                    _root.AddChild(node);
+                    _pieceNodes[p.Id] = node;
                 }
             }
             PruneRemoved(_pieceNodes, _keepInts, _removeInts, n => n.QueueFree());
+        }
+
+        private Node3D BuildPlacedPieceVisual(PlaytestPlacedPieceDto p, WorldTerrainSampler terrain)
+        {
+            var baseY = MathF.Abs(p.Y) > 0.001f ? p.Y : SampleY(terrain, p.X, p.Z);
+            float w = Math.Clamp(p.Width, 0.3f, 12f), h = Math.Clamp(p.Height, 0.2f, 12f), d = Math.Clamp(p.Depth, 0.2f, 12f);
+            var node = new Node3D { Name = $"PtPiece_{p.Id}", Position = new Vector3(p.X, baseY, p.Z), Rotation = new Vector3(0f, Mathf.DegToRad(p.YawDeg), 0f) };
+            var mainMat = p.Tier >= 2 ? _metalMat : _woodMat;
+            var trimMat = p.Tier >= 2 ? _poleMat : _woodTrimMat;
+            AddBox(node, new Vector3(w, h, d), new Vector3(0f, h * 0.5f, 0f), mainMat);
+            AddTimberWallFraming(node, w, h, d, trimMat);
+            return node;
+        }
+
+        private void AddTimberWallFraming(Node3D parent, float w, float h, float d, Material trimMat)
+        {
+            var alongX = w >= d;
+            float span = alongX ? w : d, thick = alongX ? d : w;
+            if (h < 0.65f || span < 0.95f) return;
+            float postW = 0.13f, postT = thick + 0.07f, postH = h + 0.05f, endOff = span * 0.5f - postW * 0.5f;
+            var postSz = alongX ? new Vector3(postW, postH, postT) : new Vector3(postT, postH, postW);
+            AddBox(parent, postSz, alongX ? new Vector3(-endOff, postH * 0.5f, 0f) : new Vector3(0f, postH * 0.5f, -endOff), trimMat);
+            AddBox(parent, postSz, alongX ? new Vector3(endOff, postH * 0.5f, 0f) : new Vector3(0f, postH * 0.5f, endOff), trimMat);
+            if (span >= 2.2f) AddBox(parent, postSz, new Vector3(0f, postH * 0.5f, 0f), trimMat);
+            var railSz = alongX ? new Vector3(span + 0.04f, 0.11f, thick + 0.05f) : new Vector3(thick + 0.05f, 0.11f, span + 0.04f);
+            AddBox(parent, railSz, new Vector3(0f, h - 0.04f, 0f), trimMat);
+            AddBox(parent, railSz, new Vector3(0f, 0.10f, 0f), trimMat);
+            if (h >= 1.5f) AddBox(parent, railSz, new Vector3(0f, h * 0.52f, 0f), trimMat);
         }
 
         private void SyncPowerNodes(List<PlaytestPowerNodeDto> nodes, WorldTerrainSampler terrain)
@@ -215,28 +216,18 @@ namespace Zombera.GodotSpike
 
         private PowerVisual CreatePowerVisual(PlaytestPowerNodeDto n, WorldTerrainSampler terrain)
         {
-            var isGen = (n.Kind != null && n.Kind.Contains("gen", StringComparison.OrdinalIgnoreCase))
-                || (n.Role != null && n.Role.Contains("source", StringComparison.OrdinalIgnoreCase));
+            var isGen = (n.Kind != null && n.Kind.Contains("gen", StringComparison.OrdinalIgnoreCase)) || (n.Role != null && n.Role.Contains("source", StringComparison.OrdinalIgnoreCase));
             var root = new Node3D { Name = $"PtPower_{n.Id}", Position = new Vector3(n.X, SampleY(terrain, n.X, n.Z), n.Z) };
             _root.AddChild(root);
-
-            var lit = n.Online || n.Powered;
-            MeshInstance3D lamp = null;
-            if (isGen)
-                root.AddChild(new MeshInstance3D { Mesh = _genBoxMesh, MaterialOverride = _genMat, Position = new Vector3(0f, 0.425f, 0f) });
+            var lit = n.Online || n.Powered; MeshInstance3D lamp = null;
+            if (isGen) root.AddChild(new MeshInstance3D { Mesh = _genBoxMesh, MaterialOverride = _genMat, Position = new Vector3(0f, 0.425f, 0f) });
             else
             {
                 root.AddChild(new MeshInstance3D { Mesh = _poleMesh, MaterialOverride = _poleMat, Position = new Vector3(0f, 1.75f, 0f) });
                 lamp = new MeshInstance3D { Mesh = _lampHeadMesh, MaterialOverride = lit ? _lampOnMat : _lampOffMat, Position = new Vector3(0f, 3.55f, 0f) };
                 root.AddChild(lamp);
             }
-
-            var light = new OmniLight3D
-            {
-                Position = new Vector3(0f, isGen ? 1.05f : 3.35f, 0f),
-                LightColor = isGen ? new Color(1.0f, 0.76f, 0.30f) : new Color(1.0f, 0.88f, 0.62f),
-                LightEnergy = isGen ? 1.1f : 2.0f, OmniRange = isGen ? 5.5f : 10.5f, ShadowEnabled = false, Visible = lit
-            };
+            var light = new OmniLight3D { Position = new Vector3(0f, isGen ? 1.05f : 3.35f, 0f), LightColor = isGen ? new Color(1.0f, 0.76f, 0.30f) : new Color(1.0f, 0.88f, 0.62f), LightEnergy = isGen ? 1.1f : 2.0f, OmniRange = isGen ? 5.5f : 10.5f, ShadowEnabled = false, Visible = lit };
             root.AddChild(light);
             return new PowerVisual { Root = root, LampHead = lamp, Light = light, LastLit = lit };
         }
@@ -312,9 +303,7 @@ namespace Zombera.GodotSpike
                     }
                     if (vis.Lit != f.Lit)
                     {
-                        vis.Lit = f.Lit;
-                        vis.Flame.Visible = f.Lit;
-                        vis.Light.Visible = f.Lit;
+                        vis.Lit = f.Lit; vis.Flame.Visible = f.Lit; vis.Light.Visible = f.Lit;
                         if (vis.AshDisc != null) vis.AshDisc.Visible = !f.Lit;
                     }
                 }
@@ -454,24 +443,44 @@ namespace Zombera.GodotSpike
             var baseY = MathF.Abs(pos.Y) > 0.001f ? pos.Y : SampleY(_terrain, pos.X, pos.Z);
             var sz = r.Size;
             var node = new Node3D { Name = $"ConstructedBp_{++_constructedBlueprintCount}_{r.PieceId}", Position = new Vector3(pos.X, baseY, pos.Z), Rotation = new Vector3(0f, Mathf.DegToRad(yawDeg), 0f) };
-            var mainMat = MakeMat(BuildQualityInfo.StructureTint(quality, r.UsesMetal), r.UsesMetal ? 0.50f : 0.84f, r.UsesMetal ? 0.42f : 0.05f);
-            var trimMat = MakeMat(BuildQualityInfo.StructureTint(quality, !r.UsesMetal), 0.56f, 0.32f);
+            var mainMat = r.UsesMetal
+                ? MakeMat(BuildQualityInfo.StructureTint(quality, true), 0.50f, 0.42f)
+                : MakeTimberMat(BuildQualityInfo.StructureTint(quality, false).Darkened(0.18f), 0.86f, 0.02f);
+            var trimMat = r.UsesMetal ? _poleMat : _woodTrimMat;
             if (string.Equals(r.PieceId, "watchtower", StringComparison.OrdinalIgnoreCase))
             {
-                var px = sz.X * 0.42f; var pz = sz.Z * 0.42f;
+                float px = sz.X * 0.42f, pz = sz.Z * 0.42f;
                 for (var sx = -1; sx <= 1; sx += 2) for (var szs = -1; szs <= 1; szs += 2)
                     AddBox(node, new Vector3(0.24f, sz.Y, 0.24f), new Vector3(sx * px, sz.Y * 0.5f, szs * pz), mainMat);
                 AddBox(node, new Vector3(sz.X, 0.22f, sz.Z), new Vector3(0f, sz.Y - 0.85f, 0f), mainMat);
                 AddBox(node, new Vector3(sz.X, 0.18f, 0.14f), new Vector3(0f, sz.Y - 0.12f, pz), trimMat);
                 AddBox(node, new Vector3(sz.X, 0.18f, 0.14f), new Vector3(0f, sz.Y - 0.12f, -pz), trimMat);
             }
-            else
-            {
-                AddBox(node, sz, new Vector3(0f, sz.Y * 0.5f, 0f), mainMat);
-                AddBox(node, new Vector3(sz.X + 0.06f, MathF.Min(0.14f, sz.Y * 0.28f), sz.Z + 0.06f), new Vector3(0f, sz.Y - 0.06f, 0f), trimMat);
-            }
+            else { AddBox(node, sz, new Vector3(0f, sz.Y * 0.5f, 0f), mainMat); AddTimberWallFraming(node, sz.X, sz.Y, sz.Z, trimMat); }
             node.AddChild(new Label3D { Text = $"[{BuildQualityInfo.BadgeLabel(quality)}]", Position = new Vector3(0f, sz.Y + 0.34f, 0f), Billboard = BaseMaterial3D.BillboardModeEnum.Enabled, FontSize = 18, OutlineSize = 4, Modulate = BuildQualityInfo.BadgeColor(quality), OutlineModulate = new Color(0.04f, 0.05f, 0.07f, 0.92f) });
             _root.AddChild(node);
+        }
+
+        private StandardMaterial3D MakeTimberMat(Color col, float rough, float metal) => new()
+        { AlbedoColor = col, AlbedoTexture = _timberPlankTex, Uv1Triplanar = true, Uv1Scale = new Vector3(0.55f, 0.55f, 0.55f), Roughness = rough, Metallic = metal };
+
+        private static ImageTexture BuildTimberPlankTexture()
+        {
+            const int s = 64;
+            var img = Image.CreateEmpty(s, s, false, Image.Format.Rgb8);
+            for (var y = 0; y < s; y++)
+            {
+                int plank = y >> 3, localY = y & 7;
+                float boardShade = 0.80f + ((plank * 37) % 17) * 0.011f;
+                for (var x = 0; x < s; x++)
+                {
+                    var seam = localY == 0 || ((x + (plank & 1) * 32) & 63) == 0;
+                    var grain = MathF.Sin(x * 0.22f + plank * 2.1f) * 0.045f + MathF.Sin(y * 1.35f + x * 0.08f) * 0.03f;
+                    var v = seam ? 0.36f : Math.Clamp(boardShade + grain, 0.58f, 0.98f);
+                    img.SetPixel(x, y, new Color(v, v * 0.94f, v * 0.85f));
+                }
+            }
+            return ImageTexture.CreateFromImage(img);
         }
 
         private void AddBox(Node3D parent, Vector3 size, Vector3 pos, Material mat, bool shadow = true, Vector3 rot = default) =>
