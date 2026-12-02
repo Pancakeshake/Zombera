@@ -107,6 +107,8 @@ void fragment() {
 	col *= 1.0 + up * agg * 0.05;
 	float curbEdge = max(smoothstep(0.14, 0.03, abs(fract(w.x * 0.5) - 0.5)), smoothstep(0.14, 0.03, abs(fract(w.y * 0.5) - 0.5)));
 	col *= 1.0 - up * (curbEdge - joint) * 0.05;
+	// S1-PASS30: faint damp shoulder darkening where paving meets the curb/driveway edge, even dry.
+	col *= 1.0 - up * curbEdge * 0.03;
 	// R43-C3 (02 #4): vertical cast-concrete formwork on plinth side faces (abs(v_wnorm.y) < 0.5) so exposed
 	// faces read as architectural concrete, not blank. Grain uses height v_wpos.y to break the flat wall in 2D.
 	float faceV = 1.0 - smoothstep(0.42, 0.5, abs(v_wnorm.y));
@@ -142,7 +144,8 @@ void fragment() {
 		col = mix(col, puddleCol, storm);
 		// S1-PASS24: damp moss/stain creeps along curb-edge joints as plinths meet wet roads.
 		col = mix(col, col * vec3(0.72, 0.80, 0.70), curbEdge * damp * 0.25);
-		rough = mix(rough, mix(0.55, 0.05, pud), storm); // near-mirror only inside deep standing water
+		// S1-PASS30: damp non-puddle paving reads rougher as rain deepens, sharpening the puddle/dry-shoulder contrast.
+		rough = mix(rough, mix(mix(0.74, 0.60, damp), 0.05, pud), storm); // near-mirror only inside deep standing water
 		spec = mix(spec, mix(0.5, 0.85, pud), storm);
 	}
 
