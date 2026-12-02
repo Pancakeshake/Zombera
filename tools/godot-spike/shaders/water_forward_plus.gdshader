@@ -100,7 +100,9 @@ void fragment() {
 	float gustRough = smoothstep(0.45, 0.85, gust) * 0.14 * distFade;
 	ROUGHNESS = clamp(mix(0.14, 0.4, rain) + gustRough - fres * 0.1 - sparkle * 0.6 * distFade, 0.02, 0.9);
 	METALLIC = 0.0;
-	SPECULAR = clamp(0.3 + fres * 0.5 + sparkle * 0.7 * distFade, 0.0, 1.0);
+	// S1-PASS8: moonlit silver glade on night water. Night inferred from a darkened sky_color; near-vertical crest facets (sparkle) catch the zenith moon's directional specular for a cool silver glade path.
+	float night = smoothstep(0.34, 0.12, dot(sky_color, vec3(0.333)));
+	SPECULAR = clamp(0.3 + fres * 0.5 + sparkle * 0.7 * distFade + sparkle * night * 0.6, 0.0, 1.0);
 	// S1-PASS5: feather alpha to 0 at ultra-shallow shoreline so water dissolves into beaches/banks with no hard clip seam.
 	float shoreEdge = smoothstep(0.0, 0.045, deep);
 	ALPHA = clamp((mix(0.5, 0.95, deep) + foam * 0.4 + fres * 0.2) * shoreEdge, 0.0, 1.0);

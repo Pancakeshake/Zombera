@@ -110,8 +110,10 @@ void sky() {
 	if (night > 0.001) {
 		vec2 sgrid = EYEDIR.xz / (up + 0.03);
 		float star = smoothstep(0.986, 1.0, hash(floor(sgrid * 95.0)));
-		float moon = pow(sun_cos, 260.0) + pow(sun_cos, 6.0) * 0.07;
-		col += (vec3(0.80, 0.86, 1.0) * star * vis * (1.0 - deck) + vec3(0.72, 0.76, 0.88) * moon) * night;
+		float moon = pow(sun_cos, 260.0) + pow(sun_cos, 6.0) * 0.07 + pow(sun_cos, 1.5) * 0.05; // crisp disc + tight halo + broad soft moon glow
+		// S1-PASS8: faint cool airglow lifts the low horizon so night reads as atmospheric depth, not flat navy.
+		vec3 airglow = vec3(0.04, 0.05, 0.09) * smoothstep(0.35, 0.0, up) * (1.0 - deck);
+		col += (vec3(0.80, 0.86, 1.0) * star * vis * (1.0 - deck) + vec3(0.72, 0.76, 0.88) * moon + airglow) * night;
 	}
 	COLOR = col;
 }

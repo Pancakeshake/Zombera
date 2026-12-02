@@ -62,7 +62,7 @@ void fragment() {
 	float g_refl = 0.5 + 0.5 * sin(g_wp.x * 0.30 + g_wp.y * 0.21 + v_wpos.y * 0.08);
 	vec3 g_sky = mix(vec3(0.10, 0.12, 0.16), vec3(0.55, 0.62, 0.74), g_refl);
 	float g_day = 1.0 - night_windows;
-	vec3 g_albedo = g_interior + g_sky * g_fres * 0.42 * g_day;
+	float g_dist = clamp(distance(CAMERA_POSITION_WORLD, v_wpos) / 40.0, 0.0, 1.0); vec3 g_albedo = g_interior + g_sky * g_fres * 0.42 * g_day * g_dist;
 	// S1-PASS4: deepen floor-to-ceiling recess contrast so mullions/recesses read dimensional (bayHash-varied, never repeating bars).
 	g_albedo = mix(g_albedo * 0.82, g_albedo, smoothstep(0.08, 0.92, g_par));
 	// S1-PASS5: crisp recessed mullion framing at pane edges + subtle warm-ambient depth variation per bay (no flat bright blocks/bars).
@@ -151,5 +151,6 @@ void fragment() {
 	ROUGHNESS = rough;
 	METALLIC = metal;
 	SPECULAR = mix(0.5, 0.92, glass);
-	float wh = hash31(floor(mod(v_wpos, 256.0) / 1.6)); float em = wh < 0.40 ? 0.0 : (wh < 0.75 ? 0.30 : 1.0); em *= 0.55 + 0.45 * step(0.5, fract(v_wpos.y * 1.1)); EMISSION = vec3(1.0, 0.78, 0.48) * glass * night_windows * em * 0.9 + cut_em;
+	// S1-PASS8: room-coherent night windows. Whole-room cells (4.2x3.2x4.2 m) keep one lit state per pane (no 1.6m 2x2 checkerboard); warm ceiling-pooled glow high in the pane via recessed g_par; dark painted mullions (g_mull) kill emission so panes read as real glass over a furnished room; toned to <=0.42 so up close the recessed interior (g_interior) shows through.
+	vec3 g_rcell = floor(mod(v_wpos, 256.0) / vec3(4.2, 3.2, 4.2)); float g_lit = hash31(g_rcell); float em = g_lit < 0.45 ? 0.0 : (g_lit < 0.72 ? 0.5 : 1.0); float g_pool = mix(0.32, 1.0, smoothstep(0.08, 0.95, g_par)); em *= (1.0 - g_mull * 0.9) * g_pool; EMISSION = vec3(1.0, 0.74, 0.46) * glass * night_windows * em * mix(0.22, 0.42, bayHash) + cut_em;
 }
