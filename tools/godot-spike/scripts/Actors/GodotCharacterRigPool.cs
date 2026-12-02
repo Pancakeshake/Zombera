@@ -50,6 +50,7 @@ namespace Zombera.GodotSpike
 
         private readonly GodotGarmentLibrary _garments = new();
         private readonly GodotTier1CrowdPool _tier1 = new();
+        public GodotTier1CrowdPool Tier1Crowd => _tier1;
         private readonly List<SkinnedSlot> _tier0Pool = new(MaxTier0Slots);
         private readonly Tier0Candidate[] _candidates = new Tier0Candidate[MaxTier0Slots];
         private readonly HashSet<int> _tier0ActiveKeys = new(MaxTier0Slots * 2);
@@ -102,24 +103,22 @@ namespace Zombera.GodotSpike
             PrewarmTier0Pool();
             if (_activeDraft != null) ApplySurvivorDraft(_activeDraft);
             RunUmaRigAndHideSelfTestOnce();
+            GodotCharacterDnaApplier.RunSelfTestOnce(_playerSkeleton, _femaleTemplate != null ? GodotGlbMeshExtractor.FindFirst<Skeleton3D>(_femaleTemplate) : null);
         }
 
         public void ApplySurvivorDraft(GodotSurvivorDraft draft)
         {
             if (draft == null) return;
+            draft.BodyDna = GodotCharacterDnaApplier.NormalizeDna(draft.BodyDna);
             _activeDraft = draft;
-
-            var hDna = draft.BodyDna != null && draft.BodyDna.Length > 0 ? draft.BodyDna[0] : 0.5f;
-            var bDna = draft.BodyDna != null && draft.BodyDna.Length > 1 ? draft.BodyDna[1] : 0.5f;
-            var sDna = draft.BodyDna != null && draft.BodyDna.Length > 2 ? draft.BodyDna[2] : 0.5f;
-            var hScale = Math.Clamp(0.90f + hDna * 0.22f, 0.88f, 1.14f);
-            var wScale = Math.Clamp(0.88f + (bDna * 0.6f + sDna * 0.4f) * 0.24f, 0.88f, 1.14f);
-            _playerScale = new Vector3(wScale, hScale, wScale);
+            _activeProfile.BodyDna = (float[])draft.BodyDna.Clone();
+            _playerScale = GodotCharacterDnaApplier.ComputeRootScale(draft.BodyDna);
             if (_playerRoot == null) return;
 
             _playerRoot.Scale = _playerScale;
             if (draft.IsFemale != _playerIsFemale) TrySwapPlayerGenderRig(draft.IsFemale);
             ApplyPlayerOutfitAndTint(draft);
+            GodotCharacterDnaApplier.ApplyToActor(_playerRoot, _playerSkeleton, draft.BodyDna, draft.IsFemale);
         }
 
         public void SyncAll(

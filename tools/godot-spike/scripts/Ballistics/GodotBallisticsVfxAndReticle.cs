@@ -10,7 +10,7 @@ using CT = Zombera.GodotSpike.GodotCrimsonTheme;
 
 namespace Zombera.GodotSpike
 {
-    public sealed class GodotBallisticsVfxAndReticle
+    public sealed partial class GodotBallisticsVfxAndReticle
     {
         public const int PoolCapacity = 128;
         private const float MuzzleFlashDurationSec = 0.07f;
@@ -67,6 +67,7 @@ namespace Zombera.GodotSpike
             _penVfx.Initialize(_vfxRoot);
             if (host?.ShadersVfx != null) BindShaderVfxSuite(host.ShadersVfx);
             MountReticle(host);
+            BuildAimSight();
         }
 
         public void BindShaderVfxSuite(GodotShaderVfxSuite suite)
@@ -161,6 +162,7 @@ namespace Zombera.GodotSpike
             for (var s = 0; s < DecalSurfaceCount; s++) if (_decalPools[s] != null) _decalPools[s].VisibleInstanceCount = 0;
             if (_muzzleLight != null) _muzzleLight.Visible = false;
             if (_muzzleQuad != null) _muzzleQuad.Visible = false;
+            HideAimSight();
         }
 
         public void Dispose()
@@ -223,11 +225,7 @@ namespace Zombera.GodotSpike
         private void SyncReticleVisibility()
         {
             if (_host == null || _reticle == null) return;
-            var pt = _host.Subsystems?.GameplaySystem as GodotPlaytestController;
-            var rts = _host.CameraController?.ControlMode == GodotCameraControlMode.RtsTactical;
-            var hardHidden = _host.IsQaHudHidden || !_host.IsHudVisible || pt?.IsMenuActive == true
-                || (pt?.CrimsonUi != null && pt.CrimsonUi.ActivePanelIndex >= 0)
-                || pt?.DriveController?.IsActive == true;
+            var hardHidden = ReticleHardHidden(out var rts);
             // RTS only hides the crosshair + ammo tag; the lower-center reload bar must still render
             // (Probe 07 unlocks the close-up camera with Mode='rts', which used to hide the whole reticle).
             _reticle.HideCrosshair = rts;

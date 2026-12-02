@@ -20,10 +20,13 @@ namespace Zombera.GodotSpike
         private void BuildFromLiveWorldScene(LoadedWorldSimScene scene)
         {
             _worldW = 12015f; _worldH = 12015f;
+            _rawHighwaySegments = 0; _orphanStubsDropped = 0;
             var pts = new List<Vector2>(12288);
             var localAdded = 0;
             const int maxLocal = 3200;
             var stride = scene.Polylines != null && scene.Polylines.Count > maxLocal ? Math.Max(1, scene.Polylines.Count / maxLocal) : 1;
+            var majorSegs = new List<Vector2[]>(1024);
+            var majorTiers = new List<byte>(1024);
 
             if (scene.Polylines != null)
             {
@@ -33,23 +36,151 @@ namespace Zombera.GodotSpike
                     if (pl?.pointsXZ == null || pl.pointsXZ.Count < 2) continue;
                     var isHwy = pl.roadClass == RoadClass.Highway || pl.widthMeters >= 11f;
                     var isArt = !isHwy && (pl.roadClass == RoadClass.Arterial || pl.isRegionalConnector);
-                    if (!isHwy && !isArt)
+                    if (isHwy || isArt)
                     {
-                        if (pl.isDirtTrack || localAdded >= maxLocal || (i % stride) != 0) continue;
-                        localAdded++;
+                        // Defer major roads: per-edge fragments stitched into town-to-town chains, not isolated stubs.
+                        majorSegs.Add(SampleNorm(pl, 18));
+                        majorTiers.Add((byte)(isHwy ? 2 : 1));
+                        if (isHwy) _rawHighwaySegments++;
+                        DetectLiveCrossingsAndHarbors(scene, pl, true);
+                        continue;
                     }
-                    var start = pts.Count;
-                    var step = Math.Max(1, pl.pointsXZ.Count / (isHwy ? 18 : 6));
-                    for (var k = 0; k < pl.pointsXZ.Count; k += step)
-                        pts.Add(new Vector2(pl.pointsXZ[k].x / _worldW, pl.pointsXZ[k].y / _worldH));
-                    var last = pl.pointsXZ[pl.pointsXZ.Count - 1];
-                    pts.Add(new Vector2(last.x / _worldW, last.y / _worldH));
-                    _roads.Add(new PolylineRecord(start, pts.Count - start, (byte)(isHwy ? 2 : (isArt ? 1 : 0)), pl.widthMeters));
-                    DetectLiveCrossingsAndHarbors(scene, pl, isHwy || isArt);
+                    if (pl.isDirtTrack || localAdded >= maxLocal || (i % stride) != 0) continue;
+                    localAdded++;
+                    AddStreet(pl, pts);
                 }
             }
+            StitchAndEmitMajorChains(majorSegs, majorTiers, pts);
             _roadPts = pts.ToArray();
             BuildLiveCities(scene);
+        }
+
+        private int _rawHighwaySegments;
+        private int _orphanStubsDropped;
+        private const float StitchSnapSq = 0.004f * 0.004f; // ~48m endpoint snap tolerance
+        private const float OrphanStubLen = 0.025f;          // ~300m: drop shorter unconnected major stubs
+
+        private void AddStreet(RoadPolyline pl, List<Vector2> pts)
+        {
+            var start = pts.Count;
+            var seg = SampleNorm(pl, 6);
+            pts.AddRange(seg);
+            _roads.Add(new PolylineRecord(start, seg.Length, 0, pl.widthMeters));
+        }
+
+        private Vector2[] SampleNorm(RoadPolyline pl, int targetSamples)
+        {
+            var count = pl.pointsXZ.Count;
+            var step = Math.Max(1, count / targetSamples);
+            var outp = new List<Vector2>(targetSamples + 2);
+            for (var k = 0; k < count; k += step)
+                outp.Add(new Vector2(pl.pointsXZ[k].x / _worldW, pl.pointsXZ[k].y / _worldH));
+            var last = pl.pointsXZ[count - 1];
+            outp.Add(new Vector2(last.x / _worldW, last.y / _worldH));
+            return outp.ToArray();
+        }
+
+        // Weld fragments sharing endpoints into continuous chains; drop orphaned sub-300m stubs.
+        private void StitchAndEmitMajorChains(List<Vector2[]> segs, List<byte> tiers, List<Vector2> pts)
+        {
+            var used = new bool[segs.Count];
+            for (var i = 0; i < segs.Count; i++)
+            {
+                if (used[i] || segs[i].Length < 2) continue;
+                var chain = new List<Vector2>(segs[i]);
+                used[i] = true;
+                var tier = tiers[i];
+                var merged = 1
+                    + GrowChain(chain, segs, tiers, used, ref tier, true)
+                    + GrowChain(chain, segs, tiers, used, ref tier, false);
+                if (merged == 1 && ChainLength(chain) < OrphanStubLen)
+                {
+                    _orphanStubsDropped++;
+                    continue;
+                }
+                var start = pts.Count;
+                pts.AddRange(chain);
+                _roads.Add(new PolylineRecord(start, chain.Count, tier, 0f));
+            }
+        }
+
+        private static int GrowChain(List<Vector2> chain, List<Vector2[]> segs, List<byte> tiers, bool[] used, ref byte tier, bool atTail)
+        {
+            var added = 0;
+            var growing = true;
+            while (growing)
+            {
+                growing = false;
+                var anchor = atTail ? chain[chain.Count - 1] : chain[0];
+                for (var j = 0; j < segs.Count; j++)
+                {
+                    if (used[j] || segs[j].Length < 2) continue;
+                    if (!SpliceIfAdjacent(chain, segs[j], anchor, atTail)) continue;
+                    used[j] = true;
+                    if (tiers[j] > tier) tier = tiers[j];
+                    added++;
+                    growing = true;
+                    break;
+                }
+            }
+            return added;
+        }
+
+        private static bool SpliceIfAdjacent(List<Vector2> chain, Vector2[] seg, Vector2 anchor, bool atTail)
+        {
+            var sharedIsStart = anchor.DistanceSquaredTo(seg[0]) <= StitchSnapSq;
+            if (!sharedIsStart && anchor.DistanceSquaredTo(seg[seg.Length - 1]) > StitchSnapSq) return false;
+            // Add every point except the shared endpoint, ordered outward from the anchor.
+            for (var n = 0; n < seg.Length - 1; n++)
+            {
+                var p = sharedIsStart ? seg[n + 1] : seg[seg.Length - 2 - n];
+                if (atTail) chain.Add(p); else chain.Insert(0, p);
+            }
+            return true;
+        }
+
+        private static float ChainLength(List<Vector2> chain)
+        {
+            var len = 0f;
+            for (var i = 1; i < chain.Count; i++) len += chain[i - 1].DistanceTo(chain[i]);
+            return len;
+        }
+
+        // Open nearest-neighbour route (no wrap-around) so rail reads as a terrain-following
+        // corridor between towns, never a straight-chord box loop around the whole island.
+        private static List<Vector2> OrderHubsAsChain(List<Vector2> hubs)
+        {
+            var remaining = new List<Vector2>(hubs);
+            var route = new List<Vector2>(hubs.Count);
+            var startIdx = 0;
+            for (var i = 1; i < remaining.Count; i++) if (remaining[i].X < remaining[startIdx].X) startIdx = i;
+            route.Add(remaining[startIdx]);
+            remaining.RemoveAt(startIdx);
+            while (remaining.Count > 0)
+            {
+                var cur = route[route.Count - 1];
+                var best = 0;
+                var bestD = float.MaxValue;
+                for (var i = 0; i < remaining.Count; i++)
+                {
+                    var d = cur.DistanceSquaredTo(remaining[i]);
+                    if (d < bestD) { bestD = d; best = i; }
+                }
+                route.Add(remaining[best]);
+                remaining.RemoveAt(best);
+            }
+            return route;
+        }
+
+        private bool MajorRoutesAreClean()
+        {
+            // Highways: per-edge fragments must be stitched into strictly fewer continuous chains.
+            if (_rawHighwaySegments >= 4 && (_highwayCount <= 0 || _highwayCount >= _rawHighwaySegments)) return false;
+            // Rail: an open terrain-guided chain has exactly stations-1 segments; a box loop has >= stations.
+            if (_railStations.Count >= 2 && _railways.Count != _railStations.Count - 1) return false;
+            // No 2-point straight-chord rail corridors.
+            for (var i = 0; i < _railways.Count; i++) if (_railways[i].Count < 3) return false;
+            return true;
         }
 
         private void DetectLiveCrossingsAndHarbors(LoadedWorldSimScene scene, RoadPolyline pl, bool isMajorRoad)
@@ -131,15 +262,13 @@ namespace Zombera.GodotSpike
                 if (_sites[i].Type == "Metropolis" || _sites[i].Type == "City" || hubs.Count < 5)
                     hubs.Add(new Vector2(_sites[i].NormX, _sites[i].NormZ));
             if (hubs.Count < 3) { hubs.Add(new Vector2(0.22f, 0.25f)); hubs.Add(new Vector2(0.78f, 0.28f)); hubs.Add(new Vector2(0.75f, 0.78f)); }
-            hubs.Sort((a, b) => MathF.Atan2(a.Y - 0.5f, a.X - 0.5f).CompareTo(MathF.Atan2(b.Y - 0.5f, b.X - 0.5f)));
-
-            var railFlat = new List<Vector2>(160);
-            for (var i = 0; i < hubs.Count; i++)
+            var route = OrderHubsAsChain(hubs);
+            var railFlat = new List<Vector2>(192);
+            for (var i = 0; i < route.Count; i++)
             {
-                _railStations.Add(hubs[i]);
-                AddTerrainGuidedRail(railFlat, hubs[i], hubs[(i + 1) % hubs.Count], 12);
+                _railStations.Add(route[i]);
+                if (i + 1 < route.Count) AddTerrainGuidedRail(railFlat, route[i], route[i + 1], 16);
             }
-            if (hubs.Count >= 4) AddTerrainGuidedRail(railFlat, hubs[0], hubs[hubs.Count / 2], 14);
             _railPts = railFlat.ToArray();
 
             EnsurePerimeterCoastalPorts();
@@ -339,7 +468,8 @@ namespace Zombera.GodotSpike
                 || GodotTopographicMapCache.LoadOrGenerateHillshadeFromBin(terrainBin, "seed-1-probe") != null;
             var ok = ctrl.ReliefSourceKind == "terrain-png-padfree" && ctrl.CanonicalSeedId == "seed-1"
                 && ctrl._highwayCount > 0 && ctrl._townRoadCount > 0 && ctrl._railways.Count > 0
-                && ctrl._ports.Count >= 4 && ctrl._seaLanes.Count >= 4 && (ctrl._bridgeCount + ctrl._tunnelCount) > 0 && hillshadeOk;
+                && ctrl._ports.Count >= 4 && ctrl._seaLanes.Count >= 4 && (ctrl._bridgeCount + ctrl._tunnelCount) > 0 && hillshadeOk
+                && ctrl.MajorRoutesAreClean();
             var res = new WorldMapRoutesSelfTestResult(
                 ok, ctrl.ReliefSourceKind, ctrl.CanonicalSeedId, ctrl._highwayCount, ctrl._townRoadCount,
                 ctrl._railways.Count, ctrl._ports.Count, ctrl._seaLanes.Count, ctrl._bridgeCount, ctrl._tunnelCount, hillshadeOk);

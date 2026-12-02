@@ -26,12 +26,26 @@ namespace Zombera.GodotSpike
             bool damageTiersOk = VerifyEngineDamageTiers();
             bool lightbarsOk = VerifyLightbarsAndSignals();
             bool doorAnimOk = VerifyDoorSwingAnimation();
+            bool headlightAnchorOk = HeadlightAnchorSelfTest();
+            bool k9ClearanceOk = GodotVehicleLampAnchors.VerifyK9TrunkClearance();
 
             bool ok = archetypes >= 10 && heliOk && motoOk && trailerOk && turretOk && sirenOk && roadblocks == 6
-                && suspensionSignOk && damageTiersOk && lightbarsOk && doorAnimOk;
+                && suspensionSignOk && damageTiersOk && lightbarsOk && doorAnimOk
+                && headlightAnchorOk && k9ClearanceOk;
             return new ExtendedVehiclesSelfTestReport(
                 ok, archetypes, heliOk, motoOk, trailerOk, turretOk, sirenOk, roadblocks,
-                suspensionSignOk, damageTiersOk, lightbarsOk, doorAnimOk);
+                suspensionSignOk, damageTiersOk, lightbarsOk, doorAnimOk, headlightAnchorOk, k9ClearanceOk);
+        }
+
+        public bool HeadlightAnchorSelfTest()
+        {
+            var aabbs = new System.Collections.Generic.List<Aabb>(16)
+            {
+                PoliceBodyAabb, AmbulanceBodyAabb, FireBodyAabb, TruckBodyAabb, TrailerBodyAabb
+            };
+            if (_host?.Subsystems?.ActorSystem is GodotRealActorSystem actorSys)
+                actorSys.Vehicles?.CollectLoadedVehicleAabbs(aabbs);
+            return GodotVehicleLampAnchors.HeadlightAnchorSelfTest(aabbs);
         }
 
         private static bool VerifyHelicopterFlight(GodotExtendedVehiclesSystem sim, float dt)

@@ -70,7 +70,10 @@ namespace Zombera.GodotSpike
         {
             if (profile == null) return;
             _activeProfile = GodotCharacterCreatorBridge.Normalize(profile);
-            ApplySurvivorDraft(draft ?? GodotCharacterCreatorBridge.ToDraft(_activeProfile));
+            var resolved = draft ?? GodotCharacterCreatorBridge.ToDraft(_activeProfile);
+            if (_activeProfile.BodyDna is { Length: >= DnaSliderIndex.Count })
+                resolved.BodyDna = GodotCharacterDnaApplier.NormalizeDna(_activeProfile.BodyDna);
+            ApplySurvivorDraft(resolved);
             ApplyExplicitProfileTints(_activeProfile);
         }
 

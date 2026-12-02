@@ -46,13 +46,16 @@ namespace Zombera.GodotSpike
         private Vector3 _registeredVehiclePos;
         private Node3D _cachedVehicleRoot;
         private MeshInstance3D _cachedVehicleMesh;
+        private Aabb _cachedVehicleLocalAabb = new(new Vector3(-0.95f, 0.05f, -2.06f), new Vector3(1.90f, 1.18f, 4.12f));
         private Callable _enforcePoseCallable;
 
         public bool IsActive => _active;
         public bool IsHorse => _isHorse;
         public bool IsHorseMounted => _active && _isHorse;
         public bool ShouldHideSeatedPlayer => IsActive && !IsHorseMounted;
-        public bool HeadlightsOn => _headlightsOn;
+        public bool HeadlightsOn => _active && !_isHorse && _headlightsOn;
+        public bool HeadlightsSwitchOn => _headlightsOn;
+        public Aabb ActiveVehicleLocalAabb => _cachedVehicleLocalAabb;
         public bool IsBraking => _isBraking;
         public bool IsBoosting => _isBoosting;
         public float SpeedMps => _speedMps;
@@ -375,6 +378,7 @@ namespace Zombera.GodotSpike
             _cachedVehicleRoot = root.FindChild("PlaytestActiveVehicle", recursive: true, owned: false) as Node3D;
             if (_cachedVehicleRoot == null) return;
             _cachedVehicleMesh = _cachedVehicleRoot.GetNodeOrNull<MeshInstance3D>("VehicleGlbBody");
+            _cachedVehicleLocalAabb = GodotVehicleLampAnchors.GetVisualLocalAabb(_cachedVehicleRoot, _cachedVehicleLocalAabb);
             if (_cachedVehicleMesh != null && GodotObject.IsInstanceValid(_cachedVehicleMesh))
             {
                 _cachedVehicleMesh.CustomAabb = VehicleSafeAabb;

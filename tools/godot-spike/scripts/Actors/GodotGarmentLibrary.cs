@@ -1,6 +1,6 @@
 // GodotGarmentLibrary.cs — Parses uma_garments_manifest.json and caches skinned garment
 // Mesh/Skin/Material templates + exact 10-zone anatomical hide masks from uma_garments_male.glb
-// & uma_garments_female.glb, binding every garment via verified UMA Skeleton3D bone remapping.
+// & uma_garments_female.glb, applying ankle-cuff leveling & sneaker collar clearance on long pants.
 
 using System;
 using System.Collections.Generic;
@@ -177,17 +177,21 @@ namespace Zombera.GodotSpike
                         : null;
                     var slot = InferSlotFromName(name);
                     _manifestHideSpecs.TryGetValue(name, out var hideSpec);
+                    var hideMask = GodotCharacterRigPool.ResolveGarmentHideMask(name, hideSpec);
+                    var finalMesh = ShouldSmoothPantCuffs(slot, hideMask)
+                        ? SmoothLongPantAnkleCuffs(mi.Mesh, isFemale)
+                        : mi.Mesh;
 
                     targetMap[name] = new GarmentTemplate
                     {
                         MeshName = name,
                         Slot = slot,
                         IsFemale = isFemale,
-                        HideMask = GodotCharacterRigPool.ResolveGarmentHideMask(name, hideSpec),
+                        HideMask = hideMask,
                         IsOpenFront = GodotCharacterRigPool.IsOpenFrontGarment(name),
                         IsBoot = GodotCharacterRigPool.IsBootGarment(name),
                         SourceBoneNames = sourceBoneNames,
-                        Mesh = mi.Mesh,
+                        Mesh = finalMesh,
                         Skin = mi.Skin,
                         Transform = mi.Transform,
                         Material = mat
@@ -200,6 +204,100 @@ namespace Zombera.GodotSpike
             {
                 root.Free();
             }
+        }
+
+        private static bool ShouldSmoothPantCuffs(string slot, UmaHideZone hideMask) =>
+            slot.Equals("Legs", StringComparison.OrdinalIgnoreCase)
+            && (hideMask & UmaHideZone.Calves) != 0;
+
+        // Levels asymmetric lower pant cuffs (e.g. Cargo BDU Camo_Pants L/R 4 cm height skew) and
+        // gently flares/centers the ankle ring over sneakers so cuffs meet shoes with zero clipping.
+        private static Mesh SmoothLongPantAnkleCuffs(Mesh srcMesh, bool isFemale)
+        {
+            if (srcMesh is not ArrayMesh src || src.GetSurfaceCount() <= 0 || src.GetBlendShapeCount() > 0)
+                return srcMesh;
+
+            var targetHemX = isFemale ? -98.4f : -93.8f;
+            var fadeTopX = isFemale ? -74.0f : -70.0f;
+            var targetCy = isFemale ? 6.0f : 5.8f;
+            var targetAbsCz = isFemale ? 21.2f : 23.0f;
+            var minRadius = isFemale ? 7.0f : 7.6f;
+
+            var dst = new ArrayMesh();
+            var anyModified = false;
+
+            for (var s = 0; s < src.GetSurfaceCount(); s++)
+            {
+                var arrays = src.SurfaceGetArrays(s);
+                if (arrays == null || arrays.Count <= (int)Mesh.ArrayType.Vertex) continue;
+                var verts = arrays[(int)Mesh.ArrayType.Vertex].AsVector3Array();
+                if (verts != null && verts.Length > 0)
+                {
+                    anyModified |= FlareLegCuffSide(verts, -1f, targetHemX, fadeTopX, targetCy, targetAbsCz, minRadius);
+                    anyModified |= FlareLegCuffSide(verts, +1f, targetHemX, fadeTopX, targetCy, targetAbsCz, minRadius);
+                    arrays[(int)Mesh.ArrayType.Vertex] = verts;
+                }
+
+                var flags = src.SurfaceGetFormat(s) & Mesh.ArrayFormat.FlagUse8BoneWeights;
+                dst.AddSurfaceFromArrays(src.SurfaceGetPrimitiveType(s), arrays, null, null, flags);
+                var surfMat = src.SurfaceGetMaterial(s);
+                if (surfMat != null) dst.SurfaceSetMaterial(s, surfMat);
+            }
+
+            return anyModified && dst.GetSurfaceCount() == src.GetSurfaceCount() ? dst : srcMesh;
+        }
+
+        private static bool FlareLegCuffSide(
+            Vector3[] verts, float zSign,
+            float targetHemX, float fadeTopX, float targetCy, float targetAbsCz, float minRadius)
+        {
+            var legMinX = float.MaxValue;
+            for (var i = 0; i < verts.Length; i++)
+            {
+                if ((zSign < 0f ? verts[i].Z < 0f : verts[i].Z > 0f) && verts[i].X < legMinX)
+                    legMinX = verts[i].X;
+            }
+            if (legMinX > fadeTopX - 8.0f) return false;
+
+            float sumY = 0f, sumZ = 0f;
+            var ringCount = 0;
+            for (var i = 0; i < verts.Length; i++)
+            {
+                var p = verts[i];
+                if ((zSign < 0f ? p.Z < 0f : p.Z > 0f) && p.X <= legMinX + 6.5f)
+                {
+                    sumY += p.Y; sumZ += p.Z; ringCount++;
+                }
+            }
+            if (ringCount == 0) return false;
+
+            var cy = sumY / ringCount;
+            var cz = sumZ / ringCount;
+            var dyShift = MathF.Max(0f, targetCy - cy);
+            var dzShift = (zSign * targetAbsCz - cz) * 0.65f;
+            var hemDelta = targetHemX - legMinX;
+
+            for (var i = 0; i < verts.Length; i++)
+            {
+                var p = verts[i];
+                if ((zSign < 0f ? p.Z >= 0f : p.Z <= 0f) || p.X >= fadeTopX) continue;
+                var u = Math.Clamp((fadeTopX - p.X) / MathF.Max(fadeTopX - legMinX, 0.01f), 0f, 1f);
+                var t = u * u * (3f - 2f * u);
+                var dy = p.Y - cy;
+                var dz = p.Z - cz;
+                var r = MathF.Sqrt(dy * dy + dz * dz);
+                if (r > 0.5f && r < minRadius)
+                {
+                    var scale = (r + (minRadius - r) * (t * 0.95f)) / r;
+                    dy *= scale;
+                    dz *= scale;
+                }
+                verts[i] = new Vector3(
+                    p.X + hemDelta * t,
+                    cy + dy + dyShift * (t * 0.90f),
+                    cz + dz + dzShift * (t * 0.85f));
+            }
+            return true;
         }
 
         private static string[] ExtractBoneNames(Skeleton3D skel)

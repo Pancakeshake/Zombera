@@ -63,6 +63,7 @@ namespace Zombera.GodotSpike
             var dirNorm = aimDir.LengthSquared() > 1e-6f ? aimDir.Normalized() : Vector3.Forward;
             var maxRange = Math.Clamp(rangeM, 2f, 64f);
             var exactMuzzle = ResolveLiveMuzzleOrigin(muzzlePos, dirNorm);
+            ReactCivilians(exactMuzzle, dirNorm);
 
             Vector3 endPos;
             if (TryResolveVisualZombieHit(exactMuzzle, ref dirNorm, maxRange, out var hitPos, out var zombieId, out var liveZombie))

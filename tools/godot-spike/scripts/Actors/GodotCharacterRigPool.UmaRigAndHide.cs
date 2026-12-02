@@ -275,7 +275,7 @@ void fragment() {
 		if ((body_hide_mask & 32) != 0 && ((hy >= 0.36 && hy < 0.49 && ax >= 0.22) || (hy >= 0.50 && hy < 0.73 && ax >= 0.55))) { h = true; }
 		if ((body_hide_mask & 64) != 0 && hy >= 0.43 && hy < 0.525 && ax < 0.22) { h = true; }
 		if ((body_hide_mask & 128) != 0 && hy >= thigh_min_hy && hy < 0.45 && ax < 0.22) { h = true; }
-		if ((body_hide_mask & 256) != 0 && hy >= 0.07 && hy < 0.27 && ax < 0.20) { h = true; }
+		if ((body_hide_mask & 256) != 0 && hy >= 0.052 && hy < 0.285 && ax < 0.30) { h = true; }
 		if ((body_hide_mask & 512) != 0 && hy < boot_hide_y) { h = true; }
 		if (h) { discard; }
 	}
@@ -346,7 +346,7 @@ void fragment() {
         {
             var meshToActor = ComputeVerifiedMeshToActor(mi, out var uprightOk);
             ComputeUprightBodyBounds(mi.Mesh, meshToActor, out var minY, out var height, out var halfW, out var centerZ);
-            var skinMask = uprightOk ? (int)hideMask : 0; var thighMinHy = hasShortsOnly ? (isFemale ? 0.335f : 0.285f) : 0.25f; var bootHideY = hasBoot ? 0.145f : 0.085f;
+            var skinMask = uprightOk ? (int)hideMask : 0; var thighMinHy = hasShortsOnly ? (isFemale ? 0.335f : 0.285f) : 0.25f; var bootHideY = hasBoot ? 0.155f : 0.098f;
             var hasHeadXform = TryComputeHeadLocalInv(mi.GetParent() as Skeleton3D, isFemale, out var headInv);
             for (var s = 0; s < mi.Mesh.GetSurfaceCount(); s++)
             {
@@ -423,7 +423,7 @@ void fragment() {
 
         // Exact CPU mirror of character_skin_aaa.gdshader 10-zone evaluator for deterministic verification.
         public static bool WouldHideActorPoint(
-            UmaHideZone hideMask, float ax, float hy, float az, float torsoCenterZ = -0.02f, float thighMinHy = 0.25f, float bootHideY = 0.085f)
+            UmaHideZone hideMask, float ax, float hy, float az, float torsoCenterZ = -0.02f, float thighMinHy = 0.25f, float bootHideY = 0.098f)
         {
             if (hideMask == UmaHideZone.None || hy >= SacredHeadMinHy) return false;
             var absX = MathF.Abs(ax);
@@ -444,7 +444,7 @@ void fragment() {
         {
             if ((mask & UmaHideZone.Pelvis) != 0 && hy >= 0.43f && hy < 0.525f && absX < 0.22f) return true;
             if ((mask & UmaHideZone.Thighs) != 0 && hy >= thighMinHy && hy < 0.45f && absX < 0.22f) return true;
-            if ((mask & UmaHideZone.Calves) != 0 && hy >= 0.07f && hy < 0.27f && absX < 0.20f) return true;
+            if ((mask & UmaHideZone.Calves) != 0 && hy >= 0.052f && hy < 0.285f && absX < 0.30f) return true;
             return (mask & UmaHideZone.Feet) != 0 && hy < bootHideY;
         }
 

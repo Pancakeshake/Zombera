@@ -322,10 +322,18 @@ namespace Zombera.GodotSpike
             return list.ToArray();
         }
 
-        private static InteriorRectXZ ResolveRoomRect(IReadOnlyDictionary<string, InteriorRectXZ[]> map, string roomId, int rectIdx) =>
-            map != null && map.TryGetValue(roomId, out var rects) && rects != null && rects.Length > 0
-                ? rects[Math.Clamp(rectIdx, 0, rects.Length - 1)]
-                : new InteriorRectXZ(0f, 0f, 4.5f, 4.5f);
+        private static InteriorRectXZ ResolveRoomRect(IReadOnlyDictionary<string, InteriorRectXZ[]> map, string roomId, int rectIdx)
+        {
+            if (map != null)
+            {
+                if (map.TryGetValue(roomId, out var rects) && rects != null && rects.Length > 0)
+                    return rects[Math.Clamp(rectIdx, 0, rects.Length - 1)];
+                var alias = string.Equals(roomId, "l0_dining", StringComparison.OrdinalIgnoreCase) ? "l0_kitchen" : "";
+                if (!string.IsNullOrEmpty(alias) && map.TryGetValue(alias, out var alt) && alt != null && alt.Length > 0)
+                    return alt[0];
+            }
+            return new InteriorRectXZ(0f, 0f, 4.5f, 4.5f);
+        }
 
         private static float FaceToYawRad(string face) => string.IsNullOrEmpty(face) ? 0f : char.ToUpperInvariant(face[0]) switch
         {

@@ -125,6 +125,25 @@ namespace Zombera.GodotSpike
             }
         }
 
+        private bool _hardMuted;
+
+        public void StopAllGameplayAudio()
+        {
+            _hardMuted = true;
+            StopAndRelease2D(_weatherExteriorPlayer);
+            StopAndRelease2D(_weatherInteriorRoofPlayer);
+            StopAndRelease2D(_hordeSwellPlayer);
+            StopAndRelease3D(_enginePlayer);
+            _engineActive = false;
+            _director.StopAllGameplayAudio();
+        }
+
+        public void ResumeGameplayAudio()
+        {
+            _hardMuted = false;
+            _director.ResumeGameplayAudio();
+        }
+
         public void Shutdown()
         {
             _voicePool.Shutdown();
@@ -186,6 +205,7 @@ namespace Zombera.GodotSpike
 
         public void UpdateWeather(WeatherPreset weather, float dt)
         {
+            if (_hardMuted) return;
             _currentWeather = weather;
             var (label, targetExtDb, targetPitch, targetRoofDb) = weather switch
             {
@@ -223,6 +243,7 @@ namespace Zombera.GodotSpike
 
         public void UpdateEngine(bool vehicleActive, bool isHorse, Vector3 worldPos, float speedKmh, float dt)
         {
+            if (_hardMuted) return;
             if (_enginePlayer == null || !GodotObject.IsInstanceValid(_enginePlayer)) return;
             var shouldRun = vehicleActive && !isHorse;
             if (!shouldRun)
@@ -261,6 +282,7 @@ namespace Zombera.GodotSpike
             GodotMountedDrivingController drive,
             float dt)
         {
+            if (_hardMuted) return;
             if (_root == null || dt <= 0f) return;
             _listenerPos = anchorPos;
             _voicePool.AdvanceClock(dt);

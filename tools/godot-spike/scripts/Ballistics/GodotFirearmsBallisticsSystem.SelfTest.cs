@@ -38,7 +38,8 @@ namespace Zombera.GodotSpike
             GD.Print($"[BallisticsL4] TracerHitDeltaM={tracerHitDeltaM:F3} ReloadAnimTriggered={reloadAnimTriggered} VisualConvergeOk={visualConvergeOk}");
             var allTracersOk = tracersOk && visualConvergeOk && tracerHitDeltaM < 0.05f;
             var allReloadOk = reloadOk && reloadAnimTriggered;
-            var ok = FirearmBallisticsCatalog.WeaponCount == 5 && allTracersOk && allReloadOk && penetrationOk && shotgunPellets == 8 && noiseRatioOk;
+            var civSightOk = TestGunfireCivilianReactionsAndSight(baseOrigin);
+            var ok = FirearmBallisticsCatalog.WeaponCount == 5 && allTracersOk && allReloadOk && penetrationOk && shotgunPellets == 8 && noiseRatioOk && civSightOk;
             return new BallisticsSelfTestResult(ok, FirearmBallisticsCatalog.WeaponCount, allTracersOk, allReloadOk, penetrationOk, shotgunPellets, noiseRatioOk);
         }
 
@@ -193,6 +194,37 @@ namespace Zombera.GodotSpike
             for (var i = 0; i < _slots.Length; i++) _slots[i] = new WeaponSlot(FirearmBallisticsCatalog.All[i]);
             _noiseThrottle.Reset();
             DryClickCount = 0; _dryFlashTimer = 0f;
+        }
+
+        // W11-C3: verifies the gun-tip sight beam originates at the muzzle (#212638) and civilian
+        // gunshot flee + direct-hit/down/witness reactions (#213026).
+        private bool TestGunfireCivilianReactionsAndSight(Vector3 baseOrigin)
+        {
+            var muzzle = baseOrigin + new Vector3(0.4f, 1.4f, 0f);
+            _vfx.UpdateAimSight(muzzle, muzzle + Vector3.Forward * 24f, true, bypassGateForSelfTest: true);
+            var sightOk = _vfx.AimSightActive && muzzle.DistanceTo(_vfx.AimSightOrigin) < 0.01f;
+            _vfx.HideAimSight();
+
+            var crowd = new GodotTier1CrowdPool();
+            crowd.DebugRegisterCivilian(101, baseOrigin.X + 6f, baseOrigin.Y, baseOrigin.Z, 1.0f);
+            crowd.DebugRegisterCivilian(102, baseOrigin.X + 9f, baseOrigin.Y, baseOrigin.Z, 1.0f);
+            crowd.DebugRegisterCivilian(103, baseOrigin.X + 80f, baseOrigin.Y, baseOrigin.Z, 1.0f);
+            crowd.NotifyGunshot(new Vector3(baseOrigin.X + 6f, baseOrigin.Y, baseOrigin.Z), 38f);
+            var fleeOk = crowd.IsCivilianFleeing(101) && crowd.IsCivilianFleeing(102) && !crowd.IsCivilianFleeing(103);
+
+            var rayOrigin = new Vector3(baseOrigin.X, baseOrigin.Y + 1.0f, baseOrigin.Z);
+            var hitOk = crowd.TryHitCivilian(rayOrigin, Vector3.Right, 50f, out _, out var civId)
+                && civId == 101 && crowd.IsCivilianDowned(101);
+
+            var savedCrowd = _crowd;
+            _crowd = crowd; ResetAllSlots(); _equippedIdx = 0;
+            crowd.DebugRegisterCivilian(201, baseOrigin.X + 4f, baseOrigin.Y, baseOrigin.Z, 2.0f);
+            FireShot(baseOrigin, Vector3.Forward, forceNoJam: true, injectNoise: false);
+            var fireReactOk = crowd.IsCivilianFleeing(201);
+            _crowd = savedCrowd;
+
+            GD.Print($"[BallisticsW11C3] sight={sightOk} flee={fleeOk} hit={hitOk} fireReact={fireReactOk}");
+            return sightOk && fleeOk && hitOk && fireReactOk;
         }
     }
 }

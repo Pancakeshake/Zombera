@@ -54,6 +54,9 @@ namespace Zombera.GodotSpike
             if (start == null) return null;
             _activeStart = start;
 
+            if (start.OwnsHome && start.OwnedBuildingIndex >= 0)
+                ResolveOwnedHomeInteriorSpawn(start, host, playtestCtrl);
+
             var simHost = host?.SimHost;
             if (simHost != null)
             {
@@ -209,6 +212,21 @@ namespace Zombera.GodotSpike
                 OutlineModulate = new Color(0.04f, 0.04f, 0.06f, 1f), NoDepthTest = true, Shaded = false
             });
             _visualRoot.AddChild(dog);
+        }
+
+        // W11-C2: start the player INSIDE their owned-home bedroom (clear of exterior walls, grounded on the
+        // interior floor) with the roof already cut away, instead of outside in the yard.
+        private static void ResolveOwnedHomeInteriorSpawn(ResolvedGameStart start, ZomberaMain host, GodotPlaytestController playtestCtrl)
+        {
+            var eb = host?.EnterableBuildings;
+            var center = new Vector3(start.OwnedBuildingX, start.SpawnY, start.OwnedBuildingZ);
+            eb?.RefreshProximity(center); // stream + activate the owned proxy so its bounds resolve
+            Vector3 spawn;
+            if (eb != null && eb.TryResolveInteriorBedroomSpawn(start.OwnedBuildingIndex, out var pos, out _)) spawn = pos;
+            else spawn = new Vector3(start.OwnedBuildingX, host?.WorldScene?.Terrain?.Sample(start.OwnedBuildingX, start.OwnedBuildingZ) ?? start.SpawnY, start.OwnedBuildingZ);
+            start.SpawnX = spawn.X; start.SpawnY = spawn.Y; start.SpawnZ = spawn.Z;
+            eb?.RefreshProximity(spawn); // key the roof cutaway on the interior spawn point
+            playtestCtrl?.CombatFeedback?.SpawnLootOrCraft(spawn + new Vector3(0f, 1.8f, 0f), "Waking up at home");
         }
 
         private static float SampleY(WorldTerrainSampler terrain, GodotWalkableSurfaceSampler sampler, float x, float z, float fallback) =>

@@ -63,7 +63,7 @@ namespace Zombera.GodotSpike
             _loader = GodotInteriorBindingsLoader.LoadFromFile(paths?.InteriorBindingsPath);
             _interiorsRoot = new Node3D { Name = "ZomberaWalkableInteriors", Visible = false };
             _interiorsRoot.TreeExiting += Dispose; parent.AddChild(_interiorsRoot);
-            BuildBatchedPools(); _indoorNpcs.Initialize(_interiorsRoot, _paths); ValidateCanonicalCatalog();
+            BuildBatchedPools(); _indoorNpcs.Initialize(_interiorsRoot, _paths, _host); ValidateCanonicalCatalog();
         }
 
         public void SetCutawayOverride(bool enabled, int maxVisibleFloor = 0)
@@ -226,7 +226,7 @@ namespace Zombera.GodotSpike
             LogCatalogRealPropStatus();
             RunCutawayFurnishingSelfTest();
             var npcTest = GodotIndoorNpcController.RunSelfTest();
-            GD.Print($"[IndoorNpcs] ScheduleCheck={(npcTest.Pass ? "PASS" : "FAIL")} DayHouse={npcTest.DayHouseCount} NightHouse={npcTest.NightHouseCount} DayShop={npcTest.DayShopCount} NightShop={npcTest.NightShopCount} OutbreakCrouchOk={npcTest.OutbreakCrouchOk}");
+            GD.Print($"[IndoorNpcs] ScheduleCheck={(npcTest.Pass ? "PASS" : "FAIL")} DayHouse={npcTest.DayHouseCount} NightHouse={npcTest.NightHouseCount} DayShop={npcTest.DayShopCount} NightShop={npcTest.NightShopCount} OutbreakCrouchOk={npcTest.OutbreakCrouchOk} OwnedHomeEmptyOk={npcTest.OwnedHomeEmptyOk}");
         }
 
         private BuildingCutCache GetOrCreateCutCache(int idx)
@@ -367,7 +367,7 @@ namespace Zombera.GodotSpike
 
             var wallCol = archetype == "clinic" ? new Color(0.74f, 0.76f, 0.75f) : (archetype == "corner-shop" ? new Color(0.71f, 0.65f, 0.58f) : new Color(0.73f, 0.69f, 0.63f));
             var trimCol = new Color(0.30f, 0.31f, 0.34f); var hw = w * 0.5f; var hd = d * 0.5f; const float wt = 0.24f;
-            float extH = _activeBuildingIsResidential ? 1.16f : WallCutHeight, intH = _activeBuildingIsResidential ? 0.96f : 1.12f;
+            float extH = _activeBuildingIsResidential ? ResidentialCutawayWallMaxM : WallCutHeight, intH = _activeBuildingIsResidential ? ResidentialCutawayDoorHeightM : 1.12f;
             EmitWallRunWithCap(ref cursor, bRot, groundOrigin, -hw + wt * 0.5f, -hd, -hw + wt * 0.5f, hd, wt, extH, wallCol, trimCol, 0f);
             EmitWallRunWithCap(ref cursor, bRot, groundOrigin, hw - wt * 0.5f, -hd, hw - wt * 0.5f, hd, wt, extH, wallCol, trimCol, 0f);
             EmitWallRunWithCap(ref cursor, bRot, groundOrigin, -hw, -hd + wt * 0.5f, hw, -hd + wt * 0.5f, wt, extH, wallCol, trimCol, BuildingWallSegmentBuilder.ExteriorDoorwayWidthM);
@@ -376,8 +376,8 @@ namespace Zombera.GodotSpike
             _partRoomBuf.Clear();
             foreach (var kv in rects) if (!IsUpperFloorRoom(kv.Key) && kv.Value.Length > 0) _partRoomBuf.Add(kv.Value[0]);
             BuildingWallSegmentBuilder.ExtractSharedInteriorPartitions(_partRoomBuf, centerXZ, w, d, _partLineBuf);
-            for (var i = 0; i < _partLineBuf.Count; i++)
-                EmitWallRunWithCap(ref cursor, bRot, groundOrigin, _partLineBuf[i].Ax, _partLineBuf[i].Az, _partLineBuf[i].Bx, _partLineBuf[i].Bz, 0.16f, intH, wallCol.Darkened(0.06f), trimCol, BuildingWallSegmentBuilder.InteriorDoorwayWidthM);
+            var intDoorW = GodotResidentialLayoutScaler.ResolveInteriorDoorwayWidth(_activeBuildingIsResidential);
+            for (var i = 0; i < _partLineBuf.Count; i++) EmitWallRunWithCap(ref cursor, bRot, groundOrigin, _partLineBuf[i].Ax, _partLineBuf[i].Az, _partLineBuf[i].Bx, _partLineBuf[i].Bz, 0.16f, intH, wallCol.Darkened(0.06f), trimCol, intDoorW);
             _slabMesh.VisibleInstanceCount = Math.Min(cursor, MaxRenderedRoomSlabs);
         }
 
@@ -432,7 +432,9 @@ namespace Zombera.GodotSpike
             var bpId = _loader != null && _loader.TryResolveBlueprint(b.Use ?? b.Kind.ToString(), out var bp) ? bp.BuildingId : "house-two-storey";
             var preserveRaw = _hasKitBounds && ActiveCutawayBuildingIndex >= 0 && _scene?.Buildings != null
                 && ActiveCutawayBuildingIndex < _scene.Buildings.Count && ReferenceEquals(_scene.Buildings[ActiveCutawayBuildingIndex], b);
-            BuildingWallSegmentBuilder.PopulateFloor0Rooms(_layouts?.MatchForBuilding(b), bpId, w, d, preserveRaw, _partRoomBuf, out var centerXZ);
+            var matched = _layouts?.MatchForBuilding(b);
+            if (!GodotResidentialLayoutScaler.TryPopulateSpaciousResidentialFloor0(b, matched, bpId, w, d, _partRoomBuf, out var centerXZ))
+                BuildingWallSegmentBuilder.PopulateFloor0Rooms(matched, bpId, w, d, preserveRaw, _partRoomBuf, out centerXZ);
             BuildingWallSegmentBuilder.ExtractSharedInteriorPartitions(_partRoomBuf, centerXZ, w, d, _partLineBuf);
             BuildingWallSegmentBuilder.AppendInteriorPartitionWallSegments(bx, bz, yaw, _partLineBuf, outWalls);
         }
@@ -443,19 +445,18 @@ namespace Zombera.GodotSpike
             _roomRectBuffer.Clear(); storeyH = 3.0f;
             float kitCx = _hasKitBounds ? (_kitMinX + _kitMaxX) * 0.5f : 0f, kitCz = _hasKitBounds ? (_kitMinZ + _kitMaxZ) * 0.5f : 0f;
             var layout = b != null ? _layouts?.MatchForBuilding(b) : null;
+            if (GodotResidentialLayoutScaler.TryPopulateSpaciousResidentialMap(b, layout, blueprintId, w, d, kitCx, kitCz, _roomRectBuffer, out centerXZ, out storeyH)) return _roomRectBuffer;
             if (layout != null && layout.Levels.Count > 0)
             {
-                storeyH = MathF.Max(2.6f, layout.StoreyHeight);
+                storeyH = GodotResidentialLayoutScaler.ResolveStoreyHeight(b, layout, blueprintId);
                 BuildingWallSegmentBuilder.FitLayoutRoomsToFootprint(layout, w, d, out var rawMinX, out var rawMinZ, out var sx, out var sz);
-                var fitToFootprint = !(_hasKitBounds && sx >= 0.80f && sx <= 1.25f && sz >= 0.80f && sz <= 1.25f) && b != null;
-                centerXZ = fitToFootprint ? new Vector2(w * 0.5f - kitCx, d * 0.5f + kitCz) : new Vector2(layout.CenterX, layout.CenterZ);
+                var fit = !(_hasKitBounds && sx >= 0.80f && sx <= 1.25f && sz >= 0.80f && sz <= 1.25f) && b != null;
+                centerXZ = fit ? new Vector2(w * 0.5f - kitCx, d * 0.5f + kitCz) : new Vector2(layout.CenterX, layout.CenterZ);
                 for (var li = 0; li < layout.Levels.Count; li++)
                     for (var ri = 0; ri < layout.Levels[li].Rooms.Count; ri++)
                     {
                         var rm = layout.Levels[li].Rooms[ri];
-                        _roomRectBuffer[rm.Id] = new[] { fitToFootprint
-                            ? new InteriorRectXZ(0.24f + (rm.MinX - rawMinX) * sx, 0.24f + (rm.MinZ - rawMinZ) * sz, (rm.MaxX - rm.MinX) * sx, (rm.MaxZ - rm.MinZ) * sz)
-                            : new InteriorRectXZ(rm.MinX, rm.MinZ, rm.MaxX - rm.MinX, rm.MaxZ - rm.MinZ) };
+                        _roomRectBuffer[rm.Id] = new[] { fit ? new InteriorRectXZ(0.24f + (rm.MinX - rawMinX) * sx, 0.24f + (rm.MinZ - rawMinZ) * sz, (rm.MaxX - rm.MinX) * sx, (rm.MaxZ - rm.MinZ) * sz) : new InteriorRectXZ(rm.MinX, rm.MinZ, rm.MaxX - rm.MinX, rm.MaxZ - rm.MinZ) };
                     }
                 if (_roomRectBuffer.Count > 0) return _roomRectBuffer;
             }
@@ -470,8 +471,7 @@ namespace Zombera.GodotSpike
             if (!_externalCutawayActive) SendWorldRoofCutaway(ActiveCutawayBuildingIndex, int.MaxValue);
             _lastSentCutIdx = -1; _lastSentCutFloor = int.MaxValue; _externalCutawayActive = false; _lastExternalCutId = 0; _cachedFloorScanCutId = 0; _cachedDoorScanCutId = 0;
             RestoreBaselineShellIfHidden(); ActiveCutawayBuildingIndex = -1;
-            if (_propMesh != null) _propMesh.VisibleInstanceCount = 0;
-            ClearRealPropsVisible();
+            if (_propMesh != null) _propMesh.VisibleInstanceCount = 0; ClearRealPropsVisible();
             if (_slabMesh != null) _slabMesh.VisibleInstanceCount = 0;
             if (_socketRingMesh != null) _socketRingMesh.VisibleInstanceCount = 0;
             if (_occupantMesh != null) _occupantMesh.VisibleInstanceCount = 0;

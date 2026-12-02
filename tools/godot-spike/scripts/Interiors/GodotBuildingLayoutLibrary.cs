@@ -102,12 +102,23 @@ namespace Zombera.GodotSpike
         public bool TryResolveDetailedRooms(string useOrKind, int buildingIndex, float targetW, float targetD, out string layoutId, out List<OrchScaledRoom> scaledRooms, out float storeyHeight)
         {
             scaledRooms = new List<OrchScaledRoom>(16); storeyHeight = 3.0f;
-            layoutId = ResolveLayoutId(useOrKind, buildingIndex);
+            layoutId = ResolveLayoutId(useOrKind, buildingIndex, targetW, targetD);
             if (string.IsNullOrEmpty(layoutId)) return false;
             var layout = GetOrParseLayout(layoutId);
             if (layout == null || layout.Rooms.Count == 0) return false;
-            storeyHeight = layout.StoreyHeight;
+
+            var isRes = IsResidentialLayoutId(layoutId, useOrKind);
+            storeyHeight = isRes ? MathF.Max(GodotResidentialLayoutScaler.MinResidentialStoreyHeightM, layout.StoreyHeight) : layout.StoreyHeight;
+            if (isRes && targetW * targetD <= GodotResidentialLayoutScaler.CompactHouseMaxAreaSqM)
+            {
+                GodotResidentialLayoutScaler.BuildCenteredCompactHouseRooms(targetW, targetD, scaledRooms);
+                return scaledRooms.Count > 0;
+            }
+
             FitRoomsIntoFootprint(layout, targetW, targetD, scaledRooms);
+            if (isRes && GodotResidentialLayoutScaler.ShouldUseSpaciousCompactPlan(
+                targetW, targetD, scaledRooms.Count, GodotResidentialLayoutScaler.ComputeAverageMinSpan(scaledRooms)))
+                GodotResidentialLayoutScaler.BuildCenteredCompactHouseRooms(targetW, targetD, scaledRooms);
             return scaledRooms.Count > 0;
         }
 
@@ -184,15 +195,17 @@ namespace Zombera.GodotSpike
         {
             var polOk = TryResolveDetailedRooms("police", 1, 22f, 14f, out _, out var polRooms, out _);
             var bankOk = TryResolveDetailedRooms("bank", 2, 18f, 12f, out _, out var bankRooms, out _);
-            var houseOk = TryResolveDetailedRooms("house", 7, 11f, 9.5f, out var houseId, out var houseRooms, out _);
+            var houseOk = TryResolveDetailedRooms("house", 7, 11f, 9.5f, out var houseId, out var houseRooms, out var houseStoreyH);
             int cells = CountRole(polRooms, "JailCell"), vaults = CountRole(bankRooms, "Vault"), houseSales = CountRole(houseRooms, "Sales");
+            var houseRoomyOk = houseRooms.Count is >= 4 and <= 5 && houseStoreyH >= GodotResidentialLayoutScaler.MinResidentialStoreyHeightM
+                && !GodotResidentialLayoutScaler.IsCourtyardLayout(houseId) && ComputeMinRoomSpan(houseRooms) >= 2.55f;
             var gTmp = new List<OrchPropGroup>(6); var bTmp = new List<OrchPropBox>(20);
             var iconicOk = TryBuildIconicRoomProps("JailCell", 3.5f, 3.0f, gTmp, bTmp) && gTmp.Count >= 3
                 && TryBuildIconicRoomProps("Vault", 4.5f, 4.0f, gTmp, bTmp) && gTmp.Count >= 3;
             var boundsOk = AllRectsWithinBounds(polRooms, 22f, 14f, 0.24f) && AllRectsWithinBounds(bankRooms, 18f, 12f, 0.24f) && AllRectsWithinBounds(houseRooms, 11f, 9.5f, 0.44f);
-            var ok = IndexedLayoutCount >= 100 && polOk && cells >= 2 && bankOk && vaults >= 1 && houseOk && houseRooms.Count >= 4 && houseSales == 0 && boundsOk && iconicOk;
+            var ok = IndexedLayoutCount >= 100 && polOk && cells >= 2 && bankOk && vaults >= 1 && houseOk && houseRoomyOk && houseSales == 0 && boundsOk && iconicOk;
             return new(ok, IndexedLayoutCount, HouseLayoutCount, cells, vaults, houseSales,
-                $"Indexed={IndexedLayoutCount} Houses={HouseLayoutCount} PoliceCells={cells} BankVaults={vaults} House={houseId}({houseRooms.Count}r,Sales={houseSales}) IconicOk={iconicOk} BoundsOk={boundsOk}");
+                $"Indexed={IndexedLayoutCount} Houses={HouseLayoutCount} PoliceCells={cells} BankVaults={vaults} House={houseId}({houseRooms.Count}r,sh={houseStoreyH:F1},Sales={houseSales},RoomyOk={houseRoomyOk}) IconicOk={iconicOk} BoundsOk={boundsOk}");
         }
 
         private static string ResolveBuildingsDir(ZomberaAssetPaths paths)
@@ -250,11 +263,12 @@ namespace Zombera.GodotSpike
             return best;
         }
 
-        private string ResolveLayoutId(string useOrKind, int buildingIndex)
+        private string ResolveLayoutId(string useOrKind, int buildingIndex, float targetW, float targetD)
         {
             if (_indexedPaths.Count == 0) return "";
             var raw = (useOrKind ?? "").Trim().ToLowerInvariant().Replace('_', '-');
-            if (_indexedPaths.ContainsKey(raw)) return raw;
+            if (_indexedPaths.ContainsKey(raw) && (!GodotResidentialLayoutScaler.IsCourtyardLayout(raw) || GodotResidentialLayoutScaler.IsCourtyardAllowed(targetW, targetD)))
+                return raw;
             var h = ((uint)Math.Max(0, buildingIndex) * 2654435761u) >> 8;
             for (var i = 0; i < DirectAliases.Length; i++)
                 if (raw.Contains(DirectAliases[i].Tok)) return _indexedPaths.ContainsKey(DirectAliases[i].Id) ? DirectAliases[i].Id : "";
@@ -262,7 +276,40 @@ namespace Zombera.GodotSpike
                 if (raw.Contains(PoolAliases[i].Tok)) return PickFromPool(PoolAliases[i].Pool, h);
             if ((raw.Contains("apartment") || raw.Contains("flat") || raw.Contains("tower")) && _apartmentLayoutIds.Count > 0)
                 return _apartmentLayoutIds[(int)(h % (uint)_apartmentLayoutIds.Count)];
-            return _houseLayoutIds.Count > 0 ? _houseLayoutIds[(int)(h % (uint)_houseLayoutIds.Count)] : "";
+            return PickHouseLayoutForFootprint(h, targetW, targetD);
+        }
+
+        private string PickHouseLayoutForFootprint(uint hash, float targetW, float targetD)
+        {
+            if (_houseLayoutIds.Count == 0) return "";
+            var allowCourtyard = GodotResidentialLayoutScaler.IsCourtyardAllowed(targetW, targetD);
+            var area = targetW * targetD;
+            var maxPreferredRooms = area <= GodotResidentialLayoutScaler.CompactHouseMaxAreaSqM ? 8
+                : (area <= GodotResidentialLayoutScaler.MediumHouseMaxAreaSqM ? 11 : int.MaxValue);
+            var start = (int)(hash % (uint)_houseLayoutIds.Count);
+            var fallback = "";
+            for (var i = 0; i < _houseLayoutIds.Count; i++)
+            {
+                var cand = _houseLayoutIds[(start + i) % _houseLayoutIds.Count];
+                if (!allowCourtyard && GodotResidentialLayoutScaler.IsCourtyardLayout(cand)) continue;
+                if (string.IsNullOrEmpty(fallback)) fallback = cand;
+                if (maxPreferredRooms == int.MaxValue) return cand;
+                var parsed = GetOrParseLayout(cand);
+                if (parsed != null && parsed.Rooms.Count <= maxPreferredRooms) return cand;
+            }
+            return string.IsNullOrEmpty(fallback) ? _houseLayoutIds[start] : fallback;
+        }
+
+        private static bool IsResidentialLayoutId(string layoutId, string useOrKind) =>
+            (!string.IsNullOrEmpty(layoutId) && layoutId.StartsWith("house", StringComparison.OrdinalIgnoreCase))
+            || GodotInteriorBindingsLoader.IsResidentialUse(useOrKind);
+
+        private static float ComputeMinRoomSpan(List<OrchScaledRoom> rooms)
+        {
+            var best = float.MaxValue;
+            for (var i = 0; i < rooms.Count; i++)
+                best = MathF.Min(best, MathF.Min(rooms[i].Rect.Width, rooms[i].Rect.Depth));
+            return rooms.Count > 0 ? best : 0f;
         }
 
         private string PickFromPool(string[] ids, uint hash)

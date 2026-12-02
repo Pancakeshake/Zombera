@@ -37,7 +37,7 @@ namespace Zombera.GodotSpike
 
         partial void SmokeParityG58(ref bool allOk)
         {
-            var result = new GodotExtendedVehiclesSystem().RunHeadlessSelfTest();
+            var result = (ExtendedVehicles ?? new GodotExtendedVehiclesSystem()).RunHeadlessSelfTest();
             GD.Print(result.FormatSmokeLine());
             allOk = allOk && result.Ok;
         }

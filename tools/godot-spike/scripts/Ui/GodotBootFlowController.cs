@@ -323,6 +323,8 @@ namespace Zombera.GodotSpike
         private void TransitionTo(GodotGameScreen next)
         {
             _screen = next;
+            if (next == GodotGameScreen.MainMenu) _audio?.StopAllGameplayAudio();
+            else if (next == GodotGameScreen.Playing) _audio?.ResumeGameplayAudio();
             _isLoading = next == GodotGameScreen.LoadingWorld;
             var inMenu = next != GodotGameScreen.Playing;
 

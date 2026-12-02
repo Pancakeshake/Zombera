@@ -166,6 +166,7 @@ namespace Zombera.GodotSpike
                 var scaleY = 0.93f + (Math.Abs(p.Id) % 7) * 0.022f;
                 var scaleXZ = 0.94f + (Math.Abs(p.Id * 7 + 3) % 7) * 0.020f;
                 var col = p.Fleeing ? new Color(0.88f, 0.78f, 0.66f) : PickCivilianTint(p.Id);
+                ApplyCivilianGunfirePanic(p.Id, ref wx, ref wz, p.Y, ref yaw, ref spd, ref col, timeSec);
                 WriteInstance(buf, outIdx++, wx, p.Y, wz, yaw, spd, p.Id, scaleXZ, scaleY, _humanBottomY, terrain, surface, timeSec, col);
             }
             FlushBatch(_pedBatch, outIdx);

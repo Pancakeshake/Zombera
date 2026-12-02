@@ -12,7 +12,8 @@ namespace Zombera.GodotSpike
         GodotResolvedNpcSocket Socket, string PrimaryClip, string FallbackClip, bool IsSupineSleep);
 
     public readonly record struct IndoorNpcSelfTestResult(
-        bool Pass, int DayHouseCount, int NightHouseCount, int DayShopCount, int NightShopCount, bool OutbreakCrouchOk);
+        bool Pass, int DayHouseCount, int NightHouseCount, int DayShopCount, int NightShopCount, bool OutbreakCrouchOk,
+        bool OwnedHomeEmptyOk = true);
 
     public sealed class GodotIndoorNpcController : IDisposable
     {
@@ -39,11 +40,12 @@ namespace Zombera.GodotSpike
         private readonly List<ScheduledIndoorNpc> _scheduleBuf = new(MaxIndoorNpcs);
         private readonly List<MeshInstance3D> _meshScratch = new(16);
 
+        private ZomberaMain _host;
         private ZomberaAssetPaths _paths;
         private Node3D _npcRoot, _templatesHost, _maleTemplate, _femaleTemplate;
         private bool _templatesLoaded, _garmentsReady;
         private int _warmupStage, _warmupTickGate, _pendingCursor, _pendingBuildingIdx = -1;
-        private int _lastBuildingIdx = -1, _lastScheduleBucket = -1, _lastMaxFloor = -1;
+        private int _lastBuildingIdx = -1, _lastScheduleBucket = -1, _lastMaxFloor = -1, _lastOwnedHomeIdx = -1;
 
         private const int WarmupStageCount = 3 + MaxIndoorNpcs;
 
@@ -52,8 +54,9 @@ namespace Zombera.GodotSpike
         public bool HasPendingSpawns => _pendingCursor < _scheduleBuf.Count && _pendingBuildingIdx >= 0;
         public bool IsWarmupComplete => _warmupStage >= WarmupStageCount;
 
-        public void Initialize(Node3D parent, ZomberaAssetPaths paths)
+        public void Initialize(Node3D parent, ZomberaAssetPaths paths, ZomberaMain host = null)
         {
+            if (host != null) _host = host;
             if (parent == null || _npcRoot != null) return;
             _paths = paths;
             _npcRoot = new Node3D { Name = "LivingIndoorNpcs", Visible = false };
@@ -80,12 +83,18 @@ namespace Zombera.GodotSpike
             IReadOnlyList<GodotResolvedNpcSocket> sockets, int buildingIdx, string buildingUse,
             float simHours, float outbreakLevel, int maxFloor = 0)
         {
-            _lastBuildingIdx = buildingIdx; _lastMaxFloor = maxFloor;
-            _lastScheduleBucket = ComputeScheduleBucket(simHours, outbreakLevel);
-            if (sockets == null || sockets.Count == 0) { HideAll(); return; }
+            var ownedIdx = ResolveOwnedHomeBuildingIndex(_host);
+            var bucket = ComputeScheduleBucket(simHours, outbreakLevel);
+            if (IsPlayerOwnedHome(_host, buildingIdx) || sockets == null || sockets.Count == 0)
+            {
+                HideAll();
+                _lastBuildingIdx = buildingIdx; _lastMaxFloor = maxFloor; _lastScheduleBucket = bucket; _lastOwnedHomeIdx = ownedIdx;
+                return;
+            }
+            _lastBuildingIdx = buildingIdx; _lastMaxFloor = maxFloor; _lastScheduleBucket = bucket; _lastOwnedHomeIdx = ownedIdx;
 
             _scheduleBuf.Clear(); _pendingCursor = 0; _pendingBuildingIdx = buildingIdx;
-            SelectScheduledSockets(sockets, buildingIdx, buildingUse, simHours, outbreakLevel, maxFloor, _scheduleBuf);
+            SelectScheduledSockets(sockets, buildingIdx, buildingUse, simHours, outbreakLevel, maxFloor, _scheduleBuf, ownedIdx);
             if (_scheduleBuf.Count == 0) { HideAll(); return; }
 
             for (var i = 0; i < _pool.Count; i++) _pool[i].InUse = false;
@@ -158,7 +167,8 @@ namespace Zombera.GodotSpike
             float simHours, float outbreakLevel, int maxFloor = 0)
         {
             var bucket = ComputeScheduleBucket(simHours, outbreakLevel);
-            if (buildingIdx == _lastBuildingIdx && bucket == _lastScheduleBucket && maxFloor == _lastMaxFloor) return;
+            var ownedIdx = ResolveOwnedHomeBuildingIndex(_host);
+            if (buildingIdx == _lastBuildingIdx && bucket == _lastScheduleBucket && maxFloor == _lastMaxFloor && ownedIdx == _lastOwnedHomeIdx) return;
             SyncSockets(sockets, buildingIdx, buildingUse, simHours, outbreakLevel, maxFloor);
         }
 
@@ -177,12 +187,24 @@ namespace Zombera.GodotSpike
             _templatesHost = null; _maleTemplate = null; _femaleTemplate = null; _npcRoot = null; _templatesLoaded = false; _garmentsReady = false; _warmupStage = 0;
         }
 
+        public static int ResolveOwnedHomeBuildingIndex(ZomberaMain host) =>
+            host?.GameStartApplier?.ActiveGameStart is { OwnsHome: true, OwnedBuildingIndex: >= 0 } st ? st.OwnedBuildingIndex : -1;
+
+        public static bool IsPlayerOwnedHome(ZomberaMain host, int buildingIdx)
+        {
+            var ownedIdx = ResolveOwnedHomeBuildingIndex(host);
+            if (ownedIdx < 0 || buildingIdx < 0) return false;
+            if (ownedIdx == buildingIdx) return true;
+            var bldgs = host?.WorldScene?.Buildings;
+            return bldgs != null && buildingIdx < bldgs.Count && bldgs[buildingIdx].BuildingIdx == ownedIdx;
+        }
+
         public static void SelectScheduledSockets(
             IReadOnlyList<GodotResolvedNpcSocket> sockets, int buildingIdx, string buildingUse,
-            float simHours, float outbreakLevel, int maxFloor, List<ScheduledIndoorNpc> outList)
+            float simHours, float outbreakLevel, int maxFloor, List<ScheduledIndoorNpc> outList, int ownedHomeBuildingIdx = -1)
         {
             outList.Clear();
-            if (sockets == null || sockets.Count == 0) return;
+            if (sockets == null || sockets.Count == 0 || (ownedHomeBuildingIdx >= 0 && buildingIdx == ownedHomeBuildingIdx)) return;
 
             var hour = ((simHours % 24f) + 24f) % 24f;
             var isDay = hour >= DayStartHour && hour < DayEndHour;
@@ -460,7 +482,14 @@ namespace Zombera.GodotSpike
 
             SelectScheduledSockets(house, 78, "house", 13f, 0.55f, 0, buf);
             bool crouchOk = buf.Count > 0 && buf.TrueForAll(x => x.PrimaryClip == "CrouchIdle" && !x.IsSupineSleep);
-            return new IndoorNpcSelfTestResult(dHouseOk && nHouseOk && dShopOk && nShopOk && crouchOk, dHouse, nHouse, dShop, nShop, crouchOk);
+
+            SelectScheduledSockets(house, 28, "house", 13f, 0.15f, 0, buf, ownedHomeBuildingIdx: 28);
+            var ownedDay = buf.Count;
+            SelectScheduledSockets(house, 28, "house", 23f, 0.15f, 0, buf, ownedHomeBuildingIdx: 28);
+            var ownedNight = buf.Count;
+            SelectScheduledSockets(house, 28, "house", 13f, 0.55f, 0, buf, ownedHomeBuildingIdx: 28);
+            bool ownedEmptyOk = ownedDay == 0 && ownedNight == 0 && buf.Count == 0;
+            return new IndoorNpcSelfTestResult(dHouseOk && nHouseOk && dShopOk && nShopOk && crouchOk && ownedEmptyOk, dHouse, nHouse, dShop, nShop, crouchOk, ownedEmptyOk);
         }
     }
 }
