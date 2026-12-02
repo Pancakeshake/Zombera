@@ -269,9 +269,15 @@ if ((Test-Path -LiteralPath $qaTuneInv -PathType Leaf) -and (Test-Path -LiteralP
         $ssOk = ($scT -match 'ZSTR1-SCOPED-v3') -and ($scT -match 'IsExcludedFromStreetCache') -and ($scT -match 'ResidentialPodiumGrader\.cs') -and ($scT -match 'BuildingKitAssigner\.cs') -and ($scT -match 'BuildingKitMatcher\.cs') -and ($scT -match 'scopedStreetHashPatched')
         if (-not $ssOk) { [void]$failures.Add('[STREET_CACHE_SCOPED_HASH] Missing EXP-073 scoped streetscape SHA256 hash or exclusion guard in Ensure-Gate3StreetCache.ps1') }
         [void]$checks.Add([ordered]@{ name = 'street_cache_scoped_hash_guard'; ok = $ssOk; present = $true })
+        $sfFile = Join-Path $scriptsDir 'WorldCache\GodotStreetscapeFastCache.cs'
+        $sfTxt = if (Test-Path -LiteralPath $sfFile -PathType Leaf) { [System.IO.File]::ReadAllText($sfFile) } else { '' }
+        $sfOk = ($scT -match 'GodotStreetscapeFastCache\.BuildOrRestoreFields') -and ($scT -match 'LoadAllFast') -and ($scT -match 'SnapOrphanSwitchbackPolesFast') -and ($scT -match '\[STREET_PROFILE\]') -and ($scT -match 'streetFastMissPatched') -and ($sfTxt -match 'ZSF1') -and ($sfTxt -match 'ZPL1') -and ($sfTxt -match 'RasterRoadsParallel')
+        if (-not $sfOk) { [void]$failures.Add('[STREET_FAST_MISS_CACHE] Missing EXP-075 GodotStreetscapeFastCache ZSF1/ZPL1/powerlines fast-miss or [STREET_PROFILE] wiring') }
+        [void]$checks.Add([ordered]@{ name = 'street_fast_miss_cache_guard'; ok = $sfOk; present = $true })
     } else {
         [void]$checks.Add([ordered]@{ name = 'street_cache_wildcard_hash'; ok = $true; present = $false; note = 'Ensure-Gate3StreetCache.ps1 not on this branch' })
         [void]$checks.Add([ordered]@{ name = 'street_cache_scoped_hash_guard'; ok = $true; present = $false; note = 'Ensure-Gate3StreetCache.ps1 not on this branch' })
+        [void]$checks.Add([ordered]@{ name = 'street_fast_miss_cache_guard'; ok = $true; present = $false; note = 'Ensure-Gate3StreetCache.ps1 not on this branch' })
     }
     $rwOk = ($qtT -match 'TryStartThrottleRewarmup') -and ($qtT -match 'QA_GPU_REWARMUP') -and ($qtT -match 'ThrottleRewarmupFrames\s*=\s*45') -and ($qtT -match '_throttleRetryUsedForShot') -and ($qtT -match 'perShotThrottleRewarmupPatched')
     if (-not $rwOk) { [void]$failures.Add('[PER_SHOT_THROTTLE_REWARMUP] Missing EXP-064 per-shot transient GPU throttle re-warmup guard in Ensure-Gate3QaTuning.ps1') }
@@ -350,8 +356,24 @@ if ((Test-Path -LiteralPath $qaTuneInv -PathType Leaf) -and (Test-Path -LiteralP
     [void]$checks.Add([ordered]@{ name = 'kit_mesh_res_disk_cache_guard'; ok = $true; present = $false; note = 'Lane D critic scripts not on this branch' })
     [void]$checks.Add([ordered]@{ name = 'road_cache_geom_fingerprint_guard'; ok = $true; present = $false; note = 'Lane D critic scripts not on this branch' })
     [void]$checks.Add([ordered]@{ name = 'street_cache_scoped_hash_guard'; ok = $true; present = $false; note = 'Lane D critic scripts not on this branch' })
+    [void]$checks.Add([ordered]@{ name = 'street_fast_miss_cache_guard'; ok = $true; present = $false; note = 'Lane D critic scripts not on this branch' })
     [void]$checks.Add([ordered]@{ name = 'road_hairpin_disk_cache_guard'; ok = $true; present = $false; note = 'Lane D critic scripts not on this branch' })
     [void]$checks.Add([ordered]@{ name = 'cutaway_isolation_guard'; ok = $true; present = $false; note = 'Lane D critic scripts not on this branch' })
+}
+
+# 3e. Guard #49: MultiMesh vertex-color preservation in apron_wet.gdshader (prevents R41 snow-white RoadCurbsAndGutters regression)
+$apronShaderPath = Join-Path $shaderDir 'apron_wet.gdshader'
+if (Test-Path -LiteralPath $apronShaderPath -PathType Leaf) {
+    $apRaw = [System.IO.File]::ReadAllText($apronShaderPath)
+    $mFrag = [regex]::Match($apRaw, '(?s)void\s+fragment\s*\(\s*\)\s*\{.*')
+    $fragCode = if ($mFrag.Success) { [regex]::Replace($mFrag.Value, '//[^\r\n]*', '') } else { '' }
+    $hasColorRgb = ($fragCode -match '\bCOLOR\.rgb\b')
+    $hasSkyReflEmit = ($fragCode -match '\b(EMISSION|emit)\s*=\s*skyRefl\b')
+    $apronOk = $hasColorRgb -and (-not $hasSkyReflEmit)
+    if (-not $apronOk) { [void]$failures.Add("[SHADER_MULTIMESH_VERTEX_COLOR] apron_wet.gdshader fragment() must read COLOR.rgb (hasColorRgb=$hasColorRgb) and avoid hardcoded skyRefl EMISSION glow (hasSkyReflEmit=$hasSkyReflEmit)") }
+    [void]$checks.Add([ordered]@{ name = 'shader_multimesh_vertex_color_guard'; ok = $apronOk; present = $true; hasColorRgb = $hasColorRgb; hasSkyReflEmit = $hasSkyReflEmit })
+} else {
+    [void]$checks.Add([ordered]@{ name = 'shader_multimesh_vertex_color_guard'; ok = $true; present = $false; note = 'apron_wet.gdshader not on this branch' })
 }
 
 # 3d. Guard #43: BuildingKitAssigner.cs zkit1 cache injection line headroom (<=455L unpatched, <=500L patched)
