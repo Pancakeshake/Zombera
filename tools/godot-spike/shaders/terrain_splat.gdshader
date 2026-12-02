@@ -82,6 +82,10 @@ void fragment() {
 		float sunlit = smoothstep(0.35, 0.75, side) * relief;
 		fcol = mix(fcol, vec3(0.19, 0.17, 0.27), shade * 0.55);
 		fcol = mix(fcol, far_sunlit * 1.15, sunlit * 0.45);
+		// R41-C1: sharpen lit/shaded rock-facet contrast only on steep high crags so serrated alpine
+		// peaks catch bright golden-hour faces against crisp dark-slate shaded gullies.
+		float crag_hi = slope * smoothstep(170.0, 300.0, v_world_pos.y);
+		fcol = mix(fcol, mix(vec3(0.16, 0.15, 0.22), alpine_rock * 1.25, sunlit), crag_hi * 0.55);
 		EMISSION = far_sunlit * (sunlit * 0.10);
 		fcol *= mix(1.0, 0.68, wetness * 0.65);
 		ALBEDO = fcol;

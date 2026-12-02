@@ -11,7 +11,7 @@ namespace Zombera.GodotSpike
     {
         public const float TileM = 256f;
         private const float StepM = 4f;
-        private const float FarStepM = 32f;
+        private const float FarStepM = 16f; // R41-C1: 16 m far grid resolves 75-180 m alpine crests as crisp serrated aretes (was 32 m smooth)
         private const float StreamRadiusM = 1400f;
         private const int TilesPerFrame = 3;
 
@@ -185,7 +185,9 @@ namespace Zombera.GodotSpike
                 float w = t * t * (3f - 2f * t);
                 float ddx = verts[i].X - cx, ddz = verts[i].Z - cz;
                 if (w <= 0f || ddx * ddx + ddz * ddz < 810000f) continue; // 900 m guard: town, roads, near hills untouched
-                verts[i].Y += ShoulderGully(verts[i].X, verts[i].Z) * w;
+                float y = verts[i].Y;
+                if (y > 210f) y = 210f + (y - 210f) * 0.5f; // tame the oversized smooth sugarloaf cone before serrating
+                verts[i].Y = y + ShoulderGully(verts[i].X, verts[i].Z) * w;
                 moved[i] = true;
             }
             var acc = new Vector3[verts.Length];
@@ -200,27 +202,35 @@ namespace Zombera.GodotSpike
             return MakeMesh(verts, normals, indices);
         }
 
-        // ~ -80..+93 m of relief on high peaks: asymmetric spur + ridged gullies, a bold summit/saddle, and a stepped sunlit buttress.
+        // Sharp ridged arete at wavelength wl: 1-|2n-1| gives a crest line, squared tightens it to a knife edge.
+        private static float Ridged(float a, float b, float wl)
+        {
+            float r = 1f - MathF.Abs(Noise2(a * (1f / wl), b * (1f / wl)) * 2f - 1f);
+            return r * r;
+        }
+
+        // Asymmetric serrated multi-peak relief on high far crags: broad horns, a deep V-notch col, multi-octave
+        // short-wavelength crags (now resolved by the 16 m far grid), and stepped cliff ledges.
         private static float ShoulderGully(float x, float z)
         {
             float sa = x * 0.50f - z * 0.866f;
+            float ca = -x * 0.866f + z * 0.50f;
             float shoulder = (Noise2(sa * (1f / 820f), (x + z) * (1f / 1050f)) - 0.42f) * 50f;
             float g0 = 1f - MathF.Abs(Noise2(x * (1f / 300f), z * (1f / 300f)) * 2f - 1f);
-            float g1 = 1f - MathF.Abs(Noise2(x * (1f / 150f), z * (1f / 150f)) * 2f - 1f);
-            float gully = -(g0 * g0 * 0.6f + g1 * g1 * 0.4f) * 28f;
-            // R39-C1 Defect #11: the lone 'sa' saddle axis misses the far-right dome, leaving it a smooth bell.
-            // Cross it with a second saddle on a near-perpendicular axis and keep the deeper notch, so a crisp
-            // V-notch col reliably splits each far peak into two asymmetric horns; cube sharpens the col walls.
+            float gully = -(g0 * g0) * 24f;
+            // Deep V-notch col: cross two near-perpendicular saddle axes, keep the deeper notch, cube to sharpen.
             float crestA = 1f - MathF.Abs(Noise2(sa * (1f / 430f), (x - z) * (1f / 480f)) * 2f - 1f);
-            float ca = -x * 0.866f + z * 0.50f;
             float crestB = 1f - MathF.Abs(Noise2(ca * (1f / 330f), (x + z) * (1f / 560f)) * 2f - 1f);
             float crest = MathF.Min(crestA, crestB);
-            float summitSaddle = (crest * crest * crest - 0.45f) * 135f; // deep V-notch: col ~-61 m, horns ~+74 m
-            // Stepped sunlit spur jutting camera-left: floor() gives crisp buttress steps, so the
-            // low sun catches a bright ridge above the shaded gully face.
+            float summitSaddle = (crest * crest * crest - 0.45f) * 110f;
+            // R41-C1 Defect #11: multi-octave ridged crags at 180/135/90 m serrate the sugarloaf into
+            // asymmetric twin/triple crags with knife-edge aretes, lit faces and crisp shaded gullies.
+            float crag = Ridged(sa, x + z, 180f) * 0.5f + Ridged(x, z, 135f) * 0.32f + Ridged(ca, x - z, 90f) * 0.18f;
+            float crags = (crag - 0.42f) * 70f;
+            // Stepped cliff ledges jutting camera-left: floor() gives crisp buttress steps for the low sun.
             float spurAxis = x * 0.866f + z * 0.50f;
-            float spur = MathF.Floor(MathF.Max(0f, Noise2(spurAxis * (1f / 360f), (x + z) * (1f / 900f)) - 0.46f) * 6f) * FarStepM; // 32 m descending ridge breaks
-            return shoulder + gully + summitSaddle + spur;
+            float ledges = MathF.Floor(MathF.Max(0f, Noise2(spurAxis * (1f / 360f), (x + z) * (1f / 900f)) - 0.46f) * 6f) * FarStepM;
+            return shoulder + gully + summitSaddle + crags + ledges;
         }
     }
 }
