@@ -31,8 +31,11 @@ namespace Zombera.GodotSpike
         public int RealPropsGlbTypes => _propLibrary.LastFlushedGlbTypes;
         public int AvailableRealPropGlbs => _propLibrary.AvailableGlbCount;
 
-        private void InitializeRealPropLibrary() =>
+        private void InitializeRealPropLibrary()
+        {
+            _orchLayouts.Initialize(_paths);
             _propLibrary.Initialize(_interiorsRoot, _paths?.InteriorPropsDir);
+        }
 
         private void ClearRealPropsVisible() => _propLibrary.ClearVisible();
 
@@ -41,6 +44,7 @@ namespace Zombera.GodotSpike
             var matchedDefs = _propLibrary.CountMatchedCatalogDefs(_loader?.Props);
             var totalDefs = _loader?.Props?.Count ?? 0;
             GD.Print($"[Interiors] RealPropsCatalog={matchedDefs}/{totalDefs} GlbAvailable={_propLibrary.AvailableGlbCount}");
+            RunOrchLayoutSelfTest();
         }
 
         private void RecordPlacedFootprint(float lx, float lz)
