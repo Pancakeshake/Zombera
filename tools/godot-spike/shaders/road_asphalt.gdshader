@@ -126,7 +126,9 @@ void fragment() {
 		float s = 0.025;
 
 
-		if (rain_wetness > 0.1) {
+		// Wet puddle/normal reflections only above Storm threshold; Overcast (0.28) & dry stay matte (05 #9).
+		// Storm (0.92) unchanged -> bit-identical wet puddles preserved.
+		if (rain_wetness > 0.35) {
 			float fres = pow(1.0 - max(dot(NORMAL, VIEW), 0.0), 3.0);
 			// Bold 8–16 m organic shallow puddles pooled into gutters/low patches. Wrapped world coords only
 			// (mod(v_wpos.xz, 256.0) -> w); a coarse low band biases pooling into curb-gutter strips.
