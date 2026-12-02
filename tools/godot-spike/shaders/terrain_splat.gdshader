@@ -86,6 +86,10 @@ void fragment() {
 		// peaks catch bright golden-hour faces against crisp dark-slate shaded gullies.
 		float crag_hi = slope * smoothstep(170.0, 300.0, v_world_pos.y);
 		fcol = mix(fcol, mix(vec3(0.16, 0.15, 0.22), alpine_rock * 1.25, sunlit), crag_hi * 0.55);
+		// R45-C1: deepen the tallest central peaks (y > 120 m) into rich slate-granite / warm alpine shadow so summit ridges separate from the pale golden-hour sky; lower hills & town untouched.
+		float peak_hi = smoothstep(120.0, 210.0, v_world_pos.y);
+		float peak_tone = mix(0.58, 0.72, smoothstep(-0.1, 0.5, side));
+		fcol *= mix(1.0, peak_tone, peak_hi);
 		EMISSION = far_sunlit * (sunlit * 0.10);
 		fcol *= mix(1.0, 0.68, wetness * 0.65);
 		ALBEDO = fcol;

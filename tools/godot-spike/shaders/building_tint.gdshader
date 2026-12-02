@@ -46,15 +46,17 @@ void fragment() {
 	float g_vgrad = fract(v_wpos.y * 1.1);
 	// Horizontal blind/shelf band in the upper third, per-bay strength so adjacent panes differ.
 	float g_band = smoothstep(0.66, 0.70, g_vgrad) * mix(0.5, 1.0, hash31(vec3(floor(mod(v_wpos.xz, 256.0) / 3.1), 9.1)));
-	vec3 g_interior = albedo * mix(0.22, 0.44, bayHash) * (1.0 - 0.35 * g_band);
+	vec3 g_interior = albedo * mix(0.14, 0.48, bayHash) * (1.0 - 0.35 * g_band);
 	float g_fres = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 4.0);
 	vec2 g_wp = mod(v_wpos.xz, 256.0);
 	float g_cloud = 0.5 + 0.5 * sin(g_wp.x * 0.055 + g_wp.y * 0.045 + v_wpos.y * 0.12);
 	g_cloud = mix(g_cloud, 0.5 + 0.5 * sin(g_wp.x * 0.11 + g_wp.y * 0.09 - v_wpos.y * 0.07 + 2.3), 0.4);
 	float g_glint = g_cloud * mix(0.6, 1.0, bayHash) * smoothstep(0.1, 0.9, g_vgrad);
 	float g_day = 1.0 - night_windows;
-	vec3 g_sky = mix(vec3(0.30, 0.38, 0.52), vec3(0.78, 0.84, 0.95), g_vgrad);
-	vec3 g_albedo = g_interior + (g_sky * (g_fres * 0.6 + 0.12) + vec3(1.0, 0.98, 0.90) * g_glint * 0.22) * g_day;
+	// Sky-to-ground reflection gradient inside each pane: pale cool sky in the upper ~40%, darkening into ground/interior shadow below.
+	float g_skygrad = smoothstep(0.15, 0.80, g_vgrad);
+	vec3 g_sky = mix(vec3(0.20, 0.23, 0.29), vec3(0.80, 0.86, 0.96), g_skygrad);
+	vec3 g_albedo = mix(g_interior, g_sky, g_skygrad * 0.55 * g_day) + (g_sky * (g_fres * 0.6 + 0.12) + vec3(1.0, 0.98, 0.90) * g_glint * 0.22) * g_day;
 	albedo = mix(albedo, g_albedo, glass);
 	rough = mix(rough, 0.06, glass);
 	metal = mix(metal, 0.18, glass);
