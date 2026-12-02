@@ -447,24 +447,31 @@ namespace Zombera.GodotSpike
 
         private void SyncGhostVisualTransform()
         {
-            if (_ghostMesh == null) return;
+            var pieceId = BuildPieceIds[_selectedPieceIdx];
             var size = BuildPieceSizes[_selectedPieceIdx];
-            _ghostMesh.Transform = new Transform3D(
-                Basis.FromEuler(new Vector3(0f, Mathf.DegToRad(_buildYawDeg), 0f)),
-                _ghostWorldPos + new Vector3(0f, size.Y * 0.5f, 0f));
-            _ghostMesh.MaterialOverride = _ghostValid ? _ghostValidMat : _ghostInvalidMat;
+            if (_buildGhost != null)
+            {
+                _buildGhost.SetPieceFootprint(size);
+                _buildGhost.UpdatePreview(_ghostWorldPos, _buildYawDeg, _ghostValid, _blueprintBuild.FormatSelectedPieceIngredients(pieceId));
+            }
+            if (_ghostMesh == null) return;
+            _ghostMesh.Visible = false;
         }
 
         private void TryPlaceBarricadeAtGhost()
         {
             if (!_ghostValid) { _lastActionToast = "Placement blocked by structure or obstacle"; return; }
-            var size = BuildPieceSizes[_selectedPieceIdx];
-            _physicsNav.AddBarricadeObstacle(_ghostWorldPos, size, Mathf.DegToRad(_buildYawDeg));
+            var pieceId = BuildPieceIds[_selectedPieceIdx];
+            _blueprintBuild.PlaceBlueprint(pieceId, _ghostWorldPos, _buildYawDeg, _bootFlow.WorldConfig);
+        }
 
-            var args = Args(
-                ("pieceId", BuildPieceIds[_selectedPieceIdx]), ("tier", 1),
-                ("x", _ghostWorldPos.X), ("y", _ghostWorldPos.Y), ("z", _ghostWorldPos.Z),
-                ("yawDeg", _buildYawDeg), ("free", true));
+        private void OnBlueprintCompleted(ActiveBuildBlueprint bp)
+        {
+            if (bp == null) return;
+            var recipe = GodotBlueprintCatalog.GetRecipe(bp.PieceId);
+            _worldRenderer.AddConstructedBlueprintPiece(bp.PieceId, bp.Position, bp.YawDeg, bp.ResultQuality);
+            _physicsNav.AddBarricadeObstacle(bp.Position, recipe.Size, Mathf.DegToRad(bp.YawDeg));
+            var args = Args(("pieceId", bp.PieceId), ("tier", 1), ("x", bp.Position.X), ("y", bp.Position.Y), ("z", bp.Position.Z), ("yawDeg", bp.YawDeg), ("free", true));
             DispatchPlaytest("build.place", args);
         }
     }

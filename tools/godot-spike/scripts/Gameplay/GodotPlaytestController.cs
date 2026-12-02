@@ -36,6 +36,8 @@ namespace Zombera.GodotSpike
         private readonly GodotDiagnosticsAndHelpOverlay _diagHelp = new();
         private readonly GodotRedPenOverlay _redPen = new();
         private readonly GodotLootContainerPanel _lootPanel = new();
+        private readonly GodotBlueprintBuildSystem _blueprintBuild = new();
+        private readonly GodotBaseBuildPreviewGhost _buildGhost = new();
 
         private ZomberaMain _main;
         private LoadedWorldSimScene _scene;
@@ -93,6 +95,8 @@ namespace Zombera.GodotSpike
                 _worldRenderer.SetSurfaceSampler(realActors.WalkableSurface);
             _worldRenderer.SetAnchorXZ(initialXZ);
             BuildGhostPreview(parent);
+            _buildGhost.Initialize(parent, BuildPieceSizes[_selectedPieceIdx]);
+            _blueprintBuild.Initialize(parent, SampleWalkableGroundY, msg => _lastActionToast = msg, OnBlueprintCompleted);
             _audio.Initialize(parent);
             _rtsOverlay.Initialize(parent);
             _crimsonUi.Initialize(parent);
@@ -152,6 +156,11 @@ namespace Zombera.GodotSpike
                 UpdateBuildGhostFromScreenPos(mb.Position);
                 TryPlaceBarricadeAtGhost();
             }
+            else if (ev is InputEventMouseButton rmb && rmb.Pressed && rmb.ButtonIndex == MouseButton.Right)
+            {
+                UpdateBuildGhostFromScreenPos(rmb.Position);
+                if (_blueprintBuild.CancelNearestBlueprint(_ghostWorldPos, out var cancelMsg)) _lastActionToast = cancelMsg;
+            }
         }
 
         public void Update(GameSimFrame frame, float dt)
@@ -184,6 +193,7 @@ namespace Zombera.GodotSpike
             var anchorXZ = ResolveActionAnchorXZ();
             _main?.WorldEvents?.UpdateProximityPrompts(anchorXZ, showRadio);
             var anchorY = SampleWalkableGroundY(anchorXZ.X, anchorXZ.Y);
+            _blueprintBuild.Tick(dt, new Vector3(anchorXZ.X, anchorY, anchorXZ.Y), _bootFlow.WorldConfig);
             _lootPanel.UpdateProximity(new Vector3(anchorXZ.X, anchorY, anchorXZ.Y), showRadio && !_buildModeActive && !_driveCtrl.IsActive);
             var anchorYaw = _actors?.PlayerRoot != null ? _actors.PlayerRoot.Rotation.Y : (_camera != null ? _camera.YawRad + Mathf.Pi : 0f);
             _driveCtrl.SyncMountState(_cachedPlaytest?.WorldMeta, anchorXZ, anchorYaw, SampleWalkableGroundY(anchorXZ.X, anchorXZ.Y));
@@ -314,12 +324,13 @@ namespace Zombera.GodotSpike
         {
             _buildModeActive = active;
             if (active) CancelTransientDirectInputs();
-            if (_ghostMesh != null) _ghostMesh.Visible = active;
+            if (_ghostMesh != null) _ghostMesh.Visible = false;
+            _buildGhost.SetActive(active);
             if (active)
             {
                 UpdateGhostGeometrySize();
                 UpdateGhostDefaultAheadOfCamera();
-                _lastActionToast = $"BUILD MODE: {BuildPieceIds[_selectedPieceIdx]} (LMB Place, R Rotate, Tab Cycle, B Exit)";
+                _lastActionToast = $"BLUEPRINT: {_blueprintBuild.FormatSelectedPieceIngredients(BuildPieceIds[_selectedPieceIdx])} (LMB Place · RMB Cancel · R Rotate · B Exit)";
             }
             else _lastActionToast = "Exited Build Mode";
         }
@@ -328,7 +339,7 @@ namespace Zombera.GodotSpike
         {
             _selectedPieceIdx = (_selectedPieceIdx + 1) % BuildPieceIds.Length;
             UpdateGhostGeometrySize();
-            _lastActionToast = $"Build Piece: {BuildPieceIds[_selectedPieceIdx]}";
+            _lastActionToast = $"BLUEPRINT: {_blueprintBuild.FormatSelectedPieceIngredients(BuildPieceIds[_selectedPieceIdx])}";
         }
 
         private void ToggleCameraMode() => CycleCameraControlMode();

@@ -45,6 +45,11 @@ namespace Zombera.GodotSpike
         {
             _liveHost = host;
             _panels?.BindLiveWorld(host);
+            if (_panels != null && host?.ArtAndPortraits != null)
+            {
+                _panels.SetSquadPortraitProvider((slot, draft) => host.ArtAndPortraits.GetDraftPortraitTexture(host, draft, slot, host.AssetPaths));
+                _panels.SetItemIconProvider((id, name) => host.ArtAndPortraits.ItemPreviews?.GetItemIcon(!string.IsNullOrWhiteSpace(id) ? id : name, 64));
+            }
             _fieldManual?.SetHost(host);
             if (_hudArtLoaded)
             {
@@ -76,9 +81,9 @@ namespace Zombera.GodotSpike
             var art = _liveHost?.ArtAndPortraits;
             if (art != null)
             {
-                var unitId = $"squad_{slotIdx}";
-                var hash = ComputeDraftAppearanceHash(draft, slotIdx);
-                var live3D = art.GetPortrait(_liveHost, unitId, hash);
+                var liveDraft = art.GetDraftPortraitTexture(_liveHost, draft, slotIdx, _liveHost.AssetPaths);
+                if (liveDraft != null) return liveDraft;
+                var live3D = art.GetPortrait(_liveHost, $"squad_{slotIdx}", ComputeDraftAppearanceHash(draft, slotIdx));
                 if (live3D != null) return live3D;
             }
             var file = !string.IsNullOrWhiteSpace(draft?.PortraitFile) ? draft.PortraitFile : $"portrait_0{Math.Clamp(slotIdx, 0, 3) + 1}.jpg";
@@ -110,8 +115,10 @@ namespace Zombera.GodotSpike
                 int h = 17 + slotIdx * 31;
                 if (draft == null) return h;
                 h = h * 31 + (draft.Name?.GetHashCode(StringComparison.Ordinal) ?? 0);
-                h = h * 31 + (draft.Role?.GetHashCode(StringComparison.Ordinal) ?? 0);
-                h = h * 31 + (draft.PortraitFile?.GetHashCode(StringComparison.Ordinal) ?? 0);
+                h = h * 31 + (draft.IsFemale ? 1 : 0);
+                h = h * 31 + draft.JacketIdx * 7 + draft.HairTintIdx * 13 + draft.SkinTintIdx * 19;
+                h = h * 31 + (draft.HairColorHex?.GetHashCode(StringComparison.OrdinalIgnoreCase) ?? 0);
+                h = h * 31 + (draft.JacketColorHex?.GetHashCode(StringComparison.OrdinalIgnoreCase) ?? 0);
                 return h;
             }
         }

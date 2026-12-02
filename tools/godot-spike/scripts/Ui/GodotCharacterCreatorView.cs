@@ -5,6 +5,7 @@
 using System;
 using System.Collections.Generic;
 using Godot;
+using Zombera.GodotSpike.AtlasUiParity;
 
 namespace Zombera.GodotSpike
 {
@@ -273,14 +274,36 @@ namespace Zombera.GodotSpike
         private void RebuildRosterDock()
         {
             ClearChildren(_rosterRow);
+            var headless = string.Equals(DisplayServer.GetName(), "headless", StringComparison.OrdinalIgnoreCase);
             for (var i = 0; i < _config.Household.Count; i++)
             {
-                var idx = i; var d = _config.Household[i];
-                var port = _previewLoaded ? GodotCrimsonTheme.LoadArt(_repoRoot, $"Portraits/{d.PortraitFile}") : null;
-                var btn = GodotCrimsonTheme.MakeNavButton(d.Name, i == _selectedMember, port, 11);
-                btn.CustomMinimumSize = new Vector2(126, 62);
-                btn.Pressed += () => { _selectedMember = idx; RebuildRosterDock(); LoadSelectedMemberIntoUi(false); };
-                _rosterRow.AddChild(btn);
+                var idx = i; var d = _config.Household[i]; var selected = i == _selectedMember;
+                var card = MakePanel(selected ? GodotCrimsonTheme.CrimsonFill : GodotCrimsonTheme.PanelCard,
+                    selected ? GodotCrimsonTheme.CrimsonBright : GodotCrimsonTheme.Hairline, 2, 4, 4, selected ? 3 : 1, new Vector2(118, 72));
+                var overlay = new Control { CustomMinimumSize = new Vector2(110, 64), SizeFlagsHorizontal = SizeFlags.ExpandFill, SizeFlagsVertical = SizeFlags.ExpandFill };
+                card.AddChild(overlay);
+                var vcol = new VBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
+                vcol.SetAnchorsPreset(LayoutPreset.FullRect); vcol.AddThemeConstantOverride("separation", 2);
+                overlay.AddChild(vcol);
+                if (_previewLoaded && !headless)
+                {
+                    var head = GodotLiveCharacterStudio.CreateLiveHeadshotControl(d, _paths, 64);
+                    head.CustomMinimumSize = new Vector2(0, 44); head.SizeFlagsHorizontal = SizeFlags.ExpandFill; head.SizeFlagsVertical = SizeFlags.ExpandFill; head.MouseFilter = MouseFilterEnum.Ignore;
+                    vcol.AddChild(head);
+                }
+                else
+                {
+                    var spacer = new ColorRect { Color = GodotCrimsonTheme.Obsidian, CustomMinimumSize = new Vector2(0, 42), SizeFlagsVertical = SizeFlags.ExpandFill, MouseFilter = MouseFilterEnum.Ignore };
+                    vcol.AddChild(spacer);
+                }
+                var nameLbl = GodotCrimsonTheme.MakeLabel(d.Name, 10, selected ? Colors.White : GodotCrimsonTheme.Bone, HorizontalAlignment.Center);
+                nameLbl.ClipText = true; nameLbl.MouseFilter = MouseFilterEnum.Ignore;
+                vcol.AddChild(nameLbl);
+                var hit = new Button { Flat = true, FocusMode = FocusModeEnum.None, MouseDefaultCursorShape = CursorShape.PointingHand };
+                hit.SetAnchorsPreset(LayoutPreset.FullRect);
+                hit.Pressed += () => { _selectedMember = idx; RebuildRosterDock(); LoadSelectedMemberIntoUi(false); };
+                overlay.AddChild(hit);
+                _rosterRow.AddChild(card);
             }
             if (_addMemberBtn != null) _addMemberBtn.Disabled = _config.Household.Count >= 4;
         }
