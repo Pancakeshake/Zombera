@@ -45,7 +45,7 @@ namespace Zombera.GodotSpike
                 if (d <= 130f) avenues.Add((d, road.pointsXZ, hw));
             }
             avenues.Sort((a, b) => a.dist.CompareTo(b.dist));
-            int budget = 6; // 5 tight 3-4 vehicle car clusters + 1 delivery stop
+            int budget = 7; // 6 tight 3-4 vehicle car clusters + 1 delivery stop, staged along both curbs
             foreach (var a in avenues)
             {
                 if (budget <= 0) break;

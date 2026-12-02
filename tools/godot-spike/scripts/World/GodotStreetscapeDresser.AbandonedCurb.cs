@@ -34,7 +34,7 @@ namespace Zombera.GodotSpike
                 }
             }
 
-            if (vehicleAnchors.Count >= 42 || roadHalfW < 3.7f || wallToRoadEdge < 1.1f || wide < 6.0f) return;
+            if (vehicleAnchors.Count >= 68 || roadHalfW < 3.7f || wallToRoadEdge < 1.1f || wide < 6.0f) return;
             // R32-C4 02 #3: CAFE (wordIdx 3) gets its own near-side curb-bay van — fills 02's empty near field.
             if (wordIdx == 3) { StageCafeCurbBay(cx, cz, wallToRoadEdge, roadHalfW, wRight, wOut, townX, townZ, vehicleAnchors, buf); return; }
             // R37-C2 02 #4: MARKET stages its foreground loading-bay van BEFORE the bay-spacing gate so its own
