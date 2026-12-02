@@ -224,7 +224,8 @@ namespace Zombera.GodotSpike
         }
 
         private static bool IsDarkOfficeFurnitureBatch(string n) =>
-            !n.Contains("shop_") && (n.Contains("desk") || n.Contains("book") || n.Contains("chair") || n.Contains("table") || n.Contains("cabinet") || n.Contains("shelf"));
+            !n.Contains("shop_") && (n.Contains("desk") || n.Contains("book") || n.Contains("chair") || n.Contains("table") || n.Contains("cabinet") || n.Contains("shelf")
+                || n.Contains("cupboard") || n.Contains("wardrobe") || n.Contains("closet") || n.Contains("pantry") || n.Contains("dresser"));
 
         private static void ApplyWarmDarkFurnitureLift(ArrayMesh mesh, bool isSeating)
         {

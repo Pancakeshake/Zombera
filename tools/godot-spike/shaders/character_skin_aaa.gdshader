@@ -75,7 +75,7 @@ void fragment() {
 	if (body_hide_mask != 0 && hy < 0.79) {
 		bool is_front = (az >= torso_center_z);
 		bool hide = false;
-		if ((body_hide_mask & 1) != 0 && hy >= 0.63 && hy < 0.785 && ax < 0.21 && is_front) { hide = true; }
+		if ((body_hide_mask & 1) != 0 && hy >= 0.63 && hy < 0.715 && ax < 0.21 && is_front) { hide = true; }
 		if ((body_hide_mask & 2) != 0 && hy >= 0.54 && hy < 0.785 && ax < 0.21 && !is_front) { hide = true; }
 		if ((body_hide_mask & 4) != 0 && hy >= 0.50 && hy < 0.64 && ax < 0.20) { hide = true; }
 		if ((body_hide_mask & 8) != 0 && hy >= 0.60 && hy < 0.775 && ax >= 0.17 && ax < 0.36) { hide = true; }
