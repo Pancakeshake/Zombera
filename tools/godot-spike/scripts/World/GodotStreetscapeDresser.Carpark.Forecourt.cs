@@ -256,6 +256,7 @@ namespace Zombera.GodotSpike
             float rotV = rotU + Mathf.Pi * 0.5f;
             float spanV = MathF.Max(0.5f, v1 - v0);
             float lFlank = uCenter - 1.35f, rFlank = uCenter + 1.35f;
+            var centerJoints = new List<Transform3D>(16);
             for (float u = u0 + 0.6f; u < lFlank - 0.2f; u += 1.2f)
                 AppendSlopedJointLine(joints, u, v0 + 0.12f, v1 - 0.16f, lift0, lift1, v0, spanV, rotV, 0.022f, 0.09f);
             for (float u = rFlank + 0.6f; u < u1 - 0.3f; u += 1.2f)
@@ -266,11 +267,13 @@ namespace Zombera.GodotSpike
                 float lift = Mathf.Lerp(lift0, lift1, tv * tv) + 0.022f;
                 AppendTransverseJointLine(joints, u0 + 0.1f, lFlank, v, lift, rotU, 0.09f);
                 AppendTransverseJointLine(joints, rFlank, u1 - 0.1f, v, lift, rotU, 0.09f);
-                // R45-C4 #6: carry the same bold cross-joint across the lighter center walkway strip so it reads as crisp as the flanks.
-                AppendTransverseJointLine(joints, lFlank, rFlank, v, lift, rotU, 0.09f);
+                // R46-C4 #7: center strip (runner) slab sits +8 mm above base, burying the base-lift joint; lift this cross-joint +14 mm above the strip top.
+                AppendTransverseJointLine(centerJoints, lFlank, rFlank, v, lift + 0.022f, rotU, 0.11f);
             }
             var mat = new StandardMaterial3D { AlbedoColor = new Color(0.34f, 0.33f, 0.31f).SrgbToLinear(), Roughness = 0.96f };
             AddBoxMultiMesh("NeighborPlazaFlankJoints", joints, mat, false);
+            var centerMat = new StandardMaterial3D { AlbedoColor = new Color(0.30f, 0.29f, 0.27f).SrgbToLinear(), Roughness = 0.96f };
+            AddBoxMultiMesh("NeighborPlazaCenterJoints", centerJoints, centerMat, false);
         }
 
         private void AppendSlopedJointLine(
