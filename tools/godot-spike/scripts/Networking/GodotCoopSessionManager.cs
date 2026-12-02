@@ -1,6 +1,6 @@
 // GodotCoopSessionManager.cs — Host-authoritative co-op session coordinator synchronizing
-// Tier-1 PlaytestHost & GameSimFrame deltas over IGodotCoopTransport (GodotSteam SDR or ENet),
-// with drop-in full snapshots and sequence-numbered stale-packet rejection.
+// Tier-1 PlaytestHost & GameSimFrame snapshots plus zero-alloc G41 binary world deltas ("ZCS2")
+// over IGodotCoopTransport (GodotSteam SDR or ENet), with hardened disconnect/reconnect recovery.
 
 using System;
 using System.Collections.Generic;
@@ -8,6 +8,7 @@ using System.Diagnostics;
 using System.Text.Json;
 using System.Threading.Tasks;
 using Godot;
+using Zombera.GodotSpike.CoopSync;
 using ZomberaOrchHub.WorldSim;
 using ZomberaOrchHub.WorldSim.Playtest;
 
@@ -20,15 +21,21 @@ namespace Zombera.GodotSpike.Networking
 
         private readonly GodotSteamBridge _steamBridge = new();
         private readonly List<CoopChatPingDto> _chatHistory = new(MaxChatHistory);
+        private readonly byte[] _binaryTxScratch = new byte[WorldSyncCodec.DefaultMaxTickBytes + 512];
+        private readonly WorldDeltaBatch _binaryTxBatch = new();
+        private readonly WorldDeltaBatch _binaryRxBatch = new();
 
         private IGodotCoopTransport _transport;
         private GameSimWorldHost _simHost;
         private GameSimFrame _latestFrame;
+        private GodotCoopWorldReplicationService _worldSync;
 
         private uint _outgoingSeq;
         private uint _nextActionRequestId;
         private uint _lastStateSeq;
         private int _droppedStalePackets;
+        private int _hostDisconnectRecoveries;
+        private int _lastBinaryDeltaBytes;
         private float _syncAccum;
         private double _lastRttMs;
         private string _lastActionSummary = "";
@@ -38,15 +45,20 @@ namespace Zombera.GodotSpike.Networking
         public bool IsActive => _transport != null && (_transport.IsHost || _transport.IsConnected);
         public event Action<int> PeerJoined;
         public event Action<int> PeerLeft;
+        public event Action HostDisconnected;
         public CoopWorldStatePacket LastReceivedState => _lastReceivedState;
         public CoopActionAckPacket LastActionAck => _lastActionAck;
+        public GodotCoopWorldReplicationService WorldSync => _worldSync;
         public int DroppedStalePackets => _droppedStalePackets;
+        public int HostDisconnectRecoveryCount => _hostDisconnectRecoveries;
+        public int LastBinaryDeltaBytes => _lastBinaryDeltaBytes;
         public double LastRttMs => _lastRttMs;
         public IReadOnlyList<CoopChatPingDto> ChatHistory => _chatHistory;
         public SteamProbeSnapshot ProbeSteam() => _steamBridge.Probe();
         public CoopModCatalogSnapshot ScanMods() => GodotWorkshopModCatalog.Scan(_steamBridge);
 
         public void Initialize(GameSimWorldHost simHost) => _simHost = simHost;
+        public void AttachWorldSync(GodotCoopWorldReplicationService worldSync) => _worldSync = worldSync;
 
         public async Task<CoopTransportResult> HostAsync(CoopHostOptions options, bool preferSteam = true)
         {
@@ -83,6 +95,7 @@ namespace Zombera.GodotSpike.Networking
                 _transport.PeerConnected -= OnPeerConnected;
                 _transport.PeerDisconnected -= OnPeerDisconnected;
                 _transport.PacketReceived -= OnPacketReceived;
+                _transport.HostDisconnected -= OnHostDisconnected;
                 _transport.Leave();
                 if (!ReferenceEquals(_transport, _steamBridge)) _transport.Dispose();
                 _transport = null;
@@ -95,15 +108,45 @@ namespace Zombera.GodotSpike.Networking
             if (latestFrame != null) _latestFrame = latestFrame;
             if (_transport == null) return;
 
+            var clampedDt = Math.Clamp(dt, 0f, 0.25f);
             _transport.Poll();
-            if (!_transport.IsHost || _transport.ConnectedPeers.Count == 0) return;
+            if (_transport == null || !_transport.IsHost) return;
 
-            _syncAccum += Math.Clamp(dt, 0f, 0.25f);
+            _worldSync?.TickLeases(clampedDt);
+            if (_transport.ConnectedPeers.Count == 0) return;
+
+            _syncAccum += clampedDt;
             if (_syncAccum >= DeltaSyncIntervalSec)
             {
                 _syncAccum = 0f;
                 BroadcastState(fullSnapshot: false, targetPeerId: 0);
+                BroadcastBinaryWorldDelta(fullSnapshot: false, targetPeerId: 0);
             }
+        }
+
+        // Sends a bandwidth-bounded AOI binary delta (<= 1024 B) or reliable drop-in full snapshot over ENet.
+        public bool BroadcastBinaryWorldDelta(bool fullSnapshot = false, int targetPeerId = 0, float aoiCenterX = 0f, float aoiCenterZ = 0f)
+        {
+            if (_transport == null || !_transport.IsHost || _worldSync == null) return false;
+            if (fullSnapshot)
+            {
+                var snap = _worldSync.BuildFullSnapshot();
+                var frame = WorldSyncCodec.Encode(snap);
+                if (frame.Length == 0) return false;
+                _lastBinaryDeltaBytes = frame.Length;
+                return _transport.SendStatePacket(frame, targetPeerId, reliable: true);
+            }
+
+            if (!_worldSync.HasDirtyState) return false;
+            _worldSync.FillAoiDeltaBatch(aoiCenterX, aoiCenterZ, GodotCoopWorldReplicationService.DefaultAoiRadiusMeters, _binaryTxBatch, WorldSyncCodec.DefaultMaxTickBytes, dirtyOnly: true);
+            var len = WorldSyncCodec.EncodeInto(_binaryTxBatch, _binaryTxScratch);
+            if (len <= 0) return false;
+            var payload = new byte[len];
+            Buffer.BlockCopy(_binaryTxScratch, 0, payload, 0, len);
+            _lastBinaryDeltaBytes = len;
+            var sent = _transport.SendStatePacket(payload, targetPeerId, reliable: false);
+            if (sent) _worldSync.ClearDirtyFlags();
+            return sent;
         }
 
         public bool SendClientAction(string action, Dictionary<string, JsonElement> args = null)
@@ -188,16 +231,42 @@ namespace Zombera.GodotSpike.Networking
             _transport.PeerConnected += OnPeerConnected;
             _transport.PeerDisconnected += OnPeerDisconnected;
             _transport.PacketReceived += OnPacketReceived;
+            _transport.HostDisconnected += OnHostDisconnected;
         }
 
         private void OnPeerConnected(int peerId)
         {
             PeerJoined?.Invoke(peerId);
             if (_transport != null && _transport.IsHost)
+            {
                 BroadcastState(fullSnapshot: true, targetPeerId: peerId);
+                BroadcastBinaryWorldDelta(fullSnapshot: true, targetPeerId: peerId);
+            }
         }
 
-        private void OnPeerDisconnected(int peerId) => PeerLeft?.Invoke(peerId);
+        private void OnPeerDisconnected(int peerId)
+        {
+            if (_transport != null && _transport.IsHost && _worldSync != null)
+            {
+                _worldSync.RemovePeer(peerId);
+                if (_transport.ConnectedPeers.Count > 0)
+                    BroadcastBinaryWorldDelta(fullSnapshot: false, targetPeerId: 0);
+            }
+            PeerLeft?.Invoke(peerId);
+        }
+
+        // Clean client-side recovery when the listen-server host shuts down or drops unexpectedly.
+        private void OnHostDisconnected()
+        {
+            _worldSync?.ResetForDisconnect();
+            _lastReceivedState = null;
+            _lastActionAck = null;
+            _lastStateSeq = 0;
+            _lastActionSummary = "Host disconnected; state & locks cleared";
+            _hostDisconnectRecoveries++;
+            Leave();
+            HostDisconnected?.Invoke();
+        }
 
         private void BroadcastState(bool fullSnapshot, int targetPeerId)
         {
@@ -210,6 +279,11 @@ namespace Zombera.GodotSpike.Networking
 
         private void OnPacketReceived(int senderPeerId, byte[] raw)
         {
+            if (raw != null && WorldSyncCodec.IsWorldSyncFrame(raw))
+            {
+                HandleIncomingBinaryWorldDelta(raw);
+                return;
+            }
             if (!GodotCoopPacketCodec.TryDecode(raw, out var env)) return;
             switch (env.Kind)
             {
@@ -227,6 +301,14 @@ namespace Zombera.GodotSpike.Networking
                     HandleChatOrPing(senderPeerId, env.JsonPayload);
                     break;
             }
+        }
+
+        private void HandleIncomingBinaryWorldDelta(byte[] raw)
+        {
+            if (_worldSync == null) return;
+            if (!WorldSyncCodec.TryDecodeInto(raw, _binaryRxBatch)) return;
+            if (!_worldSync.Ingest(_binaryRxBatch))
+                _droppedStalePackets++;
         }
 
         private void HandleIncomingState(CoopDecodedEnvelope env)

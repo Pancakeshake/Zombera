@@ -74,6 +74,10 @@ namespace Zombera.GodotSpike.Networking
         public int InventoryItemCount { get; set; }
         public int Cash { get; set; }
         public int WantedStars { get; set; }
+        public string Weather { get; set; } = "clear";
+        public int ActiveVehicles { get; set; }
+        public int FortificationCount { get; set; }
+        public Dictionary<string, int> FactionStandings { get; set; } = new();
         public List<CoopChatPingDto> RecentMessages { get; set; } = new();
 
         public int CountSyncedEntities() =>
@@ -108,6 +112,7 @@ namespace Zombera.GodotSpike.Networking
     public static class GodotCoopPacketCodec
     {
         private const int HeaderBytes = 13;
+        private const int MaxJsonPayloadBytes = 256 * 1024;
         private static readonly byte[] Magic = { (byte)'Z', (byte)'M', (byte)'P', (byte)'1' };
 
         public static readonly JsonSerializerOptions JsonOptions = new()
@@ -138,7 +143,7 @@ namespace Zombera.GodotSpike.Networking
             var kind = (CoopPacketKind)frame[4];
             var seq = BinaryPrimitives.ReadUInt32LittleEndian(frame.AsSpan(5, 4));
             var len = BinaryPrimitives.ReadInt32LittleEndian(frame.AsSpan(9, 4));
-            if (len < 0 || HeaderBytes + len > frame.Length) return false;
+            if (len < 0 || len > MaxJsonPayloadBytes || HeaderBytes + len > frame.Length) return false;
 
             envelope = new CoopDecodedEnvelope
             {
@@ -180,6 +185,11 @@ namespace Zombera.GodotSpike.Networking
                 InventoryItemCount = playtest?.Inventory?.Items?.Count ?? 0,
                 Cash = playtest?.Inventory?.Cash ?? 0,
                 WantedStars = playtest?.WorldMeta?.WantedStars ?? 0,
+                ActiveVehicles = frame?.Cars?.Count ?? 0,
+                FortificationCount = playtest?.Base?.PlacedPieces?.Count ?? 0,
+                FactionStandings = playtest?.WorldMeta?.FactionStandings != null
+                    ? new Dictionary<string, int>(playtest.WorldMeta.FactionStandings)
+                    : new Dictionary<string, int>(),
                 RecentMessages = recentMessages != null ? new List<CoopChatPingDto>(recentMessages) : new List<CoopChatPingDto>()
             };
             return pkt;
