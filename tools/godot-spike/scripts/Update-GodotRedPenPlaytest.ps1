@@ -76,14 +76,14 @@ if (-not $wtExists) { throw "Playtest worktree not found: $PlaytestWorktree" }
 
 function Resolve-PlaytestConflicts([string]$RepoDir) {
     $conflicts = @(Invoke-FastGit $RepoDir @('diff', '--name-only', '--diff-filter=U') | ForEach-Object { ([string]$_).Trim() } | Where-Object { $_ -ne '' })
-    $allowed = @('tools/godot-spike/scripts/ZomberaWorldLocator.cs', 'tools/godot-spike/shaders/terrain_splat.gdshader', 'tools/godot-spike/scripts/ZomberaEntityRenderer.cs')
+    $allowed = @('tools/godot-spike/scripts/ZomberaWorldLocator.cs', 'tools/godot-spike/shaders/terrain_splat.gdshader', 'tools/godot-spike/scripts/ZomberaEntityRenderer.cs', 'tools/godot-spike/scripts/ZomberaCameraController.cs')
     $unknown = @($conflicts | Where-Object { $allowed -notcontains $_ })
     if ($conflicts.Count -eq 0 -or $unknown.Count -gt 0) {
         $null = Invoke-FastGit $RepoDir @('merge', '--abort')
         throw "Unexpected merge conflict(s) in playtest update: $($conflicts -join ', ')"
     }
     foreach ($c in $conflicts) {
-        if ($c -eq 'tools/godot-spike/scripts/ZomberaWorldLocator.cs' -or $c -eq 'tools/godot-spike/scripts/ZomberaEntityRenderer.cs') {
+        if ($c -eq 'tools/godot-spike/scripts/ZomberaWorldLocator.cs' -or $c -eq 'tools/godot-spike/scripts/ZomberaEntityRenderer.cs' -or $c -eq 'tools/godot-spike/scripts/ZomberaCameraController.cs') {
             $null = Invoke-FastGit $RepoDir @('checkout', '--ours', '--', $c)
             if ($LASTEXITCODE -ne 0) { $null = Invoke-FastGit $RepoDir @('merge', '--abort'); throw "Failed resolving $c" }
             $null = Invoke-FastGit $RepoDir @('add', '--', $c)
