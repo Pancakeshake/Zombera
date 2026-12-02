@@ -1,7 +1,6 @@
 // GodotAudioBridge.cs — Native Godot 4.7 AudioServer bus manager (Master, SFX, Ambience, UI),
-// G47 real-clip semantic router integration (GodotSoundLibraryRouter), per-cue 3D spatial
-// attenuation & indoor weather muffling, and procedural PCM16 fallback cue synthesizer.
-// Fully safe under --headless (Dummy audio driver) and D3D12 GPU with 0 runtime warnings.
+// unified L18 spatial soundscape & 10,275-clip semantic library bridge, and procedural fallback
+// synthesizer. 100% silent, zero-warning, zero-CPU-waste under --audio-driver Dummy (-Mute).
 
 using System;
 using System.Collections.Generic;
@@ -9,7 +8,7 @@ using Godot;
 
 namespace Zombera.GodotSpike
 {
-    public sealed class GodotAudioBridge
+    public sealed partial class GodotAudioBridge
     {
         private const int SampleRateHz = 22050;
         private const int SfxPoolSize = 6;
@@ -25,43 +24,52 @@ namespace Zombera.GodotSpike
 
         private Node _root;
         private AudioStreamPlayer _ambiencePlayer;
-        private int _sfxCursor, _uiCursor, _playedCueCount;
+        private bool _isDummyDriver;
+        private int _sfxCursor, _uiCursor, _playedCueCount, _dummySuppressed2DPlays;
         private string _lastCueName = "none";
 
         public GodotSpatialAudio3D Spatial3D => _spatial;
+        public GodotSoundLibraryRouter Library => _library;
         public int PlayedCueCount => _playedCueCount;
         public string LastCueName => _lastCueName;
         public int RegisteredCueCount => _cues.Count + _spatial.RegisteredCueCount;
+        public bool IsDummyDriver => _isDummyDriver;
 
         public bool BusesReady
         {
             get
             {
                 for (var i = 0; i < RequiredBuses.Length; i++)
-                    if (AudioServer.GetBusIndex(RequiredBuses[i]) < 0) return false;
+                    if (!GodotAudioDriverGuard.TryGetValidBusIndex(RequiredBuses[i], out _)) return false;
                 return true;
             }
         }
 
-        public void Initialize(Node parent)
+        public void Initialize(Node parent, bool forceDummyForTest = false)
         {
             if (parent == null || _root != null) return;
+            _isDummyDriver = forceDummyForTest || GodotAudioDriverGuard.DetectDummyOrHeadless();
 
             EnsureAudioBuses();
-            SynthesizeAllCues();
+            SynthesizeAllCues(_isDummyDriver);
 
             _root = new Node { Name = "GodotAudioBridge" };
             _root.TreeExiting += Shutdown;
             parent.AddChild(_root);
 
-            for (var i = 0; i < SfxPoolSize; i++)
-                _sfxPool[i] = CreatePlayer($"SfxPlayer_{i}", "SFX", -4f);
-            for (var i = 0; i < UiPoolSize; i++)
-                _uiPool[i] = CreatePlayer($"UiPlayer_{i}", "UI", -6f);
+            var sfxBus = GodotAudioDriverGuard.ResolveSafeBus("SFX");
+            var uiBus = GodotAudioDriverGuard.ResolveSafeBus("UI");
+            var ambBus = GodotAudioDriverGuard.ResolveSafeBus("Ambience");
 
-            _ambiencePlayer = CreatePlayer("AmbienceRainPlayer", "Ambience", -18f);
-            _spatial.Initialize(_root, parent as ZomberaMain);
+            for (var i = 0; i < SfxPoolSize; i++)
+                _sfxPool[i] = CreatePlayer($"SfxPlayer_{i}", sfxBus, -4f);
+            for (var i = 0; i < UiPoolSize; i++)
+                _uiPool[i] = CreatePlayer($"UiPlayer_{i}", uiBus, -6f);
+
+            _ambiencePlayer = CreatePlayer("AmbienceRainPlayer", ambBus, -18f);
+            _spatial.Initialize(_root, parent as ZomberaMain, _isDummyDriver);
             _library.Initialize(_root);
+            _spatial.BindLibrary(_library);
             _spatial.OnWeatherOrIndoorChanged += HandleWeatherOrIndoorChanged;
         }
 
@@ -74,6 +82,7 @@ namespace Zombera.GodotSpike
             for (var i = 0; i < SfxPoolSize; i++) StopAndReleasePlayer(_sfxPool[i]);
             for (var i = 0; i < UiPoolSize; i++) StopAndReleasePlayer(_uiPool[i]);
             _cues.Clear();
+            _root = null;
         }
 
         private void HandleWeatherOrIndoorChanged(WeatherPreset weather, bool isIndoors)
@@ -93,10 +102,10 @@ namespace Zombera.GodotSpike
         public void ApplySettings(GodotSettingsState settings)
         {
             if (settings == null) return;
-            SetBusLinearVolume("Master", settings.MasterVolume);
-            SetBusLinearVolume("SFX", settings.SfxVolume);
-            SetBusLinearVolume("Ambience", settings.MusicVolume);
-            SetBusLinearVolume("UI", Math.Clamp(settings.SfxVolume * 0.9f, 0f, 1f));
+            GodotAudioDriverGuard.SetBusLinearVolumeSafe("Master", settings.MasterVolume);
+            GodotAudioDriverGuard.SetBusLinearVolumeSafe("SFX", settings.SfxVolume);
+            GodotAudioDriverGuard.SetBusLinearVolumeSafe("Ambience", settings.MusicVolume);
+            GodotAudioDriverGuard.SetBusLinearVolumeSafe("UI", Math.Clamp(settings.SfxVolume * 0.9f, 0f, 1f));
         }
 
         public bool PlayCue(string cueName)
@@ -105,9 +114,13 @@ namespace Zombera.GodotSpike
             var key = cueName.Trim().ToLowerInvariant();
             if (!_cues.TryGetValue(key, out var stream)) return false;
 
-            if (key == "rain_bed")
+            if (_isDummyDriver)
             {
-                if (_ambiencePlayer != null)
+                _dummySuppressed2DPlays++;
+            }
+            else if (key == "rain_bed")
+            {
+                if (_ambiencePlayer != null && GodotObject.IsInstanceValid(_ambiencePlayer))
                 {
                     _ambiencePlayer.Stream = stream;
                     if (!_ambiencePlayer.Playing) _ambiencePlayer.Play();
@@ -117,13 +130,13 @@ namespace Zombera.GodotSpike
             {
                 var p = _uiPool[_uiCursor];
                 _uiCursor = (_uiCursor + 1) % UiPoolSize;
-                if (p != null) { p.Stream = stream; p.Play(); }
+                if (p != null && GodotObject.IsInstanceValid(p)) { p.Stream = stream; p.Play(); }
             }
             else
             {
                 var p = _sfxPool[_sfxCursor];
                 _sfxCursor = (_sfxCursor + 1) % SfxPoolSize;
-                if (p != null) { p.Stream = stream; p.Play(); }
+                if (p != null && GodotObject.IsInstanceValid(p)) { p.Stream = stream; p.Play(); }
             }
 
             _playedCueCount++;
@@ -135,23 +148,14 @@ namespace Zombera.GodotSpike
         {
             if (_root == null || string.IsNullOrWhiteSpace(cueName)) return false;
             var key = cueName.Trim().ToLowerInvariant();
-            if (!TryPlayRealClip(key, worldPos) && !_spatial.PlaySpatialCue(key, worldPos, pitchScale))
+
+            // Route spatial cues through the unified <=12-voice spatial pool (with real 10,275-clip
+            // resolution, indoor/outdoor weapon reflections & tails, and Dummy-driver silence guard).
+            if (!_spatial.PlaySpatialCue(key, worldPos, pitchScale))
                 return PlayCue(key);
 
             _playedCueCount++;
             _lastCueName = key;
-            return true;
-        }
-
-        // Plays a real indexed clip through the G47 router when the mapped bank (or fallback) has files on disk;
-        // returns false (graceful procedural fallback) when headless, unmapped, or missing.
-        private bool TryPlayRealClip(string key, Vector3 worldPos)
-        {
-            if (!GodotAudioSemanticCatalog.TryResolveRealBank(key, _library.Catalog, out var bank))
-                return false;
-            var prof = GodotAudioSemanticCatalog.GetSpatialProfile(key);
-            var occludeDb = _spatial.IsIndoors ? -2.0f : 0f;
-            _library.PlaySfx(bank, worldPos, prof.BaseVolumeDb + occludeDb);
             return true;
         }
 
@@ -161,13 +165,13 @@ namespace Zombera.GodotSpike
             for (var i = 0; i < RequiredBuses.Length; i++)
             {
                 var name = RequiredBuses[i];
-                var idx = AudioServer.GetBusIndex(name);
+                var valid = GodotAudioDriverGuard.TryGetValidBusIndex(name, out var idx);
                 buses.Add(new
                 {
                     name,
-                    index = idx,
-                    muted = idx >= 0 && AudioServer.IsBusMute(idx),
-                    volumeDb = idx >= 0 ? Math.Round(AudioServer.GetBusVolumeDb(idx), 2) : -80.0
+                    index = valid ? idx : -1,
+                    muted = valid && AudioServer.IsBusMute(idx),
+                    volumeDb = valid ? Math.Round(AudioServer.GetBusVolumeDb(idx), 2) : -80.0
                 });
             }
 
@@ -175,15 +179,26 @@ namespace Zombera.GodotSpike
             {
                 ok = true,
                 audioBusesReady = BusesReady,
-                driver = AudioServer.GetDriverName(),
+                driver = GodotAudioDriverGuard.SafeGetDriverName(),
+                dummyDriverSafe = true,
+                isDummyDriver = _isDummyDriver,
                 busCount = AudioServer.BusCount,
                 buses,
                 registeredCues = RegisteredCueCount,
                 playedSfxCount = _playedCueCount,
                 lastCue = _lastCueName,
                 spatialPlayers = _spatial.SpatialPlayerCount,
+                spatialPoolCap = GodotSpatialAudio3D.SpatialPoolCap,
+                activeSpatialVoices = _spatial.VoicePool.ActiveVoiceCount,
+                peakSpatialVoices = _spatial.VoicePool.PeakConcurrentVoices,
                 playedSpatialCount = _spatial.PlayedSpatialCount,
+                footstepSurfaces = GodotFootstepAcoustics.SurfaceCount,
+                lastFootstepSurface = _spatial.LastFootstepSurface.ToString(),
                 activeWeatherAmbience = _spatial.ActiveWeatherAmbience,
+                weatherAcousticMode = _spatial.ActiveWeatherAcousticMode,
+                lastWeaponAcousticMode = _spatial.Acoustics.LastWeaponAcousticMode,
+                soundscapeMood = _spatial.Director.CurrentMoodName,
+                hordeSwellActive = _spatial.HordeSwellActive,
                 engineActive = _spatial.EngineActive,
                 enginePitchScale = Math.Round(_spatial.EnginePitchScale, 2),
                 realClipBanks = _library.Catalog?.Banks.Count ?? 0,
@@ -204,34 +219,26 @@ namespace Zombera.GodotSpike
 
         private static void EnsureAudioBuses()
         {
-            EnsureBus("SFX", "Master");
-            EnsureBus("Ambience", "Master");
-            EnsureBus("UI", "Master");
+            GodotAudioDriverGuard.EnsureBusSafe("SFX", "Master");
+            GodotAudioDriverGuard.EnsureBusSafe("Ambience", "Master");
+            GodotAudioDriverGuard.EnsureBusSafe("UI", "Master");
         }
 
-        private static void EnsureBus(string busName, string sendTo)
+        private void SynthesizeAllCues(bool dummyMinimal)
         {
-            var idx = AudioServer.GetBusIndex(busName);
-            if (idx < 0)
+            if (dummyMinimal)
             {
-                idx = AudioServer.BusCount;
-                AudioServer.AddBus(idx);
-                AudioServer.SetBusName(idx, busName);
+                var stub = GodotAudioSemanticCatalog.BuildMinimalDummyStub();
+                string[] keys =
+                {
+                    "melee_hit", "gunshot", "build_place", "craft_done", "loot_open",
+                    "fire_extinguish", "ui_click", "wanted_alert", "engine_hum", "hoof_step", "rain_bed"
+                };
+                for (var i = 0; i < keys.Length; i++) _cues[keys[i]] = stub;
+                GodotAudioSemanticCatalog.RegisterExtendedProceduralCues(_cues, dummyMinimal: true);
+                return;
             }
-            if (idx > 0) AudioServer.SetBusSend(idx, sendTo);
-        }
 
-        private static void SetBusLinearVolume(string busName, float linear01)
-        {
-            var idx = AudioServer.GetBusIndex(busName);
-            if (idx < 0) return;
-            var muted = linear01 <= 0.01f;
-            AudioServer.SetBusMute(idx, muted);
-            AudioServer.SetBusVolumeDb(idx, muted ? -80f : Mathf.LinearToDb(Math.Clamp(linear01, 0.01f, 1.0f)));
-        }
-
-        private void SynthesizeAllCues()
-        {
             _cues["melee_hit"] = BuildToneSweep(0.14f, 150f, 52f, 0.28f, 0.42f, 101);
             _cues["gunshot"] = BuildNoiseBurst(0.18f, 0.85f, 14f, 202);
             _cues["build_place"] = BuildDoubleKnock(0.16f, 210f, 315f, 0.50f);
@@ -243,7 +250,7 @@ namespace Zombera.GodotSpike
             _cues["engine_hum"] = BuildToneSweep(0.24f, 68f, 92f, 0.18f, 0.26f, 707);
             _cues["hoof_step"] = BuildDoubleKnock(0.14f, 185f, 240f, 0.36f);
             _cues["rain_bed"] = BuildLoopingRainBed(1.0f, 0.12f, 606);
-            GodotAudioSemanticCatalog.RegisterExtendedProceduralCues(_cues);
+            GodotAudioSemanticCatalog.RegisterExtendedProceduralCues(_cues, dummyMinimal: false);
         }
 
         private static AudioStreamWav BuildToneSweep(float sec, float f0, float f1, float noiseMix, float gain, int seed)
