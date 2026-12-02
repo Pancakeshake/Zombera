@@ -53,8 +53,8 @@ namespace Zombera.GodotSpike
                 SkinTintIdx = sIdx,
                 HairTintIdx = hIdx,
                 SkinTintHex = SkinPaletteHex[sIdx],
-                HairTintHex = HairPaletteHex[hIdx],
-                ClothingTintHex = ClothingPaletteHex[jIdx],
+                HairTintHex = string.IsNullOrWhiteSpace(draft.HairColorHex) ? HairPaletteHex[hIdx] : draft.HairColorHex.Trim(),
+                ClothingTintHex = string.IsNullOrWhiteSpace(draft.JacketColorHex) ? ClothingPaletteHex[jIdx] : draft.JacketColorHex.Trim(),
                 BodyDna = draft.BodyDna != null ? (float[])draft.BodyDna.Clone() : new[] { 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f }
             };
         }

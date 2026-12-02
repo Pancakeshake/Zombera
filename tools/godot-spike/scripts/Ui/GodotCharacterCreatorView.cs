@@ -12,7 +12,6 @@ namespace Zombera.GodotSpike
     {
         private static readonly string[] DnaNames = { "Height", "Build", "Shoulders", "Torso", "Arms", "Legs", "Jaw", "Head", "Posture" };
         private static readonly string[] AttrNames = { "STR", "AGI", "END", "INT", "PER", "WIL" };
-        private static readonly string[] SkillNames = { "Melee", "Firearms", "Medical", "Carpentry", "Mechanics", "Scavenging", "Stealth", "Cooking" };
         private static readonly string[] JacketNames = { "Field Parka", "Tactical Vest", "Flannel Overcoat", "Biker Leather" };
         private static readonly string[] PantsNames = { "Cargo BDU", "Work Denim", "Tactical Ripstop" };
         private static readonly Color[] JacketColors = { new(0.24f, 0.30f, 0.25f), new(0.20f, 0.22f, 0.26f), new(0.46f, 0.18f, 0.18f), new(0.32f, 0.26f, 0.20f) };
@@ -25,10 +24,10 @@ namespace Zombera.GodotSpike
         private readonly HSlider[] _dnaSliders = new HSlider[9];
         private readonly ProgressBar[] _attrBars = new ProgressBar[6];
         private readonly Label[] _attrVals = new Label[6];
-        private readonly Label[] _skillLevels = new Label[8];
-        private readonly Label[] _skillPassions = new Label[8];
+        private readonly Label[] _skillLevels = new Label[15];
+        private readonly Label[] _skillPassions = new Label[15];
         private readonly List<StandardMaterial3D> _previewMats = new(8);
-        private readonly List<StandardMaterial3D> _hairMats = new(2);
+        private readonly List<ShaderMaterial> _hairMats = new(2);
         private readonly Random _rng = new();
 
         private string _repoRoot = "";
@@ -36,7 +35,7 @@ namespace Zombera.GodotSpike
         private GodotNewWorldConfig _config;
         private int _selectedMember;
         private bool _suppressSignals, _loadedIsFemale, _draggingOrbit, _previewLoaded;
-        private float _orbitYaw = 0.28f, _breathPhase;
+        private float _orbitYaw = 0.14f, _breathPhase;
         private Button _maleBtn, _femaleBtn, _jacketCycleBtn, _pantsCycleBtn, _addMemberBtn;
         private LineEdit _nameEdit;
         private Label _roleBadge;
@@ -89,7 +88,6 @@ namespace Zombera.GodotSpike
         {
             if (_turntablePivot == null || dt <= 0f) return;
             _breathPhase = (_breathPhase + dt * 1.9f) % Mathf.Tau;
-            if (!_draggingOrbit) _orbitYaw = (_orbitYaw + dt * 0.22f) % Mathf.Tau;
             _turntablePivot.Rotation = new Vector3(0f, _orbitYaw, 0f);
             if (_previewActor == null) return;
             var pos = _previewActor.Position; pos.Y = 0.08f + MathF.Sin(_breathPhase) * 0.008f; _previewActor.Position = pos;
@@ -148,9 +146,14 @@ namespace Zombera.GodotSpike
             _pantsCycleBtn.Pressed += () => { CurrentDraft.PantsIdx = (CurrentDraft.PantsIdx + 1) % PantsNames.Length; ApplyAppearanceToPreview(); };
             col.AddChild(_jacketCycleBtn); col.AddChild(_pantsCycleBtn);
 
-            col.AddChild(GodotCrimsonTheme.MakeLabel("JACKET / HAIR TINT", 10, GodotCrimsonTheme.Muted));
-            col.AddChild(BuildSwatchRow(JacketColors, i => { CurrentDraft.JacketIdx = i; ApplyAppearanceToPreview(); }));
-            col.AddChild(BuildSwatchRow(HairColors, i => { CurrentDraft.HairTintIdx = i; ApplyAppearanceToPreview(); }));
+            col.AddChild(BuildColorWheelSection("HAIR COLOR", HairColors,
+                i => { CurrentDraft.HairTintIdx = i; CurrentDraft.HairColorHex = ""; ApplyAppearanceToPreview(); },
+                c => { CurrentDraft.HairColorHex = "#" + c.ToHtml(false); ApplyAppearanceToPreview(); }));
+            col.AddChild(BuildColorWheelSection("JACKET COLOR", JacketColors,
+                i => { CurrentDraft.JacketIdx = i; CurrentDraft.JacketColorHex = ""; ApplyAppearanceToPreview(); },
+                c => { CurrentDraft.JacketColorHex = "#" + c.ToHtml(false); ApplyAppearanceToPreview(); }));
+            col.AddChild(GodotCrimsonTheme.MakeLabel("SKIN TONE", 10, GodotCrimsonTheme.Muted));
+            col.AddChild(BuildSwatchRow(SkinColors, i => { CurrentDraft.SkinTintIdx = i; ApplySkinTone(); }));
             col.AddChild(GodotCrimsonTheme.MakeHairline());
             col.AddChild(GodotCrimsonTheme.MakeLabel("BODY DNA MORPHS", 10, GodotCrimsonTheme.Muted));
 
@@ -197,7 +200,7 @@ namespace Zombera.GodotSpike
             var vp = new SubViewport { OwnWorld3D = true, TransparentBg = false, Msaa3D = Viewport.Msaa.Msaa4X, RenderTargetUpdateMode = SubViewport.UpdateMode.WhenParentVisible };
             BuildStudioScene(vp);
             vpContainer.AddChild(vp); stageFrame.AddChild(vpContainer);
-            vbox.AddChild(stageFrame); vbox.AddChild(BuildHouseholdDock());
+            vbox.AddChild(stageFrame); vbox.AddChild(BuildViewHintRow()); vbox.AddChild(BuildHouseholdDock());
             return vbox;
         }
 
@@ -223,6 +226,17 @@ namespace Zombera.GodotSpike
             _turntablePivot = new Node3D { Name = "SurvivorTurntable" }; root.AddChild(_turntablePivot);
         }
 
+        private Control BuildViewHintRow()
+        {
+            var row = MakePanel(GodotCrimsonTheme.PanelBg, GodotCrimsonTheme.Hairline, 2, 10, 4, 1, new Vector2(0, 28));
+            var inner = MakeRow(8);
+            inner.AddChild(GodotCrimsonTheme.MakeLabel("Drag to rotate", 10, GodotCrimsonTheme.Muted));
+            inner.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill });
+            var reset = GodotCrimsonTheme.MakeCompactButton("RESET VIEW", false, 10, 22);
+            reset.Pressed += () => { _orbitYaw = 0.14f; if (_turntablePivot != null) _turntablePivot.Rotation = new Vector3(0f, _orbitYaw, 0f); };
+            inner.AddChild(reset); row.AddChild(inner); return row;
+        }
+
         private Control BuildHouseholdDock()
         {
             var dock = MakePanel(GodotCrimsonTheme.PanelBg, GodotCrimsonTheme.Hairline, 2, 10, 8, 3, new Vector2(0, 86));
@@ -236,50 +250,6 @@ namespace Zombera.GodotSpike
             randBtn.Pressed += RandomizeCurrentSurvivor;
             actCol.AddChild(_addMemberBtn); actCol.AddChild(randBtn);
             row.AddChild(actCol); dock.AddChild(row); return dock;
-        }
-
-        private Control BuildRightDossierColumn()
-        {
-            var col = CreateGlassScrollColumn(340, out var panel);
-            col.AddChild(GodotCrimsonTheme.MakeLabel("SURVIVOR DOSSIER", 12, GodotCrimsonTheme.CrimsonBright));
-            _nameEdit = new LineEdit { MaxLength = 28, PlaceholderText = "Survivor Name", CustomMinimumSize = new Vector2(0, 32) };
-            _nameEdit.AddThemeStyleboxOverride("normal", GodotCrimsonTheme.MakeBox(GodotCrimsonTheme.PanelDeep, GodotCrimsonTheme.Hairline, 1, 2, 10, 4));
-            _nameEdit.AddThemeColorOverride("font_color", GodotCrimsonTheme.Bone);
-            _nameEdit.TextChanged += txt => { if (_suppressSignals) return; CurrentDraft.Name = txt; RebuildRosterDock(); };
-            col.AddChild(_nameEdit);
-            _roleBadge = GodotCrimsonTheme.MakeLabel("ROLE // LEADER", 11, GodotCrimsonTheme.Muted); col.AddChild(_roleBadge);
-            col.AddChild(GodotCrimsonTheme.MakeHairline());
-
-            var attrHeader = MakeRow(6);
-            attrHeader.AddChild(GodotCrimsonTheme.MakeLabel("ATTRIBUTES", 11, GodotCrimsonTheme.Muted));
-            attrHeader.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill });
-            var rerollBtn = GodotCrimsonTheme.MakeCompactButton("REROLL", false, 10, 24);
-            rerollBtn.Pressed += RerollAttributesAndSkills;
-            attrHeader.AddChild(rerollBtn); col.AddChild(attrHeader);
-
-            var barBg = GodotCrimsonTheme.MakeBox(GodotCrimsonTheme.PanelDeep, GodotCrimsonTheme.HairlineSoft, 1, 1, 0, 0);
-            var barFill = GodotCrimsonTheme.MakeBox(GodotCrimsonTheme.CrimsonFill, GodotCrimsonTheme.CrimsonBright, 0, 1, 0, 0);
-            for (var i = 0; i < AttrNames.Length; i++)
-            {
-                var line = MakeRow(6);
-                var lbl = GodotCrimsonTheme.MakeLabel(AttrNames[i], 11, GodotCrimsonTheme.Bone); lbl.CustomMinimumSize = new Vector2(36, 0);
-                var bar = new ProgressBar { MinValue = 1, MaxValue = 10, Value = 6, ShowPercentage = false, SizeFlagsHorizontal = SizeFlags.ExpandFill, CustomMinimumSize = new Vector2(0, 14) };
-                bar.AddThemeStyleboxOverride("background", barBg); bar.AddThemeStyleboxOverride("fill", barFill);
-                var val = GodotCrimsonTheme.MakeLabel("6", 11, GodotCrimsonTheme.Bone, HorizontalAlignment.Right); val.CustomMinimumSize = new Vector2(22, 0);
-                _attrBars[i] = bar; _attrVals[i] = val; line.AddChild(lbl); line.AddChild(bar); line.AddChild(val); col.AddChild(line);
-            }
-
-            col.AddChild(GodotCrimsonTheme.MakeHairline());
-            col.AddChild(GodotCrimsonTheme.MakeLabel("SKILLS & INSPIRATIONS (● 1.5x · ●● 2.25x)", 10, GodotCrimsonTheme.Muted));
-            for (var i = 0; i < SkillNames.Length; i++)
-            {
-                var line = MakeRow(6);
-                var n = GodotCrimsonTheme.MakeLabel(SkillNames[i], 11, GodotCrimsonTheme.Bone); n.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-                var p = GodotCrimsonTheme.MakeLabel("", 11, GodotCrimsonTheme.AmberWarn, HorizontalAlignment.Right); p.CustomMinimumSize = new Vector2(56, 0);
-                var l = GodotCrimsonTheme.MakeLabel("Lv 2", 11, GodotCrimsonTheme.Muted, HorizontalAlignment.Right); l.CustomMinimumSize = new Vector2(36, 0);
-                _skillPassions[i] = p; _skillLevels[i] = l; line.AddChild(n); line.AddChild(p); line.AddChild(l); col.AddChild(line);
-            }
-            return panel;
         }
 
         private Control BuildFooterBar()
@@ -317,7 +287,7 @@ namespace Zombera.GodotSpike
 
         private void LoadSelectedMemberIntoUi(bool forceReloadModel)
         {
-            var d = CurrentDraft; _suppressSignals = true;
+            var d = CurrentDraft; EnsureDraftArrays(d); _suppressSignals = true;
             _nameEdit.Text = d.Name; _roleBadge.Text = $"ROLE // {d.Role.ToUpperInvariant()}";
             GodotCrimsonTheme.ApplyButtonTheme(_maleBtn, !d.IsFemale, 12, 8, 4);
             GodotCrimsonTheme.ApplyButtonTheme(_femaleBtn, d.IsFemale, 12, 8, 4);
@@ -354,7 +324,7 @@ namespace Zombera.GodotSpike
                     GodotCharacterHairBuilder.AttachHairToSkeleton(skel, isFemale, hairTint, out var hairMat);
                     if (hairMat != null) _hairMats.Add(hairMat);
                 }
-                ApplySkinToneToBodyMeshes(_previewActor, new Color(0.84f, 0.67f, 0.56f));
+                ApplySkinTone();
                 for (var i = 0; i < attached.Count; i++)
                     if (!GodotCharacterHairBuilder.IsUndershirtMesh(attached[i]))
                         CollectPreviewMaterials(attached[i]);
@@ -369,11 +339,17 @@ namespace Zombera.GodotSpike
             _previewActor.Position = new Vector3(0f, 0.08f, 0f); _turntablePivot.AddChild(_previewActor);
         }
 
+        private void ApplySkinTone()
+        {
+            if (_previewActor == null) return;
+            ApplySkinToneToBodyMeshes(_previewActor, SkinColors[CurrentDraft.SkinTintIdx % SkinColors.Length]);
+        }
+
         private static void ApplySkinToneToBodyMeshes(Node node, Color skin)
         {
             if (node is MeshInstance3D mi && mi.Mesh != null && !mi.Name.ToString().StartsWith("G_", StringComparison.OrdinalIgnoreCase))
             {
-                var mat = new StandardMaterial3D { AlbedoColor = skin, Roughness = 0.72f };
+                Material mat = (Material)GodotCharacterHairBuilder.TryMakeSkinMaterial(skin) ?? new StandardMaterial3D { AlbedoColor = skin, Roughness = 0.72f };
                 for (var s = 0; s < mi.Mesh.GetSurfaceCount(); s++) mi.SetSurfaceOverrideMaterial(s, mat);
             }
             for (var i = 0; i < node.GetChildCount(); i++) ApplySkinToneToBodyMeshes(node.GetChild(i), skin);
@@ -397,10 +373,18 @@ namespace Zombera.GodotSpike
             var wScale = 0.86f + (d.BodyDna[1] * 0.6f + d.BodyDna[2] * 0.4f) * 0.28f;
             _previewActor.Scale = new Vector3(wScale, hScale, wScale);
             _previewActor.Rotation = new Vector3((d.BodyDna[8] - 0.5f) * 0.14f, 0f, 0f);
-            var jacketTint = Colors.White.Lerp(JacketColors[d.JacketIdx % JacketColors.Length], 0.42f);
+            var jacketTint = !string.IsNullOrEmpty(d.JacketColorHex)
+                ? GodotCharacterCreatorBridge.ParseHexOrDefault(d.JacketColorHex, JacketColors[d.JacketIdx % JacketColors.Length])
+                : Colors.White.Lerp(JacketColors[d.JacketIdx % JacketColors.Length], 0.42f);
             for (var i = 0; i < _previewMats.Count; i++) _previewMats[i].AlbedoColor = jacketTint;
-            var hairTint = HairColors[d.HairTintIdx % HairColors.Length];
-            for (var i = 0; i < _hairMats.Count; i++) _hairMats[i].AlbedoColor = hairTint;
+            var hairTint = !string.IsNullOrEmpty(d.HairColorHex)
+                ? GodotCharacterCreatorBridge.ParseHexOrDefault(d.HairColorHex, HairColors[d.HairTintIdx % HairColors.Length])
+                : HairColors[d.HairTintIdx % HairColors.Length];
+            for (var i = 0; i < _hairMats.Count; i++)
+            {
+                _hairMats[i].SetShaderParameter("hair_color", hairTint);
+                _hairMats[i].SetShaderParameter("tip_color", hairTint.Lerp(Colors.White, 0.18f));
+            }
         }
 
         private void AddHouseholdMember()
@@ -422,14 +406,6 @@ namespace Zombera.GodotSpike
             d.JacketIdx = _rng.Next(JacketColors.Length); d.PantsIdx = _rng.Next(PantsNames.Length); d.HairTintIdx = _rng.Next(HairColors.Length);
             for (var i = 0; i < d.BodyDna.Length; i++) d.BodyDna[i] = 0.25f + (float)_rng.NextDouble() * 0.55f;
             RerollAttributesAndSkills();
-        }
-
-        private void RerollAttributesAndSkills()
-        {
-            var d = CurrentDraft;
-            for (var i = 0; i < d.Attributes.Length; i++) d.Attributes[i] = _rng.Next(3, 10);
-            for (var i = 0; i < d.SkillLevels.Length; i++) { d.SkillLevels[i] = _rng.Next(1, 7); var r = _rng.Next(100); d.SkillInspirations[i] = r < 18 ? 2 : (r < 48 ? 1 : 0); }
-            LoadSelectedMemberIntoUi(false);
         }
 
         private static VBoxContainer CreateGlassScrollColumn(float width, out PanelContainer panel)
