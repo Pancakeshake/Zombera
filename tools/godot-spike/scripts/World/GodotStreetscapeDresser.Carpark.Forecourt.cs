@@ -111,7 +111,7 @@ namespace Zombera.GodotSpike
         private void AddCornerWalkwayJoints(
             float uMin, float uMax, float rU0, float rU1, float vLand, float vRamp, float vEnd, float lift0, float lift1)
         {
-            var jointMat = new StandardMaterial3D { AlbedoColor = new Color(0.44f, 0.43f, 0.41f), Roughness = 0.96f };
+            var jointMat = new StandardMaterial3D { AlbedoColor = new Color(0.38f, 0.37f, 0.35f), Roughness = 0.96f };
             var joints = new List<Transform3D>(56);
             float rotU = Mathf.Atan2(_carparkAxisU.X, _carparkAxisU.Y);
             float rotV = rotU + Mathf.Pi * 0.5f;
@@ -126,13 +126,15 @@ namespace Zombera.GodotSpike
         {
             float spanV = MathF.Max(0.5f, vEnd - vStart);
             for (float u = uMin + 2.2f; u < uMax - 1.2f; u += 2.4f)
-                AppendSlopedJointLine(joints, u, vStart + 0.15f, vEnd - 0.20f, lift0, lift1, vStart, spanV, rotV, 0.014f);
-            AppendSlopedJointLine(joints, rU0, vStart + 0.10f, vEnd - 0.15f, lift0, lift1, vStart, spanV, rotV, 0.014f);
-            AppendSlopedJointLine(joints, rU1, vStart + 0.10f, vEnd - 0.15f, lift0, lift1, vStart, spanV, rotV, 0.014f);
+                AppendSlopedJointLine(joints, u, vStart + 0.15f, vEnd - 0.20f, lift0, lift1, vStart, spanV, rotV, 0.018f);
+            // R41-C4 #5: carry a joint right out to the far-right apron edge (+18 mm lift) so the paving grid never fades on the pale right strip.
+            AppendSlopedJointLine(joints, uMax - 0.6f, vStart + 0.15f, vEnd - 0.20f, lift0, lift1, vStart, spanV, rotV, 0.018f);
+            AppendSlopedJointLine(joints, rU0, vStart + 0.10f, vEnd - 0.15f, lift0, lift1, vStart, spanV, rotV, 0.018f);
+            AppendSlopedJointLine(joints, rU1, vStart + 0.10f, vEnd - 0.15f, lift0, lift1, vStart, spanV, rotV, 0.018f);
             for (float v = vStart + 1.0f; v < vEnd - 0.5f; v += 2.0f)
             {
                 float tv = Math.Clamp((v - vStart) / spanV, 0f, 1f);
-                float lift = Mathf.Lerp(lift0, lift1, tv * tv) + 0.014f;
+                float lift = Mathf.Lerp(lift0, lift1, tv * tv) + 0.018f;
                 AppendTransverseJointLine(joints, uMin + 0.1f, uMax - 0.1f, v, lift, rotU);
             }
         }

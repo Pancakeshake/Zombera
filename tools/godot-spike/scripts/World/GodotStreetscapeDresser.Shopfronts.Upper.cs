@@ -307,6 +307,11 @@ namespace Zombera.GodotSpike
                 up.UpperWin.Add(paneXf);
                 float tint = 0.86f + 0.14f * hBay;
                 up.UpperWinCol.Add(new Color(tint, tint * 0.92f, tint * 0.76f));
+                // R41-C4 #6: recessed darker interior backing + transom bar + pale upper sky-reflection sheen so the
+                // glazing reads as real glass with depth, not a flat blue panel (0 extra draw calls, existing pools).
+                AddInterior(buf, WallBox(cx, baseY, cz, wRight, wOut, winW - 0.06f, winH - 0.06f, 0.05f, yMid, 0.055f, lat), darkGlass.Darkened(0.4f));
+                AddUpperTrim(up, WallBox(cx, baseY, cz, wRight, wOut, winW - 0.02f, 0.045f, 0.09f, ySill + winH * 0.62f, 0.155f, lat), frameCol);
+                AddUpperTrim(up, WallBox(cx, baseY, cz, wRight, wOut, winW * 0.46f, 0.05f, 0.03f, ySill + winH * 0.80f, 0.162f, lat - winW * 0.16f), new Color(0.64f, 0.72f, 0.85f));
             }
         }
 
