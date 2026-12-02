@@ -13,16 +13,9 @@ namespace Zombera.GodotSpike
 {
     public sealed partial class GodotInteriorDresser : IGodotInteriorSystem
     {
-        private const float CutawayTriggerDistanceM = 55f, CutawayMinPitchDeg = 35f;
-        private const float FloorTopY = 0.14f;
-        private const float GradedSlabHeight = 0.32f;
-        private const float MaxSlopeSkirtHeight = 0.36f;
-        private const float MaxCornerLiftM = 0.45f;
-        private const float WallCutHeight = 1.30f;
-        private const int MaxRenderedProps = 1536;
-        private const int MaxRenderedRoomSlabs = 256;
-        private const int MaxRenderedSockets = 32;
-        private const int MaxRenderedOccupants = 16;
+        private const float CutawayTriggerDistanceM = 55f, CutawayMinPitchDeg = 35f, FloorTopY = 0.14f;
+        private const float GradedSlabHeight = 0.32f, MaxSlopeSkirtHeight = 0.36f, MaxCornerLiftM = 0.45f, WallCutHeight = 1.30f;
+        private const int MaxRenderedProps = 1536, MaxRenderedRoomSlabs = 256, MaxRenderedSockets = 32, MaxRenderedOccupants = 16;
         private static readonly Aabb WorldBoundsAabb = new(new Vector3(-20000f, -500f, -20000f), new Vector3(40000f, 3000f, 40000f));
 
         private static readonly string[] CanonicalArchetypes = { "corner-shop", "house-two-storey", "clinic" };
@@ -32,6 +25,8 @@ namespace Zombera.GodotSpike
         private readonly List<GodotResolvedInteriorProp> _activeProps = new(96);
         private readonly List<GodotResolvedNpcSocket> _activeSockets = new(16);
         private readonly Dictionary<string, InteriorRectXZ[]> _roomRectBuffer = new(StringComparer.OrdinalIgnoreCase);
+        private readonly List<InteriorRectXZ> _partRoomBuf = new(12);
+        private readonly List<BuildingWallSegmentBuilder.LocalWallLine> _partLineBuf = new(16);
         private readonly Vector2[] _placedPropLocalXZ = new Vector2[MaxRenderedProps];
 
         private ZomberaMain _host;
@@ -90,16 +85,15 @@ namespace Zombera.GodotSpike
         public void Update(Vector2 focusXZ, float cameraDist, GameSimFrame frame, float dt)
         {
             if (_scene?.Buildings == null || _scene.Buildings.Count == 0 || _world == null) return;
-            var closestIdx = FindBuildingContainingFocus(focusXZ);
+            var enterable = _host?.EnterableBuildings;
+            var closestIdx = _forceCutaway
+                ? FindBuildingContainingFocus(focusXZ)
+                : (enterable != null ? enterable.PrimaryCutawayBuildingIndex : FindBuildingStrictlyContainingXZ(frame?.Player != null ? new Vector2(frame.Player.X, frame.Player.Z) : focusXZ));
             var damaged = closestIdx >= 0 && _host?.DestructibleBuildings?.IsBuildingDamaged(closestIdx) == true;
             var pitchOk = _host?.CameraController == null || _host.CameraController.PitchDeg >= CutawayMinPitchDeg;
-            var wantCutaway = !damaged && (_forceCutaway || (!_cutawaySuppressed && pitchOk && cameraDist < CutawayTriggerDistanceM)) && closestIdx >= 0;
-            if (!wantCutaway)
-            {
-                if (_interiorsRoot != null) _interiorsRoot.Visible = false;
-                ClearCutawayIfActive();
-                return;
-            }
+            var enterableActive = !_forceCutaway && enterable != null && closestIdx >= 0;
+            var wantCutaway = !damaged && closestIdx >= 0 && (_forceCutaway || (!_cutawaySuppressed && (enterableActive || (pitchOk && cameraDist < CutawayTriggerDistanceM))));
+            if (!wantCutaway) { if (_interiorsRoot != null) _interiorsRoot.Visible = false; ClearCutawayIfActive(); return; }
 
             if (_interiorsRoot != null) _interiorsRoot.Visible = true;
             if (closestIdx != ActiveCutawayBuildingIndex)
@@ -110,10 +104,7 @@ namespace Zombera.GodotSpike
                 HideBaselineShellForCutaway(closestIdx);
                 RenderActiveBuildingCutaway(closestIdx);
             }
-            else if (_forceCutaway)
-            {
-                _world.SetBuildingRoofCutaway(closestIdx, _forcedMaxFloor);
-            }
+            else if (_forceCutaway) _world.SetBuildingRoofCutaway(closestIdx, _forcedMaxFloor);
         }
 
         private void BuildBatchedPools()
@@ -170,8 +161,8 @@ namespace Zombera.GodotSpike
             var b = _scene.Buildings[buildingIdx];
             if (!_loader.TryResolveBlueprint(b.Use ?? b.Kind.ToString(), out var bp)) return;
 
-            var w = Math.Clamp(b.Width, 9f, 20f);
-            var d = Math.Clamp(b.Depth, 9f, 20f);
+            var w = Math.Clamp(b.Width, 4.5f, 24f);
+            var d = Math.Clamp(b.Depth, 4.5f, 24f);
             var groundY = SampleFootprintMaxTerrain(b.X, b.Z, w * 0.5f, d * 0.5f);
             var groundOrigin = new Vector3(b.X, groundY, b.Z);
             _activeFloorDeckRelY = ResolveActiveFloorDeckRelY(groundOrigin, b.YawRad);
@@ -239,28 +230,53 @@ namespace Zombera.GodotSpike
                 return;
             }
 
-            // Procedural fallback shell: foundation slab + room floors + cut-down perimeter walls + trim cap.
+            // Procedural fallback shell: exact W x D foundation, room floors, split exterior doorways & interior partitions.
             var slabCol = archetype == "clinic" ? new Color(0.54f, 0.53f, 0.50f) : new Color(0.48f, 0.44f, 0.39f);
             EmitSlab(ref cursor, bRot, groundOrigin, new Vector3(0f, FloorTopY - MaxSlopeSkirtHeight * 0.5f, 0f), new Vector3(w + 0.12f, MaxSlopeSkirtHeight, d + 0.12f), slabCol);
             EmitFunctionalRoomFloors(ref cursor, bRot, groundOrigin, w, d, rects, centerXZ, archetype);
 
-            var wallCol = new Color(0.70f, 0.67f, 0.62f);
+            var wallCol = archetype == "clinic" ? new Color(0.74f, 0.76f, 0.75f) : (archetype == "corner-shop" ? new Color(0.71f, 0.65f, 0.58f) : new Color(0.73f, 0.69f, 0.63f));
             var trimCol = new Color(0.30f, 0.31f, 0.34f);
-            var wy = FloorTopY + WallCutHeight * 0.5f;
-            var hw = w * 0.5f; var hd = d * 0.5f; var wt = 0.24f;
-            EmitSlab(ref cursor, bRot, groundOrigin, new Vector3(0f, wy, hd - wt * 0.5f), new Vector3(w, WallCutHeight, wt), wallCol);
-            EmitSlab(ref cursor, bRot, groundOrigin, new Vector3(-hw + wt * 0.5f, wy, 0f), new Vector3(wt, WallCutHeight, d), wallCol);
-            EmitSlab(ref cursor, bRot, groundOrigin, new Vector3(hw - wt * 0.5f, wy, 0f), new Vector3(wt, WallCutHeight, d), wallCol);
-            var segW = MathF.Max(1.0f, (w - 1.8f) * 0.5f);
-            EmitSlab(ref cursor, bRot, groundOrigin, new Vector3(-hw + segW * 0.5f, wy, -hd + wt * 0.5f), new Vector3(segW, WallCutHeight, wt), wallCol);
-            EmitSlab(ref cursor, bRot, groundOrigin, new Vector3(hw - segW * 0.5f, wy, -hd + wt * 0.5f), new Vector3(segW, WallCutHeight, wt), wallCol);
-            var capY = FloorTopY + WallCutHeight + 0.03f;
-            EmitSlab(ref cursor, bRot, groundOrigin, new Vector3(0f, capY, hd - wt * 0.5f), new Vector3(w, 0.06f, wt + 0.02f), trimCol);
-            EmitSlab(ref cursor, bRot, groundOrigin, new Vector3(-hw + wt * 0.5f, capY, 0f), new Vector3(wt + 0.02f, 0.06f, d), trimCol);
-            EmitSlab(ref cursor, bRot, groundOrigin, new Vector3(hw - wt * 0.5f, capY, 0f), new Vector3(wt + 0.02f, 0.06f, d), trimCol);
-            EmitSlab(ref cursor, bRot, groundOrigin, new Vector3(0f, FloorTopY + 0.55f, hd * 0.25f), new Vector3(w * 0.52f, 1.10f, 0.14f), wallCol.Darkened(0.05f));
+            var hw = w * 0.5f; var hd = d * 0.5f; const float wt = 0.24f;
+            EmitWallRunWithCap(ref cursor, bRot, groundOrigin, -hw + wt * 0.5f, -hd, -hw + wt * 0.5f, hd, wt, WallCutHeight, wallCol, trimCol, 0f);
+            EmitWallRunWithCap(ref cursor, bRot, groundOrigin, hw - wt * 0.5f, -hd, hw - wt * 0.5f, hd, wt, WallCutHeight, wallCol, trimCol, 0f);
+            EmitWallRunWithCap(ref cursor, bRot, groundOrigin, -hw, -hd + wt * 0.5f, hw, -hd + wt * 0.5f, wt, WallCutHeight, wallCol, trimCol, BuildingWallSegmentBuilder.ExteriorDoorwayWidthM);
+            EmitWallRunWithCap(ref cursor, bRot, groundOrigin, -hw, hd - wt * 0.5f, hw, hd - wt * 0.5f, wt, WallCutHeight, wallCol, trimCol, d >= 7.5f ? BuildingWallSegmentBuilder.ExteriorDoorwayWidthM : 0f);
+
+            _partRoomBuf.Clear();
+            foreach (var kv in rects) if (!IsUpperFloorRoom(kv.Key) && kv.Value.Length > 0) _partRoomBuf.Add(kv.Value[0]);
+            BuildingWallSegmentBuilder.ExtractSharedInteriorPartitions(_partRoomBuf, centerXZ, w, d, _partLineBuf);
+            for (var i = 0; i < _partLineBuf.Count; i++)
+            {
+                var ln = _partLineBuf[i];
+                EmitWallRunWithCap(ref cursor, bRot, groundOrigin, ln.Ax, ln.Az, ln.Bx, ln.Bz, 0.16f, 1.12f, wallCol.Darkened(0.06f), trimCol, BuildingWallSegmentBuilder.InteriorDoorwayWidthM);
+            }
 
             _slabMesh.VisibleInstanceCount = Math.Min(cursor, MaxRenderedRoomSlabs);
+        }
+
+        private void EmitWallRunWithCap(
+            ref int cursor, Basis bRot, Vector3 origin, float ax, float az, float bx, float bz,
+            float thick, float height, Color wallCol, Color trimCol, float doorWidthM)
+        {
+            var dx = bx - ax; var dz = bz - az;
+            var len = MathF.Sqrt(dx * dx + dz * dz);
+            if (len < 0.22f) return;
+            var alongX = MathF.Abs(dx) >= MathF.Abs(dz);
+            var effDoor = doorWidthM > 0.1f ? MathF.Min(doorWidthM, MathF.Max(0.85f, len - 0.50f)) : 0f;
+            if (effDoor > 0.1f && len > effDoor + 0.44f)
+            {
+                var seg = (len - effDoor) * 0.5f;
+                var t0 = seg / len; var t1 = 1f - t0;
+                EmitWallRunWithCap(ref cursor, bRot, origin, ax, az, ax + dx * t0, az + dz * t0, thick, height, wallCol, trimCol, 0f);
+                EmitWallRunWithCap(ref cursor, bRot, origin, ax + dx * t1, az + dz * t1, bx, bz, thick, height, wallCol, trimCol, 0f);
+                return;
+            }
+            if (effDoor > 0.1f) return;
+            var mx = 0.5f * (ax + bx); var mz = 0.5f * (az + bz);
+            var sx = alongX ? len : thick; var sz = alongX ? thick : len;
+            EmitSlab(ref cursor, bRot, origin, new Vector3(mx, FloorTopY + height * 0.5f, mz), new Vector3(sx, height, sz), wallCol);
+            EmitSlab(ref cursor, bRot, origin, new Vector3(mx, FloorTopY + height + 0.03f, mz), new Vector3(sx + 0.02f, 0.06f, sz + 0.02f), trimCol);
         }
 
         private void EmitSlab(ref int cursor, Basis bRot, Vector3 origin, Vector3 localPos, Vector3 size, Color col)
@@ -307,57 +323,50 @@ namespace Zombera.GodotSpike
             _occupantMesh.VisibleInstanceCount = oCount;
         }
 
+        public void AppendInteriorPartitionWalls(WorldSimBuildingMeta b, List<WallCollisionSegment> outWalls)
+        {
+            if (b == null || outWalls == null) return;
+            var w = Math.Clamp(b.Width, 4.5f, 24f);
+            var d = Math.Clamp(b.Depth, 4.5f, 24f);
+            var bpId = _loader != null && _loader.TryResolveBlueprint(b.Use ?? b.Kind.ToString(), out var bp) ? bp.BuildingId : "house-two-storey";
+            var layout = _layouts?.MatchForBuilding(b);
+            var preserveRaw = _hasKitBounds && ActiveCutawayBuildingIndex >= 0 && _scene?.Buildings != null
+                && ActiveCutawayBuildingIndex < _scene.Buildings.Count && ReferenceEquals(_scene.Buildings[ActiveCutawayBuildingIndex], b);
+            BuildingWallSegmentBuilder.PopulateFloor0Rooms(layout, bpId, w, d, preserveRaw, _partRoomBuf, out var centerXZ);
+            BuildingWallSegmentBuilder.ExtractSharedInteriorPartitions(_partRoomBuf, centerXZ, w, d, _partLineBuf);
+            BuildingWallSegmentBuilder.AppendInteriorPartitionWallSegments(b.X, b.Z, b.YawRad, _partLineBuf, outWalls);
+        }
+
         private IReadOnlyDictionary<string, InteriorRectXZ[]> BuildRoomRectsForBuilding(
             WorldSimBuildingMeta b, string blueprintId, out Vector2 centerXZ, out float storeyH)
         {
             _roomRectBuffer.Clear();
             storeyH = 3.0f;
+            var w = b != null ? Math.Clamp(b.Width, 4.5f, 24f) : 11f;
+            var d = b != null ? Math.Clamp(b.Depth, 4.5f, 24f) : 10f;
 
             var layout = b != null ? _layouts?.MatchForBuilding(b) : null;
             if (layout != null && layout.Levels.Count > 0)
             {
                 storeyH = MathF.Max(2.6f, layout.StoreyHeight);
-                centerXZ = new Vector2(layout.CenterX, layout.CenterZ);
+                var fitToFootprint = !_hasKitBounds && b != null;
+                float rawMinX = 0f, rawMinZ = 0f, sx = 1f, sz = 1f;
+                if (fitToFootprint) BuildingWallSegmentBuilder.FitLayoutRoomsToFootprint(layout, w, d, out rawMinX, out rawMinZ, out sx, out sz);
+                centerXZ = fitToFootprint ? new Vector2(w * 0.5f, d * 0.5f) : new Vector2(layout.CenterX, layout.CenterZ);
                 for (var li = 0; li < layout.Levels.Count; li++)
                     for (var ri = 0; ri < layout.Levels[li].Rooms.Count; ri++)
                     {
                         var rm = layout.Levels[li].Rooms[ri];
-                        _roomRectBuffer[rm.Id] = new[] { new InteriorRectXZ(rm.MinX, rm.MinZ, rm.MaxX - rm.MinX, rm.MaxZ - rm.MinZ) };
+                        _roomRectBuffer[rm.Id] = new[] { fitToFootprint
+                            ? new InteriorRectXZ(0.24f + (rm.MinX - rawMinX) * sx, 0.24f + (rm.MinZ - rawMinZ) * sz, (rm.MaxX - rm.MinX) * sx, (rm.MaxZ - rm.MinZ) * sz)
+                            : new InteriorRectXZ(rm.MinX, rm.MinZ, rm.MaxX - rm.MinX, rm.MaxZ - rm.MinZ) };
                     }
                 if (_roomRectBuffer.Count > 0) return _roomRectBuffer;
             }
 
-            var w = b != null ? Math.Clamp(b.Width, 8f, 16f) : 11f;
-            var d = b != null ? Math.Clamp(b.Depth, 8f, 16f) : 10f;
             centerXZ = new Vector2(w * 0.5f, d * 0.5f);
-            PopulateCanonicalRoomRects(blueprintId, w, d);
+            BuildingWallSegmentBuilder.PopulateCanonicalRoomRects(blueprintId, w, d, _roomRectBuffer);
             return _roomRectBuffer;
-        }
-
-        private void PopulateCanonicalRoomRects(string blueprintId, float w, float d)
-        {
-            var hw = w * 0.5f; var hd = d * 0.5f;
-            if (blueprintId == "corner-shop")
-            {
-                _roomRectBuffer["l0_shop_floor"] = new[] { new InteriorRectXZ(0.3f, 0.3f, w - 0.6f, d * 0.64f) };
-                _roomRectBuffer["l0_back_office"] = new[] { new InteriorRectXZ(0.3f, d * 0.68f, hw - 0.4f, d * 0.28f) };
-                _roomRectBuffer["l0_storage"] = new[] { new InteriorRectXZ(hw + 0.1f, d * 0.68f, hw - 0.4f, d * 0.28f) };
-                return;
-            }
-            if (blueprintId == "clinic")
-            {
-                _roomRectBuffer["l0_waiting"] = new[] { new InteriorRectXZ(0.3f, 0.3f, hw - 0.4f, hd - 0.4f) };
-                _roomRectBuffer["l0_exam_1"] = new[] { new InteriorRectXZ(hw + 0.1f, 0.3f, hw - 0.4f, hd - 0.4f) };
-                _roomRectBuffer["l0_consult"] = new[] { new InteriorRectXZ(0.3f, hd + 0.1f, hw - 0.4f, hd - 0.4f) };
-                _roomRectBuffer["l0_ward"] = new[] { new InteriorRectXZ(hw + 0.1f, hd + 0.1f, hw - 0.4f, hd - 0.4f) };
-                return;
-            }
-            _roomRectBuffer["l0_living"] = new[] { new InteriorRectXZ(0.3f, 0.3f, hw - 0.4f, hd - 0.4f) };
-            _roomRectBuffer["l0_kitchen"] = new[] { new InteriorRectXZ(hw + 0.1f, 0.3f, hw - 0.4f, hd - 0.4f) };
-            _roomRectBuffer["l0_dining"] = new[] { new InteriorRectXZ(0.3f, hd + 0.1f, hw - 0.4f, hd - 0.4f) };
-            _roomRectBuffer["l1_bedroom_master"] = new[] { new InteriorRectXZ(0.3f, 0.3f, hw - 0.4f, hd - 0.4f) };
-            _roomRectBuffer["l1_bedroom_guest"] = new[] { new InteriorRectXZ(hw + 0.1f, 0.3f, hw - 0.4f, hd - 0.4f) };
-            _roomRectBuffer["l1_bathroom"] = new[] { new InteriorRectXZ(0.3f, hd + 0.1f, hw * 0.65f, hd * 0.65f) };
         }
 
         private void ClearCutawayIfActive()
@@ -410,6 +419,14 @@ namespace Zombera.GodotSpike
             if (walls != null && _hiddenBaselineIdx < walls.InstanceCount) walls.SetInstanceTransform(_hiddenBaselineIdx, _savedWallXform);
             if (roofs != null && _hiddenBaselineIdx < roofs.InstanceCount) roofs.SetInstanceTransform(_hiddenBaselineIdx, _savedRoofXform);
             _hiddenBaselineIdx = -1;
+        }
+
+        private int FindBuildingStrictlyContainingXZ(Vector2 pXZ)
+        {
+            var buildings = _scene.Buildings;
+            for (var i = 0; i < buildings.Count; i++)
+                if (BuildingWallSegmentBuilder.ContainsBuildingXZ(buildings[i], pXZ, -0.05f)) return i;
+            return -1;
         }
 
         private int FindBuildingContainingFocus(Vector2 focusXZ)

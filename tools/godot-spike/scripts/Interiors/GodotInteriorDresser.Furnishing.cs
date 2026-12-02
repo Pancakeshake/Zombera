@@ -35,7 +35,8 @@ namespace Zombera.GodotSpike
         {
             HideSalesFloorTiledOverlays();
             var floorY = GetRoomFloorSurfaceY();
-            var limX = w * 0.5f - 0.28f; var limZ = d * 0.5f - 0.28f;
+            var edgeInset = _hasKitBounds ? 0.28f : 0.16f;
+            var limX = w * 0.5f - edgeInset; var limZ = d * 0.5f - edgeInset;
             var isShop = archetype == "corner-shop" || archetype == "clinic";
             var idx = 0;
             foreach (var kv in rects)

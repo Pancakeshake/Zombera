@@ -37,6 +37,7 @@ namespace Zombera.GodotSpike
         public int IndexedBuildingCount { get; private set; }
         public int ActiveProxyCount => _activeList.Count;
         public int ActiveCutawayCount { get; private set; }
+        public int PrimaryCutawayBuildingIndex { get; private set; } = -1;
         public IReadOnlyList<EnterableBuildingProxy> ActiveProxies => _activeList;
 
         public void Initialize(ZomberaMain host)
@@ -50,15 +51,13 @@ namespace Zombera.GodotSpike
         {
             if (_host == null || IndexedBuildingCount == 0) return;
             var playerPos = ResolvePlayerPos();
+            var pXZ = new Vector2(playerPos.X, playerPos.Z);
+            for (var i = 0; i < _activeList.Count; i++) AutoOpenUnlockedDoorAtThreshold(_activeList[i], pXZ);
             _scanAccum += dt;
-            if (_scanAccum >= 0.12f)
-            {
-                _scanAccum = 0f;
-                RefreshProximity(playerPos);
-            }
+            if (_scanAccum >= 0.12f) { _scanAccum = 0f; RefreshProximity(playerPos); }
             UpdateDoorAnimations(dt);
             _visuals.TickEffects(dt);
-            _visuals.SyncProxies(_activeList);
+            _visuals.SyncProxies(_activeList, (_host?.Subsystems?.WorldBuilder?.LoadedKitCount ?? 0) > 0);
         }
 
         public void RefreshProximity(Vector3 playerPos)
@@ -87,53 +86,104 @@ namespace Zombera.GodotSpike
                 if (!_activeByIdx.ContainsKey(bIdx)) ActivateProxy(bIdx, buildings[bIdx]);
             }
 
-            // 3. Update on-demand roof cutaway + interior loot seeding when player approaches/enters.
+            // 3. Seamless roof cutaway ONLY when player enters footprint or steps into an open doorway (R2 #09).
             var cutCount = 0;
+            var primaryCutIdx = -1;
             for (var i = 0; i < _activeList.Count; i++)
             {
                 var proxy = _activeList[i];
-                var shouldCut = proxy.ContainsXZ(pXZ, 2.4f);
+                AutoOpenUnlockedDoorAtThreshold(proxy, pXZ);
+                var shouldCut = ShouldActivateProxyCutaway(proxy, pXZ);
                 if (shouldCut != proxy.RoofCutawayActive)
                     SetProxyRoofCutaway(proxy, shouldCut);
                 if (proxy.RoofCutawayActive)
                 {
                     cutCount++;
+                    if (primaryCutIdx < 0) primaryCutIdx = proxy.BuildingIndex;
                     EnsureInteriorLootContainer(proxy);
                 }
             }
             ActiveCutawayCount = cutCount;
+            PrimaryCutawayBuildingIndex = primaryCutIdx;
         }
+
+        public void CollectNearbyWallSegments(float px, float pz, float radiusM, List<WallCollisionSegment> outWalls)
+        {
+            if (outWalls == null) return;
+            outWalls.Clear();
+            var buildings = _host?.WorldScene?.Buildings;
+            if (buildings == null || buildings.Count == 0 || radiusM <= 0f) return;
+
+            var cellSpan = Math.Max(1, (int)MathF.Ceiling((radiusM + 14f) / CellSizeM));
+            var cx = (int)MathF.Floor(px / CellSizeM);
+            var cz = (int)MathF.Floor(pz / CellSizeM);
+            var dresser = _host?.Subsystems?.InteriorSystem as GodotInteriorDresser;
+            for (var dz = -cellSpan; dz <= cellSpan; dz++)
+                for (var dx = -cellSpan; dx <= cellSpan; dx++)
+                {
+                    if (!_spatialGrid.TryGetValue(PackCell(cx + dx, cz + dz), out var bucket)) continue;
+                    AppendBucketWallSegments(bucket, buildings, px, pz, radiusM, dresser, outWalls);
+                }
+        }
+
+        private void AppendBucketWallSegments(
+            List<int> bucket, List<WorldSimBuildingMeta> buildings, float px, float pz, float radiusM,
+            GodotInteriorDresser dresser, List<WallCollisionSegment> outWalls)
+        {
+            for (var i = 0; i < bucket.Count; i++)
+            {
+                var bIdx = bucket[i];
+                if (_host.DestructibleBuildings?.IsBuildingCollapsed(bIdx) == true) continue;
+                var b = buildings[bIdx];
+                var w = Math.Clamp(b.Width, 4.5f, 24f); var d = Math.Clamp(b.Depth, 4.5f, 24f);
+                var reach = radiusM + MathF.Max(w, d) * 0.65f;
+                var rdx = b.X - px; var rdz = b.Z - pz;
+                if (rdx * rdx + rdz * rdz > reach * reach) continue;
+
+                var hasProxy = _activeByIdx.TryGetValue(bIdx, out var proxy);
+                BuildingWallSegmentBuilder.AppendExteriorWallsForBuilding(b, proxy, outWalls);
+                var innerReach = MathF.Max(w, d) * 0.65f + 3.0f;
+                if (dresser != null && ((hasProxy && proxy.RoofCutawayActive) || rdx * rdx + rdz * rdz <= innerReach * innerReach))
+                    dresser.AppendInteriorPartitionWalls(b, outWalls);
+            }
+        }
+
+        private static void AutoOpenUnlockedDoorAtThreshold(EnterableBuildingProxy proxy, Vector2 pXZ)
+        {
+            const float rSq = 1.15f * 1.15f;
+            for (var i = 0; i < proxy.Doors.Count; i++)
+            {
+                var d = proxy.Doors[i];
+                if (d.State != EnterableDoorState.Closed) continue;
+                var dx = d.WorldPos.X - pXZ.X; var dz = d.WorldPos.Z - pXZ.Y;
+                if (dx * dx + dz * dz > rSq) continue;
+                d.State = EnterableDoorState.Open;
+                d.TargetAngleRad = Mathf.Pi * 0.5f;
+            }
+        }
+
+        private static bool ShouldActivateProxyCutaway(EnterableBuildingProxy proxy, Vector2 pXZ) =>
+            proxy.ContainsXZ(pXZ, -0.05f)
+            || proxy.IsNearOpenDoorXZ(pXZ, 1.75f)
+            || (proxy.RoofCutawayActive && proxy.ContainsXZ(pXZ, 0.45f));
 
         public bool TryHandleInteractKey(bool shiftHeld, out string toast)
         {
             toast = "";
             var playerPos = ResolvePlayerPos();
             var door = FindNearestDoor(playerPos, InteractRadiusM, out var doorProxy);
-            if (door != null)
-            {
-                var ok = InteractDoor(doorProxy, door, shiftHeld, out toast);
-                EmitToast(toast);
-                return ok;
-            }
+            if (door != null) { var ok = InteractDoor(doorProxy, door, shiftHeld, out toast); EmitToast(toast); return ok; }
             var win = FindNearestWindow(playerPos, InteractRadiusM, out var winProxy);
-            if (win != null)
-            {
-                var ok = InteractWindow(winProxy, win, shiftHeld, out toast);
-                EmitToast(toast);
-                return ok;
-            }
+            if (win != null) { var ok = InteractWindow(winProxy, win, shiftHeld, out toast); EmitToast(toast); return ok; }
             return false;
         }
 
         public bool TryHandleSmashWindowKey(out string toast)
         {
             toast = "";
-            var playerPos = ResolvePlayerPos();
-            var win = FindNearestWindow(playerPos, InteractRadiusM, out var proxy);
+            var win = FindNearestWindow(ResolvePlayerPos(), InteractRadiusM, out var proxy);
             if (win == null || win.State != EnterableWindowState.Intact) return false;
-            var ok = SmashWindow(proxy, win, out toast);
-            EmitToast(toast);
-            return ok;
+            var ok = SmashWindow(proxy, win, out toast); EmitToast(toast); return ok;
         }
 
         public bool InteractDoor(EnterableBuildingProxy proxy, EnterableDoorRecord door, bool shiftHeld, out string toast)
@@ -144,38 +194,25 @@ namespace Zombera.GodotSpike
             switch (door.State)
             {
                 case EnterableDoorState.Closed:
-                    door.State = EnterableDoorState.Open;
-                    door.TargetAngleRad = Mathf.Pi * 0.5f;
-                    PlayCue("loot_open", door.WorldPos);
-                    toast = $"{door.Label} opened";
-                    break;
+                    door.State = EnterableDoorState.Open; door.TargetAngleRad = Mathf.Pi * 0.5f;
+                    PlayCue("loot_open", door.WorldPos); toast = $"{door.Label} opened"; break;
                 case EnterableDoorState.Open:
-                    door.State = EnterableDoorState.Closed;
-                    door.TargetAngleRad = 0f;
-                    PlayCue("ui_click", door.WorldPos);
-                    toast = $"{door.Label} closed";
-                    break;
+                    door.State = EnterableDoorState.Closed; door.TargetAngleRad = 0f;
+                    PlayCue("ui_click", door.WorldPos); toast = $"{door.Label} closed"; break;
                 case EnterableDoorState.Locked:
                     door.LockpickProgress = proxy.OwnedByPlayer ? 1f : Math.Clamp(door.LockpickProgress + 0.5f, 0f, 1f);
                     if (door.LockpickProgress >= 1f)
                     {
-                        door.State = EnterableDoorState.Closed;
-                        door.LockpickProgress = 0f;
+                        door.State = EnterableDoorState.Closed; door.LockpickProgress = 0f;
                         PlayCue("loot_open", door.WorldPos);
                         toast = proxy.OwnedByPlayer ? $"{door.Label} unlocked (owned key)" : $"{door.Label} lockpicked open";
                     }
-                    else
-                    {
-                        PlayCue("ui_click", door.WorldPos);
-                        toast = $"Lockpicking {door.Label} ({Mathf.RoundToInt(door.LockpickProgress * 100f)}%)";
-                    }
+                    else { PlayCue("ui_click", door.WorldPos); toast = $"Lockpicking {door.Label} ({Mathf.RoundToInt(door.LockpickProgress * 100f)}%)"; }
                     break;
                 case EnterableDoorState.Barricaded:
-                    toast = $"{door.Label} barricaded ({door.PlankCount}/{EnterableDoorRecord.MaxPlanks} planks)";
-                    break;
+                    toast = $"{door.Label} barricaded ({door.PlankCount}/{EnterableDoorRecord.MaxPlanks} planks)"; break;
                 default:
-                    toast = $"{door.Label} is broken";
-                    break;
+                    toast = $"{door.Label} is broken"; break;
             }
             SaveSnapshot(proxy);
             return true;
@@ -322,7 +359,7 @@ namespace Zombera.GodotSpike
         private void ActivateProxy(int bIdx, WorldSimBuildingMeta b)
         {
             var gy = _host?.WorldScene?.Terrain?.Sample(b.X, b.Z) ?? b.Y;
-            var w = MathF.Max(4.5f, b.Width); var d = MathF.Max(4.5f, b.Depth);
+            var w = Math.Clamp(b.Width, 4.5f, 24f); var d = Math.Clamp(b.Depth, 4.5f, 24f);
             var owned = _host?.GameStartApplier?.ActiveGameStart is { OwnsHome: true } st && st.OwnedBuildingIndex == bIdx;
             var proxy = new EnterableBuildingProxy
             {

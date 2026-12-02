@@ -17,10 +17,6 @@ namespace Zombera.GodotSpike
         private const float WallCutHeightM = 1.25f;
 
         private static readonly Aabb WorldBoundsAabb = new(new Vector3(-20000f, -500f, -20000f), new Vector3(40000f, 3000f, 40000f));
-        private static readonly Color ColCutWall = new(0.68f, 0.65f, 0.60f);
-        private static readonly Color ColCutRim = new(0.14f, 0.13f, 0.15f);
-        private static readonly Color ColCutFloor = new(0.44f, 0.37f, 0.30f);
-        private static readonly Color ColEntryMat = new(0.32f, 0.20f, 0.16f);
         private static readonly Color ColFrame = new(0.24f, 0.21f, 0.18f);
         private static readonly Color ColDoorClosed = new(0.46f, 0.30f, 0.19f);
         private static readonly Color ColDoorOpen = new(0.54f, 0.37f, 0.24f);
@@ -76,7 +72,7 @@ namespace Zombera.GodotSpike
 
         public void ResetEffects() => _glassBurst.Reset();
 
-        public void SyncProxies(IReadOnlyList<EnterableBuildingProxy> proxies)
+        public void SyncProxies(IReadOnlyList<EnterableBuildingProxy> proxies, bool hasKitWorld = false)
         {
             if (_root == null || _frameMesh == null) return;
             int fCur = 0, dCur = 0, rdCur = 0, detCur = 0, plankDet = 0;
@@ -85,9 +81,9 @@ namespace Zombera.GodotSpike
                 var p = proxies[i];
                 var bRot = Basis.FromEuler(new Vector3(0f, -p.YawRad, 0f));
                 var cutBlend = p.CutawayBlend > 0.01f ? p.CutawayBlend : (p.RoofCutawayActive ? 1f : 0f);
-                if (cutBlend > 0.01f) EmitCutawayWalls(p, bRot, cutBlend, ref fCur);
-                EmitDoors(p, bRot, cutBlend, ref fCur, ref dCur, ref rdCur, ref detCur, ref plankDet);
-                EmitWindows(p, bRot, cutBlend, ref fCur, ref detCur, ref plankDet);
+                // Never emit a duplicate white perimeter box over the real kit building or GodotInteriorDresser shell (R2 #09).
+                EmitDoors(p, bRot, cutBlend, hasKitWorld, ref fCur, ref dCur, ref rdCur, ref detCur, ref plankDet);
+                EmitWindows(p, bRot, cutBlend, hasKitWorld, ref fCur, ref detCur, ref plankDet);
             }
             LastPlankDetailCount = plankDet;
             _frameMesh.VisibleInstanceCount = Math.Min(fCur, MaxFrameInstances);
@@ -107,49 +103,27 @@ namespace Zombera.GodotSpike
             _root = null; _frameMesh = null; _doorMesh = null; _realDoorMesh = null; _detailMesh = null;
         }
 
-        private void EmitCutawayWalls(EnterableBuildingProxy p, Basis bRot, float cutBlend, ref int fCur)
-        {
-            var smooth = cutBlend * cutBlend * (3f - 2f * cutBlend);
-            var wallH = MathF.Max(0.20f, WallCutHeightM * smooth);
-            var hw = p.WidthM * 0.5f; var hd = p.DepthM * 0.5f;
-            const float wt = 0.20f;
-            var wy = 0.14f + wallH * 0.5f;
-            var rimY = 0.14f + wallH + 0.03f;
-
-            EmitBox(_frameMesh, MaxFrameInstances, ref fCur, bRot, p.Origin, new Vector3(0f, 0.08f, 0f), new Vector3(p.WidthM - 0.12f, 0.12f, p.DepthM - 0.12f), ColCutFloor);
-            EmitBox(_frameMesh, MaxFrameInstances, ref fCur, bRot, p.Origin, new Vector3(0f, 0.145f, -hd + 0.72f), new Vector3(1.15f, 0.02f, 0.70f), ColEntryMat);
-
-            EmitWallAndRim(bRot, p.Origin, new Vector3(-hw + wt * 0.5f, wy, 0f), new Vector3(wt, wallH, p.DepthM), rimY, ref fCur);
-            EmitWallAndRim(bRot, p.Origin, new Vector3(hw - wt * 0.5f, wy, 0f), new Vector3(wt, wallH, p.DepthM), rimY, ref fCur);
-
-            var segW = MathF.Max(0.8f, (p.WidthM - 1.4f) * 0.5f);
-            EmitWallAndRim(bRot, p.Origin, new Vector3(-hw + segW * 0.5f, wy, -hd + wt * 0.5f), new Vector3(segW, wallH, wt), rimY, ref fCur);
-            EmitWallAndRim(bRot, p.Origin, new Vector3(hw - segW * 0.5f, wy, -hd + wt * 0.5f), new Vector3(segW, wallH, wt), rimY, ref fCur);
-            EmitWallAndRim(bRot, p.Origin, new Vector3(-hw + segW * 0.5f, wy, hd - wt * 0.5f), new Vector3(segW, wallH, wt), rimY, ref fCur);
-            EmitWallAndRim(bRot, p.Origin, new Vector3(hw - segW * 0.5f, wy, hd - wt * 0.5f), new Vector3(segW, wallH, wt), rimY, ref fCur);
-        }
-
-        private void EmitWallAndRim(Basis bRot, Vector3 origin, Vector3 wallPos, Vector3 wallSize, float rimY, ref int fCur)
-        {
-            EmitBox(_frameMesh, MaxFrameInstances, ref fCur, bRot, origin, wallPos, wallSize, ColCutWall);
-            EmitBox(_frameMesh, MaxFrameInstances, ref fCur, bRot, origin, new Vector3(wallPos.X, rimY, wallPos.Z), new Vector3(wallSize.X + 0.04f, 0.06f, wallSize.Z + 0.04f), ColCutRim);
-        }
-
         private void EmitDoors(
-            EnterableBuildingProxy p, Basis bRot, float cutBlend,
+            EnterableBuildingProxy p, Basis bRot, float cutBlend, bool hasKitWorld,
             ref int fCur, ref int dCur, ref int rdCur, ref int detCur, ref int plankDet)
         {
             var cutaway = cutBlend > 0.35f;
             for (var i = 0; i < p.Doors.Count; i++)
             {
                 var d = p.Doors[i];
+                var interacted = d.State != EnterableDoorState.Closed || d.PlankCount > 0 || d.CurrentAngleRad > 0.02f;
+                if (hasKitWorld && !cutaway && !interacted) continue;
+
                 var dRot = bRot * Basis.FromEuler(new Vector3(0f, d.LocalYawRad, 0f));
                 var frameH = cutaway ? MathF.Min(d.HeightM, WallCutHeightM + 0.15f) : d.HeightM;
                 var hw = d.WidthM * 0.5f;
-                EmitBox(_frameMesh, MaxFrameInstances, ref fCur, dRot, d.WorldPos, new Vector3(-hw - 0.05f, frameH * 0.5f, 0f), new Vector3(0.10f, frameH, 0.24f), ColFrame);
-                EmitBox(_frameMesh, MaxFrameInstances, ref fCur, dRot, d.WorldPos, new Vector3(hw + 0.05f, frameH * 0.5f, 0f), new Vector3(0.10f, frameH, 0.24f), ColFrame);
-                if (!cutaway)
-                    EmitBox(_frameMesh, MaxFrameInstances, ref fCur, dRot, d.WorldPos, new Vector3(0f, frameH + 0.06f, 0f), new Vector3(d.WidthM + 0.20f, 0.12f, 0.24f), ColFrame);
+                if (!hasKitWorld || cutaway)
+                {
+                    EmitBox(_frameMesh, MaxFrameInstances, ref fCur, dRot, d.WorldPos, new Vector3(-hw - 0.05f, frameH * 0.5f, 0f), new Vector3(0.10f, frameH, 0.24f), ColFrame);
+                    EmitBox(_frameMesh, MaxFrameInstances, ref fCur, dRot, d.WorldPos, new Vector3(hw + 0.05f, frameH * 0.5f, 0f), new Vector3(0.10f, frameH, 0.24f), ColFrame);
+                    if (!cutaway)
+                        EmitBox(_frameMesh, MaxFrameInstances, ref fCur, dRot, d.WorldPos, new Vector3(0f, frameH + 0.06f, 0f), new Vector3(d.WidthM + 0.20f, 0.12f, 0.24f), ColFrame);
+                }
 
                 EmitDoorLeaf(d, dRot, hw, frameH, ref dCur, ref rdCur, ref detCur);
                 EmitPlanks(dRot, d.WorldPos, d.WidthM + 0.16f, 0.42f, 0.30f, d.PlankCount, ref detCur, ref plankDet);
@@ -190,17 +164,19 @@ namespace Zombera.GodotSpike
         }
 
         private void EmitWindows(
-            EnterableBuildingProxy p, Basis bRot, float cutBlend,
+            EnterableBuildingProxy p, Basis bRot, float cutBlend, bool hasKitWorld,
             ref int fCur, ref int detCur, ref int plankDet)
         {
             var cutaway = cutBlend > 0.35f;
             for (var i = 0; i < p.Windows.Count; i++)
             {
                 var w = p.Windows[i];
+                if (hasKitWorld && w.State == EnterableWindowState.Intact && w.PlankCount == 0) continue;
                 var wRot = bRot * Basis.FromEuler(new Vector3(0f, w.LocalYawRad, 0f));
-                EmitBox(_frameMesh, MaxFrameInstances, ref fCur, wRot, w.WorldPos, new Vector3(0f, w.SillY, 0f), new Vector3(w.WidthM + 0.16f, 0.09f, 0.26f), ColFrame);
+                if (!hasKitWorld)
+                    EmitBox(_frameMesh, MaxFrameInstances, ref fCur, wRot, w.WorldPos, new Vector3(0f, w.SillY, 0f), new Vector3(w.WidthM + 0.16f, 0.09f, 0.26f), ColFrame);
 
-                if (w.State == EnterableWindowState.Intact && !cutaway)
+                if (w.State == EnterableWindowState.Intact && !cutaway && !hasKitWorld)
                 {
                     EmitBox(_detailMesh, MaxDetailInstances, ref detCur, wRot, w.WorldPos, new Vector3(0f, w.SillY + w.HeightM * 0.5f, 0f), new Vector3(w.WidthM - 0.08f, w.HeightM - 0.08f, 0.04f), ColGlassIntact);
                     EmitBox(_frameMesh, MaxFrameInstances, ref fCur, wRot, w.WorldPos, new Vector3(0f, w.SillY + w.HeightM * 0.5f, 0.02f), new Vector3(0.04f, w.HeightM - 0.06f, 0.05f), ColFrame);
