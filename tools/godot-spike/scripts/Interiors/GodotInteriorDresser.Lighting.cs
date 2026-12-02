@@ -39,17 +39,18 @@ namespace Zombera.GodotSpike
             };
             _interiorsRoot.AddChild(_roofShadowProxy);
 
-            // 6 shadowless warm indirect-daylight bounce lights: 0..2 sit low (y=1.05m) right along the neighbor-shadowed
-            // front row (04 #8) to lift deep cast shadow without spilling onto sunlit tiles, 3..4 fill shaded interior rooms,
-            // and 5 keeps the sunlit side at low 0.22 fill so sunlit tiles never clip or blow out.
+            // 6 shadowless warm indirect-daylight bounce lights: 0..2 hover at y=1.60m (above counters/partitions)
+            // directly over the neighbor-shadowed camera-near front row (04 #7) so floor-to-wall junctions read
+            // clearly without harsh hotspots, 3..4 fill shaded interior rooms, and 5 keeps the already-sunlit
+            // top-left room at whisper 0.15 fill so sunlit tiles never blow out white.
             var lightSpecs = new (string Name, Color Col, float Energy, float Range, float Atten)[]
             {
-                ("CutawayShadowBounceLeft",  new Color(1.00f, 0.96f, 0.90f), 3.60f, 7.2f, 0.85f),
-                ("CutawayShadowBounceMid",   new Color(1.00f, 0.96f, 0.90f), 3.40f, 7.0f, 0.85f),
-                ("CutawayShadowBounceRight", new Color(1.00f, 0.96f, 0.90f), 3.70f, 7.4f, 0.85f),
-                ("CutawayRearOfficeBounce",  new Color(1.00f, 0.95f, 0.88f), 1.35f, 6.4f, 1.35f),
-                ("CutawayRetailAisleBounce", new Color(1.00f, 0.95f, 0.88f), 1.15f, 6.2f, 1.38f),
-                ("CutawaySunlitSoftFill",    new Color(1.00f, 0.95f, 0.88f), 0.22f, 5.4f, 1.55f)
+                ("CutawayShadowBounceMid",    new Color(1.00f, 0.96f, 0.90f), 2.45f, 7.4f, 0.85f),
+                ("CutawayShadowBounceFront",  new Color(1.00f, 0.96f, 0.90f), 3.05f, 7.6f, 0.85f),
+                ("CutawayShadowBounceCorner", new Color(1.00f, 0.96f, 0.90f), 3.20f, 7.8f, 0.85f),
+                ("CutawayRearOfficeBounce",   new Color(1.00f, 0.95f, 0.88f), 1.30f, 6.6f, 1.25f),
+                ("CutawayRetailAisleBounce",  new Color(1.00f, 0.95f, 0.88f), 1.35f, 6.8f, 1.20f),
+                ("CutawaySunlitSoftFill",     new Color(1.00f, 0.95f, 0.88f), 0.15f, 4.8f, 1.60f)
             };
 
             for (var i = 0; i < _indoorLights.Length; i++)
@@ -173,23 +174,41 @@ namespace Zombera.GodotSpike
             _roofShadowProxy.Visible = true;
 
             var ceilY = _activeFloorDeckRelY + CutawayCeilingLightHeightM;
-            var bounceY = _activeFloorDeckRelY + 1.05f;
-            // Align indirect bounce lights to the real up-sun neighbor-shadowed row (+sun.Basis.Z horizontally)
-            // positioned low (1.05m) right inside the shadowed perimeter wall so floor-to-wall corners read clearly (04 #8).
+            var bounceY = _activeFloorDeckRelY + 1.60f;
+            // Align bounce lights to the true up-sun (+sun.Basis.Z) AND camera-near front row (04 #7):
+            // +alongLocal points toward the active camera so lights 0..2 cover the neighbor-shadowed bottom-left
+            // rooms directly inside the real kit footprint, while light 5 keeps the sunlit top-left room at 0.15 fill.
             var upSunLocal = ResolveUpSunLocalXZ(bRot);
+            var camLocal = ResolveToCameraLocalXZ(bRot, groundOrigin);
             var alongLocal = new Vector3(-upSunLocal.Z, 0f, upSunLocal.X);
-            var spanU = MathF.Abs(upSunLocal.X) * w + MathF.Abs(upSunLocal.Z) * d;
-            var spanV = MathF.Abs(alongLocal.X) * w + MathF.Abs(alongLocal.Z) * d;
-            var limX = w * 0.45f; var limZ = d * 0.45f;
-            Vector3 PlaceLight(Vector3 xz, float y) => new(Math.Clamp(xz.X, -limX, limX), y, Math.Clamp(xz.Z, -limZ, limZ));
+            if (alongLocal.Dot(camLocal) < 0f) alongLocal = -alongLocal;
+
+            var minX = _hasKitBounds ? _kitMinX : -w * 0.5f;
+            var maxX = _hasKitBounds ? _kitMaxX : w * 0.5f;
+            var minZ = _hasKitBounds ? _kitMinZ : -d * 0.5f;
+            var maxZ = _hasKitBounds ? _kitMaxZ : d * 0.5f;
+            var midX = (minX + maxX) * 0.5f; var midZ = (minZ + maxZ) * 0.5f;
+            var inX = MathF.Max(1.0f, (maxX - minX) * 0.5f - 0.90f);
+            var inZ = MathF.Max(1.0f, (maxZ - minZ) * 0.5f - 0.90f);
+            var extU = MathF.Abs(upSunLocal.X) * inX + MathF.Abs(upSunLocal.Z) * inZ;
+            var extV = MathF.Abs(alongLocal.X) * inX + MathF.Abs(alongLocal.Z) * inZ;
+            Vector3 PlaceLight(float u, float v, float y)
+            {
+                var p = upSunLocal * (u * extU) + alongLocal * (v * extV);
+                return new Vector3(
+                    midX + Math.Clamp(p.X, -inX, inX),
+                    y,
+                    midZ + Math.Clamp(p.Z, -inZ, inZ));
+            }
+
             var offsets = new[]
             {
-                PlaceLight(upSunLocal * (spanU * 0.43f) - alongLocal * (spanV * 0.33f), bounceY),
-                PlaceLight(upSunLocal * (spanU * 0.43f), bounceY),
-                PlaceLight(upSunLocal * (spanU * 0.43f) + alongLocal * (spanV * 0.33f), bounceY),
-                PlaceLight(-upSunLocal * (spanU * 0.14f) - alongLocal * (spanV * 0.22f), ceilY),
-                PlaceLight(-upSunLocal * (spanU * 0.08f) + alongLocal * (spanV * 0.22f), ceilY),
-                PlaceLight(-upSunLocal * (spanU * 0.32f), ceilY)
+                PlaceLight( 0.92f,  0.02f, bounceY),
+                PlaceLight( 0.96f,  0.46f, bounceY),
+                PlaceLight( 0.96f,  0.92f, bounceY),
+                PlaceLight(-0.36f, -0.32f, ceilY),
+                PlaceLight(-0.24f,  0.46f, ceilY),
+                PlaceLight( 0.52f, -0.74f, ceilY)
             };
             for (var i = 0; i < _indoorLights.Length; i++)
             {
@@ -197,8 +216,40 @@ namespace Zombera.GodotSpike
                 _indoorLights[i].GlobalPosition = groundOrigin + bRot * offsets[i];
                 _indoorLights[i].Visible = true;
             }
+            SetCutawayFloorBounceEmission(true);
             SyncCutawayEntranceWalkway(groundOrigin, bRot, w, d);
             CalibrateOverbrightWorkSurfaceProps();
+        }
+
+        private Vector3 ResolveToCameraLocalXZ(Basis bRot, Vector3 groundOrigin)
+        {
+            var cam = _interiorsRoot != null && _interiorsRoot.IsInsideTree() ? _interiorsRoot.GetViewport()?.GetCamera3D() : null;
+            var delta = cam != null ? (cam.GlobalPosition - groundOrigin) : new Vector3(0.707f, 0f, 0.707f);
+            var horiz = new Vector3(delta.X, 0f, delta.Z);
+            if (horiz.LengthSquared() < 1e-4f) horiz = new Vector3(0.707f, 0f, 0.707f);
+            var loc = bRot.Inverse() * horiz.Normalized();
+            loc.Y = 0f;
+            return loc.LengthSquared() > 1e-4f ? loc.Normalized() : new Vector3(0.707f, 0f, 0.707f);
+        }
+
+        private void SetCutawayFloorBounceEmission(bool enabled)
+        {
+            var bounceCol = new Color(0.11f, 0.105f, 0.095f);
+            var energy = enabled ? 0.32f : 0f;
+            for (var i = 0; i < MaxTiledFloorRooms; i++)
+            {
+                var mat = _salesFloorTileMats[i];
+                if (mat == null) continue;
+                mat.EmissionEnabled = enabled;
+                mat.Emission = bounceCol;
+                mat.EmissionEnergyMultiplier = energy;
+            }
+            if (_interiorsRoot?.GetNodeOrNull<MultiMeshInstance3D>("InteriorRoomFloorsAndWalls")?.MaterialOverride is StandardMaterial3D slabMat)
+            {
+                slabMat.EmissionEnabled = enabled;
+                slabMat.Emission = bounceCol;
+                slabMat.EmissionEnergyMultiplier = energy;
+            }
         }
 
         private Vector3 ResolveUpSunLocalXZ(Basis bRot)
@@ -373,6 +424,7 @@ namespace Zombera.GodotSpike
         private void ClearCutawayLighting()
         {
             if (_roofShadowProxy != null) _roofShadowProxy.Visible = false;
+            SetCutawayFloorBounceEmission(false);
             HideSalesFloorTiledOverlays();
             HideWalkwaySlabs();
             for (var i = 0; i < _indoorLights.Length; i++)

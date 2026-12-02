@@ -54,15 +54,17 @@ namespace Zombera.GodotSpike
             new(4.8f, 11.2f)
         };
 
-        // 10 staggered alternating-lane wave pockets spanning the FULL 72 m true boulevard centerline (-18..+54 m)
-        // evenly across BOTH travel lanes (across=-4.8..+4.8 m) so upper-avenue zombies below the yellow van never knot (08 #14).
+        // 12 staggered alternating-lane wave pockets spanning the full 79 m boulevard (-17..+61.5 m):
+        // foreground/midground balance both lanes, while upper pockets (>+16 m, beside the yellow van)
+        // shift +3.6 m right (+1.6..+5.6 m) into the open right lane to dissolve the upper curb knot (08 #14).
         private static readonly Vector2[] AvenueHordePockets =
         {
-            new(-16.5f, -3.6f), new(-10.5f,  3.6f),
-            new( -3.5f, -4.4f), new(  3.5f,  4.0f),
-            new( 11.5f, -4.2f), new( 16.5f,  4.4f),
-            new( 24.5f, -4.0f), new( 30.5f,  4.6f),
-            new( 39.5f, -3.4f), new( 49.0f,  3.8f)
+            new(-17.0f, -3.2f), new(-11.0f,  3.8f),
+            new( -4.0f, -4.0f), new(  2.5f,  4.2f),
+            new(  9.5f, -3.6f), new( 15.0f,  4.6f),
+            new( 21.5f,  1.6f), new( 27.5f,  5.4f),
+            new( 34.5f,  2.2f), new( 42.5f,  5.6f),
+            new( 51.5f,  2.8f), new( 61.5f,  5.2f)
         };
 
         // Compact non-piercing poses (no wide forward/lateral arm reach) preferred when any neighbor is close.
@@ -170,8 +172,8 @@ namespace Zombera.GodotSpike
                 {
                     var pocket = AvenueHordePockets[k % AvenueHordePockets.Length];
                     var r = MathF.Sqrt(0.22f + u1 * 0.78f);
-                    var along = pocket.X * shrink + MathF.Cos(ang) * (r * 6.2f * shrink + drift);
-                    var across = pocket.Y * shrink + MathF.Sin(ang) * (r * 4.4f * shrink + drift * 0.4f);
+                    var along = pocket.X * shrink + MathF.Cos(ang) * (r * 6.8f * shrink + drift);
+                    var across = pocket.Y * shrink + MathF.Sin(ang) * (r * 4.0f * shrink + drift * 0.4f);
                     wx = focusX + alongX * along + acrossX * across;
                     wz = focusZ + alongZ * along + acrossZ * across;
                 }
@@ -199,17 +201,28 @@ namespace Zombera.GodotSpike
             yaw = (k % 4 == 0) ? (u4 * MathF.Tau) : (inward + scatter);
         }
 
+        // Bijective per-8-block ID mapping so even k (Male) and odd k (Female) each cycle through ALL 4 Tier-0
+        // outfits & hair colors (id & 3 == 0..3) and top-6 closest combat-camera spawns never repeat (05 #10).
+        public static int ComputeShowcaseExtraZombieId(int k)
+        {
+            var block = k >> 3;
+            var pair = (k >> 1) & 3;
+            var odd = k & 1;
+            return 10000 + (block << 3) + (odd << 2) + (((pair ^ (block & 1)) + block + odd * 2) & 3);
+        }
+
         public static void ComputeShowcaseExtraSlot(
             int k, int total, float focusX, float focusZ, float timeSec,
             List<WorldSimBuildingMeta> nearbyBuildings, out int id, out float wx, out float wz, out float yaw, out float speed)
         {
-            id = 10000 + k;
+            var posSeed = 10000 + k;
+            id = ComputeShowcaseExtraZombieId(k);
             ComputeOrganicHordeSlot(k, Math.Max(1, total), focusX, focusZ, timeSec, nearbyBuildings, out wx, out wz, out _);
             var ex = wx - focusX; var ez = wz - focusZ;
             if (ex * ex + ez * ez < 6.4f * 6.4f)
             {
-                var ang = (ex * ex + ez * ez > 1e-3f) ? MathF.Atan2(ez, ex) : Hash01(id) * MathF.PI * 2f;
-                var r = 6.7f + Hash01(id + 37) * 2.4f;
+                var ang = (ex * ex + ez * ez > 1e-3f) ? MathF.Atan2(ez, ex) : Hash01(posSeed) * MathF.PI * 2f;
+                var r = 6.7f + Hash01(posSeed + 37) * 2.4f;
                 wx = focusX + MathF.Cos(ang) * r; wz = focusZ + MathF.Sin(ang) * r;
             }
             yaw = MathF.Atan2(focusX - wx, focusZ - wz) + (Hash01(id * 29 + 17) - 0.5f) * 0.92f;
@@ -282,18 +295,41 @@ namespace Zombera.GodotSpike
             return moved;
         }
 
-        private static void ResolveBoulevardAlongAxis(GodotWalkableSurfaceSampler surface, float focusX, float focusZ, out float alongX, out float alongZ)
+        private void ResolveBoulevardAlongAxis(GodotWalkableSurfaceSampler surface, float focusX, float focusZ, out float alongX, out float alongZ)
         {
-            // True boulevard axis from nearest straight curb-parked vehicle (ignoring ~25 deg angled delivery vans), oriented upstreet.
-            alongX = 0.10f; alongZ = 0.995f;
+            if (TryResolveBoulevardFromBuildings(focusX, focusZ, out alongX, out alongZ)) return;
+            alongX = -0.04f; alongZ = 0.999f;
             if (surface == null || !surface.TryFindNearestParkedVehicle(focusX, focusZ, 34f, preferVan: false, out var car)) return;
             var len = MathF.Sqrt(car.FwdX * car.FwdX + car.FwdZ * car.FwdZ);
             if (len < 1e-4f) return;
             var fx = car.FwdX / len; var fz = car.FwdZ / len;
-            var align = fx * 0.10f + fz * 0.995f;
-            if (MathF.Abs(align) < 0.95f) return;
-            var sign = align >= 0f ? 1f : -1f;
+            var sign = fz >= 0f ? 1f : -1f;
+            if (fz * sign < 0.88f) return;
             alongX = fx * sign; alongZ = fz * sign;
+        }
+
+        private bool TryResolveBoulevardFromBuildings(float focusX, float focusZ, out float alongX, out float alongZ)
+        {
+            alongX = 0f; alongZ = 1f;
+            if (_nearbyBuildings.Count == 0) return false;
+            float sx = 0f, sz = 0f;
+            var votes = 0;
+            for (var i = 0; i < _nearbyBuildings.Count; i++)
+            {
+                var b = _nearbyBuildings[i];
+                var dx = b.X - focusX; var dz = b.Z - focusZ;
+                if (dx * dx + dz * dz > 55f * 55f) continue;
+                var c = MathF.Cos(b.YawRad); var s = MathF.Sin(b.YawRad);
+                var useZ = MathF.Abs(c) >= MathF.Abs(s);
+                var ax = useZ ? s : c; var az = useZ ? c : -s;
+                if (az < 0f) { ax = -ax; az = -az; }
+                if (az < 0.85f) continue;
+                sx += ax; sz += az; votes++;
+            }
+            var sumLen = MathF.Sqrt(sx * sx + sz * sz);
+            if (votes < 3 || sumLen <= 0.5f) return false;
+            alongX = sx / sumLen; alongZ = sz / sumLen;
+            return true;
         }
 
         private void PrepareSeparatedHordeSlots(
@@ -315,16 +351,16 @@ namespace Zombera.GodotSpike
                 _hordeX[k] = wx; _hordeZ[k] = wz; _hordeYaw[k] = yaw;
             }
 
-            // 8 zero-GC pairwise relaxation passes with distance-aware upper-avenue separation boost (1.85..2.05 m for
-            // along > +10 m below the yellow van; 1.44..1.58 m near/mid) interleaved with vehicle/building clearance (08 #14).
+            // 8 zero-GC pairwise relaxation passes with far-zone (along > +14 m) separation boost 2.15 -> 1.95 m
+            // (+ 1.92 m final pass; near/mid 1.58 -> 1.42 m) interleaved with vehicle/building clearance (08 #14).
             ReadOnlySpan<float> nearSeps = stackalloc float[] { 1.58f, 1.54f, 1.52f, 1.50f, 1.48f, 1.46f, 1.44f, 1.42f };
-            ReadOnlySpan<float> upperSeps = stackalloc float[] { 2.05f, 2.02f, 1.98f, 1.95f, 1.92f, 1.90f, 1.88f, 1.85f };
+            ReadOnlySpan<float> upperSeps = stackalloc float[] { 2.15f, 2.12f, 2.08f, 2.05f, 2.02f, 2.00f, 1.98f, 1.95f };
             for (var pass = 0; pass < nearSeps.Length; pass++)
             {
                 RelaxPairwiseZombieSeparation(count, focusX, focusZ, alongX, alongZ, nearSeps[pass], upperSeps[pass]);
                 EnforceHordeObstacles(count, surface);
             }
-            RelaxPairwiseZombieSeparation(count, focusX, focusZ, alongX, alongZ, 1.38f, 1.82f);
+            RelaxPairwiseZombieSeparation(count, focusX, focusZ, alongX, alongZ, 1.38f, 1.92f);
             EnforceHordeObstacles(count, surface);
 
             var fgCount = 0;
@@ -333,7 +369,7 @@ namespace Zombera.GodotSpike
                 var wx = _hordeX[k]; var wz = _hordeZ[k];
                 var along = (wx - focusX) * alongX + (wz - focusZ) * alongZ;
                 var preferred = PickVariantIndex(20000 + k, wx, wz);
-                var compactOnly = HasCloseNeighbor(k, count, along > 10f ? 2.10f : 1.85f);
+                var compactOnly = HasCloseNeighbor(k, count, along > 14f ? 2.25f : 1.85f);
                 var variant = PickHordeCrowdVariant(preferred, wx, wz, fgCount, compactOnly);
                 _hordeVar[k] = variant;
                 if (fgCount < MaxForegroundTracked) { _fgPos[fgCount] = new Vector2(wx, wz); _fgVar[fgCount] = variant; fgCount++; }
@@ -347,14 +383,14 @@ namespace Zombera.GodotSpike
             for (var i = 0; i < count; i++)
             {
                 var xi = _hordeX[i]; var zi = _hordeZ[i];
-                var upperI = ((xi - focusX) * alongX + (zi - focusZ) * alongZ) > 10f;
+                var upperI = ((xi - focusX) * alongX + (zi - focusZ) * alongZ) > 14f;
                 for (var j = i + 1; j < count; j++)
                 {
                     var dx = xi - _hordeX[j];
                     if (MathF.Abs(dx) >= maxSep) continue;
                     var dz = zi - _hordeZ[j];
                     if (MathF.Abs(dz) >= maxSep) continue;
-                    var minSep = (upperI || ((_hordeX[j] - focusX) * alongX + (_hordeZ[j] - focusZ) * alongZ) > 10f) ? upperSep : nearSep;
+                    var minSep = (upperI || ((_hordeX[j] - focusX) * alongX + (_hordeZ[j] - focusZ) * alongZ) > 14f) ? upperSep : nearSep;
                     var dSq = dx * dx + dz * dz;
                     if (dSq >= minSep * minSep) continue;
 
