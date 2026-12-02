@@ -386,6 +386,8 @@ function Get-GodotAutonomyGuardsReport([string]$ScriptsDir, [object]$FastLoop) {
         vfxClusterMatchedBimodalGuard = ($qaTuneTxt -match 'ClusterPercentile') -and ($qaTuneTxt -match '15\.5') -and ($qaTuneTxt -match 'vfxClusterMatchedPatched') -and ($invScriptTxt -match 'vfx_cluster_matched_bimodal_guard')
         # Guard #45 + EXP-071: GodotKitLibrary Exterior .res Binary Mesh Disk Cache (105 GLBs / 64.5 MB) + BuildWorld sub-phase profiler
         kitMeshResDiskCacheGuard = ($roadCacheTxt -match 'WarmKitExteriorDiskCache') -and ($roadCacheTxt -match 'SaveKitExteriorDiskCache') -and ($roadCacheTxt -match 'kit-mesh-res') -and ($roadCacheTxt -match 'GodotKitLibrary\.cs') -and ($roadCacheTxt -match 'BUILD_WORLD_PROFILE') -and ($invScriptTxt -match 'kit_mesh_res_disk_cache_guard')
+        # Guard #46 + EXP-072: RoadMeshCache geometry-only SHA256 fingerprint (immune to non-road ZomberaSceneBuilder.cs edits -> saves ~12s/round)
+        roadCacheGeomFingerprintGuard = ($roadCacheTxt -match 'ComputeRoadGeomOnlyFingerprint') -and ($roadCacheTxt -match 'ZRD1-GEOM-v3') -and ($roadCacheTxt -match 'RoadHairpinFilletPass\*\.cs') -and ($roadCacheTxt -match 'GodotWorldSceneData\.cs') -and ($roadCacheTxt -match 'RoadMeshStreamBuilder\*\.cs') -and ($roadCacheTxt -match 'roadGeomFingerprintPatched') -and ($invScriptTxt -match 'road_cache_geom_fingerprint_guard')
     }
     return [pscustomobject]@{ LaneADispatchGuard = $laneADispatchGuard; AutonomyGuards = $autonomyGuards }
 }

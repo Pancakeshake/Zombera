@@ -300,8 +300,12 @@ if ((Test-Path -LiteralPath $qaTuneInv -PathType Leaf) -and (Test-Path -LiteralP
         $kmOk = ($rcT -match 'WarmKitExteriorDiskCache') -and ($rcT -match 'SaveKitExteriorDiskCache') -and ($rcT -match 'kit-mesh-res') -and ($rcT -match 'GodotKitLibrary\.cs') -and ($rcT -match 'ResourceLoader\.Load<ArrayMesh>') -and ($rcT -match 'ResourceSaver\.Save')
         if (-not $kmOk) { [void]$failures.Add('[KIT_MESH_RES_CACHE] Missing EXP-071 GodotKitLibrary exterior .res binary disk cache in Ensure-Gate3RoadCache.ps1') }
         [void]$checks.Add([ordered]@{ name = 'kit_mesh_res_disk_cache_guard'; ok = $kmOk; present = $true })
+        $rgOk = ($rcT -match 'ComputeRoadGeomOnlyFingerprint') -and ($rcT -match 'ZRD1-GEOM-v3') -and ($rcT -match 'RoadHairpinFilletPass\*\.cs') -and ($rcT -match 'GodotWorldSceneData\.cs') -and ($rcT -match 'RoadMeshStreamBuilder\*\.cs') -and ($rcT -match 'roadGeomFingerprintPatched')
+        if (-not $rgOk) { [void]$failures.Add('[ROAD_CACHE_GEOM_FINGERPRINT] Missing EXP-072 geometry-only road cache SHA256 fingerprint in Ensure-Gate3RoadCache.ps1') }
+        [void]$checks.Add([ordered]@{ name = 'road_cache_geom_fingerprint_guard'; ok = $rgOk; present = $true })
     } else {
         [void]$checks.Add([ordered]@{ name = 'kit_mesh_res_disk_cache_guard'; ok = $true; present = $false; note = 'Ensure-Gate3RoadCache.ps1 not on this branch' })
+        [void]$checks.Add([ordered]@{ name = 'road_cache_geom_fingerprint_guard'; ok = $true; present = $false; note = 'Ensure-Gate3RoadCache.ps1 not on this branch' })
     }
 } else {
     [void]$checks.Add([ordered]@{ name = 'per_shot_stream_telemetry'; ok = $true; present = $false; note = 'Lane D critic scripts not on this branch' })
@@ -317,6 +321,7 @@ if ((Test-Path -LiteralPath $qaTuneInv -PathType Leaf) -and (Test-Path -LiteralP
     [void]$checks.Add([ordered]@{ name = 'stream_critic_tail_opt_guard'; ok = $true; present = $false; note = 'Lane D critic scripts not on this branch' })
     [void]$checks.Add([ordered]@{ name = 'vfx_cluster_matched_bimodal_guard'; ok = $true; present = $false; note = 'Lane D critic scripts not on this branch' })
     [void]$checks.Add([ordered]@{ name = 'kit_mesh_res_disk_cache_guard'; ok = $true; present = $false; note = 'Lane D critic scripts not on this branch' })
+    [void]$checks.Add([ordered]@{ name = 'road_cache_geom_fingerprint_guard'; ok = $true; present = $false; note = 'Lane D critic scripts not on this branch' })
 }
 
 # 3d. Guard #43: BuildingKitAssigner.cs zkit1 cache injection line headroom (<=455L unpatched, <=500L patched)

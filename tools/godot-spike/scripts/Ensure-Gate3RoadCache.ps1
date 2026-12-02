@@ -16,6 +16,7 @@ $ErrorActionPreference = 'Stop'
 $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
 $changed = New-Object System.Collections.ArrayList
 $kitMeshCachePatched = $false
+$roadGeomFingerprintPatched = $false
 
 $rel = 'tools/godot-spike/scripts/ZomberaSceneBuilder.cs'
 $full = Join-Path $WorktreeDir ($rel -replace '/', '\')
@@ -28,7 +29,7 @@ if (Test-Path -LiteralPath $full) {
         $hitBlock = @'
             var node = new MeshInstance3D { Name = "ZomberaRoads", CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
             var rdCacheDir = GodotRoadMeshDiskCache.ResolveCacheDirectory();
-            var rdFp = GodotRoadMeshDiskCache.ComputeFingerprint(scene, focus, radius, out var rdFpSum);
+            var rdFp = ComputeRoadGeomOnlyFingerprint(scene, focus, radius, out var rdFpSum);
             Vector3[] verts; Vector3[] norms; Color[] cols; int tris; int juncs;
             if (GodotRoadMeshDiskCache.TryLoad(rdCacheDir, rdFp, out var rdHit, out var rdHitMs))
             {
@@ -53,6 +54,8 @@ if (Test-Path -LiteralPath $full) {
             var arrays = new Godot.Collections.Array();
 '@.Replace("`r`n", "`n").TrimEnd("`n")
         $norm = $norm.Replace($binAnchor, $hitBlock).Replace($oldNodeBlock, $newNodeBlock).Replace($oldDecls, $newDecls).Replace($arrAnchor, $saveClose)
+    } elseif ($norm -notmatch 'ComputeRoadGeomOnlyFingerprint') {
+        $norm = $norm.Replace('GodotRoadMeshDiskCache.ComputeFingerprint(scene, focus, radius, out var rdFpSum)', 'ComputeRoadGeomOnlyFingerprint(scene, focus, radius, out var rdFpSum)')
     }
 
     # EXP-071: Pre-warm & atomically cache GodotKitLibrary Exterior ArrayMeshes (105 GLBs / 64.5 MB -> binary .res)
@@ -196,6 +199,51 @@ if (Test-Path -LiteralPath $full) {
             return saved;
         }
 
+        private const string RoadMeshFormatVersion = "ZRD1-GEOM-v3";
+
+        // EXP-072: Geometry-only SHA256 road cache fingerprint hashing ONLY RoadHairpinFilletPass*.cs,
+        // GodotWorldSceneData.cs, RoadMeshStreamBuilder*.cs, WorldSim counts & RoadMeshFormatVersion
+        // (NEVER hashes ZomberaSceneBuilder.cs, eliminating false 12.2s misses from non-road edits!).
+        public static string ComputeRoadGeomOnlyFingerprint(LoadedWorldSimScene scene, Vector2 focus, float radius, out string fpSummary)
+        {
+            var scriptsDir = Godot.ProjectSettings.GlobalizePath("res://scripts");
+            var worldDir = string.IsNullOrEmpty(scriptsDir) ? "" : Path.Combine(scriptsDir, "World");
+            var spikeDir = string.IsNullOrEmpty(scriptsDir) ? null : Path.GetDirectoryName(scriptsDir);
+            var toolsDir = string.IsNullOrEmpty(spikeDir) ? null : Path.GetDirectoryName(spikeDir);
+            var wsDir = string.IsNullOrEmpty(toolsDir) ? "" : Path.Combine(toolsDir, "orch-hub", "src", "ZomberaOrchHub.WorldSim");
+            return ComputeRoadGeomOnlyFingerprintFromDirs(scene, focus, radius, worldDir, wsDir, out fpSummary);
+        }
+
+        public static string ComputeRoadGeomOnlyFingerprintFromDirs(LoadedWorldSimScene scene, Vector2 focus, float radius, string worldDir, string wsDir, out string fpSummary)
+        {
+            int fxB = (int)MathF.Round(focus.X / 100f), fzB = (int)MathF.Round(focus.Y / 100f), radI = (int)MathF.Round(radius);
+            using var sha = System.Security.Cryptography.IncrementalHash.CreateHash(System.Security.Cryptography.HashAlgorithmName.SHA256);
+            sha.AppendData(System.Text.Encoding.UTF8.GetBytes($"{RoadMeshFormatVersion}|seed={scene?.Seed ?? 0}|r={scene?.Polylines?.Count ?? 0}|b={scene?.Buildings?.Count ?? 0}|c={scene?.Cities?.Count ?? 0}|fx={fxB}|fz={fzB}|rad={radI}\n"));
+            var srcCount = 0;
+            if (!string.IsNullOrEmpty(worldDir) && Directory.Exists(worldDir))
+            {
+                var hp = Directory.GetFiles(worldDir, "RoadHairpinFilletPass*.cs", SearchOption.TopDirectoryOnly);
+                Array.Sort(hp, StringComparer.OrdinalIgnoreCase);
+                foreach (var f in hp) { AppendRoadGeomFileHash(sha, "World/" + Path.GetFileName(f), f); srcCount++; }
+                var sd = Path.Combine(worldDir, "GodotWorldSceneData.cs");
+                if (File.Exists(sd)) { AppendRoadGeomFileHash(sha, "World/GodotWorldSceneData.cs", sd); srcCount++; }
+            }
+            if (!string.IsNullOrEmpty(wsDir) && Directory.Exists(wsDir))
+            {
+                var rms = Directory.GetFiles(wsDir, "RoadMeshStreamBuilder*.cs", SearchOption.TopDirectoryOnly);
+                Array.Sort(rms, StringComparer.OrdinalIgnoreCase);
+                foreach (var f in rms) { AppendRoadGeomFileHash(sha, "WorldSim/" + Path.GetFileName(f), f); srcCount++; }
+            }
+            fpSummary = $"geom3 fx={fxB} fz={fzB} rad={radI} src={srcCount}";
+            return Convert.ToHexString(sha.GetHashAndReset()).ToLowerInvariant();
+        }
+
+        private static void AppendRoadGeomFileHash(System.Security.Cryptography.IncrementalHash sha, string label, string path)
+        {
+            var txt = File.ReadAllText(path).Replace("\r\n", "\n");
+            sha.AppendData(System.Text.Encoding.UTF8.GetBytes($"road-geom:{label}:{txt.Length}\n{txt}\n"));
+        }
+
         private void BuildKitBuildings(
 '@.Replace("`r`n", "`n").TrimEnd("`n")
     if ($norm -notmatch 'WarmKitExteriorDiskCache' -and $norm.Contains($buildKitsOld) -and $norm.Contains('        private void BuildKitBuildings(')) {
@@ -206,6 +254,7 @@ if (Test-Path -LiteralPath $full) {
         if ($norm.Contains($updOld)) { $norm = $norm.Replace($updOld, $updNew) }
     }
     $kitMeshCachePatched = ($norm -match 'WarmKitExteriorDiskCache') -and ($norm -match 'SaveKitExteriorDiskCache') -and ($norm -match 'kit-mesh-res')
+    $roadGeomFingerprintPatched = ($norm -match 'ComputeRoadGeomOnlyFingerprint') -and ($norm -match 'ZRD1-GEOM-v3') -and ($norm -notmatch 'GodotRoadMeshDiskCache\.ComputeFingerprint')
 
     if ($norm -ne $orig) {
         [System.IO.File]::WriteAllText($full, $norm.Replace("`n", "`r`n"), $utf8NoBom)
@@ -217,11 +266,11 @@ if ($changed.Count -gt 0 -and -not $NoCommit) {
     $prevEap = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
     try {
         foreach ($r in $changed) { $null = & git -C $WorktreeDir add -- $r 2>&1 }
-        $null = & git -C $WorktreeDir commit -m 'chore(godot-qa): EXP-040/071 ZRD1 road cache + KitMesh .res disk cache + BuildWorld profiler' 2>&1
+        $null = & git -C $WorktreeDir commit -m 'chore(godot-qa): EXP-040/071/072 ZRD1 geom-only road cache + KitMesh .res cache + BuildWorld profiler' 2>&1
     } finally { $ErrorActionPreference = $prevEap }
 }
 
 [ordered]@{
     ok = $true; worktree = $WorktreeDir; patchedCount = $changed.Count; patchedFiles = @($changed.ToArray())
-    kitMeshCachePatched = $kitMeshCachePatched
+    kitMeshCachePatched = $kitMeshCachePatched; roadGeomFingerprintPatched = $roadGeomFingerprintPatched
 } | ConvertTo-Json -Compress
