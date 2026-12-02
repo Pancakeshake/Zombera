@@ -260,11 +260,11 @@ namespace Zombera.GodotSpike
                 {
                     var mp4Path = Path.Combine(outDir, "clip.mp4");
                     var sheetPath = Path.Combine(outDir, "contact_sheet.png");
-                    videoOk = RunFfmpeg(ffmpeg, tempDir,
-                        $"-y -framerate 10 -i frame_%04d.png -vf \"scale=1280:-2\" -c:v libx264 -pix_fmt yuv420p -preset ultrafast -crf 24 -an \"{mp4Path}\"");
+                    videoOk = EncodeClipWithFallback(ffmpeg, tempDir, mp4Path);
                     StageEvenlySpacedKeyframes(tempDir, tempDir, writtenFrames, "sheet_{0:D2}.png", null);
                     sheetOk = RunFfmpeg(ffmpeg, tempDir,
-                        $"-y -i sheet_%02d.png -vf \"scale=640:-2,tile=3x3\" -frames:v 1 \"{sheetPath}\"");
+                        $"-y -i sheet_%02d.png -vf \"scale=640:-2,tile=3x3\" -frames:v 1 \"{sheetPath}\"")
+                        && File.Exists(sheetPath) && new FileInfo(sheetPath).Length > 0;
                 }
                 if ((!videoOk || !sheetOk) && writtenFrames > 0)
                     StageEvenlySpacedKeyframes(tempDir, outDir, writtenFrames, "key_{0:D2}.png", fallbackKeys);
@@ -338,6 +338,22 @@ namespace Zombera.GodotSpike
             _recLabel.Text = saving ? "● SAVING CLIP TO INBOX..." : $"● REC {elapsed:F1} / {target:F1}s  [F8 STOP]";
             if (_recDot != null && GodotObject.IsInstanceValid(_recDot))
                 _recDot.Color = saving ? CT.AmberWarn : (((int)(elapsed * 4f) & 1) == 0 ? CT.CrimsonBright : CT.Crimson);
+        }
+
+        private static bool EncodeClipWithFallback(string ffmpeg, string tempDir, string mp4Path)
+        {
+            string[] codecArgs =
+            {
+                "-c:v libx264 -pix_fmt yuv420p -preset ultrafast -crf 24 -movflags +faststart",
+                "-c:v h264_mf -pix_fmt yuv420p -b:v 2200k -movflags +faststart",
+                "-c:v mpeg4 -pix_fmt yuv420p -q:v 4 -movflags +faststart"
+            };
+            for (var i = 0; i < codecArgs.Length; i++)
+            {
+                var args = $"-y -framerate 10 -i frame_%04d.png -vf \"scale=1280:-2\" {codecArgs[i]} -an \"{mp4Path}\"";
+                if (RunFfmpeg(ffmpeg, tempDir, args) && File.Exists(mp4Path) && new FileInfo(mp4Path).Length > 0) return true;
+            }
+            return false;
         }
 
         private static void StageEvenlySpacedKeyframes(string srcDir, string dstDir, int totalFrames, string nameFmt, List<string> recordNames)
