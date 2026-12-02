@@ -1,5 +1,6 @@
-// GodotMedicalNeedsModels.cs — G44 data models for 6-zone body medical, survival needs,
-// campfire cooking, water purification, and power-linked food spoilage. Pure C# + Tier-1 bridges.
+// GodotMedicalNeedsModels.cs — G44 / L17 data models for 6-zone body medical, survival needs,
+// stamina & recovery feedback cues, campfire cooking, water purification, and power-linked spoilage.
+// Pure C# + Tier-1 bridges, zero per-frame allocations.
 using System;
 using Zombera.Health;
 using Zombera.Needs;
@@ -48,6 +49,38 @@ namespace Zombera.GodotSpike
         FreshProduce = 5
     }
 
+    public enum MedicalAlertKind : byte
+    {
+        None = 0,
+        Bleeding = 1,
+        Infected = 2,
+        Fracture = 3,
+        Hypothermic = 4,
+        Dehydrated = 5,
+        Hungry = 6,
+        StaminaLow = 7,
+        Bandaging = 8
+    }
+
+    public struct MedicalFeedbackCue
+    {
+        public float BleedingIntensity01;
+        public float BandagingPulse01;
+        public float StaminaLow01;
+        public float HungerWarn01;
+        public float ThirstWarn01;
+        public float Hypothermia01;
+        public float EffectiveStaminaCap;
+        public float StaminaRegenPerSec;
+        public MedicalAlertKind ActiveAlert;
+        public float VignetteAlpha;
+
+        public readonly bool IsCritical =>
+            ActiveAlert == MedicalAlertKind.Bleeding ||
+            ActiveAlert == MedicalAlertKind.Infected ||
+            ActiveAlert == MedicalAlertKind.Hypothermic;
+    }
+
     public sealed class BodyZoneState
     {
         public MedicalZone Zone;
@@ -73,12 +106,15 @@ namespace Zombera.GodotSpike
     {
         public float Hunger = 85f;          // 0..100 (100 = well fed)
         public float Thirst = 90f;          // 0..100 (100 = hydrated)
+        public float Stamina = 100f;        // 0..100 (100 = full energy)
         public float Fatigue = 10f;         // 0..100 (0 = rested, 100 = exhausted)
         public float BodyTempC = 37.0f;     // nominal 37.0 C; < 35.0 C = hypothermic
         public float Morale = 80f;          // 0..100
         public float WetnessChill;          // 0..1 rain/winter exposure chill
         public float PainSuppressionSec;    // active painkiller duration
         public float FoodPoisoningSec;      // active food/dirty-water sickness
+        public float StaminaRegenDelaySec;  // brief post-exertion regen delay
+        public float BandageFeedbackSec;    // crisp treatment confirmation shimmer timer
     }
 
     public sealed class FoodWaterItem
@@ -153,9 +189,11 @@ namespace Zombera.GodotSpike
         public bool NeedsSleepOk;
         public bool CookBoilOk;
         public bool FridgePowerSpoilOk;
+        public bool MedicalFeedbackOk;
 
         public string FormatSmokeLine() =>
             $"[MedicalNeeds] SelfTest={(Ok ? "PASS" : "FAIL")} Zones={Zones} TreatmentsOk={TreatmentsOk} " +
-            $"NeedsSleepOk={NeedsSleepOk} CookBoilOk={CookBoilOk} FridgePowerSpoilOk={FridgePowerSpoilOk}";
+            $"NeedsSleepOk={NeedsSleepOk} CookBoilOk={CookBoilOk} FridgePowerSpoilOk={FridgePowerSpoilOk} " +
+            $"MedicalFeedbackOk={MedicalFeedbackOk}";
     }
 }

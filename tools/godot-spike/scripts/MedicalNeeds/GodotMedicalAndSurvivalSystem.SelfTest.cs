@@ -1,6 +1,7 @@
-// GodotMedicalAndSurvivalSystem.SelfTest.cs — Isolated zero-GPU headless self-tests for G44
-// covering 6-zone treatments, storm/winter thermal & sleep recovery, cooking/boiling, and
-// G38 power-linked fridge spoilage ratios.
+// GodotMedicalAndSurvivalSystem.SelfTest.cs — Isolated zero-GPU headless self-tests for G44 / L17
+// covering 6-zone treatments, storm/winter thermal & sleep recovery, cooking/boiling,
+// G38 power-linked fridge spoilage ratios, zero-alloc bleeding/bandaging/stamina/needs feedback cues.
+using System;
 using Godot;
 using Zombera.GodotSpike.WeatherWater;
 
@@ -16,8 +17,10 @@ namespace Zombera.GodotSpike
             bool needsSleepOk = VerifyNeedsThermalAndSleep();
             bool cookBoilOk = VerifyCookingAndBoiling();
             bool fridgeSpoilOk = VerifyPowerLinkedFridgeSpoilage();
+            bool medicalFeedbackOk = VerifyMedicalFeedbackAndRecoveryPacing(overlay);
             bool uiVfxOk = VerifyMedicalHudAndCookingVfx(overlay, cookingVfx);
-            bool ok = ZoneCount == 6 && treatmentsOk && needsSleepOk && cookBoilOk && fridgeSpoilOk && uiVfxOk;
+            bool ok = ZoneCount == 6 && treatmentsOk && needsSleepOk && cookBoilOk
+                && fridgeSpoilOk && medicalFeedbackOk && uiVfxOk;
 
             return new MedicalNeedsSelfTestResult
             {
@@ -26,8 +29,61 @@ namespace Zombera.GodotSpike
                 TreatmentsOk = treatmentsOk,
                 NeedsSleepOk = needsSleepOk,
                 CookBoilOk = cookBoilOk,
-                FridgePowerSpoilOk = fridgeSpoilOk
+                FridgePowerSpoilOk = fridgeSpoilOk,
+                MedicalFeedbackOk = medicalFeedbackOk
             };
+        }
+
+        private static bool VerifyMedicalFeedbackAndRecoveryPacing(GodotMedicalNeedsOverlay overlay)
+        {
+            var sim = new GodotMedicalAndSurvivalSystem();
+
+            // 1. Bleeding triggers crisp crimson feedback cue -> Bandage clears bleed, triggers bandaging pulse & heals bandaged zone
+            sim.ApplyZoneInjury(MedicalZone.Torso, MedicalCondition.Bleeding, 22f);
+            sim.Tick(0.05f, 0f, WeatherPreset.Clear, gridPowerOn: true, Season.Spring);
+            var bleedCue = sim.FeedbackCue;
+            bool bleedCueOk = bleedCue.ActiveAlert == MedicalAlertKind.Bleeding
+                && bleedCue.BleedingIntensity01 > 0.25f && bleedCue.VignetteAlpha > 0.05f;
+
+            float hpBeforeRecovery = sim.GetZone(MedicalZone.Torso).Hp;
+            bool bandaged = sim.ApplyTreatment(MedicalZone.Torso, MedicalItemKind.Bandage);
+            var bandageCue = sim.FeedbackCue;
+            bool bandagePulseOk = bandaged && bandageCue.BandagingPulse01 > 0.9f
+                && bandageCue.ActiveAlert == MedicalAlertKind.Bandaging && bandageCue.BleedingIntensity01 == 0f;
+
+            sim.Tick(0.5f, 2.0f, WeatherPreset.Clear, gridPowerOn: true, Season.Spring);
+            bool bandagedHealedOk = sim.GetZone(MedicalZone.Torso).Hp > hpBeforeRecovery + 3.0f
+                && sim.FeedbackCue.BandagingPulse01 < bandageCue.BandagingPulse01;
+
+            // 2. Stamina exertion drain, low-stamina warning, and well-fed vs dehydrated recovery pacing
+            sim.DrainStamina(82f, regenDelaySec: 0.25f);
+            bool staminaLowCueOk = sim.Needs.Stamina < 20f && sim.FeedbackCue.StaminaLow01 > 0.35f;
+            float wellFedRegen = sim.FeedbackCue.StaminaRegenPerSec;
+            for (var i = 0; i < 40; i++)
+                sim.Tick(0.10f, 0f, WeatherPreset.Clear, gridPowerOn: true, Season.Spring);
+            bool staminaRecoveredOk = sim.Needs.Stamina > 65f;
+
+            // 3. Low hunger & thirst trigger crisp needs warnings and throttle stamina regen/cap
+            sim._body.FedKcal = sim._bodyTuning.FedCapKcal * 0.18f;
+            sim._body.Hydration = 15f;
+            sim.Tick(0.10f, 0f, WeatherPreset.Clear, gridPowerOn: true, Season.Spring);
+            var lowNeedsCue = sim.FeedbackCue;
+            bool needsWarnOk = lowNeedsCue.HungerWarn01 > 0.35f && lowNeedsCue.ThirstWarn01 > 0.45f
+                && lowNeedsCue.StaminaRegenPerSec < wellFedRegen * 0.45f
+                && lowNeedsCue.EffectiveStaminaCap < 85f;
+
+            // 4. Zero heap allocations per frame on steady Tick loop
+            sim.ResetState();
+            sim.Tick(0.016f, 0.0001f, WeatherPreset.Clear, gridPowerOn: true, Season.Spring);
+            var allocBefore = GC.GetAllocatedBytesForCurrentThread();
+            for (var i = 0; i < 60; i++)
+                sim.Tick(0.016f, 0.0001f, WeatherPreset.Clear, gridPowerOn: true, Season.Spring);
+            var allocDelta = GC.GetAllocatedBytesForCurrentThread() - allocBefore;
+            bool zeroAllocOk = allocDelta == 0;
+
+            bool pillClearOk = overlay == null || overlay.IsAlertPillClearOfHudDecks;
+            return bleedCueOk && bandagePulseOk && bandagedHealedOk
+                && staminaLowCueOk && staminaRecoveredOk && needsWarnOk && zeroAllocOk && pillClearOk;
         }
 
         private bool VerifyMedicalHudAndCookingVfx(GodotMedicalNeedsOverlay overlay, GodotCampfireCookingVfx cookingVfx)

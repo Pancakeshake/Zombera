@@ -68,10 +68,12 @@ namespace Zombera.GodotSpike
         public void Tick(float dt)
         {
             var step = Math.Clamp(dt, 0f, 0.1f);
-            StepArrows(step);
-            StepExplosives(step);
-            StepBlastRings(step);
-            StepVfxParticles(step);
+            StepFeelTimers(step);
+            var simStep = step * CombatTimeScale;
+            StepArrows(simStep);
+            StepExplosives(simStep);
+            StepBlastRings(simStep);
+            StepVfxParticles(simStep);
             StepTraps(step);
             StepShield(step);
             FlushMultiMeshes();
@@ -173,6 +175,7 @@ namespace Zombera.GodotSpike
             _blasts[_blastCursor] = new BlastRingRecord { Active = true, Pos = blastPos, AgeSec = 0f, MaxRadiusM = blastRadiusM };
             _blastCursor = (_blastCursor + 1) % MaxBlastRings;
             TriggerBlastFlashAndSparks(blastPos, blastRadiusM);
+            TriggerHitStop(0.075f);
             _host?.OutbreakHeatmap?.TriggerNoiseEvent(blastPos.X, blastPos.Z, 122f, "Explosive Blast", stepImmediately: false);
             _host?.Subsystems?.WorldBuilder?.TriggerVfxEvent("explosion", blastPos, Math.Clamp(blastRadiusM / 6f, 0.8f, 2f));
             PlayCue("gunshot", blastPos);
@@ -186,6 +189,7 @@ namespace Zombera.GodotSpike
             {
                 Id = _nextTrapId++, Active = true, Armed = false, Triggered = false, Kind = kind,
                 Pos = new Vector3(pos.X, gy + 0.04f, pos.Z),
+                ArmDurationSec = 0.6f,
                 ArmTimerSec = 0.6f,
                 TriggerRadiusM = kind == DeployedTrapKind.TinCanAlarm ? 2.2f : 1.45f,
                 Damage = kind switch { DeployedTrapKind.BearTrap => 48f, DeployedTrapKind.SpikedBoard => 26f, DeployedTrapKind.TripwireMine => 145f, _ => 0f },
@@ -210,15 +214,30 @@ namespace Zombera.GodotSpike
 
                 t.Triggered = true;
                 t.ImmobilizedActorId = t.ImmobilizeSec > 0f ? actorId : -1;
+                TrapsTriggeredCount++;
+                LastTrapFeedbackSec = 0.65f;
                 var bleed = t.Kind is DeployedTrapKind.BearTrap or DeployedTrapKind.SpikedBoard;
                 var detonate = t.Kind == DeployedTrapKind.TripwireMine;
-                if (detonate) DetonateExplosive(t.Pos, 6.0f, t.Damage, actorId);
+                SpawnTrapTriggerSparks(t.Pos, t.Kind);
+
+                if (detonate)
+                {
+                    TriggerHitStop(0.060f);
+                    DetonateExplosive(t.Pos, 6.0f, t.Damage, actorId);
+                    EmitCombatCallout(t.Pos, "MINE DETONATED!");
+                }
                 else if (t.Kind == DeployedTrapKind.TinCanAlarm)
                 {
                     _host?.OutbreakHeatmap?.TriggerNoiseEvent(t.Pos.X, t.Pos.Z, 84f, "TinCan Alarm", stepImmediately: false);
                     PlayCue("wanted_alert", t.Pos);
+                    EmitCombatCallout(t.Pos, "ALARM! 45m");
                 }
-                else PlayCue("melee_hit", t.Pos);
+                else
+                {
+                    TriggerHitStop(0.045f);
+                    PlayCue("melee_hit", t.Pos);
+                    EmitCombatCallout(t.Pos, t.Kind == DeployedTrapKind.BearTrap ? "SNAP! IMMOBILIZED" : "SPIKED! BLEED");
+                }
 
                 if (t.Kind != DeployedTrapKind.SpikedBoard) t.Active = false;
                 return new TrapTriggerResult(true, t.Kind, t.Damage, t.ImmobilizeSec, bleed, t.AlertRadiusM, detonate);
@@ -228,7 +247,7 @@ namespace Zombera.GodotSpike
 
         public void BeginShieldBlock()
         {
-            if (_shield.BlockStamina < 8f) return;
+            if (_shield.GuardBroken || _shield.BlockStamina < 8f) return;
             _shield.ShieldActive = true;
             _shield.BlockElapsedSec = 0f;
             _shield.LastStaggerTriggered = false;
@@ -242,28 +261,44 @@ namespace Zombera.GodotSpike
             _shield.LastStaggerTriggered = false;
             if (!_shield.ShieldActive || rawDamage <= 0f) return MathF.Max(0f, rawDamage);
 
-            if (_shield.BlockElapsedSec <= ShieldParryState.ParryWindowSec && _shield.BlockStamina >= 6f)
+            if (_shield.BlockElapsedSec <= ShieldParryState.ParryWindowSec && _shield.BlockStamina >= ShieldParryState.ParryStaminaCost)
             {
                 parried = true;
-                _shield.BlockStamina = MathF.Max(0f, _shield.BlockStamina - 6f);
+                SpendCombatStamina(ShieldParryState.ParryStaminaCost, ShieldParryState.ParryRegenDelaySec);
                 _shield.TotalParries++;
                 _shield.LastStaggerTriggered = true;
+                _shield.CounterStaggerRemainingSec = ShieldParryState.CounterStaggerSec;
+                _shield.ParryFeedbackSec = 0.45f;
+                TriggerHitStop(0.065f);
                 var pPos = ResolvePlayerPos();
                 SpawnShieldSparks(pPos, isParry: true);
+                EmitCombatCallout(pPos, "PARRY! STAGGER");
                 PlayCue("build_place", pPos);
                 return 0f;
             }
+
+            var blockCost = Math.Clamp(ShieldParryState.BlockBaseStaminaCost + rawDamage * 0.10f, 12f, 24f);
             if (_shield.BlockStamina >= 10f)
             {
                 blocked = true;
-                _shield.BlockStamina = MathF.Max(0f, _shield.BlockStamina - 16f);
+                SpendCombatStamina(blockCost, ShieldParryState.BlockRegenDelaySec);
                 _shield.TotalBlocks++;
+                TriggerHitStop(0.028f);
+                if (_shield.BlockStamina <= 0.01f)
+                {
+                    _shield.GuardBroken = true;
+                    _shield.ShieldActive = false;
+                    _shield.StaminaRegenDelaySec = ShieldParryState.GuardBreakRegenDelaySec;
+                }
                 var pPos = ResolvePlayerPos();
                 SpawnShieldSparks(pPos, isParry: false);
                 PlayCue("melee_hit", pPos);
                 return rawDamage * (1f - ShieldParryState.BlockMitigation);
             }
+
+            _shield.GuardBroken = true;
             _shield.ShieldActive = false;
+            _shield.StaminaRegenDelaySec = ShieldParryState.GuardBreakRegenDelaySec;
             return rawDamage;
         }
 
@@ -289,7 +324,7 @@ namespace Zombera.GodotSpike
             ClearPools();
             DisposeBoughtWeapons();
             if (_root != null && GodotObject.IsInstanceValid(_root)) { _root.GetParent()?.RemoveChild(_root); _root.QueueFree(); }
-            _root = null; _arrowMm = null; _arrowStreakMm = null; _explosiveMm = null; _shockwaveMm = null;
+            _root = null; _arrowMm = null; _arrowStreakMm = null; _bowArcMm = null; _explosiveMm = null; _shockwaveMm = null;
             _fireballMm = null; _sparkMm = null; _trapMm = null; _casingMm = null; _blastLight = null;
         }
 
@@ -350,7 +385,19 @@ namespace Zombera.GodotSpike
                 ref var t = ref _traps[i];
                 if (!t.Active) continue;
                 active++;
-                if (!t.Armed) { t.ArmTimerSec -= dt; if (t.ArmTimerSec <= 0f) t.Armed = true; }
+                if (!t.Armed)
+                {
+                    t.ArmTimerSec -= dt;
+                    if (t.ArmTimerSec <= 0f)
+                    {
+                        t.ArmTimerSec = 0f;
+                        t.Armed = true;
+                        TrapsArmedCount++;
+                        LastTrapFeedbackSec = 0.45f;
+                        SpawnTrapArmSparks(t.Pos);
+                        PlayCue("ui_click", t.Pos);
+                    }
+                }
             }
             ActiveTrapCount = active;
             var zombies = _host?.LastFrame?.Zombies;
@@ -361,14 +408,32 @@ namespace Zombera.GodotSpike
 
         private void StepShield(float dt)
         {
-            if (_shield.ShieldActive) _shield.BlockElapsedSec += dt;
-            else _shield.BlockStamina = MathF.Min(ShieldParryState.MaxStamina, _shield.BlockStamina + 18f * dt);
+            if (_shield.CounterStaggerRemainingSec > 0f)
+                _shield.CounterStaggerRemainingSec = MathF.Max(0f, _shield.CounterStaggerRemainingSec - dt);
+            if (_shield.ParryFeedbackSec > 0f)
+                _shield.ParryFeedbackSec = MathF.Max(0f, _shield.ParryFeedbackSec - dt);
+            if (_shield.StaminaRegenDelaySec > 0f)
+                _shield.StaminaRegenDelaySec = MathF.Max(0f, _shield.StaminaRegenDelaySec - dt);
+
+            if (_shield.ShieldActive)
+            {
+                _shield.BlockElapsedSec += dt;
+                return;
+            }
+            if (_shield.StaminaRegenDelaySec > 0f) return;
+
+            var regenRate = _shield.CounterStaggerRemainingSec > 0f ? 28f : 20f;
+            _shield.BlockStamina = MathF.Min(ShieldParryState.MaxStamina, _shield.BlockStamina + regenRate * dt);
+            if (_shield.GuardBroken && _shield.BlockStamina >= 25f) _shield.GuardBroken = false;
         }
 
         private void ClearPools()
         {
             Array.Clear(_arrows); Array.Clear(_explosives); Array.Clear(_blasts); Array.Clear(_traps); Array.Clear(_casings); Array.Clear(_sparks);
-            ActiveCasingCount = 0; ActiveTrapCount = 0; ActiveArrowCount = 0; ActiveSparkCount = 0; _casingCursor = 0; _sparkCursor = 0; _blastFlashTimer = 0f;
+            _bowDraw.Reset();
+            ActiveCasingCount = 0; ActiveTrapCount = 0; ActiveArrowCount = 0; ActiveSparkCount = 0;
+            TrapsArmedCount = 0; TrapsTriggeredCount = 0;
+            _casingCursor = 0; _sparkCursor = 0; _blastFlashTimer = 0f; HitStopRemainingSec = 0f; LastTrapFeedbackSec = 0f;
             if (_blastLight != null) _blastLight.Visible = false;
         }
 

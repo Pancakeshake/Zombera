@@ -12,7 +12,8 @@ namespace Zombera.GodotSpike
     public sealed partial class GodotAdvancedCombatSystem
     {
         public const int MaxCombatSparks = 96;
-        private const int MaxTrapSubParts = MaxTraps * 4;
+        private const int MaxTrapSubParts = MaxTraps * 5;
+        private const int MaxBowArcDots = MaxBowArcSamples + 2;
         private const float BlastFlashDurationSec = 0.28f;
 
         private struct CombatSparkParticle
@@ -34,9 +35,12 @@ namespace Zombera.GodotSpike
         private static readonly Color ColTrapJaw = new(0.48f, 0.50f, 0.54f);
         private static readonly Color ColBarbedWire = new(0.36f, 0.38f, 0.40f);
         private static readonly Color ColArmedLed = new(0.96f, 0.16f, 0.14f);
+        private static readonly Color ColArmingLed = new(0.96f, 0.72f, 0.18f);
+        private static readonly Color ColArcLow = new(0.94f, 0.66f, 0.24f, 0.68f);
+        private static readonly Color ColArcSweet = new(0.24f, 0.94f, 0.64f, 0.92f);
 
         private readonly CombatSparkParticle[] _sparks = new CombatSparkParticle[MaxCombatSparks];
-        private MultiMesh _arrowStreakMm, _shockwaveMm, _fireballMm, _sparkMm;
+        private MultiMesh _arrowStreakMm, _bowArcMm, _shockwaveMm, _fireballMm, _sparkMm;
         private OmniLight3D _blastLight;
         private float _blastFlashTimer;
         private int _sparkCursor;
@@ -47,6 +51,7 @@ namespace Zombera.GodotSpike
         {
             _arrowMm = CreatePool("AdvCombatArrows", MaxArrows, new BoxMesh { Size = Vector3.One }, 0.45f, 0.35f, false);
             _arrowStreakMm = CreatePool("AdvCombatArrowStreaks", MaxArrows, new BoxMesh { Size = Vector3.One }, 1.0f, 0f, true);
+            _bowArcMm = CreatePool("AdvCombatBowDrawArc", MaxBowArcDots, new SphereMesh { Radius = 0.065f, Height = 0.13f, RadialSegments = 8, Rings = 4 }, 1.0f, 0f, true);
             _explosiveMm = CreatePool("AdvCombatExplosives", MaxExplosives, new CylinderMesh { TopRadius = 0.08f, BottomRadius = 0.08f, Height = 0.46f, RadialSegments = 8 }, 0.48f, 0.42f, false);
             _shockwaveMm = CreatePool("AdvCombatShockwaves", MaxBlastRings, new TorusMesh { InnerRadius = 0.82f, OuterRadius = 1.0f, Rings = 16, RingSegments = 8 }, 1.0f, 0f, true);
             _fireballMm = CreatePool("AdvCombatFireballs", MaxBlastRings, new SphereMesh { Radius = 0.5f, Height = 1.0f, RadialSegments = 10, Rings = 6 }, 1.0f, 0f, true);
@@ -95,6 +100,34 @@ namespace Zombera.GodotSpike
                 var col = isParry ? ColParrySpark : ColBlockSpark;
                 EmitSpark(origin, new Vector3(MathF.Cos(ang) * spd, up, MathF.Sin(ang) * spd), isParry ? 0.32f : 0.22f, isParry ? 1.1f : 0.78f, col);
             }
+            if (isParry)
+            {
+                _blasts[_blastCursor] = new BlastRingRecord { Active = true, Pos = worldPos + new Vector3(0f, 0.85f, 0f), AgeSec = 0.18f, MaxRadiusM = 2.6f };
+                _blastCursor = (_blastCursor + 1) % MaxBlastRings;
+            }
+        }
+
+        private void SpawnTrapArmSparks(Vector3 trapPos)
+        {
+            var origin = trapPos + new Vector3(0f, 0.14f, 0f);
+            for (var i = 0; i < 6; i++)
+            {
+                var ang = i * (MathF.Tau / 6f);
+                EmitSpark(origin, new Vector3(MathF.Cos(ang) * 1.4f, 1.6f, MathF.Sin(ang) * 1.4f), 0.24f, 0.65f, ColArmingLed);
+            }
+        }
+
+        private void SpawnTrapTriggerSparks(Vector3 trapPos, DeployedTrapKind kind)
+        {
+            var origin = trapPos + new Vector3(0f, 0.20f, 0f);
+            var count = kind == DeployedTrapKind.TinCanAlarm ? 10 : 12;
+            var col = kind == DeployedTrapKind.TinCanAlarm ? ColArmingLed : ColParrySpark;
+            for (var i = 0; i < count; i++)
+            {
+                var ang = i * (MathF.Tau / count) + (_sparkCursor * 0.29f);
+                var spd = 2.6f + (i % 4) * 0.9f;
+                EmitSpark(origin, new Vector3(MathF.Cos(ang) * spd, 2.2f + (i % 3) * 0.8f, MathF.Sin(ang) * spd), 0.30f, 0.90f, col);
+            }
         }
 
         private void EmitSpark(Vector3 pos, Vector3 vel, float maxAgeSec, float scale, Color color)
@@ -136,10 +169,36 @@ namespace Zombera.GodotSpike
         {
             if (_arrowMm == null) return;
             FlushArrowsAndStreaks();
+            FlushBowDrawArc();
             FlushExplosivesAndBlasts();
             FlushSparks();
             FlushGroundedTraps();
             FlushShellCasings();
+        }
+
+        private void FlushBowDrawArc()
+        {
+            if (_bowArcMm == null) return;
+            if (!_bowDraw.IsDrawing || _bowDraw.ArcSampleCount <= 0)
+            {
+                _bowArcMm.VisibleInstanceCount = 0;
+                return;
+            }
+
+            var tensionT = Math.Clamp((_bowDraw.Tension01 - BowDrawState.MinTension) / (1f - BowDrawState.MinTension), 0f, 1f);
+            var col = _bowDraw.IsSweetSpot ? ColArcSweet : ColArcLow.Lerp(ColParrySpark, tensionT);
+            var count = Math.Min(_bowDraw.ArcSampleCount, MaxBowArcSamples);
+            var idx = 0;
+            for (var i = 0; i < count; i++)
+            {
+                var isLanding = i == count - 1;
+                var sc = isLanding ? new Vector3(2.4f, 0.35f, 2.4f) : Vector3.One * (0.75f + 0.45f * tensionT);
+                var fade = isLanding ? 1.0f : Math.Clamp(1f - i / (float)(count + 2), 0.35f, 1f);
+                var dotCol = new Color(col.R, col.G, col.B, col.A * fade);
+                _bowArcMm.SetInstanceTransform(idx, new Transform3D(Basis.FromScale(sc), _bowArcPoints[i]));
+                _bowArcMm.SetInstanceColor(idx++, dotCol.SrgbToLinear());
+            }
+            _bowArcMm.VisibleInstanceCount = idx;
         }
 
         private void FlushArrowsAndStreaks()
@@ -222,17 +281,19 @@ namespace Zombera.GodotSpike
         private void FlushGroundedTraps()
         {
             var tc = 0;
-            for (var i = 0; i < MaxTraps && tc + 4 <= MaxTrapSubParts; i++)
+            for (var i = 0; i < MaxTraps && tc + 5 <= MaxTrapSubParts; i++)
             {
                 if (!_traps[i].Active) continue;
                 var t = _traps[i];
                 var basePos = new Vector3(t.Pos.X, SampleGroundY(t.Pos.X, t.Pos.Z), t.Pos.Z);
+                var statusCol = t.Armed ? ColArmedLed : ColArmingLed;
                 if (t.Kind == DeployedTrapKind.BearTrap)
                 {
                     EmitTrapPart(ref tc, basePos + new Vector3(0f, 0.025f, 0f), new Vector3(0.46f, 0.05f, 0.46f), 0f, ColTrapSteel);
                     var jawSpread = t.Triggered ? 0.05f : 0.16f;
                     EmitTrapPart(ref tc, basePos + new Vector3(-jawSpread, 0.08f, 0f), new Vector3(0.06f, 0.11f, 0.42f), 0.18f, ColTrapJaw);
                     EmitTrapPart(ref tc, basePos + new Vector3(jawSpread, 0.08f, 0f), new Vector3(0.06f, 0.11f, 0.42f), -0.18f, ColTrapJaw);
+                    EmitTrapPart(ref tc, basePos + new Vector3(0f, 0.07f, 0f), new Vector3(0.07f, 0.03f, 0.07f), 0f, statusCol);
                 }
                 else if (t.Kind == DeployedTrapKind.SpikedBoard)
                 {
@@ -240,11 +301,12 @@ namespace Zombera.GodotSpike
                     EmitTrapPart(ref tc, basePos + new Vector3(-0.34f, 0.13f, 0f), new Vector3(0.04f, 0.18f, 0.04f), 0.15f, ColTrapJaw);
                     EmitTrapPart(ref tc, basePos + new Vector3(0.00f, 0.14f, 0f), new Vector3(0.04f, 0.20f, 0.04f), -0.10f, ColTrapJaw);
                     EmitTrapPart(ref tc, basePos + new Vector3(0.34f, 0.13f, 0f), new Vector3(0.04f, 0.18f, 0.04f), 0.12f, ColTrapJaw);
+                    EmitTrapPart(ref tc, basePos + new Vector3(0.48f, 0.07f, 0f), new Vector3(0.06f, 0.03f, 0.06f), 0f, statusCol);
                 }
                 else if (t.Kind == DeployedTrapKind.TripwireMine)
                 {
                     EmitTrapPart(ref tc, basePos + new Vector3(0f, 0.07f, 0f), new Vector3(0.30f, 0.14f, 0.30f), 0f, ColMine);
-                    EmitTrapPart(ref tc, basePos + new Vector3(0f, 0.15f, 0f), new Vector3(0.06f, 0.04f, 0.06f), 0f, t.Armed ? ColArmedLed : ColTrapSteel);
+                    EmitTrapPart(ref tc, basePos + new Vector3(0f, 0.15f, 0f), new Vector3(0.06f, 0.04f, 0.06f), 0f, statusCol);
                     EmitTrapPart(ref tc, basePos + new Vector3(0f, 0.22f, 0f), new Vector3(1.65f, 0.025f, 0.025f), 0f, ColBarbedWire);
                 }
                 else
@@ -253,6 +315,7 @@ namespace Zombera.GodotSpike
                     EmitTrapPart(ref tc, basePos + new Vector3(0.65f, 0.24f, 0f), new Vector3(0.05f, 0.48f, 0.05f), 0f, ColSpikeBoard);
                     EmitTrapPart(ref tc, basePos + new Vector3(0f, 0.34f, 0f), new Vector3(1.30f, 0.02f, 0.02f), 0f, ColBarbedWire);
                     EmitTrapPart(ref tc, basePos + new Vector3(0f, 0.26f, 0f), new Vector3(0.14f, 0.16f, 0.14f), 0f, ColTinCan);
+                    EmitTrapPart(ref tc, basePos + new Vector3(0f, 0.38f, 0f), new Vector3(0.06f, 0.04f, 0.06f), 0f, statusCol);
                 }
             }
             _trapMm.VisibleInstanceCount = tc;

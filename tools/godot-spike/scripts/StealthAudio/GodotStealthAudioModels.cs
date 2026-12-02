@@ -9,11 +9,14 @@ public enum PlayerStance { Standing, Crouched, Sprinting }
 public enum SurfaceType { Asphalt, Grass, Dirt, Wood, Metal, Water }
 public enum AlertState { Unaware, Suspicious, Alerted }
 public enum MusicState { Calm, Tension, Combat, Horde }
+public enum StealthTransitionKind : byte { None = 0, Spotted = 1, Caution = 2, Hidden = 3 }
 
 public static class StealthModel
 {
     public const float DefaultFovDeg = 110f;
     public const int SurfaceCount = 6;
+    public const float GunshotNoiseRadiusM = 34f;
+    public const float MaxLoudHearingRangeM = 38f;
 
     // Acoustic noise-ring radius broadcast by the player's current stance (meters).
     public static float NoiseRadius(PlayerStance s) => s switch
@@ -22,6 +25,24 @@ public static class StealthModel
         PlayerStance.Sprinting => 18f,
         _ => 7.5f,
     };
+
+    // Crisp surface- and stance-based acoustic noise radius (grass/crouch quiet, asphalt sprint louder, gunshots loud).
+    public static float ComputeEffectiveNoiseRadius(
+        PlayerStance stance,
+        SurfaceType surface,
+        bool isMoving,
+        bool isGunshot = false,
+        float activePulseM = 0f)
+    {
+        var stanceRadius = NoiseRadius(stance);
+        var surfMul = Footstep(surface).NoiseMultiplier;
+        var moveScale = isMoving
+            ? (stance == PlayerStance.Crouched ? 1.12f : stance == PlayerStance.Sprinting ? 1.05f : 1.00f)
+            : (stance == PlayerStance.Crouched ? 0.62f : 0.55f);
+        var radius = stanceRadius * surfMul * moveScale;
+        if (isGunshot) radius = MathF.Max(radius, GunshotNoiseRadiusM);
+        return MathF.Max(radius, activePulseM);
+    }
 
     public static float StanceSpeedMul(PlayerStance s) => s switch
     {
@@ -78,6 +99,21 @@ public static class StealthModel
             return new Color(0.94f, 0.67f, 0.22f, 0.68f);
         return new Color(0.28f, 0.78f, 0.88f, 0.56f);
     }
+
+    // Instant spotted (crimson flash) vs hidden (cyan-emerald conceal flash) accent color.
+    public static Color RingColorForTransition(
+        StealthTransitionKind transition, float transitionPulse01, float radiusM, bool gunshotPulse, float pulsePhase)
+    {
+        var baseCol = RingColorForNoise(radiusM, gunshotPulse, pulsePhase);
+        if (transitionPulse01 <= 0.01f || transition == StealthTransitionKind.None) return baseCol;
+        var flash = transition switch
+        {
+            StealthTransitionKind.Spotted => new Color(1.00f, 0.16f, 0.22f, 0.94f),
+            StealthTransitionKind.Hidden => new Color(0.18f, 0.88f, 0.76f, 0.82f),
+            _ => new Color(0.98f, 0.74f, 0.20f, 0.86f),
+        };
+        return baseCol.Lerp(flash, Math.Clamp(transitionPulse01, 0f, 1f));
+    }
 }
 
 public readonly record struct NoiseRing(float RadiusM, float DecayRate)
@@ -117,7 +153,10 @@ public sealed class ZombiePerception
     public bool CanHear(Vector3 eye, Vector3 noiseSource, float noiseRadiusM)
     {
         var d = new Vector3(noiseSource.X - eye.X, 0f, noiseSource.Z - eye.Z).Length();
-        return d <= noiseRadiusM && d <= HearingRangeM;
+        var effectiveCap = noiseRadiusM > 12f
+            ? MathF.Min(noiseRadiusM, StealthModel.MaxLoudHearingRangeM)
+            : HearingRangeM;
+        return d <= noiseRadiusM && d <= effectiveCap;
     }
 
     public AlertState StepAwareness(bool seen, bool heard, bool chasingHint, float dt)

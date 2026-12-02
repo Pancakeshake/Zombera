@@ -88,29 +88,30 @@ namespace Zombera.GodotSpike
             _burstWriteIdx = (_burstWriteIdx + 1) % MaxActiveBursts;
         }
 
-        public static bool TryFindNearestHeatSource(
+        public static bool TryFindNearestHeatSourceNoAlloc(
             ZomberaMain host,
             Vector3 playerPos,
             out Vector3 heatPos,
             out float distM,
-            out string label)
+            out int outpostIndex,
+            out bool isFireCell)
         {
             heatPos = playerPos;
             distM = float.MaxValue;
-            label = "NO HEAT SOURCE";
+            outpostIndex = -1;
+            isFireCell = false;
 
             var outposts = host?.FactionsWanted?.Outposts;
             if (outposts != null)
             {
                 for (var i = 0; i < outposts.Count; i++)
                 {
-                    var op = outposts[i];
-                    var d = op.CampfirePos.DistanceTo(playerPos);
+                    var d = outposts[i].CampfirePos.DistanceTo(playerPos);
                     if (d < distM)
                     {
                         distM = d;
-                        heatPos = op.CampfirePos;
-                        label = $"{op.FactionId.ToUpperInvariant()} CAMPFIRE ({d:F1}m)";
+                        heatPos = outposts[i].CampfirePos;
+                        outpostIndex = i;
                     }
                 }
             }
@@ -120,10 +121,32 @@ namespace Zombera.GodotSpike
             {
                 heatPos = playerPos + new Vector3(0f, 0.25f, 1.5f);
                 distM = 2.0f;
-                label = "ACTIVE FIRE CELL (2.0m)";
+                outpostIndex = -1;
+                isFireCell = true;
                 return true;
             }
             return false;
+        }
+
+        public static string FormatHeatSourceLabel(ZomberaMain host, int outpostIndex, bool isFireCell, float distM)
+        {
+            if (isFireCell) return "ACTIVE FIRE CELL (2.0m)";
+            var outposts = host?.FactionsWanted?.Outposts;
+            if (outposts != null && outpostIndex >= 0 && outpostIndex < outposts.Count)
+                return $"{outposts[outpostIndex].FactionId.ToUpperInvariant()} CAMPFIRE ({distM:F1}m)";
+            return "NO HEAT SOURCE";
+        }
+
+        public static bool TryFindNearestHeatSource(
+            ZomberaMain host,
+            Vector3 playerPos,
+            out Vector3 heatPos,
+            out float distM,
+            out string label)
+        {
+            var found = TryFindNearestHeatSourceNoAlloc(host, playerPos, out heatPos, out distM, out var idx, out var fire);
+            label = found ? FormatHeatSourceLabel(host, idx, fire, distM) : "NO HEAT SOURCE";
+            return found;
         }
 
         public void Tick(float dt)

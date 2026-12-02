@@ -1,5 +1,6 @@
-// GodotAdvancedCombatSystem.SelfTest.cs — Milestone G49 headless verification for bows/mounted archery,
-// RPG/grenade blast chains (G24 destruction + G33 fire + G32 gore), base traps, shield block/parry,
+// GodotAdvancedCombatSystem.SelfTest.cs — Milestone G49 / L17 headless verification for
+// bows/mounted archery + draw-tension arc preview, RPG/grenade blast chains, deployed traps
+// with arm/trigger feedback, snappy shield parry stagger + impact hit-stop + stamina polish,
 // and 256-cap spent shell casing piles.
 
 using System;
@@ -50,7 +51,10 @@ namespace Zombera.GodotSpike
             EndShieldBlock();
             var shieldParryOk = parryOk && blockOk;
 
-            // 5. Persistent Shell Casing Piles ring-buffer cap (<=256)
+            // 5. L17 Parry stagger window + hit-stop + bow draw-tension arc + trap arm/trigger feedback
+            var parryTrapOk = VerifyParryBowArcAndTrapFeel(origin);
+
+            // 6. Persistent Shell Casing Piles ring-buffer cap (<=256)
             ClearPools();
             for (var i = 0; i < 310; i++)
                 DropSpentCasing(origin, (ShellCasingCaliber)(i % 4));
@@ -59,8 +63,64 @@ namespace Zombera.GodotSpike
 
             ClearPools();
             FlushMultiMeshes();
-            var ok = bowMountedOk && rpgBlastOk && trapsOk && shieldParryOk && casingPilesOk;
-            return new AdvancedCombatSelfTestResult(ok, bowMountedOk, rpgBlastOk, trapsOk, shieldParryOk, casingPilesOk);
+            var ok = bowMountedOk && rpgBlastOk && trapsOk && shieldParryOk && casingPilesOk && parryTrapOk;
+            return new AdvancedCombatSelfTestResult(ok, bowMountedOk, rpgBlastOk, trapsOk, shieldParryOk, casingPilesOk, parryTrapOk);
+        }
+
+        private bool VerifyParryBowArcAndTrapFeel(Vector3 origin)
+        {
+            ClearPools();
+            _shield.Reset();
+
+            // A) Snappy parry stagger window + hit-stop + lower stamina cost than passive block
+            BeginShieldBlock();
+            StepShield(0.08f);
+            var inWindow = _shield.IsInParryWindow;
+            var staBeforeParry = _shield.BlockStamina;
+            ResolveIncomingMeleeHit(40f, out var pHit, out _);
+            var parryStaCost = staBeforeParry - _shield.BlockStamina;
+            var parryFeelOk = inWindow && pHit
+                && _shield.IsCounterStaggerActive && _shield.CounterStaggerRemainingSec >= 1.25f
+                && _shield.ParryFeedbackSec > 0.25f
+                && IsHitStopActive && HitStopRemainingSec >= 0.05f && CombatTimeScale < 0.2f;
+
+            // Hit-stop cleanly decays back to 1.0x after unscaled step
+            Tick(0.08f);
+            var hitStopClearedOk = !IsHitStopActive && MathF.Abs(CombatTimeScale - 1.0f) < 0.01f;
+
+            StepShield(0.25f);
+            var staBeforeBlock = _shield.BlockStamina;
+            ResolveIncomingMeleeHit(40f, out _, out var bHit);
+            var blockStaCost = staBeforeBlock - _shield.BlockStamina;
+            var staminaCostOrderOk = bHit && parryStaCost > 0f && parryStaCost < blockStaCost;
+            EndShieldBlock();
+
+            // B) Bow draw-tension ramp + ballistic arc preview + sweet-spot release stamina cost
+            BeginBowDraw(origin, new Vector3(1f, 0.22f, 0f), ArcheryWeaponKind.CompoundBow);
+            var lowTension = _bowDraw.Tension01;
+            UpdateBowDraw(0.68f, origin, new Vector3(1f, 0.22f, 0f));
+            FlushMultiMeshes();
+            var arcPreviewOk = _bowDraw.IsDrawing && _bowDraw.Tension01 > lowTension + 0.45f
+                && _bowDraw.IsSweetSpot && _bowDraw.ArcSampleCount >= 6 && _bowDraw.PredictedRangeM > 15f
+                && (_bowArcMm == null || _bowArcMm.VisibleInstanceCount >= 6);
+            var staBeforeShot = _shield.BlockStamina;
+            var shot = ReleaseBowDraw(isMounted: false);
+            FlushMultiMeshes();
+            var bowReleaseOk = shot.Active && !_bowDraw.IsDrawing && _shield.BlockStamina < staBeforeShot
+                && (_bowArcMm == null || _bowArcMm.VisibleInstanceCount == 0);
+
+            // C) Trap arming timer progression + armed spark/counter + trigger hit-stop/feedback
+            var trapPos = origin + new Vector3(22f, 0f, -18f);
+            var deployed = DeployTrap(trapPos, DeployedTrapKind.BearTrap);
+            var startsUnarmed = !deployed.Armed && deployed.ArmProgress01 < 0.1f;
+            var prematureRes = TriggerTrapCheck(8801, trapPos, forceArmed: false);
+            StepTraps(0.65f);
+            var armedOk = startsUnarmed && !prematureRes.Triggered && TrapsArmedCount >= 1 && LastTrapFeedbackSec > 0.1f;
+            var liveTrigger = TriggerTrapCheck(8802, trapPos, forceArmed: false);
+            var trapTriggerFeelOk = liveTrigger.Triggered && TrapsTriggeredCount >= 1 && LastTrapFeedbackSec > 0.4f && IsHitStopActive;
+
+            return parryFeelOk && hitStopClearedOk && staminaCostOrderOk
+                && arcPreviewOk && bowReleaseOk && armedOk && trapTriggerFeelOk;
         }
 
         private Vector3 FindNearestBuildingPos(Vector3 near)

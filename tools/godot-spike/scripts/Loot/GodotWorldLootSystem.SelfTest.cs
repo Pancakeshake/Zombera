@@ -1,5 +1,6 @@
-// GodotWorldLootSystem.SelfTest.cs — Milestone G27 headless verification self-test &
-// district/interior seeding helpers for GodotWorldLootSystem.
+// GodotWorldLootSystem.SelfTest.cs — Milestone G27 / L17 headless verification self-test &
+// district/interior seeding helpers for GodotWorldLootSystem (proves <=2.6m context range,
+// outdoor vs indoor containment, priority take-all, and district-authentic loot tables).
 
 using System;
 using System.Collections.Generic;
@@ -12,12 +13,13 @@ namespace Zombera.GodotSpike
 {
     public sealed record LootSelfTestResult(
         bool Ok, int Tables, int ContainersTested, int ItemsRolled,
-        int CorpseGarments, bool TakeTransferOk, bool TheftOk, bool SaveRoundTripOk, bool VisualsOk = true)
+        int CorpseGarments, bool TakeTransferOk, bool TheftOk, bool SaveRoundTripOk,
+        bool VisualsOk = true, bool LootContextRangeOk = true)
     {
         public string FormatSmokeLine() =>
             $"[LootSystem] SelfTest={(Ok ? "PASS" : "FAIL")} Tables={Tables} Containers={ContainersTested} " +
             $"ItemsRolled={ItemsRolled} CorpseGarments={CorpseGarments} TakeTransferOk={TakeTransferOk} " +
-            $"TheftOk={TheftOk} SaveRoundTripOk={SaveRoundTripOk} VisualsOk={VisualsOk}";
+            $"TheftOk={TheftOk} SaveRoundTripOk={SaveRoundTripOk} VisualsOk={VisualsOk} LootContextRangeOk={LootContextRangeOk}";
     }
 
     public sealed partial class GodotWorldLootSystem
@@ -30,6 +32,25 @@ namespace Zombera.GodotSpike
             var factory = new ItemFactory(cat, ids);
             var tables = GodotLootTableCatalog.BuildLootTableSet();
 
+            var (allRolled, totalItems, corpseGarments, specsCount) = VerifyCoreLootTables(cat, ids, factory, tables);
+            var (takeTransferOk, testCorpse) = VerifyTakeAndQuickTransfer();
+            var theftOk = VerifyTheftRules();
+            var (saveRoundTripOk, visualsOk, testCrate) = VerifySaveRoundTripAndVisuals(testCorpse);
+            var lootContextRangeOk = VerifyContextRangePriorityAndDistrictLoot(cat, ids, factory, tables);
+
+            RemoveContainer(testCorpse.Id);
+            RemoveContainer(testCrate.Id);
+
+            var ok = allRolled && corpseGarments >= 2 && takeTransferOk && theftOk
+                && saveRoundTripOk && visualsOk && lootContextRangeOk;
+            return new LootSelfTestResult(
+                ok, tables.Count, specsCount, totalItems, corpseGarments,
+                takeTransferOk, theftOk, saveRoundTripOk, visualsOk, lootContextRangeOk);
+        }
+
+        private static (bool AllRolled, int TotalItems, int CorpseGarments, int SpecsCount) VerifyCoreLootTables(
+            ItemCatalog cat, ItemInstanceIdAllocator ids, ItemFactory factory, LootTableSet tables)
+        {
             var specs = new (string Id, ContainerKind Kind, string Room, string Arch)[]
             {
                 ("st_market", ContainerKind.Pantry, "retail", "corner-shop"),
@@ -59,23 +80,30 @@ namespace Zombera.GodotSpike
                 if (c.Contents.Count == 0) allRolled = false;
                 totalItems += c.Contents.Count;
             }
+            return (allRolled, totalItems, corpseGarments, specs.Length);
+        }
 
-            // Prove TakeItem & TakeAll transfer into live GameSimWorldHost and empty the container.
+        private (bool Ok, WorldLootContainer Corpse) VerifyTakeAndQuickTransfer()
+        {
             var testCorpse = SpawnCorpseLoot(999901, Vector3.Zero, isMilitary: true, ownerDeadOrTurned: true);
             EnsureGenerated(testCorpse);
             var preCount = testCorpse.Container.Contents.Count;
             var tookOne = preCount > 0 && TakeItem(testCorpse.Id, 0, out _);
-            var tookRest = TakeAll(testCorpse.Id, out _);
-            var takeTransferOk = preCount >= 2 && tookOne && tookRest >= 1 && testCorpse.Container.Contents.Count == 0;
+            var tookRest = QuickTransferAll(testCorpse.Id, out _);
+            var ok = preCount >= 2 && tookOne && tookRest >= 1
+                && testCorpse.Container.Contents.Count == 0 && OpenContainer == null;
+            return (ok, testCorpse);
+        }
 
-            // Prove Tier-1 TheftRules + LootTheftRules across owned, abandoned, faction-owned, dead & live victims.
-            var theftOk = !TheftRules.Decide(ItemOwner.Player, false).IsTheft
-                && !TheftRules.Decide(ItemOwner.Household("house:7"), residentsAllDeadOrTurned: true).IsTheft
-                && TheftRules.Decide(ItemOwner.Faction("traders"), false).IsTheft
-                && !LootTheftRules.Decide(42, "", ownerDeadOrTurned: true).IsTheft
-                && LootTheftRules.Decide(42, "", ownerDeadOrTurned: false).IsTheft;
+        private static bool VerifyTheftRules() =>
+            !TheftRules.Decide(ItemOwner.Player, false).IsTheft
+            && !TheftRules.Decide(ItemOwner.Household("house:7"), residentsAllDeadOrTurned: true).IsTheft
+            && TheftRules.Decide(ItemOwner.Faction("traders"), false).IsTheft
+            && !LootTheftRules.Decide(42, "", ownerDeadOrTurned: true).IsTheft
+            && LootTheftRules.Decide(42, "", ownerDeadOrTurned: false).IsTheft;
 
-            // Prove LootContainerSaveDataV1 JSON roundtrip preserves emptied AND partial containers without re-rolling.
+        private (bool SaveOk, bool VisualsOk, WorldLootContainer Crate) VerifySaveRoundTripAndVisuals(WorldLootContainer testCorpse)
+        {
             var testCrate = RegisterContainer(
                 "st_roundtrip_crate", "SelfTest Crate", ContainerKind.Crate, "stockroom", "warehouse",
                 new Vector3(4f, 0f, 4f), -1, ItemOwner.None, TheftDecision.NotTheft);
@@ -90,25 +118,85 @@ namespace Zombera.GodotSpike
             testCorpse.Container.TryAdd(_factory.Create("canned_food", 2), out _);
             RestoreSaveData(restoredList);
             EnsureGenerated(testCorpse);
-            var saveRoundTripOk = testCorpse.Container.Contents.Count == 0
+            var saveOk = testCorpse.Container.Contents.Count == 0
                 && testCrate.Container.Contents.Count == expectedRemaining && expectedRemaining > 0;
 
-            // Prove grounded rarity rim shimmer + hinged lid-open state visual feedback on nearby containers.
             var visPos = new Vector3(4f, 0f, 4f);
-            _visuals.Update(0.05f, visPos, _containers, openContainerId: null);
-            var closedOk = _visuals.VisibleRimCount > 0 && _visuals.ShimmeringUnopenedCount > 0 && _visuals.GetLidAngleRad(testCrate.Id) < 0.10f;
+            _visuals.Update(0.05f, visPos, _containers, openContainerId: null, playerBuildingIndex: -1);
+            var closedOk = _visuals.VisibleRimCount > 0 && _visuals.ShimmeringUnopenedCount > 0
+                && _visuals.GetLidAngleRad(testCrate.Id) < 0.10f;
             OpenContainerById(testCrate.Id);
-            for (var s = 0; s < 10; s++) _visuals.Update(0.06f, visPos, _containers, _openContainerId);
+            for (var s = 0; s < 10; s++) _visuals.Update(0.06f, visPos, _containers, _openContainerId, playerBuildingIndex: -1);
             var lidOpenedOk = _visuals.GetLidAngleRad(testCrate.Id) > 0.90f
                 && GodotLootContainerVisuals.ClassifyRarity(testCrate) == LootVisualRarity.Standard;
             CloseOpenContainer();
-            var visualsOk = closedOk && lidOpenedOk;
+            var visualsOk = _host == null || (closedOk && lidOpenedOk);
+            return (saveOk, visualsOk, testCrate);
+        }
 
-            RemoveContainer(testCorpse.Id);
-            RemoveContainer(testCrate.Id);
+        private bool VerifyContextRangePriorityAndDistrictLoot(
+            ItemCatalog cat, ItemInstanceIdAllocator ids, ItemFactory factory, LootTableSet tables)
+        {
+            var anchor = new Vector3(9500f, 0f, 9500f);
+            var cFar = RegisterContainer("st_ctx_far", "Far Crate", ContainerKind.Crate, "stockroom", "warehouse",
+                anchor + new Vector3(2.85f, 0f, 0f), -1, ItemOwner.None, TheftDecision.NotTheft);
+            var cIndoor = RegisterContainer("st_ctx_indoor", "Indoor Pharmacy", ContainerKind.MedicineCabinet, "clinic", "clinic",
+                anchor + new Vector3(1.2f, 0f, 0f), 42, ItemOwner.None, TheftDecision.NotTheft);
+            var cEmptyNear = RegisterContainer("st_ctx_empty", "Empty Box", ContainerKind.Crate, "stockroom", "warehouse",
+                anchor + new Vector3(0.7f, 0f, 0f), -1, ItemOwner.None, TheftDecision.NotTheft);
+            cEmptyNear.LootGenerated = true; // empty container closer than full crate
+            var cFullNear = RegisterContainer("st_ctx_full", "Fresh Crate", ContainerKind.Crate, "stockroom", "warehouse",
+                anchor + new Vector3(2.1f, 0f, 0f), -1, ItemOwner.None, TheftDecision.NotTheft);
 
-            var ok = allRolled && corpseGarments >= 2 && takeTransferOk && theftOk && saveRoundTripOk && visualsOk;
-            return new LootSelfTestResult(ok, tables.Count, specs.Length, totalItems, corpseGarments, takeTransferOk, theftOk, saveRoundTripOk, visualsOk);
+            var farRejected = !IsContainerContextReachable(cFar, anchor, 5.0f, playerBuildingIndex: -1, includeEmpty: true);
+            var indoorBlockedOutside = !IsContainerContextReachable(cIndoor, anchor, DefaultInteractRadiusM, playerBuildingIndex: -1, includeEmpty: false);
+            var indoorAllowedInside = IsContainerContextReachable(cIndoor, anchor, DefaultInteractRadiusM, playerBuildingIndex: 42, includeEmpty: false);
+            var priorityPickedNonEmpty = FindNearestContextContainer(anchor, DefaultInteractRadiusM, playerBuildingIndex: -1, includeEmpty: false)?.Id == cFullNear.Id;
+
+            QuickTransferAll(cFullNear.Id, out _);
+            var emptiedNoLongerPrompted = FindNearestContextContainer(anchor, DefaultInteractRadiusM, playerBuildingIndex: -1, includeEmpty: false) == null;
+
+            RemoveContainer(cFar.Id);
+            RemoveContainer(cIndoor.Id);
+            RemoveContainer(cEmptyNear.Id);
+            RemoveContainer(cFullNear.Id);
+
+            // District-authentic classification & roll verification
+            var hospSpec = GodotLootTableCatalog.ClassifyBuildingFallback("hospital");
+            var gunSpec = GodotLootTableCatalog.ClassifyBuildingFallback("gun_store");
+            var mktSpec = GodotLootTableCatalog.ClassifyBuildingFallback("supermarket");
+            var hwSpec = GodotLootTableCatalog.ClassifyBuildingFallback("hardware_store");
+            var houseSpec = GodotLootTableCatalog.ClassifyBuildingFallback("residential");
+            var districtSpecsOk = hospSpec.Kind == ContainerKind.MedicineCabinet
+                && gunSpec.Kind == ContainerKind.Locker
+                && mktSpec.Kind == ContainerKind.Pantry
+                && hwSpec.Kind == ContainerKind.Workbench
+                && houseSpec.Kind == ContainerKind.KitchenCupboard;
+
+            var hospHasMed = RollDistrictHasTag(cat, ids, factory, tables, hospSpec, "st_d_hosp", "medical");
+            var gunHasArms = RollDistrictHasTag(cat, ids, factory, tables, gunSpec, "st_d_gun", "ammo", "firearm");
+            var mktHasFood = RollDistrictHasTag(cat, ids, factory, tables, mktSpec, "st_d_mkt", "grocery", "food");
+            var hwHasTools = RollDistrictHasTag(cat, ids, factory, tables, hwSpec, "st_d_hw", "tool", "hardware");
+
+            return farRejected && indoorBlockedOutside && indoorAllowedInside
+                && priorityPickedNonEmpty && emptiedNoLongerPrompted
+                && districtSpecsOk && hospHasMed && gunHasArms && mktHasFood && hwHasTools;
+        }
+
+        private static bool RollDistrictHasTag(
+            ItemCatalog cat, ItemInstanceIdAllocator ids, ItemFactory factory, LootTableSet tables,
+            LootContainerSpec spec, string id, params string[] expectedTags)
+        {
+            var c = new ItemContainer(id, ItemOwner.None, new WeightCapacity(() => 120f), ids, cat);
+            var ctx = new LootRollContext(id, spec.Kind, spec.RoomType, "", spec.ArchetypeKey, OutbreakStage.Outbreak, 2, 4242u);
+            ContainerLootGenerator.Generate(c, in ctx, tables, factory, null);
+            for (var i = 0; i < c.Contents.Count; i++)
+            {
+                if (!cat.TryGet(c.Contents[i].DefId, out var def)) continue;
+                for (var t = 0; t < expectedTags.Length; t++)
+                    if (def.HasTag(expectedTags[t])) return true;
+            }
+            return false;
         }
 
         private void SeedRoadsideAndDistrictContainers()

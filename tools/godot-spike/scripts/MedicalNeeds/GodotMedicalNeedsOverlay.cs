@@ -8,10 +8,12 @@ using Godot;
 
 namespace Zombera.GodotSpike
 {
-    public sealed class GodotMedicalNeedsOverlay
+    public sealed partial class GodotMedicalNeedsOverlay
     {
         private const int MaxPantryRows = 6;
         private static readonly string[] ZoneLabels = { "HEAD", "TORSO", "L.ARM", "R.ARM", "L.LEG", "R.LEG" };
+        private const string FridgeOnSummary = "G38 FRIDGE GRID: POWERED (0.10x SPOIL · 10x SHELF LIFE)";
+        private const string FridgeOffSummary = "G38 FRIDGE GRID: POWER OFF (1.00x AMBIENT SPOIL!)";
 
         private ZomberaMain _host;
         private GodotMedicalAndSurvivalSystem _system;
@@ -25,7 +27,7 @@ namespace Zombera.GodotSpike
         private GodotMedicalSilhouetteControl _silhouette;
 
         private Label _zoneDetailLbl, _vitalsLbl, _heatStatusLbl, _fridgeStatusLbl, _feedbackLbl;
-        private ProgressBar _hungerBar, _thirstBar, _fatigueBar, _moraleBar;
+        private ProgressBar _hungerBar, _thirstBar, _staminaBar, _fatigueBar, _moraleBar;
         private readonly HBoxContainer[] _pantryRows = new HBoxContainer[MaxPantryRows];
         private readonly Label[] _pantryNameLbls = new Label[MaxPantryRows];
         private readonly ProgressBar[] _pantryBars = new ProgressBar[MaxPantryRows];
@@ -53,6 +55,7 @@ namespace Zombera.GodotSpike
             _layer.TreeExiting += ClearUiRefs;
             host.AddChild(_layer);
 
+            InitCachedStylesAndEdgeFeedback(_layer);
             BuildDrawer(_layer);
             BuildCompactAlertPill(_layer);
         }
@@ -103,22 +106,32 @@ namespace Zombera.GodotSpike
         public void Update(float dt, Vector3 playerPos, bool isPlaying, bool hideHud)
         {
             if (_system == null) return;
-            _nearHeatSource = GodotCampfireCookingVfx.TryFindNearestHeatSource(_host, playerPos, out _nearestHeatPos, out _, out _heatSourceLabel);
-            FridgeStatusSummary = _system.GridPowerAvailable
-                ? "G38 FRIDGE GRID: POWERED (0.10x SPOIL · 10x SHELF LIFE)"
-                : "G38 FRIDGE GRID: POWER OFF (1.00x AMBIENT SPOIL!)";
+            SyncHeatSourceZeroAlloc(playerPos);
+            FridgeStatusSummary = _system.GridPowerAvailable ? FridgeOnSummary : FridgeOffSummary;
 
             if (_layer == null || !GodotObject.IsInstanceValid(_layer)) return;
             if (!isPlaying || hideHud)
             {
                 if (_alertPill != null) _alertPill.Visible = false;
+                HideEdgeFeedback();
                 if (IsOpen && hideHud) Close();
                 return;
             }
 
-            _silhouette?.StepPulse(dt);
-            if (IsOpen) { RefreshDrawer(); return; }
-            UpdateCompactAlertPill();
+            UpdateEdgeFeedback(!IsOpen);
+            if (IsOpen)
+            {
+                _silhouette?.StepPulse(dt);
+                _drawerRefreshAccumSec += MathF.Max(0f, dt);
+                if (_drawerRefreshAccumSec >= 0.15f)
+                {
+                    _drawerRefreshAccumSec = 0f;
+                    var hash = ComputeDrawerStateHash();
+                    if (hash != _lastDrawerHash) { _lastDrawerHash = hash; RefreshDrawer(); }
+                }
+                return;
+            }
+            UpdateCompactAlertPillZeroAlloc();
         }
 
         public bool TryApplyTreatmentFromUi(MedicalItemKind item)
@@ -268,11 +281,12 @@ namespace Zombera.GodotSpike
 
         private GridContainer BuildNeedsBarsGrid()
         {
-            var grid = new GridContainer { Columns = 2 };
-            grid.AddThemeConstantOverride("h_separation", 10);
+            var grid = new GridContainer { Columns = 3 };
+            grid.AddThemeConstantOverride("h_separation", 8);
             grid.AddThemeConstantOverride("v_separation", 4);
             _hungerBar = AddNeedMiniBar(grid, "HUNGER", GodotCrimsonTheme.HungerCol);
             _thirstBar = AddNeedMiniBar(grid, "THIRST", GodotCrimsonTheme.ThirstCol);
+            _staminaBar = AddNeedMiniBar(grid, "STAMINA", GodotCrimsonTheme.StaminaCol);
             _fatigueBar = AddNeedMiniBar(grid, "FATIGUE", GodotCrimsonTheme.AmberWarn);
             _moraleBar = AddNeedMiniBar(grid, "MORALE", GodotCrimsonTheme.HpGood);
             return grid;
@@ -358,41 +372,15 @@ namespace Zombera.GodotSpike
             _alertPill = new PanelContainer
             {
                 Name = "MedicalAlertPill", Visible = false,
-                AnchorLeft = 0.0f, AnchorRight = 0.0f, AnchorTop = 1.0f, AnchorBottom = 1.0f,
-                OffsetLeft = 18, OffsetRight = 312, OffsetTop = -124, OffsetBottom = -90
+                AnchorLeft = 1.0f, AnchorRight = 1.0f, AnchorTop = 1.0f, AnchorBottom = 1.0f,
+                OffsetLeft = AlertPillOffsetLeft, OffsetRight = AlertPillOffsetRight,
+                OffsetTop = AlertPillOffsetTop, OffsetBottom = AlertPillOffsetBottom
             };
-            _alertPill.AddThemeStyleboxOverride("panel",
-                GodotCrimsonTheme.MakeBox(GodotCrimsonTheme.PanelDeep, GodotCrimsonTheme.Crimson, 1, 2, 8, 4, leftSlashW: 3));
+            _alertPill.AddThemeStyleboxOverride("panel", _alertBoxHeat);
             _alertBtn = GodotCrimsonTheme.MakeCompactButton("[CTRL+M] MEDICAL / CAMPFIRE", false, 11, 26);
             _alertBtn.Pressed += Open;
             _alertPill.AddChild(_alertBtn);
             parent.AddChild(_alertPill);
-        }
-
-        private void UpdateCompactAlertPill()
-        {
-            if (_alertPill == null || !GodotObject.IsInstanceValid(_alertPill) || _system == null) return;
-            var issue = FindFirstActiveMedicalAlert();
-            var show = !string.IsNullOrEmpty(issue) || _nearHeatSource;
-            _alertPill.Visible = show;
-            if (!show) return;
-            _alertBtn.Text = !string.IsNullOrEmpty(issue)
-                ? $"[CTRL+M] {issue}"
-                : $"[CTRL+M] {_heatSourceLabel} · COOK/BOIL";
-        }
-
-        private string FindFirstActiveMedicalAlert()
-        {
-            for (var i = 0; i < GodotMedicalAndSurvivalSystem.ZoneCount; i++)
-            {
-                var z = _system.Zones[i];
-                var tag = GodotMedicalSilhouetteControl.FormatCompactConditionTag(z);
-                if (!string.IsNullOrEmpty(tag) && tag != "BND" && tag != "SPL" && tag != "ABX")
-                    return $"{ZoneLabels[i]} {tag} ({z.Hp:F0}%)";
-            }
-            if (_system.IsHypothermic) return $"HYPOTHERMIA ({_system.Needs.BodyTempC:F1}°C)";
-            if (_system.Needs.FoodPoisoningSec > 0f) return "FOOD POISONING";
-            return "";
         }
 
         private void RefreshDrawer()
@@ -415,16 +403,22 @@ namespace Zombera.GodotSpike
 
             var n = _system.Needs;
             _vitalsLbl.Text = $"{_system.CurrentHealthState.ToString().ToUpperInvariant()} · BLOOD {_system.Vitals.Blood:F0}% · MOVE {_system.MoveSpeedMultiplier:F2}x · MELEE {_system.MeleeSpeedMultiplier:F2}x · {n.BodyTempC:F1}°C";
-            _hungerBar.Value = n.Hunger; _thirstBar.Value = n.Thirst; _fatigueBar.Value = n.Fatigue; _moraleBar.Value = n.Morale;
+            _hungerBar.Value = n.Hunger; _thirstBar.Value = n.Thirst; _staminaBar.Value = n.Stamina;
+            _fatigueBar.Value = n.Fatigue; _moraleBar.Value = n.Morale;
 
             _heatStatusLbl.Text = _nearHeatSource ? $"HEAT ACTIVE: {_heatSourceLabel}" : "NO HEAT SOURCE — MOVE WITHIN 9.5m OF CAMPFIRE";
             _heatStatusLbl.AddThemeColorOverride("font_color", _nearHeatSource ? GodotCrimsonTheme.AmberWarn : GodotCrimsonTheme.Muted);
 
             var powerOn = _system.GridPowerAvailable;
-            var pCol = powerOn ? GodotCrimsonTheme.HpGood : GodotCrimsonTheme.CrimsonBright;
-            _fridgeStatusLbl.Text = FridgeStatusSummary;
-            _fridgeStatusLbl.AddThemeColorOverride("font_color", pCol);
-            _fridgeBanner.AddThemeStyleboxOverride("panel", GodotCrimsonTheme.MakeBox(GodotCrimsonTheme.PanelCard, pCol, 1, 2, 8, 5, leftSlashW: 3));
+            if (!_fridgeStyleApplied || powerOn != _lastFridgePowerState)
+            {
+                _fridgeStyleApplied = true;
+                _lastFridgePowerState = powerOn;
+                var pCol = powerOn ? GodotCrimsonTheme.HpGood : GodotCrimsonTheme.CrimsonBright;
+                _fridgeStatusLbl.Text = FridgeStatusSummary;
+                _fridgeStatusLbl.AddThemeColorOverride("font_color", pCol);
+                _fridgeBanner.AddThemeStyleboxOverride("panel", powerOn ? _fridgeBoxOn : _fridgeBoxOff);
+            }
 
             for (var i = 0; i < MaxPantryRows; i++)
             {
@@ -448,6 +442,10 @@ namespace Zombera.GodotSpike
         private void ClearUiRefs()
         {
             _layer = null; _drawer = null; _alertPill = null; _silhouette = null;
+            for (var i = 0; i < 4; i++) _edgeBars[i] = null;
+            _fridgeBoxOn = null; _fridgeBoxOff = null;
+            _alertBoxCritical = null; _alertBoxWarn = null; _alertBoxBandage = null; _alertBoxHeat = null;
+            _lastAlertBoxBucket = -1; _fridgeStyleApplied = false;
         }
     }
 }

@@ -70,14 +70,18 @@ namespace Zombera.GodotSpike
 
             _needs.Hunger = 85f;
             _needs.Thirst = 90f;
+            _needs.Stamina = 100f;
             _needs.Fatigue = 10f;
             _needs.BodyTempC = 37.0f;
             _needs.Morale = 80f;
             _needs.WetnessChill = 0f;
             _needs.PainSuppressionSec = 0f;
             _needs.FoodPoisoningSec = 0f;
+            _needs.StaminaRegenDelaySec = 0f;
+            _needs.BandageFeedbackSec = 0f;
             _pantry.Clear();
             RecomputeMultipliers();
+            RefreshFeedbackCue();
         }
 
         public void ApplyZoneInjury(MedicalZone zone, MedicalCondition condition, float damage)
@@ -101,6 +105,7 @@ namespace Zombera.GodotSpike
 
             ApplyConditionFlags(z, part, condition, clampedDmg);
             RecomputeMultipliers();
+            RefreshFeedbackCue();
         }
 
         private void ApplyConditionFlags(BodyZoneState z, BodyPart part, MedicalCondition condition, float dmg)
@@ -149,7 +154,11 @@ namespace Zombera.GodotSpike
                 _ => false
             };
 
-            if (applied) RecomputeMultipliers();
+            if (applied)
+            {
+                RecomputeMultipliers();
+                RefreshFeedbackCue();
+            }
             return applied;
         }
 
@@ -160,6 +169,7 @@ namespace Zombera.GodotSpike
             z.Conditions &= ~MedicalCondition.Bleeding;
             FirstAidRules.ApplyBandage(_vitals, Mathf.Clamp(skill01, 0f, 1f));
             if (!AnyZoneActivelyBleeding()) _vitals.BleedRate = 0f;
+            _needs.BandageFeedbackSec = BandagePulseDurationSec;
             return true;
         }
 
@@ -185,6 +195,7 @@ namespace Zombera.GodotSpike
             }
             z.Splinted = true;
             z.Pain = Mathf.Max(0f, z.Pain - 15f);
+            _needs.BandageFeedbackSec = BandagePulseDurationSec;
             return true;
         }
 
@@ -228,6 +239,7 @@ namespace Zombera.GodotSpike
             TickThermalAndNeeds(dt, hours, weather, season, waterWetness);
             TickBodyZonesAndVitals(dt, hours);
             TickPantrySpoilage(hours, gridPowerOn);
+            StepStaminaAndBandagedRecovery(dt, hours);
             RecomputeMultipliers();
         }
 
@@ -312,6 +324,7 @@ namespace Zombera.GodotSpike
             BodyModel.Advance(_body, h, BodyActivity.Rest, RationPolicy.Normal, _bodyTuning);
             SyncHungerThirstFromBody();
             _needs.Fatigue = Mathf.Clamp(_needs.Fatigue - 12.5f * h, 0f, 100f);
+            _needs.Stamina = Mathf.Clamp(_needs.Stamina + 20f * h, 0f, 100f);
             _needs.Morale = Mathf.Clamp(_needs.Morale + 4.0f * h, 0f, 100f);
             if (sheltered)
             {
@@ -330,6 +343,7 @@ namespace Zombera.GodotSpike
 
             if (!AnyZoneActivelyBleeding()) HealthRules.Tick(_vitals, 0f, h);
             RecomputeMultipliers();
+            RefreshFeedbackCue();
         }
 
         public bool CookFood(FoodWaterItem item, bool nearHeatSource)
@@ -370,6 +384,7 @@ namespace Zombera.GodotSpike
             }
 
             _pantry.Remove(item);
+            RefreshFeedbackCue();
             return true;
         }
 
