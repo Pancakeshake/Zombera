@@ -135,8 +135,8 @@ namespace Zombera.GodotSpike.AtlasUiParity
 
         internal static void FrameHeadshotCamera(Camera3D cam, float headY)
         {
-            var eye = new Vector3(0.09f, headY + 0.01f, 0.66f);
-            cam.Transform = new Transform3D(Basis.LookingAt((new Vector3(0f, headY - 0.03f, 0f) - eye).Normalized(), Vector3.Up), eye);
+            var eye = new Vector3(0.08f, headY - 0.02f, 0.64f);
+            cam.Transform = new Transform3D(Basis.LookingAt((new Vector3(0f, headY - 0.05f, 0f) - eye).Normalized(), Vector3.Up), eye);
         }
 
         internal static void AddStudioLighting(Node3D root, Color bgColor)
@@ -145,11 +145,11 @@ namespace Zombera.GodotSpike.AtlasUiParity
             {
                 BackgroundMode = Godot.Environment.BGMode.Color, BackgroundColor = bgColor,
                 AmbientLightSource = Godot.Environment.AmbientSource.Color, AmbientLightColor = new Color(0.36f, 0.38f, 0.44f),
-                AmbientLightEnergy = 0.42f, TonemapMode = Godot.Environment.ToneMapper.Aces
+                AmbientLightEnergy = 0.36f, TonemapMode = Godot.Environment.ToneMapper.Aces
             }});
-            AddDirLight(root, new(1.0f, 0.94f, 0.86f), 0.88f, new(-0.52f, -0.45f, -0.72f));
-            AddDirLight(root, new(0.68f, 0.78f, 0.96f), 0.62f, new(0.65f, -0.18f, -0.74f));
-            AddDirLight(root, new(0.92f, 0.24f, 0.28f), 0.98f, new(0.68f, 0.14f, 0.72f));
+            AddDirLight(root, new(1.0f, 0.94f, 0.86f), 1.05f, new(-0.66f, -0.42f, -0.62f));
+            AddDirLight(root, new(0.68f, 0.78f, 0.96f), 0.38f, new(0.74f, -0.18f, -0.64f));
+            AddDirLight(root, new(0.92f, 0.24f, 0.28f), 0.92f, new(0.66f, 0.16f, 0.73f));
         }
 
         private static void AddDirLight(Node3D root, Color col, float energy, Vector3 dir) =>
@@ -176,6 +176,7 @@ namespace Zombera.GodotSpike.AtlasUiParity
                 GodotCharacterHairBuilder.AttachHairToSkeleton(skel, isFemale, ResolveHairColor(draft), out _);
             }
             ApplySkinTone(actor, ResolveSkinColor(draft), isFemale);
+            SyncHeadSpaceOnSkinMaterials(actor, skel, isFemale);
             return GodotCharacterHairBuilder.TryComputeHeadRestTransform(actor, out var headXf)
                 ? headXf.Origin.Y + 0.06f : (isFemale ? 1.54f : 1.62f);
         }
@@ -191,6 +192,25 @@ namespace Zombera.GodotSpike.AtlasUiParity
 
         internal static void ApplySkinTone(Node node, Color skin, bool isFemale = false) =>
             GodotCharacterRigPool.ApplyUmaBodySkinAndHide(node, skin, isFemale);
+
+        internal static void SyncHeadSpaceOnSkinMaterials(Node actorRoot, Skeleton3D skel, bool isFemale)
+        {
+            if (actorRoot == null || skel == null) return;
+            var headIdx = skel.FindBone("Head"); if (headIdx < 0) headIdx = skel.FindBone("HeadAdjust");
+            if (headIdx < 0) return;
+            var sc = isFemale ? GodotCharacterRigPool.UmaFemaleRestScale : GodotCharacterRigPool.UmaMaleRestScale;
+            var headInv = Transform3D.Identity.Scaled(Vector3.One * sc) * skel.GetBoneGlobalPose(headIdx).AffineInverse();
+            SetHeadSpaceRecursive(actorRoot, headInv, isFemale ? 0.029f : 0.031f, isFemale ? 0.086f : 0.104f, isFemale ? 0.026f : 0.036f);
+        }
+
+        private static void SetHeadSpaceRecursive(Node node, in Transform3D headInv, float eyeX, float eyeY, float lipY)
+        {
+            if (node is MeshInstance3D mi && mi.Mesh != null && !mi.Name.ToString().StartsWith("G_", StringComparison.OrdinalIgnoreCase))
+                for (var s = 0; s < mi.Mesh.GetSurfaceCount(); s++)
+                    if (mi.GetSurfaceOverrideMaterial(s) is ShaderMaterial sm)
+                    { sm.SetShaderParameter("use_head_space", true); sm.SetShaderParameter("head_inv_xform", headInv); sm.SetShaderParameter("head_eye_x", eyeX); sm.SetShaderParameter("head_eye_y", eyeY); sm.SetShaderParameter("head_lip_y", lipY); }
+            for (var i = 0; i < node.GetChildCount(); i++) SetHeadSpaceRecursive(node.GetChild(i), in headInv, eyeX, eyeY, lipY);
+        }
 
         internal static void TintNonUndershirtGarments(List<MeshInstance3D> attached, Color tint)
         {
@@ -213,7 +233,7 @@ namespace Zombera.GodotSpike.AtlasUiParity
                 foreach (var n in ap.GetAnimationList())
                     if (n.Contains("idle", StringComparison.OrdinalIgnoreCase) && !n.Contains("crouch", StringComparison.OrdinalIgnoreCase)
                         && !n.Contains("prone", StringComparison.OrdinalIgnoreCase) && !n.Contains("sit", StringComparison.OrdinalIgnoreCase))
-                    { ap.Play(n); return; }
+                    { ap.Play(n); ap.Advance(0.0); return; }
                 return;
             }
             for (var i = 0; i < root.GetChildCount(); i++) PlayIdleIfAvailable(root.GetChild(i));
@@ -304,30 +324,14 @@ namespace Zombera.GodotSpike.AtlasUiParity
         {
             var n = (itemName ?? "").ToLowerInvariant();
             var root = new Node3D { Name = "SculptedWeapon" };
-            var steel = Mat(new(0.68f, 0.71f, 0.75f), 0.28f, 0.82f);
-            var wood = Mat(new(0.48f, 0.30f, 0.16f), 0.72f);
-            var dark = Mat(new(0.14f, 0.15f, 0.18f), 0.42f, 0.55f);
+            var steel = Mat(new(0.68f, 0.71f, 0.75f), 0.28f, 0.82f); var wood = Mat(new(0.48f, 0.30f, 0.16f), 0.72f); var dark = Mat(new(0.14f, 0.15f, 0.18f), 0.42f, 0.55f);
             if (n.Contains("bat") || n.Contains("club"))
-            {
-                AddPart(root, new CylinderMesh { TopRadius = 0.036f, BottomRadius = 0.017f, Height = 0.78f }, wood, new(0f, 0.36f, 0f));
-                for (var i = 0; i < 4; i++) AddPart(root, new BoxMesh { Size = new(0.11f, 0.012f, 0.012f) }, steel, new(0f, 0.50f + i * 0.06f, 0f), new(0f, i * 45f, 0f));
-            }
+            { AddPart(root, new CylinderMesh { TopRadius = 0.036f, BottomRadius = 0.017f, Height = 0.78f }, wood, new(0f, 0.36f, 0f)); for (var i = 0; i < 4; i++) AddPart(root, new BoxMesh { Size = new(0.11f, 0.012f, 0.012f) }, steel, new(0f, 0.50f + i * 0.06f, 0f), new(0f, i * 45f, 0f)); }
             else if (n.Contains("spear") || n.Contains("lance"))
-            {
-                AddPart(root, new CylinderMesh { TopRadius = 0.016f, BottomRadius = 0.016f, Height = 1.45f }, wood, new(0f, 0.55f, 0f));
-                AddPart(root, new CylinderMesh { TopRadius = 0.002f, BottomRadius = 0.032f, Height = 0.24f }, steel, new(0f, 1.38f, 0f));
-                AddPart(root, new CylinderMesh { TopRadius = 0.022f, BottomRadius = 0.022f, Height = 0.06f }, Mat(new(0.76f, 0.14f, 0.16f), 0.50f), new(0f, 1.24f, 0f));
-            }
+            { AddPart(root, new CylinderMesh { TopRadius = 0.016f, BottomRadius = 0.016f, Height = 1.45f }, wood, new(0f, 0.55f, 0f)); AddPart(root, new CylinderMesh { TopRadius = 0.002f, BottomRadius = 0.032f, Height = 0.24f }, steel, new(0f, 1.38f, 0f)); AddPart(root, new CylinderMesh { TopRadius = 0.022f, BottomRadius = 0.022f, Height = 0.06f }, Mat(new(0.76f, 0.14f, 0.16f), 0.50f), new(0f, 1.24f, 0f)); }
             else if (n.Contains("machete") || n.Contains("knife") || n.Contains("blade"))
-            {
-                AddPart(root, new BoxMesh { Size = new(0.026f, 0.14f, 0.032f) }, dark, new(0f, 0.05f, 0f));
-                AddPart(root, new BoxMesh { Size = new(0.010f, 0.52f, 0.054f) }, steel, new(0f, 0.38f, 0.01f));
-            }
-            else
-            {
-                AddPart(root, new BoxMesh { Size = new(0.034f, 0.10f, 0.045f) }, dark, new(0f, 0.03f, 0f), new(-14f, 0f, 0f));
-                AddPart(root, new BoxMesh { Size = new(0.032f, 0.044f, 0.22f) }, steel, new(0f, 0.10f, 0.07f));
-            }
+            { AddPart(root, new BoxMesh { Size = new(0.026f, 0.14f, 0.032f) }, dark, new(0f, 0.05f, 0f)); AddPart(root, new BoxMesh { Size = new(0.010f, 0.52f, 0.054f) }, steel, new(0f, 0.38f, 0.01f)); }
+            else { AddPart(root, new BoxMesh { Size = new(0.034f, 0.10f, 0.045f) }, dark, new(0f, 0.03f, 0f), new(-14f, 0f, 0f)); AddPart(root, new BoxMesh { Size = new(0.032f, 0.044f, 0.22f) }, steel, new(0f, 0.10f, 0.07f)); }
             return root;
         }
 
@@ -369,7 +373,8 @@ namespace Zombera.GodotSpike.AtlasUiParity
             _breathPhase = (_breathPhase + dt * 1.8f) % Mathf.Tau;
             if (!_dragging) _orbitYaw = (_orbitYaw + dt * 0.16f) % Mathf.Tau;
             _pivot.Rotation = new Vector3(0f, _orbitYaw, 0f);
-            if (_actorRoot != null) _actorRoot.Position = new Vector3(0f, 0.07f + MathF.Sin(_breathPhase) * 0.006f, 0f);
+            if (_actorRoot != null)
+            { _actorRoot.Position = new Vector3(0f, 0.07f + MathF.Sin(_breathPhase) * 0.006f, 0f); GodotLiveCharacterStudio.SyncHeadSpaceOnSkinMaterials(_actorRoot, _skeleton, _loadedFemale); }
         }
 
         public override void _GuiInput(InputEvent @event)
@@ -407,8 +412,8 @@ namespace Zombera.GodotSpike.AtlasUiParity
             var ringMat = GodotLiveCharacterStudio.Mat(new(0.72f, 0.14f, 0.17f), 0.40f);
             ringMat.EmissionEnabled = true; ringMat.Emission = new Color(0.45f, 0.07f, 0.09f);
             GodotLiveCharacterStudio.AddPart(root, new CylinderMesh { TopRadius = 0.69f, BottomRadius = 0.69f, Height = 0.012f, RadialSegments = 36 }, ringMat, new(0f, 0.068f, 0f));
-            var eye = new Vector3(0f, 1.08f, 2.74f);
-            root.AddChild(new Camera3D { Fov = 35f, Current = true, Transform = new Transform3D(Basis.LookingAt((new Vector3(0f, 0.94f, 0f) - eye).Normalized(), Vector3.Up), eye) });
+            var eye = new Vector3(0f, 1.05f, 3.26f);
+            root.AddChild(new Camera3D { Fov = 35f, Current = true, Transform = new Transform3D(Basis.LookingAt((new Vector3(0f, 0.95f, 0f) - eye).Normalized(), Vector3.Up), eye) });
             _pivot = new Node3D { Name = "PaperdollPivot" }; root.AddChild(_pivot);
             AddChild(_vp);
         }
@@ -432,6 +437,7 @@ namespace Zombera.GodotSpike.AtlasUiParity
         {
             if (_actorRoot == null) return;
             GodotLiveCharacterStudio.ApplySkinTone(_actorRoot, GodotLiveCharacterStudio.ResolveSkinColor(d), d.IsFemale);
+            GodotLiveCharacterStudio.SyncHeadSpaceOnSkinMaterials(_actorRoot, _skeleton, d.IsFemale);
             var h = d.BodyDna != null && d.BodyDna.Length > 0 ? 0.90f + d.BodyDna[0] * 0.20f : 1f;
             var w = d.BodyDna != null && d.BodyDna.Length > 2 ? 0.86f + (d.BodyDna[1] * 0.6f + d.BodyDna[2] * 0.4f) * 0.26f : 1f;
             _actorRoot.Scale = new Vector3(w, h, w);
