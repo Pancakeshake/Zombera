@@ -13,7 +13,9 @@ public sealed class GodotAdaptiveMusicCrossfader
     private const int SampleRateHz = 11025;
     private const float DeescalateHoldSec = 1.8f;
 
-    private static readonly float[] LayerMaxDb = { -16f, -13f, -10.5f, -8.5f };
+    // Calm/Tension beds dropped ~-13 dB (the idle "background noise"); Combat/Horde stay louder —
+    // they only rise during active combat/horde and the stealth suite pins HordeDb > -14 dB.
+    private static readonly float[] LayerMaxDb = { -30f, -26f, -17f, -13f };
 
     private readonly float[] _weights = { 1f, 0f, 0f, 0f };
     private readonly float[] _gainsDb = { -16f, SilentDb, SilentDb, SilentDb };
@@ -22,6 +24,7 @@ public sealed class GodotAdaptiveMusicCrossfader
     private Node _root;
     private bool _isHeadless = true;
     private float _holdTimerSec;
+    private bool _hardMuted;
 
     public MusicState CurrentState { get; private set; } = MusicState.Calm;
     public (float Calm, float Tension, float Combat, float Horde) Weights =>
@@ -74,6 +77,7 @@ public sealed class GodotAdaptiveMusicCrossfader
 
     public void Step(MusicState desired, float dt, bool allowPlayback = true, bool immediateHoldBypass = false)
     {
+        if (_hardMuted) return;
         var clampedDt = MathF.Max(0f, dt);
         if (desired > CurrentState || immediateHoldBypass)
         {
@@ -103,6 +107,23 @@ public sealed class GodotAdaptiveMusicCrossfader
             SyncPlayer(i, allowPlayback);
         }
     }
+
+    public void StopAllGameplayAudio()
+    {
+        _hardMuted = true;
+        for (var i = 0; i < 4; i++)
+        {
+            var p = _players[i];
+            if (p == null || !GodotObject.IsInstanceValid(p)) continue;
+            p.VolumeDb = SilentDb;
+            if (p.Playing) p.Stop();
+            _weights[i] = i == 0 ? 1f : 0f;
+            _gainsDb[i] = SilentDb;
+        }
+        CurrentState = MusicState.Calm;
+    }
+
+    public void ResumeGameplayAudio() => _hardMuted = false;
 
     public void ResetToCalm()
     {
@@ -149,7 +170,7 @@ public sealed class GodotAdaptiveMusicCrossfader
             var lfo = 0.55f + 0.45f * MathF.Sin(Mathf.Tau * pulseHz * t);
             var drone = MathF.Sin(Mathf.Tau * baseHz * t) * 0.65f
                 + MathF.Sin(Mathf.Tau * (baseHz * 1.5f) * t) * 0.25f;
-            var grit = ((float)rng.NextDouble() * 2f - 1f) * 0.04f;
+            var grit = ((float)rng.NextDouble() * 2f - 1f) * 0.02f;
             var val = Math.Clamp((drone * lfo + grit) * 0.24f, -0.95f, 0.95f);
             var s16 = (short)(val * 32767f);
             pcm[i * 2] = (byte)(s16 & 0xFF);

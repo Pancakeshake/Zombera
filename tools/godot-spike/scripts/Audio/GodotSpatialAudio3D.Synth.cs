@@ -27,10 +27,10 @@ namespace Zombera.GodotSpike
             _cues["fire_extinguish"] = BuildTransientNoise(0.28f, 0.42f, 6.5f, 807);
             _cues["hoof_step"] = BuildImpactSweep(0.12f, 200f, 95f, 0.30f, 0.36f, 808);
             GodotAudioSemanticCatalog.RegisterExtendedProceduralCues(_cues, dummyMinimal: false);
-            _weatherExteriorLoop = BuildPinkNoiseLoop(1.6f, 0.22f, 901);
+            _weatherExteriorLoop = BuildPinkNoiseLoop(1.6f, 0.05f, 901);
             _weatherInteriorRoofLoop = GodotAudioSemanticCatalog.BuildInteriorRoofRainLoop(1.6f, 0.24f, 903);
             _hordeSwellLoop = GodotAudioSemanticCatalog.BuildHordeSwellLoop(2.0f, 0.26f, 904);
-            _engineLoop = BuildEngineHumLoop(1.0f, 0.28f, 902);
+            _engineLoop = BuildEngineHumLoop(1.0f, 0.20f, 902);
         }
 
         private static AudioStreamWav BuildImpactSweep(float sec, float f0, float f1, float noiseMix, float gain, int seed)
@@ -121,7 +121,7 @@ namespace Zombera.GodotSpike
             for (var i = 0; i < count; i++)
             {
                 var p = 2f * MathF.PI * cycles * i / count;
-                lp = lp * 0.85f + ((float)rng.NextDouble() * 2f - 1f) * 0.15f;
+                lp = lp * 0.92f + ((float)rng.NextDouble() * 2f - 1f) * 0.08f;
                 var val = MathF.Sin(p) * 0.52f + MathF.Sin(p * 2f) * 0.28f + MathF.Sin(p * 3f) * 0.14f + lp * 0.18f;
                 WritePcm16(pcm, i, val * gain);
             }
