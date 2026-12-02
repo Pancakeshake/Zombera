@@ -1,0 +1,394 @@
+<#
+.SYNOPSIS
+  Shared helpers for autonomous Video QA sweeps (V2):
+  ffmpeg auto-discovery, token-efficient 3x3 contact-sheet + muted MP4 generation,
+  telemetry anomaly detection, and retry-safe HTTP :8794 bridge calls.
+  Strictly PowerShell 5.1 compatible (< 450L).
+#>
+
+$script:ZomberaEncoderCache = @{}
+
+function Invoke-ZomberaFfmpeg {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)][string]$FfmpegPath,
+        [Parameter(Mandatory = $true)][string[]]$Arguments
+    )
+
+    $prev = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        $output = (& $FfmpegPath @Arguments 2>&1 | Out-String)
+        return [PSCustomObject]@{ ExitCode = [int]$LASTEXITCODE; Output = $output.Trim() }
+    } finally {
+        $ErrorActionPreference = $prev
+    }
+}
+
+function Get-ZomberaFfmpegEncoders {
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)][string]$FfmpegPath)
+
+    if ($script:ZomberaEncoderCache.ContainsKey($FfmpegPath)) { return $script:ZomberaEncoderCache[$FfmpegPath] }
+    $run = Invoke-ZomberaFfmpeg -FfmpegPath $FfmpegPath -Arguments @('-hide_banner', '-encoders')
+    $priority = @('libx264', 'h264_mf', 'h264_nvenc', 'h264_amf', 'h264_qsv', 'mpeg4')
+    $avail = New-Object System.Collections.Generic.List[string]
+    foreach ($enc in $priority) {
+        if ($run.Output -match ("(?m)^\s*V\S*\s+" + [regex]::Escape($enc) + "\b")) { $avail.Add($enc) }
+    }
+    $pref = if ($avail.Count -gt 0) { $avail[0] } else { 'mpeg4' }
+    $res = [PSCustomObject]@{ Preferred = $pref; Available = $avail.ToArray() }
+    $script:ZomberaEncoderCache[$FfmpegPath] = $res
+    return $res
+}
+
+function Find-ZomberaFfmpeg {
+    [CmdletBinding()]
+    param()
+
+    $candidates = New-Object System.Collections.Generic.List[object]
+    $cmd = Get-Command ffmpeg -ErrorAction SilentlyContinue
+    if ($null -ne $cmd -and -not [string]::IsNullOrWhiteSpace($cmd.Source) -and (Test-Path -LiteralPath $cmd.Source)) {
+        $candidates.Add([PSCustomObject]@{ Path = $cmd.Source; Source = 'PATH'; SortVer = [version]'999.0.0.0'; DirName = '' })
+    }
+
+    $capCutRoot = Join-Path $env:LOCALAPPDATA 'CapCut'
+    if (Test-Path -LiteralPath $capCutRoot) {
+        $capCutBins = Get-ChildItem -LiteralPath $capCutRoot -Directory -ErrorAction SilentlyContinue | ForEach-Object {
+            $exe = Join-Path $_.FullName 'ffmpeg.exe'
+            if (Test-Path -LiteralPath $exe) {
+                $ver = [version]'0.0.0.0'
+                [void][version]::TryParse($_.Name, [ref]$ver)
+                [PSCustomObject]@{ Path = $exe; Source = "CapCut/$($_.Name)"; SortVer = $ver; DirName = $_.Name }
+            }
+        } | Sort-Object -Property SortVer, DirName -Descending
+        foreach ($item in $capCutBins) { $candidates.Add($item) }
+    }
+
+    foreach ($sp in @('C:\ffmpeg\bin\ffmpeg.exe', 'C:\Program Files\ffmpeg\bin\ffmpeg.exe', (Join-Path $env:LOCALAPPDATA 'Microsoft\WinGet\Links\ffmpeg.exe'))) {
+        if (-not [string]::IsNullOrWhiteSpace($sp) -and (Test-Path -LiteralPath $sp)) {
+            $candidates.Add([PSCustomObject]@{ Path = $sp; Source = 'Static'; SortVer = [version]'0.0.0.0'; DirName = '' })
+        }
+    }
+
+    if ($candidates.Count -eq 0) {
+        return [PSCustomObject]@{ Found = $false; Path = ''; Source = ''; PreferredEncoder = ''; Encoders = @() }
+    }
+    $chosen = $candidates[0]
+    $encInfo = Get-ZomberaFfmpegEncoders -FfmpegPath $chosen.Path
+    return [PSCustomObject]@{ Found = $true; Path = $chosen.Path; Source = $chosen.Source; PreferredEncoder = $encInfo.Preferred; Encoders = $encInfo.Available }
+}
+
+function Get-FfmpegVideoEncoderArgs {
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)][string]$Encoder)
+
+    switch ($Encoder) {
+        'libx264'    { return @('-c:v', 'libx264', '-crf', '24', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p') }
+        'h264_mf'    { return @('-c:v', 'h264_mf', '-b:v', '2200k', '-pix_fmt', 'yuv420p') }
+        'h264_nvenc' { return @('-c:v', 'h264_nvenc', '-cq', '24', '-preset', 'p1', '-pix_fmt', 'yuv420p') }
+        'h264_amf'   { return @('-c:v', 'h264_amf', '-b:v', '2200k', '-pix_fmt', 'yuv420p') }
+        'h264_qsv'   { return @('-c:v', 'h264_qsv', '-b:v', '2200k', '-pix_fmt', 'yuv420p') }
+        default      { return @('-c:v', 'mpeg4', '-q:v', '5', '-pix_fmt', 'yuv420p') }
+    }
+}
+
+function Invoke-GodotBridgeJson {
+    [CmdletBinding()]
+    param(
+        [int]$Port = 8794,
+        [Parameter(Mandatory = $true)][string]$Route,
+        [ValidateSet('Get', 'Post')][string]$Method = 'Get',
+        $Body = $null,
+        [int]$TimeoutSec = 6,
+        [int]$Retries = 3,
+        [switch]$ThrowOnError
+    )
+
+    $normRoute = if ($Route.StartsWith('/')) { $Route } else { '/' + $Route }
+    $uri = "http://127.0.0.1:$Port$normRoute"
+    $jsonBody = if ($Method -ne 'Post') { $null } elseif ($null -eq $Body) { '{}' } elseif ($Body -is [string]) { $Body } else { $Body | ConvertTo-Json -Depth 8 -Compress }
+
+    $lastErr = $null
+    for ($attempt = 1; $attempt -le $Retries; $attempt++) {
+        try {
+            if ($Method -eq 'Post') {
+                return Invoke-RestMethod -Uri $uri -Method Post -ContentType 'application/json' -Body $jsonBody -TimeoutSec $TimeoutSec
+            }
+            return Invoke-RestMethod -Uri $uri -Method Get -TimeoutSec $TimeoutSec
+        } catch {
+            $lastErr = $_
+            if ($attempt -lt $Retries) { Start-Sleep -Milliseconds (120 * $attempt) }
+        }
+    }
+    if ($ThrowOnError) { throw "HTTP $Method $uri failed after $Retries attempts: $($lastErr.Exception.Message)" }
+    return $null
+}
+
+function Save-GodotBridgeFrame {
+    [CmdletBinding()]
+    param(
+        [int]$Port = 8794,
+        [Parameter(Mandatory = $true)][string]$OutPath,
+        [int]$Retries = 2
+    )
+
+    $uri = "http://127.0.0.1:$Port/screenshot"
+    $parent = Split-Path -Parent $OutPath
+    if (-not [string]::IsNullOrWhiteSpace($parent) -and -not (Test-Path -LiteralPath $parent)) {
+        New-Item -ItemType Directory -Force -Path $parent | Out-Null
+    }
+
+    $sw = [System.Diagnostics.Stopwatch]::StartNew()
+    for ($attempt = 1; $attempt -le $Retries; $attempt++) {
+        $wc = New-Object System.Net.WebClient
+        try {
+            $bytes = $wc.DownloadData($uri)
+            if ($null -ne $bytes -and $bytes.Length -gt 64) {
+                [System.IO.File]::WriteAllBytes($OutPath, $bytes)
+                $sw.Stop()
+                return [PSCustomObject]@{ Ok = $true; Path = $OutPath; Bytes = $bytes.Length; ElapsedMs = [int]$sw.ElapsedMilliseconds }
+            }
+        } catch {
+            if ($attempt -lt $Retries) { Start-Sleep -Milliseconds 100 }
+        } finally {
+            $wc.Dispose()
+        }
+    }
+    $sw.Stop()
+    return [PSCustomObject]@{ Ok = $false; Path = $OutPath; Bytes = 0; ElapsedMs = [int]$sw.ElapsedMilliseconds }
+}
+
+function New-TimestampedContactOverlay {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)][string]$RawGridPath,
+        [Parameter(Mandatory = $true)][string]$OutPath,
+        [Parameter(Mandatory = $true)][string]$ProbeLabel,
+        [string[]]$CellLabels = @(),
+        [string[]]$AnomalyCodes = @()
+    )
+
+    Add-Type -AssemblyName System.Drawing
+    $rawBytes = [System.IO.File]::ReadAllBytes($RawGridPath)
+    $ms = New-Object System.IO.MemoryStream(, $rawBytes)
+    $src = [System.Drawing.Image]::FromStream($ms)
+    $bmp = $null; $g = $null
+    try {
+        $w = $src.Width; $h = $src.Height
+        $bmp = New-Object System.Drawing.Bitmap($w, $h, [System.Drawing.Imaging.PixelFormat]::Format24bppRgb)
+        $g = [System.Drawing.Graphics]::FromImage($bmp)
+        $g.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
+        $g.TextRenderingHint = [System.Drawing.Text.TextRenderingHint]::ClearTypeGridFit
+        $g.DrawImage($src, 0, 0, $w, $h)
+
+        $gridPen = New-Object System.Drawing.Pen([System.Drawing.Color]::FromArgb(190, 22, 26, 32), 2)
+        $cellW = [int]($w / 3); $cellH = [int]($h / 3)
+        $g.DrawLine($gridPen, $cellW, 0, $cellW, $h); $g.DrawLine($gridPen, $cellW * 2, 0, $cellW * 2, $h)
+        $g.DrawLine($gridPen, 0, $cellH, $w, $cellH); $g.DrawLine($gridPen, 0, $cellH * 2, $w, $cellH * 2)
+
+        $badgeBg = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(205, 12, 15, 20))
+        $txtBrush = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(245, 238, 242, 248))
+        $font = New-Object System.Drawing.Font('Consolas', 13, [System.Drawing.FontStyle]::Bold)
+        $hdrFont = New-Object System.Drawing.Font('Consolas', 14, [System.Drawing.FontStyle]::Bold)
+
+        for ($idx = 0; $idx -lt 9; $idx++) {
+            $col = $idx % 3; $row = [int][math]::Floor($idx / 3)
+            $label = if ($idx -lt $CellLabels.Count -and -not [string]::IsNullOrWhiteSpace($CellLabels[$idx])) { $CellLabels[$idx] } else { "#$($idx + 1)" }
+            $tx = $col * $cellW + 8; $ty = $row * $cellH + $cellH - 34
+            $sz = $g.MeasureString($label, $font)
+            $g.FillRectangle($badgeBg, $tx - 4, $ty - 2, [int]$sz.Width + 10, 26)
+            $g.DrawString($label, $font, $txtBrush, $tx, $ty)
+        }
+
+        $hasAnom = $AnomalyCodes.Count -gt 0
+        $bannerCol = if ($hasAnom) { [System.Drawing.Color]::FromArgb(215, 165, 26, 26) } else { [System.Drawing.Color]::FromArgb(205, 18, 86, 48) }
+        $bannerBrush = New-Object System.Drawing.SolidBrush($bannerCol)
+        $anomText = if ($hasAnom) { "FLAGS: $($AnomalyCodes -join ', ')" } else { 'FLAGS: NONE (CLEAN)' }
+        $hdrText = "ZOMBERA VIDEO QA | $ProbeLabel | $anomText"
+        $hSz = $g.MeasureString($hdrText, $hdrFont)
+        $g.FillRectangle($bannerBrush, 8, 8, [math]::Min($w - 16, [int]$hSz.Width + 18), 30)
+        $g.DrawString($hdrText, $hdrFont, $txtBrush, 16, 12)
+
+        $bmp.Save($OutPath, [System.Drawing.Imaging.ImageFormat]::Png)
+        $gridPen.Dispose(); $badgeBg.Dispose(); $txtBrush.Dispose(); $bannerBrush.Dispose(); $font.Dispose(); $hdrFont.Dispose()
+    } finally {
+        if ($null -ne $g) { $g.Dispose() }
+        if ($null -ne $bmp) { $bmp.Dispose() }
+        if ($null -ne $src) { $src.Dispose() }
+        $ms.Dispose()
+    }
+}
+
+function New-VideoClipAndContactSheet {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)][string]$FrameDir,
+        [Parameter(Mandatory = $true)][string]$OutDir,
+        [Parameter(Mandatory = $true)][string]$FfmpegPath,
+        [string]$PreferredEncoder = 'libx264',
+        [int]$Fps = 8,
+        [string]$ProbeLabel = 'probe',
+        [object[]]$FrameTelemetry = @(),
+        [string[]]$AnomalyCodes = @(),
+        [int]$ClipWidth = 1280,
+        [int]$ContactWidth = 1920
+    )
+
+    if (-not (Test-Path -LiteralPath $OutDir)) { New-Item -ItemType Directory -Force -Path $OutDir | Out-Null }
+    $frames = @(Get-ChildItem -LiteralPath $FrameDir -Filter 'frame_*.png' -File | Sort-Object Name)
+    if ($frames.Count -eq 0) { throw "No frame_*.png files found in $FrameDir" }
+
+    $clipPath = Join-Path $OutDir 'clip.mp4'
+    $contactPath = Join-Path $OutDir 'contact_sheet.png'
+    $inputPattern = Join-Path $FrameDir 'frame_%04d.png'
+
+    $encTryList = @($PreferredEncoder)
+    if ($encTryList -notcontains 'mpeg4') { $encTryList += 'mpeg4' }
+    $usedEncoder = ''; $lastFfmpegErr = ''
+    foreach ($enc in $encTryList) {
+        $encArgs = Get-FfmpegVideoEncoderArgs -Encoder $enc
+        $clipArgs = @('-y', '-hide_banner', '-loglevel', 'error', '-framerate', "$Fps", '-i', $inputPattern, '-vf', "scale=${ClipWidth}:-2:flags=lanczos") + $encArgs + @('-an', '-movflags', '+faststart', $clipPath)
+        $run = Invoke-ZomberaFfmpeg -FfmpegPath $FfmpegPath -Arguments $clipArgs
+        if ($run.ExitCode -eq 0 -and (Test-Path -LiteralPath $clipPath) -and (Get-Item -LiteralPath $clipPath).Length -gt 0) {
+            $usedEncoder = $enc; break
+        }
+        $lastFfmpegErr = $run.Output
+    }
+    if ([string]::IsNullOrEmpty($usedEncoder)) { throw "ffmpeg failed to encode clip.mp4 (tried $($encTryList -join ',')): $lastFfmpegErr" }
+
+    $kfTemp = Join-Path $OutDir '_kf_tmp'
+    if (Test-Path -LiteralPath $kfTemp) { Remove-Item -Recurse -Force -LiteralPath $kfTemp }
+    New-Item -ItemType Directory -Force -Path $kfTemp | Out-Null
+    $cellLabels = New-Object System.Collections.Generic.List[string]
+    try {
+        for ($k = 0; $k -lt 9; $k++) {
+            $srcIdx = if ($frames.Count -le 1) { 0 } else { [int][math]::Round(($k * ($frames.Count - 1)) / 8.0) }
+            $srcIdx = [math]::Max(0, [math]::Min($frames.Count - 1, $srcIdx))
+            Copy-Item -LiteralPath $frames[$srcIdx].FullName -Destination (Join-Path $kfTemp ("kf_{0:D2}.png" -f ($k + 1))) -Force
+            $tSec = if ($Fps -gt 0) { [math]::Round($srcIdx / [double]$Fps, 1) } else { 0.0 }
+            $fpsTag = ''
+            if ($srcIdx -lt $FrameTelemetry.Count -and $null -ne $FrameTelemetry[$srcIdx] -and $null -ne $FrameTelemetry[$srcIdx].Fps -and [double]$FrameTelemetry[$srcIdx].Fps -gt 0) {
+                $fpsTag = " | $([math]::Round([double]$FrameTelemetry[$srcIdx].Fps, 0))fps"
+            }
+            $cellLabels.Add("#$($k + 1) T+$($tSec)s$fpsTag")
+        }
+
+        $tileW = [int][math]::Floor($ContactWidth / 3); $tileH = [int][math]::Round($tileW * 9.0 / 16.0)
+        $rawGrid = Join-Path $kfTemp 'grid_raw.png'
+        $gridVf = "scale=${tileW}:${tileH}:force_original_aspect_ratio=decrease,pad=${tileW}:${tileH}:(ow-iw)/2:(oh-ih)/2:color=0x111418,tile=3x3"
+        $gridRun = Invoke-ZomberaFfmpeg -FfmpegPath $FfmpegPath -Arguments @('-y', '-hide_banner', '-loglevel', 'error', '-i', (Join-Path $kfTemp 'kf_%02d.png'), '-vf', $gridVf, '-frames:v', '1', $rawGrid)
+        if ($gridRun.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $rawGrid)) { throw "ffmpeg failed to tile 3x3 contact sheet: $($gridRun.Output)" }
+
+        New-TimestampedContactOverlay -RawGridPath $rawGrid -OutPath $contactPath -ProbeLabel $ProbeLabel `
+            -CellLabels $cellLabels.ToArray() -AnomalyCodes $AnomalyCodes
+    } finally {
+        try { if (Test-Path -LiteralPath $kfTemp) { Remove-Item -Recurse -Force -LiteralPath $kfTemp -ErrorAction SilentlyContinue } } catch {}
+    }
+
+    $clipLen = (Get-Item -LiteralPath $clipPath).Length
+    $sheetBytes = [System.IO.File]::ReadAllBytes($contactPath)
+    Add-Type -AssemblyName System.Drawing
+    $msChk = New-Object System.IO.MemoryStream(, $sheetBytes)
+    $imgProbe = [System.Drawing.Image]::FromStream($msChk)
+    $sheetW = $imgProbe.Width; $sheetH = $imgProbe.Height
+    $imgProbe.Dispose(); $msChk.Dispose()
+
+    return [PSCustomObject]@{
+        Ok = ($clipLen -gt 0 -and $sheetBytes.Length -gt 0); ClipPath = $clipPath; ClipBytes = $clipLen
+        ContactSheetPath = $contactPath; ContactSheetBytes = $sheetBytes.Length
+        ContactWidth = $sheetW; ContactHeight = $sheetH; EncoderUsed = $usedEncoder; FrameCount = $frames.Count; KeyframeCount = 9
+    }
+}
+
+function Test-VideoQaTelemetryAnomalies {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)][string]$ProbeId,
+        [object[]]$Samples = @(),
+        [switch]$ExpectDay1Peaceful,
+        [switch]$ExpectMovement,
+        [switch]$ExpectCutaway,
+        [double]$CutawayTransitionMs = 0.0
+    )
+
+    $anomalies = New-Object System.Collections.Generic.List[object]
+    $fpsSum = 0.0; $fpsCount = 0; $minFps = [double]::PositiveInfinity
+    $maxFrameMs = 0.0; $maxZombies = 0; $maxGroundSink = 0.0; $maxCutawayMs = $CutawayTransitionMs
+    $day1IncipientSeen = $false
+    $posPts = New-Object System.Collections.Generic.List[object]
+
+    foreach ($s in $Samples) {
+        if ($null -eq $s) { continue }
+        if ($null -ne $s.Fps -and [double]$s.Fps -gt 0) {
+            $fv = [double]$s.Fps; $fpsSum += $fv; $fpsCount++
+            if ($fv -lt $minFps) { $minFps = $fv }
+        }
+        if ($null -ne $s.FrameMs -and [double]$s.FrameMs -gt $maxFrameMs) { $maxFrameMs = [double]$s.FrameMs }
+        if ($null -ne $s.Zombies -and [int]$s.Zombies -gt $maxZombies) { $maxZombies = [int]$s.Zombies }
+
+        $phaseStr = if ($null -ne $s.OutbreakPhase) { [string]$s.OutbreakPhase } else { '' }
+        $dayVal = if ($null -ne $s.Day) { [int]$s.Day } else { 0 }
+        if ($dayVal -eq 1 -or $phaseStr -match 'INCIPIENT|STAGE\s*I\b') { $day1IncipientSeen = $true }
+
+        if ($null -ne $s.PlayerY -and $null -ne $s.TerrainY) {
+            $sink = [double]$s.TerrainY - [double]$s.PlayerY
+            if ($sink -gt $maxGroundSink) { $maxGroundSink = $sink }
+        }
+        if ($null -ne $s.IsCutawayTransition -and [bool]$s.IsCutawayTransition -and $null -ne $s.FrameMs) {
+            if ([double]$s.FrameMs -gt $maxCutawayMs) { $maxCutawayMs = [double]$s.FrameMs }
+        }
+        if ($null -ne $s.PlayerX -and $null -ne $s.PlayerZ) {
+            $posPts.Add([PSCustomObject]@{ X = [double]$s.PlayerX; Z = [double]$s.PlayerZ })
+        }
+    }
+
+    $avgFps = if ($fpsCount -gt 0) { [math]::Round($fpsSum / $fpsCount, 1) } else { 0.0 }
+    $minFpsOut = if ($fpsCount -gt 0) { [math]::Round($minFps, 1) } else { 0.0 }
+    $dispM = 0.0
+    if ($posPts.Count -ge 2) {
+        $p0 = $posPts[0]
+        foreach ($pt in $posPts) {
+            $d = [math]::Sqrt([math]::Pow($pt.X - $p0.X, 2) + [math]::Pow($pt.Z - $p0.Z, 2))
+            if ($d -gt $dispM) { $dispM = $d }
+        }
+    }
+    $dispM = [math]::Round($dispM, 2)
+
+    if ($fpsCount -gt 0 -and ($avgFps -lt 45.0 -or $minFpsOut -lt 30.0)) {
+        $anomalies.Add([PSCustomObject]@{ code = 'FPS_DROP'; severity = 'HIGH'; value = "avg=$avgFps,min=$minFpsOut"; threshold = 'avg>=45,min>=30'; message = "FPS dropped below budget (avg $avgFps fps, min $minFpsOut fps)" })
+    }
+    if ($maxFrameMs -gt 45.0) {
+        $anomalies.Add([PSCustomObject]@{ code = 'FRAME_HITCH'; severity = 'HIGH'; value = [math]::Round($maxFrameMs, 2); threshold = 45.0; message = "Frame hitch detected ($([math]::Round($maxFrameMs, 2)) ms > 45 ms)" })
+    }
+    if (($ExpectDay1Peaceful -or $day1IncipientSeen) -and $maxZombies -gt 0) {
+        $anomalies.Add([PSCustomObject]@{ code = 'DAY1_HORDE_LEAK'; severity = 'CRITICAL'; value = $maxZombies; threshold = 0; message = "Day 1 peaceful town leaked $maxZombies active zombie(s)" })
+    }
+    if ($maxGroundSink -gt 0.35) {
+        $anomalies.Add([PSCustomObject]@{ code = 'GROUND_SINK'; severity = 'HIGH'; value = [math]::Round($maxGroundSink, 3); threshold = 0.35; message = "PlayerPos.Y sank $([math]::Round($maxGroundSink, 3)) m below terrain Y (> 0.35 m)" })
+    }
+    if (($ExpectCutaway -or $CutawayTransitionMs -gt 0) -and $maxCutawayMs -gt 40.0) {
+        $anomalies.Add([PSCustomObject]@{ code = 'CUTAWAY_SLOW'; severity = 'MEDIUM'; value = [math]::Round($maxCutawayMs, 2); threshold = 40.0; message = "Cutaway transition frame delta $([math]::Round($maxCutawayMs, 2)) ms exceeded 40 ms" })
+    }
+    if ($ExpectMovement -and $dispM -lt 0.5) {
+        $anomalies.Add([PSCustomObject]@{ code = 'STATIC_PLAYER'; severity = 'HIGH'; value = $dispM; threshold = 0.5; message = "Movement probe produced only $dispM m displacement (< 0.5 m)" })
+    }
+
+    $anomArr = $anomalies.ToArray()
+    $codes = New-Object System.Collections.Generic.List[string]
+    foreach ($a in $anomArr) { $codes.Add([string]$a.code) }
+
+    return [PSCustomObject]@{
+        ProbeId      = $ProbeId
+        Passed       = ($anomArr.Length -eq 0)
+        AnomalyCount = $anomArr.Length
+        AnomalyCodes = $codes.ToArray()
+        Anomalies    = $anomArr
+        Metrics      = [PSCustomObject]@{
+            SampleCount = $Samples.Count; AvgFps = $avgFps; MinFps = $minFpsOut
+            MaxFrameMs = [math]::Round($maxFrameMs, 2); MaxZombies = $maxZombies
+            MaxGroundSinkM = [math]::Round($maxGroundSink, 3); CutawayTransitionMs = [math]::Round($maxCutawayMs, 2)
+            PlayerDisplacementM = $dispM
+        }
+    }
+}
