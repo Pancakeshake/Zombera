@@ -63,7 +63,8 @@ void fragment() {
 	float hx = waves(wp + vec2(e, 0.0), t);
 	float hz = waves(wp + vec2(0.0, e), t);
 	// Smooth circular rain-drop ripples perturb the crest normal — only on near foreground water (< 45 m).
-	vec2 rip = rain * rain_ripple(wp * 3.0, t) * 0.09 * smoothstep(45.0, 28.0, length(VERTEX));
+	// S1-PASS29: boost ring normal contrast under 36 m so individual expanding rain drops read crisply on dark storm water.
+	vec2 rip = rain * rain_ripple(wp * 3.0, t) * (0.09 + 0.09 * smoothstep(36.0, 12.0, length(VERTEX))) * smoothstep(45.0, 28.0, length(VERTEX));
 	vec3 n_world = normalize(vec3((-(hx - h) * 1.6 + rip.x) * distFade, 1.0, (-(hz - h) * 1.6 + rip.y) * distFade));
 	// S1-PASS22: gate the two fine capillary noise octaves behind a near-camera LOD so distant bay/ocean water
 	// skips the micro-chop ALU; smoothstep fades them to 0 before the cutoff (zero pop-in). Declared outside the if.
@@ -103,7 +104,9 @@ void fragment() {
 	float ndotv = clamp(dot(NORMAL, VIEW), 0.0, 1.0);
 	float fres = pow(1.0 - ndotv, fresnel_power);
 	// S1-PASS27: grade Fresnel sky glint shallow->deep so the coastal shelf reads softer than the mirror-bright deep column.
-	col = mix(col, sky_color, fres * mix(0.30, 0.44, deep));
+	// S1-PASS29: collapse the grazing sky reflection under overcast/storm rain so the ocean never flashes milky white.
+	float stormAtten = 1.0 - rain * 0.85;
+	col = mix(col, sky_color, fres * mix(0.30, 0.44, deep) * stormAtten);
 	// S1-PASS15: warm sky (r>b at dusk/dawn) adds a gentle golden-amber Fresnel horizon sheen; night (dark sky) deepens
 	// the grazing reflection into twilight navy so the coastal column stays cohesive across the 6.5h->22.5h sweep.
 	float nightSky = smoothstep(0.34, 0.12, dot(sky_color, vec3(0.333)));
@@ -113,7 +116,8 @@ void fragment() {
 	// Night storm sea settles into deep midnight-navy slate; moon glint is still added later via SPECULAR.
 	col = mix(col, deep_color * 0.6 + vec3(0.008, 0.012, 0.022), nightSky * 0.5);
 	// Crisp sun sparkle off near-vertical crest facets.
-	float sparkle = pow(max(0.0, n_world.y), 40.0) * smoothstep(0.6, 1.0, h);
+	// S1-PASS29: storm/overcast rain crushes the sun sparkle so the surface can't blow out to white.
+	float sparkle = pow(max(0.0, n_world.y), 40.0) * smoothstep(0.6, 1.0, h) * stormAtten;
 	// S1-PASS22: crisper sunlit crest sparkle up close (reuses the capillary cam distance), easing off with range.
 	col += vec3(1.0, 0.97, 0.9) * sparkle * (0.22 + 0.10 * smoothstep(70.0, 20.0, camDist)) * distFade;
 	// Animated foam: shoreline band + wave-crest lace + rain stipple.
@@ -135,7 +139,8 @@ void fragment() {
 	float crest_foam = smoothstep(0.74, 1.08, h) * foam_n * foam_n * 0.30 * distFade;
 	float foam = clamp(shore_foam + crest_foam + rain * 0.25, 0.0, 1.0);
 	col = mix(col, foam_color, foam);
-	ALBEDO = col;
+	// S1-PASS29: hard-cap albedo below pure white; storm rain lowers the ceiling so the ocean never blows out to milky white.
+	ALBEDO = clamp(col, vec3(0.0), vec3(0.92 - rain * 0.34));
 	// S1-PASS5: broad drifting wind-gust patches ruffle calm vs breeze-ruffled bands (slow low-freq scroll, wrapped mod 256).
 	float gust = noise2(wp * 0.012 + vec2(t * 0.013, -t * 0.009)) * 0.6
 			   + noise2(wp * 0.045 + vec2(-t * 0.021, t * 0.017)) * 0.4;
@@ -145,7 +150,7 @@ void fragment() {
 	METALLIC = 0.0;
 	// S1-PASS8: moonlit silver glade on night water. Night inferred from a darkened sky_color; near-vertical crest facets (sparkle) catch the zenith moon's directional specular for a cool silver glade path.
 	float night = smoothstep(0.34, 0.12, dot(sky_color, vec3(0.333)));
-	SPECULAR = clamp(0.3 + fres * 0.5 + sparkle * 0.7 * distFade + sparkle * night * 0.6, 0.0, 1.0);
+	SPECULAR = clamp(0.3 + fres * 0.5 * stormAtten + sparkle * 0.7 * distFade + sparkle * night * 0.6, 0.0, 1.0);
 	// S1-PASS5: feather alpha to 0 at ultra-shallow shoreline so water dissolves into beaches/banks with no hard clip seam.
 	float shoreEdge = smoothstep(0.0, 0.045, deep);
 	ALPHA = clamp((mix(0.5, 0.95, deep) + foam * 0.4 + fres * 0.2) * shoreEdge, 0.0, 1.0);
