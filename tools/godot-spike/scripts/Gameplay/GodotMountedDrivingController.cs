@@ -1,10 +1,12 @@
 // GodotMountedDrivingController.cs — Interactive WASD vehicle driving & horse riding controller
-// with Shift boost/gallop, L headlights toggle, GodotWalkableSurfaceSampler ground-slope
-// pitch/roll alignment, brake-light glow, engine/hoof SFX via GodotAudioBridge, and chase camera.
+// with Shift boost/gallop, L headlights toggle, ground-slope pitch/roll alignment, boulevard
+// right-lane keeping / refuge-bollard median guard, deferred pre-draw vehicle visibility/pose lock
+// (prevents SyncFromSnapshot pose snap-back & frustum/occlusion culling), and chase camera.
 
 using System;
 using System.Collections.Generic;
 using Godot;
+using Zombera.World.Roads;
 using ZomberaOrchHub.WorldSim;
 using ZomberaOrchHub.WorldSim.Playtest;
 
@@ -33,13 +35,18 @@ namespace Zombera.GodotSpike
         private const float VehAccel = 16.5f, VehBrake = 20.0f, VehDrag = 3.2f;
         private const float VehMaxFwd = 15.0f, VehBoostFwd = 22.0f, VehMaxRev = -6.0f;
         private const float HorseAccel = 9.0f, HorseMaxTrot = 8.5f, HorseMaxGallop = 13.8f;
+        private const float BoulevardTargetLaneM = 2.80f, MedianGuardHalfWidthM = 1.65f;
+        private static readonly Aabb VehicleSafeAabb = new(new Vector3(-4.5f, -2.0f, -5.5f), new Vector3(9.0f, 6.0f, 11.0f));
 
         private bool _active, _isHorse, _initialized, _headlightsOn = true, _isBraking, _isBoosting;
-        private bool _hasRegisteredVehicle, _hasLastAnchor;
+        private bool _hasRegisteredVehicle, _hasLastAnchor, _deferredPoseQueued, _hasCallable;
         private float _posX, _posY, _posZ, _yawRad, _pitchRad, _rollRad, _speedMps;
         private float _audioCooldown, _simSyncAccum, _registeredVehicleYawRad;
         private Vector2 _chaseFocusXZ, _lastAnchorXZ;
         private Vector3 _registeredVehiclePos;
+        private Node3D _cachedVehicleRoot;
+        private MeshInstance3D _cachedVehicleMesh;
+        private Callable _enforcePoseCallable;
 
         public bool IsActive => _active;
         public bool IsHorse => _isHorse;
@@ -117,7 +124,6 @@ namespace Zombera.GodotSpike
 
             if (nowActive && (!_active || !_initialized || anchorTeleported))
             {
-                // Bind to the registered driveway car ONLY when within 12 m; never jump to an old/faraway coordinate.
                 var useReg = inVeh && _hasRegisteredVehicle && IsWithinRegisteredVehicleRange(anchorXZ, 12f);
                 _posX = useReg ? _registeredVehiclePos.X : anchorXZ.X;
                 _posY = useReg ? _registeredVehiclePos.Y : groundY;
@@ -180,9 +186,10 @@ namespace Zombera.GodotSpike
                 boost = Input.IsKeyPressed(Key.Shift);
             }
 
-            IntegrateMotion(throttle, steer, boost, clampedDt, simHost?.Scene?.Buildings, terrain, sampler, audio);
+            IntegrateMotion(throttle, steer, boost, clampedDt, simHost?.Scene, terrain, sampler, audio);
             SyncSimPlayerIfNeeded(simHost, clampedDt, force: false);
-            UpdateChaseCamera(camera, clampedDt);
+            UpdateChaseCamera(camera, clampedDt, snapImmediate: false);
+            ScheduleActiveVehiclePoseLock(camera);
         }
 
         public DrivenStepReport StepProgrammatic(
@@ -200,17 +207,18 @@ namespace Zombera.GodotSpike
             var startX = _posX;
             var startZ = _posZ;
             var remaining = duration;
-            var buildings = simHost?.Scene?.Buildings;
+            var scene = simHost?.Scene;
 
             while (remaining > 0.001f)
             {
                 var step = MathF.Min(FixedStepSec, remaining);
-                IntegrateMotion(Math.Clamp(throttle, -1f, 1f), Math.Clamp(steer, -1f, 1f), boost, step, buildings, terrain, sampler, audio);
+                IntegrateMotion(Math.Clamp(throttle, -1f, 1f), Math.Clamp(steer, -1f, 1f), boost, step, scene, terrain, sampler, audio);
                 remaining -= step;
             }
 
             SyncSimPlayerIfNeeded(simHost, duration, force: true);
-            UpdateChaseCamera(camera, MathF.Min(0.25f, duration));
+            UpdateChaseCamera(camera, MathF.Min(0.25f, duration), snapImmediate: true);
+            ScheduleActiveVehiclePoseLock(camera);
 
             var groundCheck = SampleGround(terrain, sampler, _posX, _posZ);
             var dx = _posX - startX;
@@ -232,7 +240,7 @@ namespace Zombera.GodotSpike
         }
 
         private void IntegrateMotion(
-            float throttle, float steer, bool boost, float dt, List<WorldSimBuildingMeta> buildings,
+            float throttle, float steer, bool boost, float dt, LoadedWorldSimScene scene,
             WorldTerrainSampler terrain, GodotWalkableSurfaceSampler sampler, GodotAudioBridge audio)
         {
             if (_impactAudioCooldown > 0f) _impactAudioCooldown = MathF.Max(0f, _impactAudioCooldown - dt);
@@ -258,10 +266,11 @@ namespace Zombera.GodotSpike
             if (MathF.Abs(steer) > 0.01f && MathF.Abs(_speedMps) > 0.15f)
                 _yawRad += steer * (_isHorse ? 2.35f : 1.85f) * turnFactor * dirSign * dt;
 
-            EnsureBuildingIndex(buildings);
+            EnsureBuildingIndex(scene?.Buildings);
             var fwdX = MathF.Sin(_yawRad);
             var fwdZ = MathF.Cos(_yawRad);
             MoveWithObstacleCollision(fwdX, fwdZ, throttle, dt, audio);
+            ApplyBoulevardLaneKeepAndMedianGuard(scene, steer, dt);
             fwdX = MathF.Sin(_yawRad);
             fwdZ = MathF.Cos(_yawRad);
 
@@ -275,6 +284,117 @@ namespace Zombera.GodotSpike
                 RegisteredVehicleRollRad = _rollRad;
             }
             TickMovementAudio(audio, dt);
+        }
+
+        // Keeps driven sedans centered in the +2.8 m right driving lane on wide boulevards and gently
+        // repels them away from center-median crosswalk refuge islands/bollards unless turning sharply.
+        private void ApplyBoulevardLaneKeepAndMedianGuard(LoadedWorldSimScene scene, float steer, float dt)
+        {
+            if (_isHorse || scene == null || MathF.Abs(_speedMps) < 0.6f || MathF.Abs(steer) > 0.30f) return;
+            var polys = scene.QueryPolylinesNear(_posX, _posZ, 18f);
+            if (polys == null || polys.Count == 0) return;
+
+            var fwd = new Vector2(MathF.Sin(_yawRad), MathF.Cos(_yawRad));
+            var carXZ = new Vector2(_posX, _posZ);
+            if (!TryFindClosestBoulevardSegment(polys, carXZ, fwd, out var closestPt, out var roadDir, out var widthM))
+                return;
+
+            var right = new Vector2(-roadDir.Y, roadDir.X);
+            var latM = (carXZ - closestPt).Dot(right);
+            var targetLane = Math.Clamp(widthM * 0.25f, 2.68f, 2.95f);
+            var halfRoad = MathF.Max(4.5f, widthM * 0.5f - 1.15f);
+            if (MathF.Abs(latM) > halfRoad) return;
+
+            var inMedianZone = latM > -MedianGuardHalfWidthM && latM < BoulevardTargetLaneM - 0.15f;
+            if (!inMedianZone && MathF.Abs(steer) > 0.14f) return;
+
+            var desiredLat = latM >= -MedianGuardHalfWidthM ? targetLane : -targetLane;
+            var latErr = desiredLat - latM;
+            var nudge = Math.Clamp(latErr, -1.8f, 1.8f) * Math.Clamp(dt * (inMedianZone ? 4.8f : 2.6f), 0f, 0.45f);
+            _posX += right.X * nudge;
+            _posZ += right.Y * nudge;
+
+            var roadYaw = MathF.Atan2(roadDir.X, roadDir.Y);
+            var yawErr = WrapAngle(roadYaw - _yawRad);
+            _yawRad += Math.Clamp(yawErr, -1.6f * dt, 1.6f * dt);
+        }
+
+        private static bool TryFindClosestBoulevardSegment(
+            IReadOnlyList<RoadPolyline> polys, Vector2 carXZ, Vector2 fwd,
+            out Vector2 bestPt, out Vector2 bestDir, out float bestWidth)
+        {
+            bestPt = Vector2.Zero; bestDir = Vector2.Zero; bestWidth = 0f;
+            var bestDistSq = 100f;
+            var found = false;
+            for (var i = 0; i < polys.Count; i++)
+            {
+                var p = polys[i];
+                if (p?.pointsXZ == null || p.pointsXZ.Count < 2 || p.isServiceLane || p.widthMeters < 9.0f) continue;
+                for (var k = 0; k + 1 < p.pointsXZ.Count; k++)
+                {
+                    var a = new Vector2(p.pointsXZ[k].x, p.pointsXZ[k].y);
+                    var b = new Vector2(p.pointsXZ[k + 1].x, p.pointsXZ[k + 1].y);
+                    var ab = b - a; var lenSq = ab.LengthSquared();
+                    if (lenSq < 1f) continue;
+                    var dir = ab / MathF.Sqrt(lenSq);
+                    var dot = dir.Dot(fwd);
+                    if (MathF.Abs(dot) < 0.72f) continue;
+                    if (dot < 0f) dir = -dir;
+                    var t = Math.Clamp((carXZ - a).Dot(ab) / lenSq, 0f, 1f);
+                    var pt = a + ab * t;
+                    var dSq = pt.DistanceSquaredTo(carXZ);
+                    if (dSq < bestDistSq) { bestDistSq = dSq; bestPt = pt; bestDir = dir; bestWidth = p.widthMeters; found = true; }
+                }
+            }
+            return found;
+        }
+
+        private void ScheduleActiveVehiclePoseLock(ZomberaCameraController camera)
+        {
+            if (!_active || _isHorse) return;
+            EnsureVehicleNodeBound(camera);
+            ApplyLockedVehicleVisualPose();
+            if (_deferredPoseQueued || _cachedVehicleRoot == null) return;
+            if (!_hasCallable) { _enforcePoseCallable = Callable.From(EnforceDeferredVehiclePose); _hasCallable = true; }
+            _deferredPoseQueued = true;
+            _enforcePoseCallable.CallDeferred();
+        }
+
+        private void EnforceDeferredVehiclePose()
+        {
+            _deferredPoseQueued = false;
+            if (!_active || _isHorse) return;
+            ApplyLockedVehicleVisualPose();
+        }
+
+        private void EnsureVehicleNodeBound(ZomberaCameraController camera)
+        {
+            if (_cachedVehicleRoot != null && GodotObject.IsInstanceValid(_cachedVehicleRoot)) return;
+            var root = camera?.Camera?.GetTree()?.Root;
+            if (root == null) return;
+            _cachedVehicleRoot = root.FindChild("PlaytestActiveVehicle", recursive: true, owned: false) as Node3D;
+            if (_cachedVehicleRoot == null) return;
+            _cachedVehicleMesh = _cachedVehicleRoot.GetNodeOrNull<MeshInstance3D>("VehicleGlbBody");
+            if (_cachedVehicleMesh != null && GodotObject.IsInstanceValid(_cachedVehicleMesh))
+            {
+                _cachedVehicleMesh.CustomAabb = VehicleSafeAabb;
+                _cachedVehicleMesh.ExtraCullMargin = 64f;
+                _cachedVehicleMesh.IgnoreOcclusionCulling = true;
+            }
+        }
+
+        private void ApplyLockedVehicleVisualPose()
+        {
+            if (_cachedVehicleRoot == null || !GodotObject.IsInstanceValid(_cachedVehicleRoot)) return;
+            var basis = Basis.FromEuler(new Vector3(_pitchRad, _yawRad, _rollRad));
+            _cachedVehicleRoot.Transform = new Transform3D(basis, new Vector3(_posX, _posY + SlopeWheelLiftM, _posZ));
+            _cachedVehicleRoot.Visible = true;
+            if (_cachedVehicleMesh != null && GodotObject.IsInstanceValid(_cachedVehicleMesh))
+            {
+                _cachedVehicleMesh.Visible = true;
+                _cachedVehicleMesh.IgnoreOcclusionCulling = true;
+                _cachedVehicleMesh.ExtraCullMargin = 64f;
+            }
         }
 
         private void AlignToGroundSlope(WorldTerrainSampler terrain, GodotWalkableSurfaceSampler sampler, float fwdX, float fwdZ)
@@ -297,10 +417,8 @@ namespace Zombera.GodotSpike
             var yAvg = (yfl + yfr + yrl + yrr) * 0.25f;
             var yMaxCorner = MathF.Max(MathF.Max(yfl, yfr), MathF.Max(yrl, yrr));
 
-            // Keep _posY within <= 0.12 m of center ground for drive_vehicle_step parity, and export extra wheel-corner lift.
-            _posY = MathF.Max(yc, MathF.Min(yc + 0.12f, MathF.Max(yAvg, yMaxCorner - 0.10f)));
+            _posY = MathF.Max(yc, Math.Min(yc + 0.12f, MathF.Max(yAvg, yMaxCorner - 0.10f)));
             _pitchRad = Math.Clamp(MathF.Atan2(yr - yf, halfLen * 2f), -0.35f, 0.35f);
-            // Local +X = left; positive roll around +Z lifts +X (left), so uphill left (yLeft > yRight) needs positive roll.
             _rollRad = Math.Clamp(MathF.Atan2(yLeft - yRight, halfWid * 2f), -0.30f, 0.30f);
             var slopeClear = MathF.Abs(MathF.Sin(_pitchRad)) * 0.28f + MathF.Abs(MathF.Sin(_rollRad)) * 0.22f;
             SlopeWheelLiftM = Math.Clamp(MathF.Max(0f, yMaxCorner - _posY - 0.08f) + slopeClear, 0f, 0.44f);
@@ -326,20 +444,15 @@ namespace Zombera.GodotSpike
             _simSyncAccum = 0f;
             simHost.Step(new GameSimStepRequest
             {
-                Ticks = 1,
-                FocusX = _posX,
-                FocusZ = _posZ,
-                TeleportPlayerX = _posX,
-                TeleportPlayerZ = _posZ
+                Ticks = 1, FocusX = _posX, FocusZ = _posZ, TeleportPlayerX = _posX, TeleportPlayerZ = _posZ
             });
         }
 
-        private void UpdateChaseCamera(ZomberaCameraController camera, float dt)
+        private void UpdateChaseCamera(ZomberaCameraController camera, float dt, bool snapImmediate)
         {
             if (camera == null || MathF.Abs(_speedMps) < 0.15f) return;
             var target = new Vector2(_posX, _posZ);
-            var blend = 1f - MathF.Exp(-6.5f * Math.Clamp(dt, 0.001f, 0.25f));
-            _chaseFocusXZ = _chaseFocusXZ.Lerp(target, blend);
+            _chaseFocusXZ = snapImmediate ? target : _chaseFocusXZ.Lerp(target, 1f - MathF.Exp(-7.5f * Math.Clamp(dt, 0.001f, 0.25f)));
             camera.JumpTo(_chaseFocusXZ, Math.Clamp(camera.Distance, 14f, 42f));
         }
 
