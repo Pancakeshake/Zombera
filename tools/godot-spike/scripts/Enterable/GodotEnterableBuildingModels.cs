@@ -3,11 +3,14 @@
 
 using System;
 using System.Collections.Generic;
+using System.Reflection;
 using Godot;
 using ZomberaOrchHub.WorldSim;
 
 namespace Zombera.GodotSpike
 {
+    public readonly record struct ResolvedKitBounds(Vector3 Origin, float WidthM, float DepthM, float YawRad);
+
     public readonly record struct WallCollisionSegment(
         float Ax, float Az, float Bx, float Bz, float HalfThickness, bool IsDoorwayOpen);
 
@@ -144,8 +147,11 @@ namespace Zombera.GodotSpike
             WorldSimBuildingMeta b, EnterableBuildingProxy proxy, List<WallCollisionSegment> dst)
         {
             if (b == null || dst == null) return;
-            var w = Math.Clamp(b.Width, 4.5f, 24f);
-            var d = Math.Clamp(b.Depth, 4.5f, 24f);
+            var bx = proxy != null ? proxy.Origin.X : b.X;
+            var bz = proxy != null ? proxy.Origin.Z : b.Z;
+            var yaw = proxy != null ? proxy.YawRad : b.YawRad;
+            var w = Math.Clamp(proxy != null ? proxy.WidthM : b.Width, 4.5f, 24f);
+            var d = Math.Clamp(proxy != null ? proxy.DepthM : b.Depth, 4.5f, 24f);
             var hasBackDoor = d >= 7.5f;
             var frontOpen = true;
             var backOpen = hasBackDoor;
@@ -154,7 +160,68 @@ namespace Zombera.GodotSpike
                 frontOpen = IsDoorStatePassable(proxy.Doors[0].State);
                 if (proxy.Doors.Count > 1) backOpen = IsDoorStatePassable(proxy.Doors[1].State);
             }
-            AppendBuildingExteriorWalls(b.X, b.Z, b.YawRad, w, d, frontOpen, hasBackDoor, backOpen, dst);
+            AppendBuildingExteriorWalls(bx, bz, yaw, w, d, frontOpen, hasBackDoor, backOpen, dst);
+        }
+
+        private static WeakReference<Node> _cachedPlinthRoot;
+        private static WeakReference<MultiMeshInstance3D> _cachedPlinthMmi;
+        private static MethodInfo _tryGetKitBoundsMethod;
+        private static Type _probedWorldBuilderType;
+
+        public static bool TryResolveKitBounds(
+            Node sceneRoot, IGodotWorldBuilder worldBuilder, int bIdx, WorldSimBuildingMeta b, out ResolvedKitBounds bounds)
+        {
+            bounds = default;
+            if (b == null || worldBuilder == null || worldBuilder.LoadedKitCount <= 0) return false;
+            if (TryResolveViaWorldBuilderMethod(worldBuilder, bIdx, out bounds)) return true;
+            var mm = FindCachedPlinthMultiMesh(sceneRoot);
+            if (mm == null || mm.InstanceCount <= 0) return false;
+            int bestIdx = -1; float bestD2 = 3.25f * 3.25f;
+            for (var i = 0; i < mm.InstanceCount; i++)
+            {
+                var o = mm.GetInstanceTransform(i).Origin;
+                float dx = o.X - b.X, dz = o.Z - b.Z, d2 = dx * dx + dz * dz;
+                if (d2 < bestD2) { bestD2 = d2; bestIdx = i; }
+            }
+            if (bestIdx < 0) return false;
+            var xf = mm.GetInstanceTransform(bestIdx);
+            bounds = new ResolvedKitBounds(
+                new Vector3(xf.Origin.X, xf.Origin.Y + 0.41f, xf.Origin.Z),
+                Math.Clamp(xf.Basis.X.Length() / 0.98f, 4.5f, 24f),
+                Math.Clamp(xf.Basis.Z.Length() / 0.98f, 4.5f, 24f),
+                MathF.Atan2(xf.Basis.Z.X, xf.Basis.Z.Z));
+            return true;
+        }
+
+        private static bool TryResolveViaWorldBuilderMethod(IGodotWorldBuilder wb, int bIdx, out ResolvedKitBounds bounds)
+        {
+            bounds = default;
+            var t = wb.GetType();
+            if (_probedWorldBuilderType != t) { _probedWorldBuilderType = t; _tryGetKitBoundsMethod = t.GetMethod("TryGetKitBuildingBounds", BindingFlags.Public | BindingFlags.Instance); }
+            if (_tryGetKitBoundsMethod == null || _tryGetKitBoundsMethod.GetParameters().Length != 5) return false;
+            var args = new object[] { bIdx, Vector3.Zero, 0f, 0f, 0f };
+            if (!Equals(_tryGetKitBoundsMethod.Invoke(wb, args), true)) return false;
+            bounds = new ResolvedKitBounds((Vector3)args[1], (float)args[2], (float)args[3], (float)args[4]);
+            return true;
+        }
+
+        private static MultiMesh FindCachedPlinthMultiMesh(Node root)
+        {
+            if (root == null) return null;
+            if (_cachedPlinthRoot?.TryGetTarget(out var prev) == true && ReferenceEquals(prev, root)
+                && _cachedPlinthMmi?.TryGetTarget(out var cached) == true && GodotObject.IsInstanceValid(cached))
+                return cached.Multimesh;
+            var mmi = root.GetNodeOrNull<MultiMeshInstance3D>("KitBuildings/Plinths") ?? FindPlinthNodeRecursive(root);
+            if (mmi == null) return null;
+            _cachedPlinthRoot = new WeakReference<Node>(root); _cachedPlinthMmi = new WeakReference<MultiMeshInstance3D>(mmi);
+            return mmi.Multimesh;
+        }
+
+        private static MultiMeshInstance3D FindPlinthNodeRecursive(Node n)
+        {
+            if (n is MultiMeshInstance3D mmi && mmi.Name.ToString() == "Plinths") return mmi;
+            for (var i = 0; i < n.GetChildCount(); i++) { var hit = FindPlinthNodeRecursive(n.GetChild(i)); if (hit != null) return hit; }
+            return null;
         }
 
         private static bool IsDoorStatePassable(EnterableDoorState state) =>

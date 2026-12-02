@@ -12,15 +12,18 @@ namespace Zombera.GodotSpike
     public sealed class GodotEnterableBuildingVisuals
     {
         private const int MaxFrameInstances = 384;
-        private const int MaxDoorInstances = 64;
+        private const int MaxDoorInstances = 96;
         private const int MaxDetailInstances = 448;
         private const float WallCutHeightM = 1.25f;
+        private const float DoorLeafWidthM = 0.95f;
+        private const float DoorLeafHeightM = 2.08f;
+        private const float DoorLeafThickM = 0.08f;
 
         private static readonly Aabb WorldBoundsAabb = new(new Vector3(-20000f, -500f, -20000f), new Vector3(40000f, 3000f, 40000f));
         private static readonly Color ColFrame = new(0.24f, 0.21f, 0.18f);
-        private static readonly Color ColDoorClosed = new(0.46f, 0.30f, 0.19f);
-        private static readonly Color ColDoorOpen = new(0.54f, 0.37f, 0.24f);
-        private static readonly Color ColDoorLocked = new(0.32f, 0.35f, 0.40f);
+        private static readonly Color ColDoorClosed = new(0.36f, 0.23f, 0.14f);
+        private static readonly Color ColDoorOpen = new(0.40f, 0.26f, 0.16f);
+        private static readonly Color ColDoorLocked = new(0.30f, 0.22f, 0.16f);
         private static readonly Color ColDoorBroken = new(0.24f, 0.17f, 0.13f);
         private static readonly Color ColBrassLock = new(0.84f, 0.68f, 0.26f);
         private static readonly Color ColPlankLight = new(0.68f, 0.51f, 0.31f);
@@ -61,7 +64,16 @@ namespace Zombera.GodotSpike
             if (woodDoor.HasValue)
             {
                 _realDoorBounds = woodDoor.Value.Bounds;
-                _realDoorMesh = GodotPackGlbCache.CreateGroundedBatch(_root, "EnterableWoodDoorsGlb", woodDoor.Value, MaxDoorInstances, out _);
+                _realDoorMesh = GodotPackGlbCache.CreateGroundedBatch(_root, "EnterableWoodDoorsGlb", woodDoor.Value, MaxDoorInstances, out var realDoorInst);
+                if (realDoorInst != null)
+                {
+                    realDoorInst.MaterialOverride = new StandardMaterial3D
+                    {
+                        AlbedoColor = ColDoorClosed,
+                        Roughness = 0.76f,
+                        Metallic = 0.02f
+                    };
+                }
             }
         }
 
@@ -111,41 +123,46 @@ namespace Zombera.GodotSpike
             for (var i = 0; i < p.Doors.Count; i++)
             {
                 var d = p.Doors[i];
-                var interacted = d.State != EnterableDoorState.Closed || d.PlankCount > 0 || d.CurrentAngleRad > 0.02f;
+                var interacted = d.State != EnterableDoorState.Closed || d.PlankCount > 0 || MathF.Abs(d.CurrentAngleRad) > 0.02f;
                 if (hasKitWorld && !cutaway && !interacted) continue;
 
                 var dRot = bRot * Basis.FromEuler(new Vector3(0f, d.LocalYawRad, 0f));
-                var frameH = cutaway ? MathF.Min(d.HeightM, WallCutHeightM + 0.15f) : d.HeightM;
-                var hw = d.WidthM * 0.5f;
+                var frameH = cutaway ? MathF.Min(DoorLeafHeightM, WallCutHeightM + 0.15f) : DoorLeafHeightM;
+                var leafW = MathF.Min(DoorLeafWidthM, MathF.Max(0.82f, d.WidthM - 0.04f));
+                var hw = leafW * 0.5f;
                 if (!hasKitWorld || cutaway)
                 {
                     EmitBox(_frameMesh, MaxFrameInstances, ref fCur, dRot, d.WorldPos, new Vector3(-hw - 0.05f, frameH * 0.5f, 0f), new Vector3(0.10f, frameH, 0.24f), ColFrame);
                     EmitBox(_frameMesh, MaxFrameInstances, ref fCur, dRot, d.WorldPos, new Vector3(hw + 0.05f, frameH * 0.5f, 0f), new Vector3(0.10f, frameH, 0.24f), ColFrame);
                     if (!cutaway)
-                        EmitBox(_frameMesh, MaxFrameInstances, ref fCur, dRot, d.WorldPos, new Vector3(0f, frameH + 0.06f, 0f), new Vector3(d.WidthM + 0.20f, 0.12f, 0.24f), ColFrame);
+                        EmitBox(_frameMesh, MaxFrameInstances, ref fCur, dRot, d.WorldPos, new Vector3(0f, frameH + 0.06f, 0f), new Vector3(leafW + 0.20f, 0.12f, 0.24f), ColFrame);
                 }
 
-                EmitDoorLeaf(d, dRot, hw, frameH, ref dCur, ref rdCur, ref detCur);
-                EmitPlanks(dRot, d.WorldPos, d.WidthM + 0.16f, 0.42f, 0.30f, d.PlankCount, ref detCur, ref plankDet);
+                EmitDoorLeaf(d, dRot, leafW, frameH, ref dCur, ref rdCur, ref detCur);
+                EmitPlanks(dRot, d.WorldPos, leafW + 0.16f, 0.42f, 0.30f, d.PlankCount, ref detCur, ref plankDet);
             }
         }
 
         private void EmitDoorLeaf(
-            EnterableDoorRecord d, Basis dRot, float hw, float frameH,
+            EnterableDoorRecord d, Basis dRot, float leafW, float frameH,
             ref int dCur, ref int rdCur, ref int detCur)
         {
+            var hw = leafW * 0.5f;
             if (d.State == EnterableDoorState.Broken)
             {
-                EmitBox(_doorMesh, MaxDoorInstances, ref dCur, dRot, d.WorldPos, new Vector3(-hw * 0.6f, 0.22f, 0.18f), new Vector3(0.32f, 0.40f, 0.08f), ColDoorBroken);
+                EmitBox(_doorMesh, MaxDoorInstances, ref dCur, dRot, d.WorldPos, new Vector3(-hw * 0.6f, 0.20f, 0.18f), new Vector3(0.32f, 0.40f, DoorLeafThickM), ColDoorBroken);
                 return;
             }
 
+            // Always swing INWARD (+Z in local door space via negative yaw) so an open door never protrudes into the yard.
+            var inwardAngle = -MathF.Abs(d.CurrentAngleRad);
             var hingeWorld = d.WorldPos + dRot * new Vector3(-hw, 0f, 0f);
-            var swingRot = dRot * Basis.FromEuler(new Vector3(0f, d.CurrentAngleRad, 0f));
+            var swingRot = dRot * Basis.FromEuler(new Vector3(0f, inwardAngle, 0f));
+            var leafH = MathF.Min(DoorLeafHeightM, frameH);
             if (_realDoorMesh != null && rdCur < MaxDoorInstances)
             {
-                var fit = GodotPackGlbCache.ComputeFitScale(_realDoorBounds, new Vector3(d.WidthM - 0.04f, frameH - 0.04f, 0.08f));
-                var leafWorld = hingeWorld + swingRot * new Vector3(hw, 0.02f, 0f);
+                var fit = GodotPackGlbCache.ComputeFitScale(_realDoorBounds, new Vector3(leafW, leafH, DoorLeafThickM));
+                var leafWorld = hingeWorld + swingRot * new Vector3(hw, 0f, 0f);
                 _realDoorMesh.SetInstanceTransform(rdCur++, new Transform3D(swingRot * Basis.FromScale(fit), leafWorld));
             }
             else
@@ -156,11 +173,11 @@ namespace Zombera.GodotSpike
                     EnterableDoorState.Locked => ColDoorLocked,
                     _ => ColDoorClosed
                 };
-                EmitBox(_doorMesh, MaxDoorInstances, ref dCur, swingRot, hingeWorld, new Vector3(hw, frameH * 0.5f, 0f), new Vector3(d.WidthM - 0.04f, frameH - 0.04f, 0.08f), leafCol);
+                EmitBox(_doorMesh, MaxDoorInstances, ref dCur, swingRot, hingeWorld, new Vector3(hw, leafH * 0.5f, 0f), new Vector3(leafW, leafH, DoorLeafThickM), leafCol);
             }
 
             if (d.State == EnterableDoorState.Locked)
-                EmitBox(_detailMesh, MaxDetailInstances, ref detCur, swingRot, hingeWorld, new Vector3(d.WidthM - 0.16f, frameH * 0.48f, 0.06f), new Vector3(0.08f, 0.15f, 0.05f), ColBrassLock);
+                EmitBox(_detailMesh, MaxDetailInstances, ref detCur, swingRot, hingeWorld, new Vector3(leafW - 0.12f, leafH * 0.48f, 0.06f), new Vector3(0.08f, 0.15f, 0.05f), ColBrassLock);
         }
 
         private void EmitWindows(
