@@ -218,7 +218,7 @@ namespace Zombera.GodotSpike
                 if (container.GetChild(i) is not MultiMeshInstance3D mmi || mmi.Multimesh?.Mesh is not ArrayMesh mesh) continue;
                 var lower = mmi.Name.ToString().ToLowerInvariant();
                 if (!IsDarkOfficeFurnitureBatch(lower, _activeBuildingIsResidential) || !_darkFurnitureLiftedIds.Add(mmi.GetInstanceId())) continue;
-                ApplyWarmDarkFurnitureLift(mesh, lower.Contains("chair") || lower.Contains("sofa"));
+                ApplyWarmDarkFurnitureLift(mesh, lower.Contains("chair") || lower.Contains("sofa"), lower.Contains("shelf") || lower.Contains("book") || lower.Contains("cabinet") || lower.Contains("cubby") || lower.Contains("cupboard") || lower.Contains("pantry") || lower.Contains("wardrobe") || lower.Contains("closet") || lower.Contains("dresser"));
             }
         }
 
@@ -227,13 +227,14 @@ namespace Zombera.GodotSpike
             : !n.Contains("shop_") && (n.Contains("desk") || n.Contains("book") || n.Contains("chair") || n.Contains("table") || n.Contains("cabinet") || n.Contains("shelf")
                 || n.Contains("cupboard") || n.Contains("wardrobe") || n.Contains("closet") || n.Contains("pantry") || n.Contains("dresser"));
 
-        private static void ApplyWarmDarkFurnitureLift(ArrayMesh mesh, bool isSeating)
+        private static void ApplyWarmDarkFurnitureLift(ArrayMesh mesh, bool isSeating, bool isShelving)
         {
             for (var s = 0; s < mesh.GetSurfaceCount(); s++)
             {
                 if (mesh.SurfaceGetMaterial(s) is not StandardMaterial3D sm) continue;
                 var odd = (s & 1) == 1;
                 sm.Roughness = Math.Clamp(sm.Roughness, 0.56f, 0.80f); sm.Metallic = MathF.Min(sm.Metallic, 0.14f);
+                if (isShelving && sm.AlbedoTexture != null) { sm.AlbedoTexture = null; sm.AlbedoColor = odd ? new Color(0.62f, 0.46f, 0.30f) : new Color(0.52f, 0.38f, 0.24f); sm.Roughness = 0.66f; sm.Metallic = 0.04f; sm.EmissionEnabled = false; continue; }
                 if (sm.AlbedoTexture == null)
                 {
                     if (sm.AlbedoColor.Luminance < 0.34f)

@@ -267,8 +267,8 @@ void fragment() {
 	float hy = clamp((v_local_pos.y - body_min_y) / max(body_height, 0.0001), 0.0, 1.0); float ax = abs(v_local_pos.x); float az = v_local_pos.z;
 	if (body_hide_mask != 0 && hy < 0.79) {
 		bool f = (az >= torso_center_z); bool h = false;
-		if ((body_hide_mask & 1) != 0 && hy >= 0.63 && hy < 0.68 && ax < 0.21 && f) { h = true; }
-		if ((body_hide_mask & 2) != 0 && hy >= 0.54 && hy < 0.785 && ax < 0.21 && !f) { h = true; }
+		if ((body_hide_mask & 1) != 0 && hy >= 0.63 && hy < 0.69 && ax < 0.21 && f) { h = true; }
+		if ((body_hide_mask & 2) != 0 && !f && hy >= 0.54 && ax < 0.21 && (ax < 0.14 ? hy < 0.69 : hy < 0.76)) { h = true; }
 		if ((body_hide_mask & 4) != 0 && hy >= 0.50 && hy < 0.64 && ax < 0.20) { h = true; }
 		if ((body_hide_mask & 8) != 0 && hy >= 0.60 && hy < 0.775 && ax >= 0.17 && ax < 0.36) { h = true; }
 		if ((body_hide_mask & 16) != 0 && ((hy >= 0.45 && hy < 0.64 && ax >= 0.24 && ax < 0.55) || (hy >= 0.56 && hy < 0.76 && ax >= 0.36 && ax < 0.55))) { h = true; }
