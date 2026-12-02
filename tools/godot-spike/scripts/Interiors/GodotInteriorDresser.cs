@@ -28,6 +28,7 @@ namespace Zombera.GodotSpike
         private readonly List<InteriorRectXZ> _partRoomBuf = new(12);
         private readonly List<BuildingWallSegmentBuilder.LocalWallLine> _partLineBuf = new(16);
         private readonly Vector2[] _placedPropLocalXZ = new Vector2[MaxRenderedProps];
+        private readonly GodotIndoorNpcController _indoorNpcs = new();
 
         private ZomberaMain _host;
         private LoadedWorldSimScene _scene;
@@ -38,7 +39,7 @@ namespace Zombera.GodotSpike
 
         private Node3D _interiorsRoot;
         private MultiMesh _propMesh, _slabMesh, _socketRingMesh, _occupantMesh;
-        private bool _occupantIsRealGlb, _forceCutaway, _cutawaySuppressed, _externalCutawayActive, _pendingExternalRetry;
+        private bool _forceCutaway, _cutawaySuppressed, _externalCutawayActive, _pendingExternalRetry;
         private int _forcedMaxFloor, _hiddenBaselineIdx = -1, _lastSentCutIdx = -1, _lastSentCutFloor = int.MaxValue, _pinnedExternalBuildingIdx = -1;
         private ulong _lastExternalCutId;
         private float _activeFloorDeckRelY = FloorTopY;
@@ -49,6 +50,7 @@ namespace Zombera.GodotSpike
         public int ResolvedPropCount { get; private set; }
         public int ActiveSocketCount { get; private set; }
         public int ActiveCutawayBuildingIndex { get; private set; } = -1;
+        public int ActiveIndoorNpcCount => _indoorNpcs.ActiveIndoorNpcCount;
         public bool ShowCutawayOccupants { get; set; }
         public IReadOnlyList<GodotResolvedInteriorProp> ActiveProps => _activeProps;
 
@@ -59,8 +61,10 @@ namespace Zombera.GodotSpike
             _layouts = IndoorLayoutLibrary.Shared;
             _loader = GodotInteriorBindingsLoader.LoadFromFile(paths?.InteriorBindingsPath);
             _interiorsRoot = new Node3D { Name = "ZomberaWalkableInteriors", Visible = false };
+            _interiorsRoot.TreeExiting += Dispose;
             parent.AddChild(_interiorsRoot);
             BuildBatchedPools();
+            _indoorNpcs.Initialize(_interiorsRoot, _paths);
             ValidateCanonicalCatalog();
         }
 
@@ -159,7 +163,11 @@ namespace Zombera.GodotSpike
                 if (!isExternal) { SendWorldRoofCutaway(closestIdx, _forcedMaxFloor); HideBaselineShellForCutaway(closestIdx); }
                 RenderActiveBuildingCutaway(closestIdx, extCut);
             }
-            else if (_forceCutaway) SendWorldRoofCutaway(closestIdx, _forcedMaxFloor);
+            else
+            {
+                if (_forceCutaway) SendWorldRoofCutaway(closestIdx, _forcedMaxFloor);
+                _indoorNpcs.RefreshScheduleIfChanged(_activeSockets, ActiveCutawayBuildingIndex, ResolveActiveBuildingUse(), GodotIndoorNpcController.ResolveSimHours(_host), GodotIndoorNpcController.ResolveOutbreakLevel(_host), _forcedMaxFloor);
+            }
         }
 
         private void SendWorldRoofCutaway(int idx, int maxFloor)
@@ -174,9 +182,7 @@ namespace Zombera.GodotSpike
             _propMesh = CreateMultiMeshPool(_interiorsRoot, "InteriorFurnitureProps", MaxRenderedProps, new BoxMesh { Size = Vector3.One }, 0.62f, 0.08f, false, true);
             _slabMesh = CreateMultiMeshPool(_interiorsRoot, "InteriorRoomFloorsAndWalls", MaxRenderedRoomSlabs, new BoxMesh { Size = Vector3.One }, 0.90f, 0.0f, false, false);
             _socketRingMesh = CreateMultiMeshPool(_interiorsRoot, "InteriorNpcSockets", MaxRenderedSockets, new CylinderMesh { TopRadius = 0.34f, BottomRadius = 0.34f, Height = 0.04f }, 0.85f, 0.0f, false, false);
-            var glbHumanoid = GodotGlbMeshExtractor.ExtractStaticHumanoidMesh(_paths?.PlayerGlbPath, 1, out _, out _, out _);
-            _occupantIsRealGlb = glbHumanoid != null;
-            _occupantMesh = CreateMultiMeshPool(_interiorsRoot, "InteriorNpcOccupants", MaxRenderedOccupants, glbHumanoid ?? (Mesh)new CapsuleMesh { Radius = 0.24f, Height = 1.48f }, 0.82f, 0.0f, false, true);
+            _occupantMesh = CreateMultiMeshPool(_interiorsRoot, "InteriorNpcOccupants", MaxRenderedOccupants, new CapsuleMesh { Radius = 0.24f, Height = 1.48f }, 0.82f, 0.0f, false, false);
             BuildCutawayLightingNodes(); InitializeRealPropLibrary();
         }
 
@@ -211,6 +217,8 @@ namespace Zombera.GodotSpike
             }
             LogCatalogRealPropStatus();
             RunCutawayFurnishingSelfTest();
+            var npcTest = GodotIndoorNpcController.RunSelfTest();
+            GD.Print($"[IndoorNpcs] ScheduleCheck={(npcTest.Pass ? "PASS" : "FAIL")} DayHouse={npcTest.DayHouseCount} NightHouse={npcTest.NightHouseCount} DayShop={npcTest.DayShopCount} NightShop={npcTest.NightShopCount} OutbreakCrouchOk={npcTest.OutbreakCrouchOk}");
         }
 
         private void RenderActiveBuildingCutaway(int buildingIdx, MeshInstance3D knownCutNode = null)
@@ -351,31 +359,10 @@ namespace Zombera.GodotSpike
             var invRot = Basis.FromEuler(new Vector3(0f, -yawRad, 0f));
             var bRot = Basis.FromEuler(new Vector3(0f, yawRad, 0f));
             var maxX = w * 0.5f - 0.36f; var maxZ = d * 0.5f - 0.36f;
-            var fpCount = UploadActiveRealAndFallbackProps(groundOrigin, invRot, bRot, w, d, maxX, maxZ, rects, centerXZ, archetype);
-
-            var oCount = 0;
-            if (ShowCutawayOccupants)
-            {
-                GetInteriorPropBounds(maxX, maxZ, 0.55f, out var bMinX, out var bMaxX, out var bMinZ, out var bMaxZ);
-                for (var i = 0; i < _activeSockets.Count && oCount < MaxRenderedOccupants; i++)
-                {
-                    var s = _activeSockets[i];
-                    if (s.FloorLevel > _forcedMaxFloor) continue;
-                    var local = invRot * (s.WorldPosition - groundOrigin);
-                    if (local.X < bMinX || local.X > bMaxX || local.Z < bMinZ || local.Z > bMaxZ) continue;
-                    var supine = s.SocketType == GodotInteriorSocketType.Sleep_Supine;
-                    var yOff = _occupantIsRealGlb ? (supine ? 0.16f : 0.02f) : (supine ? 0.28f : 0.76f);
-                    var occLocal = supine ? local : ResolveClearOccupantLocalXZ(local, fpCount, maxX, maxZ);
-                    if (occLocal.X < bMinX || occLocal.X > bMaxX || occLocal.Z < bMinZ || occLocal.Z > bMaxZ) continue;
-                    var occWorld = groundOrigin + bRot * new Vector3(occLocal.X, GetPropFloorBaseY() + yOff, occLocal.Z);
-                    var basis = supine ? Basis.FromEuler(new Vector3(Mathf.Pi * 0.5f, 0f, 0f)) : Basis.FromEuler(new Vector3(0f, yawRad + 0.55f, 0f));
-                    _occupantMesh.SetInstanceTransform(oCount, new Transform3D(basis, occWorld));
-                    _occupantMesh.SetInstanceColor(oCount, PickCutawayOccupantColor(s.Sex).SrgbToLinear());
-                    oCount++;
-                }
-            }
+            UploadActiveRealAndFallbackProps(groundOrigin, invRot, bRot, w, d, maxX, maxZ, rects, centerXZ, archetype);
             _socketRingMesh.VisibleInstanceCount = 0;
-            _occupantMesh.VisibleInstanceCount = oCount;
+            _occupantMesh.VisibleInstanceCount = 0; // Replaced by real clothed animated indoor UMA rigs.
+            _indoorNpcs.SyncSockets(_activeSockets, ActiveCutawayBuildingIndex, ResolveActiveBuildingUse(), GodotIndoorNpcController.ResolveSimHours(_host), GodotIndoorNpcController.ResolveOutbreakLevel(_host), _forcedMaxFloor);
         }
 
         public void AppendInteriorPartitionWalls(WorldSimBuildingMeta b, List<WallCollisionSegment> outWalls, ResolvedKitBounds? kitBounds = null)
@@ -437,8 +424,15 @@ namespace Zombera.GodotSpike
             if (_slabMesh != null) _slabMesh.VisibleInstanceCount = 0;
             if (_socketRingMesh != null) _socketRingMesh.VisibleInstanceCount = 0;
             if (_occupantMesh != null) _occupantMesh.VisibleInstanceCount = 0;
+            _indoorNpcs.HideAll();
             ClearCutawayLighting();
         }
+
+        public void Dispose() { ClearCutawayIfActive(); _indoorNpcs.Dispose(); }
+
+        private string ResolveActiveBuildingUse() =>
+            _scene?.Buildings != null && ActiveCutawayBuildingIndex >= 0 && ActiveCutawayBuildingIndex < _scene.Buildings.Count
+                ? (_scene.Buildings[ActiveCutawayBuildingIndex].Use ?? "") : "";
 
         private void HideBaselineShellForCutaway(int idx)
         {
