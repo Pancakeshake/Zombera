@@ -109,8 +109,9 @@ void sky() {
 	col = mix(horizon_color, col, horizon_fall);
 	// S1-PASS4: golden-hour -> dusk twilight horizon belt — rich amber-coral band low near the sun travel axis
 	// fading smoothly up to a deeper cobalt zenith; plus soft wispy high cirrus in clear weather only.
-	float belt = smoothstep(0.34, 0.0, up) * smoothstep(0.10, 0.70, sun_cos);
-	col = mix(col, col + vec3(0.42, 0.20, 0.06), belt * golden * 0.60);
+	// S1-PASS26: crisper horizon belt (tighter up-falloff) with a touch more amber-coral warmth near the sun axis.
+	float belt = smoothstep(0.30, 0.0, up) * smoothstep(0.10, 0.70, sun_cos);
+	col = mix(col, col + vec3(0.46, 0.21, 0.05), belt * golden * 0.62);
 	col = mix(col, col * vec3(0.72, 0.80, 1.08), smoothstep(0.20, 0.75, up) * 0.22);
 	// S1-PASS11: warm golden-amber Rayleigh horizon band at sunrise/sunset easing up into deep twilight indigo zenith.
 	float rayleigh = smoothstep(0.26, 0.0, up) * smoothstep(0.0, 0.5, sun_cos) * golden;
@@ -120,7 +121,8 @@ void sky() {
 	vec2 cir_uv = EYEDIR.xz / (up + 0.18) * vec2(1.3, 3.2) + vec2(TIME * 0.008, 4.0);
 	cir_uv += vec2(fbm(cir_uv * 0.5), fbm(cir_uv * 0.5 + 7.0)) * 0.6;
 	float cirrus = smoothstep(0.52, 0.95, fbm(cir_uv)) * smoothstep(0.10, 0.40, up);
-	col = mix(col, col + vec3(0.14, 0.13, 0.12), cirrus * (1.0 - coverage) * 0.55);
+	// S1-PASS26: high cirrus rim warms toward amber at dawn/dusk (golden-gated -> stays neutral by day, zero lift at night).
+	col = mix(col, col + vec3(0.14 + golden * 0.12, 0.13 + golden * 0.03, 0.12), cirrus * (1.0 - coverage) * 0.55);
 
 	// Night: deepen the whole storm deck/sky into midnight-navy — storm_struct/billows otherwise hold a
 	// daytime mid-grey at 22:30. Done before the moon/star block so the moon glow stays bright on top.

@@ -80,6 +80,8 @@ void fragment() {
 	vec3 c = mix(bark, leaf_c, leaf);
 	c *= mix(0.72, 1.06, v_ao); // deepen crown undersides so canopies read as volume, not a flat silhouette
 	c = mix(c, c * vec3(1.14, 1.08, 0.86), v_ao * leaf * 0.35); // warm sunlit upper crown vs cooler shaded underside
+	// S1-PASS26: cool woodland-shadow sky-fill on down-facing shaded undersides (low v_ao) — deep blue-green, never pale mint.
+	c = mix(c, c * vec3(0.80, 0.90, 0.96), (1.0 - v_ao) * leaf * 0.35);
 	// S1-PASS13: golden-olive sunlit leaf tips (high dapple) vs cool deep forest-shadow leaf core (low dapple).
 	c = mix(c * vec3(0.86, 0.94, 1.04), c * vec3(1.12, 1.07, 0.80), smoothstep(0.35, 0.85, dap) * leaf);
 	// S1-PASS3: subtle view-angle rim scatter so eye-level canopies read lush and sculpted, never flat.
