@@ -24,6 +24,25 @@ namespace Zombera.GodotSpike
 
     public sealed class GodotSurvivorDraft
     {
+        public static readonly string[] AllSkillNames =
+        {
+            "Strength", "Perception", "Agility", "Endurance", "Firearms",
+            "Melee", "Stealth", "Medical", "Crafting", "Construction",
+            "Farming", "Cooking", "Mechanics", "Electronics", "Riding"
+        };
+
+        public static readonly string[] GeneticNames = { "STR", "AGI", "END", "INT", "PER", "WIL" };
+
+        public static readonly string[] GeneticBoostLabels =
+        {
+            "+Melee / Construction / Strength XP",
+            "+Stealth / Agility / Riding XP",
+            "+Endurance / Farming XP",
+            "+Medical / Crafting / Electronics XP",
+            "+Firearms / Perception XP",
+            "+Cooking / Mechanics XP"
+        };
+
         public string Name = "Alex Mercer";
         public string Role = "Leader";
         public bool IsFemale;
@@ -32,10 +51,12 @@ namespace Zombera.GodotSpike
         public int PantsIdx;
         public int HairTintIdx;
         public int SkinTintIdx = 1;
+        public string HairColorHex = "";
+        public string JacketColorHex = "";
         public float[] BodyDna = { 0.50f, 0.52f, 0.54f, 0.50f, 0.50f, 0.50f, 0.48f, 0.50f, 0.55f };
-        public int[] Attributes = { 6, 7, 6, 6, 7, 6 }; // STR, AGI, END, INT, PER, WIL
-        public int[] SkillLevels = { 4, 3, 2, 3, 2, 3, 2, 1 };
-        public int[] SkillInspirations = { 2, 1, 0, 1, 0, 0, 1, 0 }; // 0=None, 1=Minor(1.5x), 2=Burning(2.25x)
+        public int[] Attributes = { 6, 7, 6, 6, 7, 6 }; // Genetics: STR, AGI, END, INT, PER, WIL
+        public int[] SkillLevels = { 3, 4, 3, 3, 3, 4, 2, 2, 2, 3, 1, 1, 2, 1, 1 }; // 15 skills matching F1 Squad
+        public int[] SkillInspirations = { 0, 1, 0, 0, 1, 2, 1, 0, 0, 1, 0, 0, 0, 0, 0 }; // 0=None, 1=Minor(1.5x), 2=Burning(2.25x)
     }
 
     public sealed class GodotNewWorldConfig
