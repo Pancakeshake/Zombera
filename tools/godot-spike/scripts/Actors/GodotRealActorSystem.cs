@@ -21,6 +21,8 @@ namespace Zombera.GodotSpike
         private MultiMeshInstance3D _sidewalkPropsNode;
         private int _sidewalkPropScanTick;
         private ulong _sidewalkPropSig;
+        private float _lastSyncTimeSec;
+        private bool _hasLastSyncTime;
         private Node3D _root;
         private ZomberaMain _host;
 
@@ -55,6 +57,9 @@ namespace Zombera.GodotSpike
         public void SyncFrame(GameSimFrame frame, WorldTerrainSampler terrain, float timeSec)
         {
             if (frame == null) return;
+            var dt = _hasLastSyncTime ? Math.Clamp(timeSec - _lastSyncTimeSec, 0.001f, 0.1f) : 0.016f;
+            _lastSyncTimeSec = timeSec;
+            _hasLastSyncTime = true;
             // Keep horde/Tier-0/Tier-1 focus synced to live camera TargetXZ immediately on QA shot jumps.
             if (_host?.CameraController != null)
             {
@@ -66,7 +71,7 @@ namespace Zombera.GodotSpike
             SyncSidewalkPropBoxes();
             PushFrameActorsOutsideObstacles(frame);
             StageMarketCloseupSurvivor(frame);
-            _characters.SyncAll(frame, terrain, _walkableSurface, _host?.WorldScene?.Buildings, timeSec, ExtraStressZombies);
+            _characters.SyncAll(frame, terrain, _walkableSurface, _host?.WorldScene?.Buildings, timeSec, ExtraStressZombies, dt);
             _vehicles.SyncCars(frame.Cars, terrain, _walkableSurface);
         }
 

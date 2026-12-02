@@ -180,29 +180,33 @@ namespace Zombera.GodotSpike
             var fx = frame.FocusX; var fz = frame.FocusZ;
             var camXZ = ResolveTier0PriorityOriginXZ(frame);
             var cx = camXZ.X; var cz = camXZ.Y;
+            var simZombies = frame.Zombies?.Count ?? 0;
+            var slotLimit = SuppressTier0ForShowcase ? MaxShowcaseTier0Zombies
+                : (extraStressZombies >= 100 || simZombies + Math.Max(0, extraStressZombies) >= 100 ? MaxHordeStressTier0Slots : MaxTier0Slots);
 
             if (!SuppressTier0ForShowcase)
             {
                 if (frame.Squad != null)
                     for (var i = 0; i < frame.Squad.Count; i++)
                     {
-                        var s = frame.Squad[i]; var dSq = DistSq(s.X, s.Z, cx, cz);
-                        if (dSq <= Tier0RadiusSq) TryInsertCandidate(ref count, PackKey(RoleSquad, s.Id), RoleSquad, dSq, IsFemaleSex(s.Sex), s.X, s.Y, s.Z, s.Yaw, s.Speed, s.Speed > 2.4f);
+                        var s = frame.Squad[i]; var dSq = MathF.Min(DistSq(s.X, s.Z, fx, fz), DistSq(s.X, s.Z, cx, cz));
+                        if (dSq <= Tier0RadiusSq) TryInsertCandidate(ref count, slotLimit, PackKey(RoleSquad, s.Id), RoleSquad, dSq, IsFemaleSex(s.Sex), s.X, s.Y, s.Z, s.Yaw, s.Speed, s.Speed > 2.4f);
                     }
                 if (frame.Pedestrians != null)
                     for (var i = 0; i < frame.Pedestrians.Count; i++)
                     {
-                        var p = frame.Pedestrians[i]; var dSq = DistSq(p.X, p.Z, cx, cz);
-                        if (dSq <= Tier0RadiusSq) TryInsertCandidate(ref count, PackKey(RolePed, p.Id), RolePed, dSq, IsFemaleSex(p.Sex), p.X, p.Y, p.Z, p.Yaw, p.Speed, p.Fleeing);
+                        var p = frame.Pedestrians[i]; var dSq = MathF.Min(DistSq(p.X, p.Z, fx, fz), DistSq(p.X, p.Z, cx, cz));
+                        var pedSpd = p.Speed > 0.12f ? p.Speed : (!p.Paused && !string.IsNullOrEmpty(p.Gait) && !p.Gait.Equals("Idle", StringComparison.OrdinalIgnoreCase) ? 1.35f : 0f);
+                        if (dSq <= Tier0RadiusSq) TryInsertCandidate(ref count, slotLimit, PackKey(RolePed, p.Id), RolePed, dSq, IsFemaleSex(p.Sex), p.X, p.Y, p.Z, p.Yaw, pedSpd, p.Fleeing);
                     }
             }
 
-            CollectTier0ZombieCandidates(frame, extraStressZombies, timeSec, fx, fz, cx, cz, ref count);
+            CollectTier0ZombieCandidates(frame, extraStressZombies, timeSec, fx, fz, cx, cz, slotLimit, ref count);
             return count;
         }
 
         private void CollectTier0ZombieCandidates(
-            GameSimFrame frame, int extraStressZombies, float timeSec, float fx, float fz, float cx, float cz, ref int count)
+            GameSimFrame frame, int extraStressZombies, float timeSec, float fx, float fz, float cx, float cz, int slotLimit, ref int count)
         {
             var simCount = frame.Zombies?.Count ?? 0;
             var totalTarget = simCount + Math.Max(0, extraStressZombies);
@@ -212,8 +216,8 @@ namespace Zombera.GodotSpike
                     var z = frame.Zombies[i];
                     var wx = z.X; var wz = z.Z;
                     if (SuppressTier0ForShowcase && DistSq(wx, wz, fx, fz) < 6.4f * 6.4f) continue;
-                    var dSq = DistSq(wx, wz, cx, cz);
-                    if (dSq <= Tier0RadiusSq) TryInsertCandidate(ref count, PackKey(RoleZombie, z.Id), RoleZombie, dSq, IsFemaleSex(z.Sex), wx, z.Y, wz, z.Yaw, z.Speed, string.Equals(z.State, "chasing", StringComparison.OrdinalIgnoreCase));
+                    var dSq = MathF.Min(DistSq(wx, wz, fx, fz), DistSq(wx, wz, cx, cz));
+                    if (dSq <= Tier0RadiusSq) TryInsertCandidate(ref count, slotLimit, PackKey(RoleZombie, z.Id), RoleZombie, dSq, IsFemaleSex(z.Sex), wx, z.Y, wz, z.Yaw, z.Speed, string.Equals(z.State, "chasing", StringComparison.OrdinalIgnoreCase));
                 }
 
             // During combat showcase (24 ambient zombies, < 100 stress cap), promote the closest-to-camera extra zombies to full Tier-0 Modular Rigs!
@@ -221,8 +225,8 @@ namespace Zombera.GodotSpike
             for (var k = 0; k < extraStressZombies; k++)
             {
                 GodotTier1CrowdPool.ComputeShowcaseExtraSlot(k, extraStressZombies, fx, fz, timeSec, _nearbyBuildings, out var id, out var wx, out var wz, out var yaw, out var spd);
-                var dSq = DistSq(wx, wz, cx, cz);
-                if (dSq <= Tier0RadiusSq) TryInsertCandidate(ref count, PackKey(RoleZombie, id), RoleZombie, dSq, (k & 1) == 1, wx, 0f, wz, -yaw, spd, (k & 3) == 0);
+                var dSq = MathF.Min(DistSq(wx, wz, fx, fz), DistSq(wx, wz, cx, cz));
+                if (dSq <= Tier0RadiusSq) TryInsertCandidate(ref count, slotLimit, PackKey(RoleZombie, id), RoleZombie, dSq, (k & 1) == 1, wx, 0f, wz, -yaw, spd, (k & 3) == 0);
             }
         }
 
@@ -301,6 +305,144 @@ namespace Zombera.GodotSpike
                     { slot.BackpackMesh = attached[i]; slot.BackpackMesh.Visible = role == RoleSquad; }
             }
             slot.OutfitVariant = variant;
+        }
+
+        // ---- R2-2 Locomotion: real visual velocity + guaranteed Linear looping + foot-speed scaling ----
+        private float _prevPlayerX, _prevPlayerZ, _playerSmoothSpeed, _playerMoveHoldSec;
+        private bool _hasPrevPlayerPos;
+
+        private void UpdatePlayerLocomotion(GameSimPlayerDto p, float dt)
+        {
+            var rootPos = _playerRoot.GlobalPosition;
+            var cdt = Math.Clamp(dt, 0.001f, 0.1f);
+            var dispSpeed = 0f;
+            if (_hasPrevPlayerPos)
+            {
+                var dRoot = MathF.Sqrt((rootPos.X - _prevPlayerX) * (rootPos.X - _prevPlayerX) + (rootPos.Z - _prevPlayerZ) * (rootPos.Z - _prevPlayerZ));
+                if (dRoot > 6.0f) { _playerSmoothSpeed = 0f; _playerMoveHoldSec = 0f; }
+                else dispSpeed = dRoot / cdt;
+            }
+            _prevPlayerX = rootPos.X; _prevPlayerZ = rootPos.Z; _hasPrevPlayerPos = true;
+
+            var rawSpeed = p.Moving && p.Speed > 0.05f ? MathF.Max(p.Speed, dispSpeed) : dispSpeed;
+            if (rawSpeed > 0.25f)
+            {
+                _playerMoveHoldSec = 0.08f;
+                _playerSmoothSpeed = Mathf.Lerp(_playerSmoothSpeed, rawSpeed, 1f - MathF.Exp(-16f * cdt));
+            }
+            else if (!p.Moving && _playerAnim != null && _playerAnim.CurrentAnimation == "Idle")
+            {
+                _playerMoveHoldSec = 0f;
+                _playerSmoothSpeed = 0f;
+            }
+            else if (_playerMoveHoldSec > 0f)
+                _playerMoveHoldSec -= cdt;
+            else
+                _playerSmoothSpeed = Mathf.Lerp(_playerSmoothSpeed, 0f, 1f - MathF.Exp(-20f * cdt));
+
+            if (_playerAnim == null) return;
+            var spd = _playerSmoothSpeed;
+            var desired = spd < 0.35f ? "Idle" : (spd < 3.2f ? "Walk" : (spd < 5.8f ? "Jog" : "Sprint"));
+            var speedScale = ComputeLocomotionSpeedScale(desired, spd);
+            PlayLocomotionClip(_playerAnim, desired, ref _playerActiveClip, 0.16f, speedScale);
+        }
+
+        private void UpdateTier0SlotAnimation(SkinnedSlot slot, in Tier0Candidate cand, float cx, float cz, bool switched, float dt)
+        {
+            var cdt = Math.Clamp(dt, 0.001f, 0.1f);
+            var dispSpeed = 0f;
+            if (switched || !slot.HasPrevPos) { slot.SmoothSpeed = cand.Speed; slot.MoveHoldSec = cand.Speed > 0.2f ? 0.20f : 0f; }
+            else
+            {
+                var d = MathF.Sqrt((cx - slot.PrevX) * (cx - slot.PrevX) + (cz - slot.PrevZ) * (cz - slot.PrevZ));
+                dispSpeed = d <= 4.0f ? d / cdt : 0f;
+                var raw = MathF.Max(cand.Speed, dispSpeed);
+                if (raw > 0.15f) { slot.MoveHoldSec = 0.22f; slot.SmoothSpeed = Mathf.Lerp(slot.SmoothSpeed, raw, 1f - MathF.Exp(-12f * cdt)); }
+                else if (slot.MoveHoldSec > 0f) slot.MoveHoldSec -= cdt;
+                else slot.SmoothSpeed = Mathf.Lerp(slot.SmoothSpeed, 0f, 1f - MathF.Exp(-14f * cdt));
+            }
+            slot.PrevX = cx; slot.PrevZ = cz; slot.HasPrevPos = true;
+            if (slot.Anim == null) return;
+
+            var desired = SelectAnimationClip(cand.Role, slot.SmoothSpeed, cand.FastFlag);
+            var speedScale = ComputeLocomotionSpeedScale(desired, slot.SmoothSpeed);
+            PlayLocomotionClip(slot.Anim, desired, ref slot.ActiveClip, 0.16f, speedScale);
+            if (!switched || string.IsNullOrEmpty(slot.ActiveClip) || !slot.Anim.HasAnimation(slot.ActiveClip)) return;
+            var clipLen = slot.Anim.GetAnimation(slot.ActiveClip)?.Length ?? 0f;
+            if (clipLen > 0.15f) slot.Anim.Seek(Math.Clamp(((Math.Abs(cand.Key * 37) % 100) * 0.01f) * clipLen, 0.02f, clipLen - 0.05f), true);
+        }
+
+        private static string SelectAnimationClip(int role, float speed, bool fastFlag)
+        {
+            if (role == RoleZombie) return fastFlag || speed > 2.2f ? "ZombieRun" : (speed > 0.20f ? "ZombieWalk" : "ZombieIdle");
+            if (speed < 0.25f) return "Idle";
+            if (role == RolePed) return fastFlag || speed > 4.6f ? "Sprint" : (speed > 2.6f ? "Jog" : "Walk");
+            return fastFlag || speed > 5.4f ? "Sprint" : (speed > 2.8f ? "Jog" : "Walk");
+        }
+
+        private static float ComputeLocomotionSpeedScale(string clip, float speed) => clip switch
+        {
+            "Walk" or "ZombieWalk" => Math.Clamp(speed / 1.75f, 0.72f, 1.48f),
+            "Jog" or "Run" or "ZombieRun" => Math.Clamp(speed / 4.2f, 0.84f, 1.38f),
+            "Sprint" => Math.Clamp(speed / 6.8f, 0.88f, 1.35f),
+            _ => 1.0f
+        };
+
+        private static bool IsLoopingLocomotionClip(string n)
+        {
+            if (string.IsNullOrEmpty(n)) return false;
+            if (n.Contains("Bite", StringComparison.OrdinalIgnoreCase) || n.Contains("Scratch", StringComparison.OrdinalIgnoreCase)
+                || n.Contains("Attack", StringComparison.OrdinalIgnoreCase) || n.Contains("Hit", StringComparison.OrdinalIgnoreCase)
+                || n.Contains("Dead", StringComparison.OrdinalIgnoreCase)) return false;
+            return n.Contains("Idle", StringComparison.OrdinalIgnoreCase) || n.Contains("Walk", StringComparison.OrdinalIgnoreCase)
+                || n.Contains("Jog", StringComparison.OrdinalIgnoreCase) || n.Contains("Run", StringComparison.OrdinalIgnoreCase)
+                || n.Contains("Sprint", StringComparison.OrdinalIgnoreCase) || n.Contains("Strafe", StringComparison.OrdinalIgnoreCase)
+                || n.Contains("Zombie", StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static void ConfigureLocomotionLoops(AnimationPlayer anim)
+        {
+            if (anim == null) return;
+            var list = anim.GetAnimationList();
+            for (var i = 0; i < list.Length; i++)
+            {
+                if (!IsLoopingLocomotionClip(list[i])) continue;
+                var a = anim.GetAnimation(list[i]);
+                if (a != null) a.LoopMode = Animation.LoopModeEnum.Linear;
+            }
+        }
+
+        private static void PlayClipIfExists(AnimationPlayer anim, string clip, ref string activeClip, float blendSec) =>
+            PlayLocomotionClip(anim, clip, ref activeClip, blendSec, 1.0f);
+
+        private static void PlayLocomotionClip(AnimationPlayer anim, string desired, ref string activeClip, float blendSec, float speedScale)
+        {
+            if (anim == null || string.IsNullOrEmpty(desired)) return;
+            var resolved = ResolveAvailableClip(anim, desired);
+            if (string.IsNullOrEmpty(resolved)) return;
+            var clipRes = anim.GetAnimation(resolved);
+            if (clipRes != null && IsLoopingLocomotionClip(resolved) && clipRes.LoopMode != Animation.LoopModeEnum.Linear)
+                clipRes.LoopMode = Animation.LoopModeEnum.Linear;
+            anim.SpeedScale = speedScale;
+            if (anim.CurrentAnimation == resolved && anim.IsPlaying()) { activeClip = resolved; return; }
+            anim.Play(resolved, blendSec);
+            activeClip = resolved;
+        }
+
+        private static string ResolveAvailableClip(AnimationPlayer anim, string desired)
+        {
+            if (anim.HasAnimation(desired)) return desired;
+            if (desired == "Sprint") return FirstExistingClip(anim, "Run", "Jog", "Walk", "Idle");
+            if (desired == "Jog" || desired == "Run") return FirstExistingClip(anim, "Run", "Jog", "Sprint", "Walk", "Idle");
+            if (desired == "ZombieRun") return FirstExistingClip(anim, "ZombieWalk", "Jog", "Walk", "Idle");
+            if (desired == "ZombieWalk") return FirstExistingClip(anim, "Walk", "ZombieIdle", "Idle");
+            return FirstExistingClip(anim, "Walk", "Idle");
+        }
+
+        private static string FirstExistingClip(AnimationPlayer anim, params string[] names)
+        {
+            for (var i = 0; i < names.Length; i++) if (anim.HasAnimation(names[i])) return names[i];
+            return "";
         }
     }
 }
