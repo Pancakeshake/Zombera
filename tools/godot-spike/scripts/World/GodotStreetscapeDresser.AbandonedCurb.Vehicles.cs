@@ -26,7 +26,7 @@ namespace Zombera.GodotSpike
         // one 2-van delivery/evacuation stop near the NE crossing, all on the single widest road threading past town
         // center. Clusters stay >= 26 m off town center so 02's MARKET/CAFE bays & 05's central duel stay clear.
         private bool _avenueOverviewStaged;
-        private bool _avenueOverviewDelivered;
+        private int _avenueOverviewDeliveries;
 
         private void StageMainAvenueOverviewClusters(float townX, float townZ, List<Vector2> vehicleAnchors, ShopfrontBuffers buf)
         {
@@ -45,7 +45,7 @@ namespace Zombera.GodotSpike
                 if (d <= 130f) avenues.Add((d, road.pointsXZ, hw));
             }
             avenues.Sort((a, b) => a.dist.CompareTo(b.dist));
-            int budget = 7; // 6 tight 3-4 vehicle car clusters + 1 delivery stop, staged along both curbs
+            int budget = 10; // 7+ tight car clusters + 2 delivery stops down the full 220 m avenue, both curbs
             foreach (var a in avenues)
             {
                 if (budget <= 0) break;
@@ -76,15 +76,15 @@ namespace Zombera.GodotSpike
                 float segLen = MathF.Sqrt(sx * sx + sz * sz);
                 if (segLen < 1f) continue;
                 sinceLast += segLen;
-                if (sinceLast < 44f) continue; // ~44 m centers => 25-40 m clear stretches between the tight clusters
+                if (sinceLast < 24f) continue; // ~24 m centers fill the whole avenue; the anchor test below stops merges
                 float mx = ax + sx * 0.5f, mz = az + sz * 0.5f;
                 float dtx = mx - townX, dtz = mz - townZ;
                 float d2 = dtx * dtx + dtz * dtz;
-                if (d2 < 26f * 26f || d2 > 230f * 230f) continue;
+                if (d2 < 18f * 18f || d2 > 230f * 230f) continue; // >=18 m keeps 05's central duel clear
                 sinceLast = 0f;
                 var mid = new Vector2(mx, mz);
                 var dir = new Vector2(sx / segLen, sz / segLen);
-                bool delivery = !_avenueOverviewDelivered && dtx > 0f && dtz > 0f; // one delivery stop toward the NE crossing
+                bool delivery = _avenueOverviewDeliveries < 2 && (placed & 3) == 0; // 2 delivery stops spread along the avenue
                 int side = (placed & 1) == 0 ? 1 : -1; // alternate curbs cluster-to-cluster so both sides of the avenue fill
                 bool ok = delivery ? EmitAvenueDeliveryStop(mid, dir, hw, vehicleAnchors, buf)
                                    : EmitAvenueCarRow(mid, dir, hw, side, vehicleAnchors);
@@ -105,14 +105,14 @@ namespace Zombera.GodotSpike
         private int EmitCurbSpur(Vector2 mid, Vector2 dir, float hw, int side, bool angledTail, List<Vector2> vehicleAnchors)
         {
             var n = new Vector2(-dir.Y * side, dir.X * side); // chosen curb normal
-            float curb = hw - 1.2f;
+            float curb = hw - 1.4f; // 0.2 m further off the NW wall so SE-curb cars clear the building shadow at 320 m
             var fwd = new Vector3(dir.X, 0f, dir.Y);
             int count = angledTail ? 3 : 2; // 2-3 cars per curb -> ~4-5 per stop reads as a packed cluster from overhead
             int got = 0;
             for (int k = 0; k < count; k++)
             {
                 bool angled = angledTail && k == count - 1; // last car pulled into the parking lane, nosed out
-                float lane = angled ? hw - 2.1f : curb;
+                float lane = angled ? hw - 2.6f : curb; // angled tail pulled well into the sunlit outer lane
                 float along = (k - (count - 1) * 0.5f) * 6.3f + (Hash2(mid.X + k, mid.Y + side) - 0.5f) * 0.9f;
                 float px = mid.X + n.X * lane + dir.X * along;
                 float pz = mid.Y + n.Y * lane + dir.Y * along;
@@ -141,7 +141,7 @@ namespace Zombera.GodotSpike
             PlaceCurbDeliveryVan(vx, roadY, vz, (r - o * 0.42f).Normalized()); // lead van ~25 deg angled toward the curb
             vehicleAnchors.Add(new Vector2(vx, vz));
             TryStageTrailingDeliveryVan(vx, vz, dir, r, o, vehicleAnchors); // second van one length back, angled the other way
-            _avenueOverviewDelivered = true;
+            _avenueOverviewDeliveries++;
             EmitSlattedCargoCluster(vx, roadY, vz, 0.10f, -2.5f, r, o, withTarp: false, buf); // spilled wooden pallet + crates
             EmitTrafficCone(vx, roadY, vz, -0.40f, -3.3f, r, o, buf);
             EmitTrafficCone(vx, roadY, vz, -1.05f, -3.0f, r, o, buf);
@@ -248,7 +248,7 @@ namespace Zombera.GodotSpike
                     continue;
                 }
                 var mesh = LoadMergedGlb(Path.Combine(_vehiclesDir ?? "", id + ".glb"));
-                int proto = mesh == null ? -1 : AddProto(new ProtoMesh { Name = id, Mesh = mesh, VisibleM = 650f, BaseH = 2.0f });
+                int proto = mesh == null ? -1 : AddProto(new ProtoMesh { Name = id, Mesh = mesh, VisibleM = 900f, BaseH = 2.0f });
                 _protoByKey[id] = proto;
                 if (proto >= 0) return proto;
             }
@@ -271,7 +271,7 @@ namespace Zombera.GodotSpike
             {
                 Name = key,
                 Mesh = mesh,
-                VisibleM = 650f,
+                VisibleM = 900f,
                 BaseH = isVan ? 2.0f : 1.35f,
             });
         }
