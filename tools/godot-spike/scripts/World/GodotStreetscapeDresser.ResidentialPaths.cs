@@ -132,63 +132,80 @@ namespace Zombera.GodotSpike
             _ = b;
         }
 
-        // Bold 320m-legible backyard layouts: lotKind 0 = open grass for R38-C3 shade trees,
-        // lotKind 1 = bright terracotta/flagstone patio (6.2x4.4m) + LARGE dark-mulch vegetable plot (7.2x4.8m, 5 crop rows),
-        // lotKind 2 = LARGE warm-cedar backyard deck (7.0x4.2m) + bright concrete garage turnaround pad!
+        // Bold 320m-legible backyard + side-yard fallback layouts (>=75% lotKind 1/2 display gardens/patios/decks!):
+        // lotKind 0 = open grass for R39-C4 mature trees, lotKind 1 = terracotta patio + dark-mulch vegetable plot
+        // (+ compact 4.4x3.0m / side-yard 4.2x3.2m fallback!), lotKind 2 = large cedar deck + concrete turnaround pad!
         private void EmitBackyardDeckOrPatio(
             int lotKind, WorldSimBuildingMeta b, Vector3 wRight, Vector3 wOut,
             float wide, float halfD, float sideSign, List<Transform3D> curbXf, List<Color> curbCol)
         {
             float bx = b.X - wOut.X * halfD, bz = b.Z - wOut.Z * halfD;
             var backOut = -wOut;
-            float probeX = bx + backOut.X * 2.2f, probeZ = bz + backOut.Z * 2.2f;
-            if (_fields != null && (_fields.InsideBuilding(probeX, probeZ, 0.35f) || _fields.RoadEdgeDist(probeX, probeZ) < 1.2f))
-                return;
+            float probeX = bx + backOut.X * 1.9f, probeZ = bz + backOut.Z * 1.9f;
+            bool rearOpen = _fields == null || (!_fields.InsideBuilding(probeX, probeZ, 0.25f) && _fields.RoadEdgeDist(probeX, probeZ) >= 1.1f);
+            float sideLat = -sideSign * MathF.Min(wide * 0.5f + 2.45f, 7.65f);
+            float sideX = b.X + wRight.X * sideLat, sideZ = b.Z + wRight.Z * sideLat;
+            bool sideOpen = _fields == null || (!_fields.InsideBuilding(sideX, sideZ, 0.25f) && _fields.RoadEdgeDist(sideX, sideZ) >= 1.2f);
 
             if (lotKind == 1)
             {
-                // Bright warm terracotta/flagstone rear patio (6.2x4.4m) + large dark-mulch veggie plot (7.2x4.8m)!
-                float patioW = MathF.Min(wide * 0.72f, 6.20f);
-                EmitSlopedConcreteStrip(bx, bz, wRight, backOut, sideSign * MathF.Min(wide * 0.14f, 1.6f), -0.35f, 4.05f, patioW, TerracottaPatio, Flagstone, curbXf, curbCol);
-                float bedW = MathF.Min(wide * 0.84f, 7.20f);
-                float deepX = bx + backOut.X * 8.6f, deepZ = bz + backOut.Z * 8.6f;
-                bool deepClear = _fields == null || (!_fields.InsideBuilding(deepX, deepZ, 0.4f) && _fields.RoadEdgeDist(deepX, deepZ) > 1.8f);
-                float bedOut = deepClear ? 6.50f : 4.20f;
-                float bedD = deepClear ? 4.80f : 3.80f;
-                EmitRaisedGardenBed(bx, bz, wRight, backOut, -sideSign * 0.40f, bedOut, bedW, bedD, curbXf, curbCol);
+                bool bedPlaced = false;
+                if (rearOpen)
+                {
+                    float deepX = bx + backOut.X * 8.4f, deepZ = bz + backOut.Z * 8.4f;
+                    bool deepClear = _fields == null || (!_fields.InsideBuilding(deepX, deepZ, 0.35f) && _fields.RoadEdgeDist(deepX, deepZ) > 1.6f);
+                    float patioW = MathF.Min(wide * 0.72f, deepClear ? 6.20f : 4.20f);
+                    EmitSlopedConcreteStrip(bx, bz, wRight, backOut, sideSign * MathF.Min(wide * 0.14f, 1.5f), -0.35f, deepClear ? 4.05f : 3.05f, patioW, TerracottaPatio, Flagstone, curbXf, curbCol);
+                    float bedW = MathF.Min(wide * 0.84f, deepClear ? 7.20f : 4.40f);
+                    bedPlaced = EmitRaisedGardenBed(bx, bz, wRight, backOut, -sideSign * 0.35f, deepClear ? 6.45f : 2.65f, bedW, deepClear ? 4.80f : 3.00f, curbXf, curbCol);
+                }
+                if (sideOpen)
+                {
+                    if (!bedPlaced) EmitRaisedGardenBed(b.X, b.Z, wRight, backOut, sideLat, 0.40f, 4.40f, 3.00f, curbXf, curbCol);
+                    else EmitSlopedConcreteStrip(b.X, b.Z, wRight, backOut, sideLat, -1.60f, 2.60f, 3.20f, TerracottaPatio, Flagstone, curbXf, curbCol);
+                }
             }
             else if (lotKind == 2)
             {
-                // Large warm-cedar backyard deck (7.0x4.2m) + concrete turnaround pad connecting cleanly to detached garage!
-                float lat = -sideSign * MathF.Min(wide * 0.10f, 1.35f);
-                EmitSlopedConcreteStrip(bx, bz, wRight, backOut, lat, -0.35f, 3.85f, MathF.Min(wide * 0.76f, 7.00f), CedarDeck, CedarDeck.Darkened(0.08f), curbXf, curbCol);
-                EmitSlopedConcreteStrip(bx, bz, wRight, backOut, sideSign * MathF.Min(wide * 0.36f, 4.6f), -0.35f, 4.45f, 4.40f, DriveConcreteA, DriveConcreteB, curbXf, curbCol);
+                if (rearOpen)
+                {
+                    float lat = -sideSign * MathF.Min(wide * 0.10f, 1.35f);
+                    EmitSlopedConcreteStrip(bx, bz, wRight, backOut, lat, -0.35f, 3.85f, MathF.Min(wide * 0.76f, 7.00f), CedarDeck, CedarDeck.Darkened(0.08f), curbXf, curbCol);
+                    EmitSlopedConcreteStrip(bx, bz, wRight, backOut, sideSign * MathF.Min(wide * 0.36f, 4.6f), -0.35f, 4.45f, 4.40f, DriveConcreteA, DriveConcreteB, curbXf, curbCol);
+                }
+                else if (sideOpen)
+                {
+                    EmitSlopedConcreteStrip(b.X, b.Z, wRight, backOut, sideLat, -1.80f, 2.80f, 3.60f, CedarDeck, CedarDeck.Darkened(0.08f), curbXf, curbCol);
+                }
             }
-            else
+            else if (rearOpen)
             {
-                // Compact warm sandstone stoop leaving open backyard lawn for R38-C3's huge mature shade trees
+                // Compact warm sandstone stoop leaving open backyard lawn for R39-C4 mature shade tree clusters
                 EmitSlopedConcreteStrip(bx, bz, wRight, backOut, 0f, -0.35f, 2.05f, MathF.Min(wide * 0.34f, 4.0f), Flagstone, GravelA, curbXf, curbCol);
             }
         }
 
-        private void EmitRaisedGardenBed(
+        private bool EmitRaisedGardenBed(
             float originX, float originZ, Vector3 wRight, Vector3 wOut, float lat, float outDist,
             float bedW, float bedD, List<Transform3D> curbXf, List<Color> curbCol)
         {
             float mx = originX + wRight.X * lat + wOut.X * outDist;
             float mz = originZ + wRight.Z * lat + wOut.Z * outDist;
-            if (_fields != null && (_fields.InsideBuilding(mx, mz, 0.30f) || _fields.RoadEdgeDist(mx, mz) < 1.3f)) return;
+            if (_fields != null && (_fields.InsideBuilding(mx, mz, 0.25f) || _fields.RoadEdgeDist(mx, mz) < 1.15f)) return false;
             float gy = _ground.Sample(mx, mz);
             curbXf.Add(RoadStrip(mx, gy + 0.14f, mz, wRight, Vector3.Up, wOut, bedW + 0.36f, 0.38f, bedD + 0.36f));
             curbCol.Add(GardenBorder);
             curbXf.Add(RoadStrip(mx, gy + 0.25f, mz, wRight, Vector3.Up, wOut, bedW, 0.22f, bedD));
             curbCol.Add(GardenSoil);
-            for (int r = -2; r <= 2; r++)
+            int halfRows = bedD >= 3.8f ? 2 : 1;
+            float rowStep = bedD / (halfRows * 2 + 1.4f);
+            for (int r = -halfRows; r <= halfRows; r++)
             {
-                float rx = mx + wOut.X * (r * bedD * 0.18f), rz = mz + wOut.Z * (r * bedD * 0.18f);
+                float rx = mx + wOut.X * (r * rowStep), rz = mz + wOut.Z * (r * rowStep);
                 curbXf.Add(RoadStrip(rx, gy + 0.38f, rz, wRight, Vector3.Up, wOut, bedW * 0.88f, 0.24f, 0.44f));
                 curbCol.Add(GardenCrop);
             }
+            return true;
         }
 
         private void EmitClippedHedgeRun(

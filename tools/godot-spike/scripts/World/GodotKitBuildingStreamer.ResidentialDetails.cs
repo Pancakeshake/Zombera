@@ -77,15 +77,15 @@ namespace Zombera.GodotSpike
             var maxSideOut = 9.55f - effW * 0.5f;
             if (lotKind == 2)
             {
-                bool sideFit = maxSideOut >= 3.2f;
-                float gw = sideFit ? MathF.Min(4.60f, maxSideOut + 0.45f) : 4.60f;
-                float gd = 6.40f, gh = 2.85f, rh = 1.75f;
+                bool sideFit = maxSideOut >= 3.0f;
+                float gw = sideFit ? MathF.Min(4.60f, maxSideOut + 0.45f) : 3.90f;
+                float gd = sideFit ? 6.40f : 5.40f, gh = 2.85f, rh = 1.75f;
                 float gx = sideFit
                     ? sideSign * MathF.Min(effW * 0.5f + gw * 0.5f + 0.35f, 9.55f - gw * 0.5f)
                     : sideSign * MathF.Min(effW * 0.34f, 5.80f);
                 float gz = sideFit ? -effD * 0.18f : -(effD * 0.5f + gd * 0.5f + 0.85f);
                 var garRoof = (((int)MathF.Abs(floorOrigin.X * 1.7f + floorOrigin.Z)) & 1) == 0
-                    ? new Color(0.24f, 0.28f, 0.34f) : new Color(0.60f, 0.28f, 0.19f);
+                    ? new Color(0.24f, 0.28f, 0.34f) : new Color(0.62f, 0.27f, 0.18f);
                 AddLocalBox(_penthouseBoxes, floorOrigin, rot, new Vector3(gx, gh * 0.5f, gz), new Vector3(gw, gh, gd), wallColor);
                 AddLocalBox(_pitchedPrisms, floorOrigin, rot, new Vector3(gx, gh + rh * 0.5f, gz), new Vector3(gw + 0.48f, rh, gd + 0.44f), garRoof);
                 AddLocalBox(_hvacBoxes, floorOrigin, rot, new Vector3(gx, gh + rh + 0.04f, gz), new Vector3(0.20f, 0.10f, gd + 0.46f), new Color(0.76f, 0.78f, 0.81f));
@@ -94,15 +94,15 @@ namespace Zombera.GodotSpike
             }
             if (lotKind == 1)
             {
-                bool sideFit = maxSideOut >= 2.8f;
-                float sw = sideFit ? MathF.Min(4.20f, maxSideOut + 0.35f) : 4.20f;
-                float sd = 3.20f, sh = 2.35f, rh = 1.25f;
+                bool sideFit = maxSideOut >= 2.2f;
+                bool fullFit = maxSideOut >= 3.2f;
+                float sw = fullFit ? 4.20f : 3.40f, sd = fullFit ? 3.20f : 2.60f, sh = 2.35f, rh = 1.25f;
                 float sx = sideFit
-                    ? -sideSign * MathF.Min(effW * 0.5f + sw * 0.5f + 0.30f, 9.55f - sw * 0.5f)
-                    : -sideSign * MathF.Min(effW * 0.34f, 5.60f);
-                float sz = sideFit ? -effD * 0.36f : -(effD * 0.5f + sd * 0.5f + 0.90f);
+                    ? -sideSign * MathF.Min(effW * 0.5f + sw * 0.5f + 0.25f, 9.55f - sw * 0.5f)
+                    : -sideSign * MathF.Min(effW * 0.34f, 5.40f);
+                float sz = sideFit ? -effD * 0.34f : -(effD * 0.5f + sd * 0.5f + 0.85f);
                 AddLocalBox(_penthouseBoxes, floorOrigin, rot, new Vector3(sx, sh * 0.5f, sz), new Vector3(sw, sh, sd), new Color(0.50f, 0.35f, 0.22f));
-                AddLocalBox(_pitchedPrisms, floorOrigin, rot, new Vector3(sx, sh + rh * 0.5f, sz), new Vector3(sw + 0.42f, rh, sd + 0.38f), new Color(0.62f, 0.28f, 0.19f));
+                AddLocalBox(_pitchedPrisms, floorOrigin, rot, new Vector3(sx, sh + rh * 0.5f, sz), new Vector3(sw + 0.42f, rh, sd + 0.38f), new Color(0.64f, 0.27f, 0.18f));
                 AddLocalBox(_hvacBoxes, floorOrigin, rot, new Vector3(sx, 1.02f, sz + sd * 0.50f + 0.03f), new Vector3(1.16f, 1.94f, 0.06f), new Color(0.82f, 0.79f, 0.74f));
                 return;
             }
