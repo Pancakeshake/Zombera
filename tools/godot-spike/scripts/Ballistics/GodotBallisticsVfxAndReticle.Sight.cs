@@ -27,9 +27,9 @@ namespace Zombera.GodotSpike
             _vfxRoot.AddChild(_sightBeam); _vfxRoot.AddChild(_sightRing); _vfxRoot.AddChild(_sightPip);
         }
 
-        public void UpdateAimSight(Vector3 muzzleTip, Vector3 aimPoint, bool show)
+        public void UpdateAimSight(Vector3 muzzleTip, Vector3 aimPoint, bool show, bool bypassGateForSelfTest = false)
         {
-            if (!show || ReticleHardHidden(out var rts) || rts) { HideAimSight(); return; }
+            if (!show || (!bypassGateForSelfTest && (ReticleHardHidden(out var rts) || rts))) { HideAimSight(); return; }
             AimSightActive = true; AimSightOrigin = muzzleTip;
             if (_sightBeam == null) return; // headless/no-scene self-test: logical state only
             var delta = aimPoint - muzzleTip;

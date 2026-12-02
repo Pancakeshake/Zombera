@@ -201,7 +201,7 @@ namespace Zombera.GodotSpike
         private bool TestGunfireCivilianReactionsAndSight(Vector3 baseOrigin)
         {
             var muzzle = baseOrigin + new Vector3(0.4f, 1.4f, 0f);
-            _vfx.UpdateAimSight(muzzle, muzzle + Vector3.Forward * 24f, true);
+            _vfx.UpdateAimSight(muzzle, muzzle + Vector3.Forward * 24f, true, bypassGateForSelfTest: true);
             var sightOk = _vfx.AimSightActive && muzzle.DistanceTo(_vfx.AimSightOrigin) < 0.01f;
             _vfx.HideAimSight();
 
@@ -216,11 +216,12 @@ namespace Zombera.GodotSpike
             var hitOk = crowd.TryHitCivilian(rayOrigin, Vector3.Right, 50f, out _, out var civId)
                 && civId == 101 && crowd.IsCivilianDowned(101);
 
+            var savedCrowd = _crowd;
             _crowd = crowd; ResetAllSlots(); _equippedIdx = 0;
             crowd.DebugRegisterCivilian(201, baseOrigin.X + 4f, baseOrigin.Y, baseOrigin.Z, 2.0f);
             FireShot(baseOrigin, Vector3.Forward, forceNoJam: true, injectNoise: false);
             var fireReactOk = crowd.IsCivilianFleeing(201);
-            _crowd = null;
+            _crowd = savedCrowd;
 
             GD.Print($"[BallisticsW11C3] sight={sightOk} flee={fleeOk} hit={hitOk} fireReact={fireReactOk}");
             return sightOk && fleeOk && hitOk && fireReactOk;

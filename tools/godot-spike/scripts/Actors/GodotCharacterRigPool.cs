@@ -50,6 +50,7 @@ namespace Zombera.GodotSpike
 
         private readonly GodotGarmentLibrary _garments = new();
         private readonly GodotTier1CrowdPool _tier1 = new();
+        public GodotTier1CrowdPool Tier1Crowd => _tier1;
         private readonly List<SkinnedSlot> _tier0Pool = new(MaxTier0Slots);
         private readonly Tier0Candidate[] _candidates = new Tier0Candidate[MaxTier0Slots];
         private readonly HashSet<int> _tier0ActiveKeys = new(MaxTier0Slots * 2);

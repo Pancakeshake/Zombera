@@ -17,6 +17,7 @@ namespace Zombera.GodotSpike
         private readonly GodotCharacterRigPool _characters = new();
         private readonly GodotWalkableSurfaceSampler _walkableSurface = new();
         private readonly GodotZombieCrowdPerfGuard _crowdPerfGuard = new();
+        public GodotTier1CrowdPool Tier1Crowd => _characters.Tier1Crowd;
         private readonly List<WorldSimBuildingMeta> _nearbyBuildingsScratch = new(32);
         private readonly List<(float Cx, float Cz, float Hx, float Hz)> _sidewalkPropBoxes = new(128);
         private MultiMeshInstance3D _sidewalkPropsNode;

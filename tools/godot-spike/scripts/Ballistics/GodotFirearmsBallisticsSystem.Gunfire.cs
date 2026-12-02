@@ -20,9 +20,10 @@ namespace Zombera.GodotSpike
         // crowd pool), panics witnesses, and escalates Wanted heat to Assault.
         private void ReactCivilians(Vector3 muzzle, Vector3 dir)
         {
-            if (_crowd == null) return;
-            _crowd.NotifyGunshot(muzzle, 38f);
-            if (!_crowd.TryHitCivilian(muzzle, dir, CurrentProfile.MaxRangeM, out var hitPos, out _)) return;
+            var crowd = _crowd ?? (_host?.Subsystems?.ActorSystem as GodotRealActorSystem)?.Tier1Crowd;
+            if (crowd == null) return;
+            crowd.NotifyGunshot(muzzle, 38f);
+            if (!crowd.TryHitCivilian(muzzle, dir, CurrentProfile.MaxRangeM, out var hitPos, out _)) return;
             _vfx.SpawnImpactBurst(hitPos, -dir, CoverMaterialKind.None);
             var sim = _host?.SimHost;
             if (sim == null) return;
@@ -36,7 +37,9 @@ namespace Zombera.GodotSpike
 
         private void DriveAimSight()
         {
-            _ = ResolveLiveMuzzleOrigin(Vector3.Zero, Vector3.Forward); // resolve/cache the live MuzzleSocket
+            var pr = _host?.Subsystems?.ActorSystem?.PlayerRoot;
+            var fb = pr != null && GodotObject.IsInstanceValid(pr) ? pr.GlobalPosition + Vector3.Up * 1.35f : Vector3.Zero;
+            _ = ResolveLiveMuzzleOrigin(fb, Vector3.Forward); // resolve/cache the live MuzzleSocket
             var socket = _cachedMuzzleSocket;
             if (socket == null || !GodotObject.IsInstanceValid(socket)) { _vfx.HideAimSight(); return; }
             var tip = socket.GlobalPosition;
