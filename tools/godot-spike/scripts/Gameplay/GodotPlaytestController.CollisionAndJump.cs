@@ -7,6 +7,7 @@ using System.Collections.Generic;
 using System.IO;
 using Godot;
 using System.Text.Json;
+using Zombera.GodotSpike.Crowd;
 using ZomberaOrchHub.WorldSim;
 using ZomberaOrchHub.WorldSim.Playtest;
 
@@ -54,7 +55,8 @@ namespace Zombera.GodotSpike
 
         private bool _hasLiveShotResult, _liveShotHitEnemy;
         private int _liveShotHitEnemyId = -1;
-        private long _lastAlignedFxId;
+        private long _lastAlignedFxId, _lastZombieFixTick = -1;
+        private float _collisionAnimClock;
         private Vector3 _liveShotMuzzlePos, _liveShotImpactPos, _liveShotHitEnemyHeadPos;
 
         public int CollisionSegmentCount => _colSegs.Count;
@@ -69,6 +71,7 @@ namespace Zombera.GodotSpike
             _colSegs.Clear(); _colGrid.Clear(); _staticFenceSegmentCount = 0;
             LoadFenceSegmentsFromPlacements();
             BuildBuildingWallSegments();
+            GodotCompanionVisuals.FenceClearanceSolver = ResolveK9FenceClearance;
         }
 
         private float SampleCameraGroundY(float x, float z) =>
@@ -160,9 +163,13 @@ namespace Zombera.GodotSpike
             var stepVec = delta / steps; var pos = prevXZ;
             QueryNearbyStaticSegments(desiredXZ, PlayerColRadiusM + WallMinHalfThickM + dist + 1.8f);
             CollectDynamicWallSegments(desiredXZ);
+            Span<MovementObstacleCircle> campProps = stackalloc MovementObstacleCircle[64];
+            var campCount = CollectPlayerCampPropObstacles(desiredXZ, campProps);
+            var moveDir = delta / dist;
             for (var s = 0; s < steps; s++)
             {
                 var stepPrev = pos; pos += stepVec;
+                if (campCount > 0) ApplyCampPropSlideAndClearance(ref pos, moveDir, campProps, campCount);
                 for (var iter = 0; iter < 4; iter++)
                 {
                     for (var i = 0; i < _colQueryScratch.Count; i++)
@@ -179,6 +186,27 @@ namespace Zombera.GodotSpike
                 }
             }
             return pos;
+        }
+
+        private int CollectPlayerCampPropObstacles(Vector2 centerXZ, Span<MovementObstacleCircle> dest)
+        {
+            var count = 0;
+            var sceneProps = _squadVisuals.GetCampPropObstacles(centerXZ.X, centerXZ.Y, out var sCnt);
+            for (var i = 0; i < sCnt && count < dest.Length; i++) dest[count++] = sceneProps[i];
+            var b = _cachedPlaytest?.Base; if (b == null) return count;
+            if (b.PowerNodes != null) for (var i = 0; i < b.PowerNodes.Count && count < dest.Length; i++) dest[count++] = new MovementObstacleCircle(b.PowerNodes[i].X, b.PowerNodes[i].Z, 1.20f);
+            if (b.Fires != null) for (var i = 0; i < b.Fires.Count && count < dest.Length; i++) dest[count++] = new MovementObstacleCircle(b.Fires[i].X, b.Fires[i].Z, 1.15f);
+            if (b.PlacedPieces != null) for (var i = 0; i < b.PlacedPieces.Count && count < dest.Length; i++) if (!string.Equals(b.PlacedPieces[i].PieceId, "floor", StringComparison.OrdinalIgnoreCase) && !string.Equals(b.PlacedPieces[i].PieceId, "barricade", StringComparison.OrdinalIgnoreCase)) dest[count++] = new MovementObstacleCircle(b.PlacedPieces[i].X, b.PlacedPieces[i].Z, 1.22f);
+            return count;
+        }
+
+        private static void ApplyCampPropSlideAndClearance(ref Vector2 pos, Vector2 moveDir, ReadOnlySpan<MovementObstacleCircle> props, int count)
+        {
+            float px = pos.X, pz = pos.Y;
+            if (GodotRealisticMovementHabits.ComputeObstacleAvoidance2D(px, pz, moveDir.X, moveDir.Y, props, count, PlayerColRadiusM, out var avX, out var avZ))
+            { px += avX * 0.14f; pz += avZ * 0.14f; }
+            GodotRealisticMovementHabits.ResolveObstacleHardClearance2D(ref px, ref pz, props, count, PlayerColRadiusM);
+            pos = new Vector2(px, pz);
         }
 
         private bool ShouldBypassFence(in WorldCollisionSegment seg, int segIdx) =>
@@ -297,6 +325,12 @@ namespace Zombera.GodotSpike
         private void StepJumpAndVault(float dt)
         {
             var cdt = Math.Clamp(dt, 0.001f, 0.1f);
+            _collisionAnimClock += cdt;
+            GodotCompanionVisuals.FenceClearanceSolver ??= ResolveK9FenceClearance;
+            var liveFrame = _main?.LastFrame;
+            var pXZ = _directPoseInitialized ? _directPosXZ : (liveFrame?.Player != null ? new Vector2(liveFrame.Player.X, liveFrame.Player.Z) : _directPosXZ);
+            if (liveFrame != null && _squadVisuals.StabilizeEngagedZombies(liveFrame, pXZ, cdt) && liveFrame.FixedTick != _lastZombieFixTick)
+            { _lastZombieFixTick = liveFrame.FixedTick; _actors?.SyncFrame(liveFrame, _scene?.Terrain, _collisionAnimClock); }
             if (_isVaulting)
             {
                 _vaultElapsed += cdt;
@@ -311,6 +345,21 @@ namespace Zombera.GodotSpike
             _playerVertVel += JumpGravityMps2 * cdt;
             _playerJumpOffsetY += _playerVertVel * cdt;
             if (_playerJumpOffsetY <= 0f) { _playerJumpOffsetY = 0f; _playerVertVel = 0f; }
+        }
+
+        private bool ResolveK9FenceClearance(ref float dogX, ref float dogZ, float prevX, float prevZ, float playerX, float playerZ)
+        {
+            if (!_colInitialized) InitializeWorldCollision();
+            QueryNearbyStaticSegments(new Vector2(dogX, dogZ), 3.4f);
+            var adjusted = false;
+            for (var i = 0; i < _colQueryScratch.Count; i++)
+            {
+                var seg = _colSegs[_colQueryScratch[i]];
+                if (!seg.IsFence) continue;
+                if (GodotCompanionVisuals.PushCompanionClearOfFenceSegment(ref dogX, ref dogZ, prevX, prevZ, seg.Ax, seg.Az, seg.Bx, seg.Bz, 0.88f))
+                    adjusted = true;
+            }
+            return adjusted;
         }
 
         private void ResolveLiveShotHitscan(Vector3? aimPoint, bool isMelee)
@@ -435,28 +484,12 @@ namespace Zombera.GodotSpike
         {
             var r2 = maxDistM * maxDistM;
             var owned = _main?.GameStartApplier?.ActiveGameStart?.OwnedVehicles;
-            if (owned != null)
-                for (var i = 0; i < owned.Count; i++)
-                {
-                    float dx = owned[i].X - posXZ.X, dz = owned[i].Z - posXZ.Y;
-                    if (dx * dx + dz * dz <= r2) return true;
-                }
-            if ((_actors as GodotRealActorSystem)?.WalkableSurface?.TryFindNearestParkedVehicle(posXZ.X, posXZ.Y, maxDistM, false, out _) == true)
-                return true;
+            if (owned != null) for (var i = 0; i < owned.Count; i++) if ((owned[i].X - posXZ.X) * (owned[i].X - posXZ.X) + (owned[i].Z - posXZ.Y) * (owned[i].Z - posXZ.Y) <= r2) return true;
+            if ((_actors as GodotRealActorSystem)?.WalkableSurface?.TryFindNearestParkedVehicle(posXZ.X, posXZ.Y, maxDistM, false, out _) == true) return true;
             var cars = _main?.LastFrame?.Cars;
-            if (cars != null)
-                for (var i = 0; i < cars.Count; i++)
-                {
-                    float dx = cars[i].X - posXZ.X, dz = cars[i].Z - posXZ.Y;
-                    if (dx * dx + dz * dz <= r2) return true;
-                }
+            if (cars != null) for (var i = 0; i < cars.Count; i++) if ((cars[i].X - posXZ.X) * (cars[i].X - posXZ.X) + (cars[i].Z - posXZ.Y) * (cars[i].Z - posXZ.Y) <= r2) return true;
             var agents = _main?.AutonomousTraffic?.Agents;
-            if (agents != null)
-                for (var i = 0; i < agents.Count; i++)
-                {
-                    float dx = agents[i].X - posXZ.X, dz = agents[i].Z - posXZ.Y;
-                    if (dx * dx + dz * dz <= r2) return true;
-                }
+            if (agents != null) for (var i = 0; i < agents.Count; i++) if ((agents[i].X - posXZ.X) * (agents[i].X - posXZ.X) + (agents[i].Z - posXZ.Y) * (agents[i].Z - posXZ.Y) <= r2) return true;
             return false;
         }
     }
