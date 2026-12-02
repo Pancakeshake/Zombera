@@ -24,9 +24,9 @@ namespace Zombera.GodotSpike
             Vector2 townAnchor, List<Transform3D> curbXf, List<Color> curbCol)
         {
             if (_scene?.Buildings == null || _ground == null) return;
-            const float resMaxDist2 = 880f * 880f;
+            const float resMaxDist2 = 1200f * 1200f; // covers outer residential bend (01 #3) & hillside suburbs!
             const float commMaxDist2 = 780f * 780f;
-            var fenceGrid = BuildFencePanelGrid(townAnchor, 960f * 960f);
+            var fenceGrid = BuildFencePanelGrid(townAnchor, 1320f * 1320f);
             int lots = 0, courts = 0;
 
             for (var bi = 0; bi < _scene.Buildings.Count; bi++)
@@ -34,7 +34,7 @@ namespace Zombera.GodotSpike
                 var b = _scene.Buildings[bi];
                 if (TryEmitCommercialLoadingCourt(b, townAnchor, commMaxDist2, curbXf, curbCol)) { courts++; continue; }
                 if (!IsDetachedResidentialHouse(b, townAnchor, resMaxDist2)) continue;
-                var near = FindNearestPavedRoad(b.X, b.Z, 45f);
+                var near = FindNearestPavedRoad(b.X, b.Z, 52f);
                 if (near == null) continue;
                 var road = near.Value;
 
@@ -42,7 +42,7 @@ namespace Zombera.GodotSpike
                 var walls = BuildWalls(b);
                 var w = walls[FindRoadFacingWall(walls, rdx, rdz)];
                 float wallToRoadEdge = (rdx * w.nx + rdz * w.nz) - road.HalfWidth - w.half;
-                if (wallToRoadEdge < 1.2f || wallToRoadEdge > 36f) continue;
+                if (wallToRoadEdge < 1.2f || wallToRoadEdge > 44f) continue;
 
                 float cx = b.X + w.nx * w.half, cz = b.Z + w.nz * w.half;
                 var wOut = new Vector3(w.nx, 0f, w.nz);
