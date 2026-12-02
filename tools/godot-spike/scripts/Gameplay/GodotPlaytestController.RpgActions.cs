@@ -255,6 +255,10 @@ namespace Zombera.GodotSpike
                     squadCount,
                     selectedSquadCount = SelectedSquadCount,
                     cameraMode = ActiveCameraControlMode.ToString(),
+                    collisionSegments = CollisionSegmentCount,
+                    fenceSegments = FenceCollisionSegmentCount,
+                    isVaulting = IsPlayerVaulting,
+                    jumpOffsetY = MathF.Round(PlayerJumpOffsetY, 2),
                     markerActive = _rtsOverlay.MarkerActive
                 },
                 State = _simHost.GetPlaytestState()

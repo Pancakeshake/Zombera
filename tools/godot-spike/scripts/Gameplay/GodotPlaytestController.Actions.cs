@@ -117,23 +117,13 @@ namespace Zombera.GodotSpike
                 var nearby = snap?.Inventory?.NearbyLoot;
                 if (nearby == null || nearby.Count == 0)
                 {
-                    _simHost.ExecutePlaytestAction(new PlaytestActionRequest
-                    {
-                        Action = "inventory.refill_loot",
-                        Args = Args(("label", "Supply Footlocker"))
-                    });
+                    _simHost.ExecutePlaytestAction(new PlaytestActionRequest { Action = "inventory.refill_loot", Args = Args(("label", "Supply Footlocker")) });
                     snap = _simHost.GetPlaytestState();
                     nearby = snap?.Inventory?.NearbyLoot;
                 }
-                if (nearby != null && nearby.Count > 0)
-                    instanceId = nearby[0].InstanceId;
+                if (nearby != null && nearby.Count > 0) instanceId = nearby[0].InstanceId;
             }
-
-            var res = _simHost.ExecutePlaytestAction(new PlaytestActionRequest
-            {
-                Action = "inventory.loot",
-                Args = Args(("instanceId", instanceId))
-            });
+            var res = _simHost.ExecutePlaytestAction(new PlaytestActionRequest { Action = "inventory.loot", Args = Args(("instanceId", instanceId)) });
             if (res.Ok) _worldRenderer.MarkContainerOpened(true);
             return res;
         }
@@ -279,21 +269,22 @@ namespace Zombera.GodotSpike
         {
             var isMelee = res.State?.Combat?.IsMelee == true;
             var sum = res.Summary ?? "";
+            if (_hasLiveShotResult)
+            {
+                if (!isMelee) _combatFeedback.SpawnBulletTracer(_liveShotMuzzlePos, _liveShotImpactPos, _liveShotHitEnemy);
+                else _combatFeedback.SpawnImpactPuff(_liveShotImpactPos, _liveShotHitEnemy);
+                if (!_liveShotHitEnemy) return;
+                if (sum.Contains("block", StringComparison.OrdinalIgnoreCase)) { _combatFeedback.SpawnDefense(_liveShotHitEnemyHeadPos, blocked: true); return; }
+                var liveCrit = isMelee || (_combatFeedback.TotalPopupsSpawned % 2 == 1);
+                _combatFeedback.SpawnDamage(_liveShotHitEnemyHeadPos, liveCrit ? 64 : 28, liveCrit);
+                return;
+            }
+            if (sum.Contains("no target", StringComparison.OrdinalIgnoreCase) || sum.Contains("empty", StringComparison.OrdinalIgnoreCase) || sum.Contains("reloading", StringComparison.OrdinalIgnoreCase)) return;
             var dmgPos = headPos + new Vector3(2.3f, 0.15f, 0.45f);
-            if (sum.Contains("block", StringComparison.OrdinalIgnoreCase))
-            {
-                _combatFeedback.SpawnDefense(dmgPos, blocked: true);
-                return;
-            }
-            if (sum.Contains("dodge", StringComparison.OrdinalIgnoreCase) || sum.Contains("miss", StringComparison.OrdinalIgnoreCase))
-            {
-                _combatFeedback.SpawnDefense(dmgPos, blocked: false);
-                return;
-            }
-
+            if (sum.Contains("block", StringComparison.OrdinalIgnoreCase)) { _combatFeedback.SpawnDefense(dmgPos, blocked: true); return; }
+            if (sum.Contains("dodge", StringComparison.OrdinalIgnoreCase) || sum.Contains("miss", StringComparison.OrdinalIgnoreCase)) return;
             var isCrit = isMelee || (_combatFeedback.TotalPopupsSpawned % 2 == 1);
-            var dmg = isCrit ? 64 : 28;
-            _combatFeedback.SpawnDamage(dmgPos, dmg, isCrit);
+            _combatFeedback.SpawnDamage(dmgPos, isCrit ? 64 : 28, isCrit);
         }
 
         private PlaytestActionResult ExecuteAlias(string canonicalAction, Dictionary<string, JsonElement> args) =>
@@ -310,6 +301,7 @@ namespace Zombera.GodotSpike
             if (res?.State != null)
             {
                 _cachedPlaytest = res.State;
+                AlignCombatRecentFxToLiveShot(_cachedPlaytest.RecentFx);
                 SyncCameraProfileFromMeta(_cachedPlaytest.WorldMeta, true);
                 _worldRenderer.SyncFromSnapshot(_cachedPlaytest, _scene);
             }
