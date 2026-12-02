@@ -72,10 +72,12 @@ namespace Zombera.GodotSpike
             if (building < 0 && !isRestore)
                 building = FindNearestBuildingWithin(_host.WorldScene?.Buildings, _host.CameraController?.TargetXZ ?? _host.CityCenter, 28f);
             var targetBuilding = isRestore && building < 0 ? (dresser?.ActiveCutawayBuildingIndex ?? -1) : building;
+            var bCount = _host.WorldScene?.Buildings?.Count ?? 0;
+            var validBuilding = targetBuilding >= 0 && targetBuilding < bCount ? targetBuilding : -1;
             var effectiveFloor = isRestore ? int.MaxValue : rawFloor;
-            if (targetBuilding >= 0) _host.Subsystems.WorldBuilder.SetBuildingRoofCutaway(targetBuilding, effectiveFloor);
-            dresser?.SyncExternalCutawayNow(targetBuilding, effectiveFloor);
-            req.CompleteJson(200, JsonSerializer.Serialize(new { ok = true, building = targetBuilding, floor = rawFloor }));
+            if (validBuilding >= 0) _host.Subsystems.WorldBuilder.SetBuildingRoofCutaway(validBuilding, effectiveFloor);
+            dresser?.SyncExternalCutawayNow(isRestore ? targetBuilding : validBuilding, effectiveFloor);
+            req.CompleteJson(200, JsonSerializer.Serialize(new { ok = true, building = validBuilding, floor = rawFloor }));
         }
 
         private static int ReadIntProp(JsonElement el, string name, int fallback) =>

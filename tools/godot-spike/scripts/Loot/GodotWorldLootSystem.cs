@@ -34,7 +34,7 @@ namespace Zombera.GodotSpike
 
     public sealed partial class GodotWorldLootSystem
     {
-        public const float DefaultInteractRadiusM = 3.5f;
+        public const float DefaultInteractRadiusM = 2.6f;
 
         private readonly Dictionary<string, WorldLootContainer> _byId = new(StringComparer.Ordinal);
         private readonly List<WorldLootContainer> _containers = new(64);
@@ -105,13 +105,29 @@ namespace Zombera.GodotSpike
             for (var i = 0; i < _containers.Count; i++)
             {
                 var c = _containers[i];
-                if (MathF.Abs(c.WorldPos.Y - playerPos.Y) > 4.5f) continue;
+                if (MathF.Abs(c.WorldPos.Y - playerPos.Y) > 2.4f) continue;
                 var dx = c.WorldPos.X - playerPos.X;
                 var dz = c.WorldPos.Z - playerPos.Z;
                 var dSq = dx * dx + dz * dz;
                 if (dSq <= bestSq) { bestSq = dSq; best = c; }
             }
             return best;
+        }
+
+        public WorldLootContainer FindNearestPromptableContainer(Vector3 fallbackPos, float maxDist = DefaultInteractRadiusM)
+        {
+            if (_host?.HideHud == true) return null;
+            if (_host?.Subsystems?.GameplaySystem is GodotPlaytestController pt
+                && (pt.IsMenuActive || pt.IsBuildModeActive || pt.DriveController?.IsActive == true
+                    || pt.CrimsonUi?.ActivePanelIndex >= 0 || pt.DiagHelp?.IsControlsOpen == true || pt.RedPen?.IsOpen == true))
+                return null;
+            var livePos = _host?.LastFrame?.Player is { } pl ? new Vector3(pl.X, pl.Y, pl.Z) : fallbackPos;
+            if (_host?.CameraController is { } cam)
+            {
+                float cdx = cam.TargetXZ.X - livePos.X, cdz = cam.TargetXZ.Y - livePos.Z;
+                if (cdx * cdx + cdz * cdz > 22f * 22f) return null;
+            }
+            return FindNearestContainer(livePos, MathF.Min(maxDist, DefaultInteractRadiusM));
         }
 
         public WorldLootContainer OpenNearestContainer(Vector3 playerPos, float maxDist = DefaultInteractRadiusM)
@@ -236,10 +252,11 @@ namespace Zombera.GodotSpike
                 if (rec == null || string.IsNullOrWhiteSpace(rec.containerId)) continue;
                 if (!_byId.TryGetValue(rec.containerId, out var entry))
                 {
-                    var pos = rec.position != null ? new Vector3(rec.position.x, rec.position.y, rec.position.z) : Vector3.Zero;
-                    entry = RegisterContainer(
-                        rec.containerId, "Saved Container", ContainerKind.Crate, "stockroom", "warehouse",
-                        pos, -1, ItemOwner.None, TheftDecision.NotTheft);
+                    if (rec.position == null) continue;
+                    var pos = new Vector3(rec.position.x, rec.position.y, rec.position.z);
+                    var isSelfTest = rec.containerId.StartsWith("st_", StringComparison.Ordinal);
+                    if (!isSelfTest && MathF.Abs(pos.X) < 0.01f && MathF.Abs(pos.Z) < 0.01f) continue;
+                    if (!TryRegisterRestoredContainer(rec.containerId, pos, out entry)) continue;
                 }
 
                 _scratchRemoved.Clear();
@@ -363,6 +380,27 @@ namespace Zombera.GodotSpike
                 }
             });
             if (res == null || !res.Ok) { error = res?.Summary ?? "Carry weight limit reached"; return false; }
+            return true;
+        }
+
+        private bool TryRegisterRestoredContainer(string containerId, Vector3 pos, out WorldLootContainer entry)
+        {
+            entry = null;
+            if (containerId.StartsWith("enterable:", StringComparison.OrdinalIgnoreCase))
+            {
+                var parts = containerId.Split(':');
+                if (parts.Length >= 2 && int.TryParse(parts[1], out var bIdx))
+                {
+                    if (HasBuildingContainerNear(bIdx, pos, 1.8f)) return false;
+                    var bldgs = _host?.WorldScene?.Buildings;
+                    var use = (bldgs != null && bIdx >= 0 && bIdx < bldgs.Count) ? bldgs[bIdx].Use : "";
+                    var spec = GodotLootTableCatalog.ClassifyBuildingFallback(use);
+                    var (owner, theft) = EvaluateBuildingOwnership(bIdx, spec.IsShopOwned);
+                    entry = RegisterContainer(containerId, spec.DisplayName, spec.Kind, spec.RoomType, spec.ArchetypeKey, pos, bIdx, owner, theft);
+                    return true;
+                }
+            }
+            entry = RegisterContainer(containerId, "Supply Crate", ContainerKind.Crate, "stockroom", "warehouse", pos, -1, ItemOwner.None, TheftDecision.NotTheft);
             return true;
         }
 

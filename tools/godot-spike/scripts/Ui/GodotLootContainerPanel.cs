@@ -92,7 +92,7 @@ namespace Zombera.GodotSpike
         {
             if (_promptBar == null || !GodotObject.IsInstanceValid(_promptBar)) return;
             if (!canShowPrompt || IsOpen || _loot == null) { _promptBar.Visible = false; return; }
-            var near = _loot.FindNearestContainer(playerPos, GodotWorldLootSystem.DefaultInteractRadiusM);
+            var near = _loot.FindNearestPromptableContainer(playerPos, GodotWorldLootSystem.DefaultInteractRadiusM);
             if (near == null) { _promptBar.Visible = false; return; }
 
             var suffix = !near.LootGenerated ? "Unsearched"
