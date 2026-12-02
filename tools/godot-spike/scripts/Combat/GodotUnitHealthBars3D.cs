@@ -26,7 +26,10 @@ namespace Zombera.GodotSpike
     {
         public const int MaxPoolSize = 32;
         private const int MaxSquadBars = 4;
+        private const int MaxEnemyBars = 8;
+        private const int MaxEngagedBadges = 3;
         private const float MaxZombieBarRangeSq = 36f * 36f;
+        private const float MinBadgeSeparationSq = 1.6f * 1.6f;
         private const float BarWidth = 1.06f;
 
         private static readonly Color BgColor = new(0.03f, 0.04f, 0.06f, 0.94f);
@@ -49,7 +52,8 @@ namespace Zombera.GodotSpike
         }
 
         private readonly BarSlot[] _slots = new BarSlot[MaxPoolSize];
-        private readonly List<int> _zombieScratch = new(32);
+        private readonly List<(int Idx, float DistSq)> _zombieScratch = new(32);
+        private readonly Vector2[] _badgePlacedXZ = new Vector2[MaxEngagedBadges];
 
         private Node3D _root, _actionRoot;
         private QuadMesh _unitQuad;
@@ -192,17 +196,34 @@ namespace Zombera.GodotSpike
                 var z = zombies[i];
                 var dSq = (z.X - fx) * (z.X - fx) + (z.Z - fz) * (z.Z - fz);
                 if (dSq > MaxZombieBarRangeSq) continue;
-                if (IsEngagedState(z.State) || z.Health < 79.5f || dSq < 22f * 22f) _zombieScratch.Add(i);
-                if (_zombieScratch.Count >= MaxPoolSize - cursor) break;
+                if (IsEngagedState(z.State) || z.Health < 79.5f || dSq < 22f * 22f) _zombieScratch.Add((i, dSq));
             }
+            if (_zombieScratch.Count > 1) _zombieScratch.Sort((a, b) => a.DistSq.CompareTo(b.DistSq));
 
-            for (var k = 0; k < _zombieScratch.Count && cursor < MaxPoolSize; k++)
+            var maxBars = Math.Min(MaxEnemyBars, MaxPoolSize - cursor);
+            var shown = Math.Min(_zombieScratch.Count, maxBars);
+            var badgesShown = 0;
+            for (var k = 0; k < shown; k++)
             {
-                var z = zombies[_zombieScratch[k]];
+                var z = zombies[_zombieScratch[k].Idx];
                 var y = (sampleGroundY != null ? sampleGroundY(z.X, z.Z) : z.Y) + 2.10f;
-                ConfigureSlot(ref _slots[cursor++], new Vector3(z.X, y, z.Z), camBasis, camPos, Math.Clamp(z.Health / 80f, 0.04f, 1f), EnemyHpColor, false, 0f, false, ResolveZombieBadge(z.State));
+                var badge = ResolveZombieBadge(z.State);
+                if (!string.IsNullOrEmpty(badge) && !CanPlaceBadgeAt(z.X, z.Z, ref badgesShown)) badge = "";
+                ConfigureSlot(ref _slots[cursor++], new Vector3(z.X, y, z.Z), camBasis, camPos, Math.Clamp(z.Health / 80f, 0.04f, 1f), EnemyHpColor, false, 0f, false, badge);
             }
-            return _zombieScratch.Count;
+            return shown;
+        }
+
+        private bool CanPlaceBadgeAt(float x, float z, ref int badgesShown)
+        {
+            if (badgesShown >= MaxEngagedBadges) return false;
+            for (var i = 0; i < badgesShown; i++)
+            {
+                var dx = _badgePlacedXZ[i].X - x; var dz = _badgePlacedXZ[i].Y - z;
+                if (dx * dx + dz * dz < MinBadgeSeparationSq) return false;
+            }
+            _badgePlacedXZ[badgesShown++] = new Vector2(x, z);
+            return true;
         }
 
         private void ConfigureSlot(
