@@ -86,6 +86,9 @@ void sky() {
 	// while belly fronts away from the sun stay shaded and moody — no flat grey washout.
 	float rim = smoothstep(0.30, 0.78, sun_cos) * deck * (breaks + billow * 0.5);
 	col = mix(col, col * vec3(1.16, 1.12, 1.04) + vec3(0.10, 0.10, 0.09), rim * 0.5);
+	// S1-PASS18: the silver sun-dot rim warms to amber as the sun sits low (mie peaks at golden hour), so
+	// cloud edges glow warm at dawn/dusk and stay cool-silver at midday. Smooth EYEDIR terms -> zero banding.
+	col = mix(col, col * vec3(1.10, 1.02, 0.86), rim * mie * 0.35);
 	col = mix(col, col * vec3(0.82, 0.85, 0.92), smoothstep(0.35, 0.0, sun_cos) * belly * vis * 0.28);
 	col = mix(col, col * vec3(0.86, 0.94, 1.12), (1.0 - sun_cos) * smoothstep(0.1, 0.6, up) * 0.25 * (1.0 - deck));
 
