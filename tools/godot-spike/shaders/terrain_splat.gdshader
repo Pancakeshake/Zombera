@@ -90,6 +90,10 @@ void fragment() {
 		float peak_hi = smoothstep(120.0, 210.0, v_world_pos.y);
 		float peak_tone = mix(0.58, 0.72, smoothstep(-0.1, 0.5, side));
 		fcol *= mix(1.0, peak_tone, peak_hi);
+		// R46-C1: cut a bold crisp crest silhouette — deepen summit rock faces to dark slate-basalt and sink shadowed gullies above 115 m so the central peaks & the saddle between them separate sharply from the bright golden-hour sky; lower hills & town untouched.
+		float crest_hi = smoothstep(115.0, 180.0, v_world_pos.y);
+		float crest_tone = mix(0.44, 0.60, smoothstep(-0.2, 0.6, side));
+		fcol *= mix(1.0, crest_tone, crest_hi);
 		EMISSION = far_sunlit * (sunlit * 0.10);
 		fcol *= mix(1.0, 0.68, wetness * 0.65);
 		ALBEDO = fcol;

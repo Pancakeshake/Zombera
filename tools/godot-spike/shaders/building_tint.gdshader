@@ -41,22 +41,19 @@ void fragment() {
 	float glass = max(1.0 - smoothstep(0.12, 0.30, UV.x), blue_glass);
 	float frame = smoothstep(0.35, 0.65, UV.x) * (1.0 - glass);
 	albedo *= mix(1.0, 0.45, frame);
-	// Dark recessed per-bay interior (float32-safe wrapped world hash), cool-sky Fresnel, continuous reflected sky-cloud band.
+	// Dark smoked architectural glazing: deeply recessed per-bay interior, upper-half blind occlusion, soft non-repeating sky Fresnel (no uniform bands).
 	float bayHash = hash31(vec3(floor(mod(v_wpos.xz, 256.0) / 3.1), 3.7));
 	float g_vgrad = fract(v_wpos.y * 1.1);
-	// Horizontal blind/shelf band in the upper third, per-bay strength so adjacent panes differ.
-	float g_band = smoothstep(0.66, 0.70, g_vgrad) * mix(0.5, 1.0, hash31(vec3(floor(mod(v_wpos.xz, 256.0) / 3.1), 9.1)));
-	vec3 g_interior = albedo * mix(0.14, 0.48, bayHash) * (1.0 - 0.35 * g_band);
+	// Upper-half blind/curtain occlusion; depth varies per bay so one pane shows a lowered blind, the next deeper dark room.
+	float g_blind = smoothstep(0.5, 0.95, g_vgrad) * mix(0.15, 0.75, bayHash);
+	vec3 g_interior = albedo * mix(0.08, 0.28, bayHash) * (1.0 - 0.6 * g_blind);
 	float g_fres = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 4.0);
+	// Slow continuous world-space reflection (period > 18 m) so neighboring panes show clearly distinct sky/street, never repeating bands.
 	vec2 g_wp = mod(v_wpos.xz, 256.0);
-	float g_cloud = 0.5 + 0.5 * sin(g_wp.x * 0.055 + g_wp.y * 0.045 + v_wpos.y * 0.12);
-	g_cloud = mix(g_cloud, 0.5 + 0.5 * sin(g_wp.x * 0.11 + g_wp.y * 0.09 - v_wpos.y * 0.07 + 2.3), 0.4);
-	float g_glint = g_cloud * mix(0.6, 1.0, bayHash) * smoothstep(0.1, 0.9, g_vgrad);
+	float g_refl = 0.5 + 0.5 * sin(g_wp.x * 0.30 + g_wp.y * 0.21 + v_wpos.y * 0.08);
+	vec3 g_sky = mix(vec3(0.10, 0.12, 0.16), vec3(0.55, 0.62, 0.74), g_refl);
 	float g_day = 1.0 - night_windows;
-	// Sky-to-ground reflection gradient inside each pane: pale cool sky in the upper ~40%, darkening into ground/interior shadow below.
-	float g_skygrad = smoothstep(0.15, 0.80, g_vgrad);
-	vec3 g_sky = mix(vec3(0.20, 0.23, 0.29), vec3(0.80, 0.86, 0.96), g_skygrad);
-	vec3 g_albedo = mix(g_interior, g_sky, g_skygrad * 0.55 * g_day) + (g_sky * (g_fres * 0.6 + 0.12) + vec3(1.0, 0.98, 0.90) * g_glint * 0.22) * g_day;
+	vec3 g_albedo = g_interior + g_sky * g_fres * 0.42 * g_day;
 	albedo = mix(albedo, g_albedo, glass);
 	rough = mix(rough, 0.06, glass);
 	metal = mix(metal, 0.18, glass);
