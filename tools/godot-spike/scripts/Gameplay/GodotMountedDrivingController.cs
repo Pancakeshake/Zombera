@@ -3,6 +3,7 @@
 // pitch/roll alignment, brake-light glow, engine/hoof SFX via GodotAudioBridge, and chase camera.
 
 using System;
+using System.Collections.Generic;
 using Godot;
 using ZomberaOrchHub.WorldSim;
 using ZomberaOrchHub.WorldSim.Playtest;
@@ -26,7 +27,7 @@ namespace Zombera.GodotSpike
         }
     }
 
-    public sealed class GodotMountedDrivingController
+    public sealed partial class GodotMountedDrivingController
     {
         private const float FixedStepSec = 0.05f;
         private const float VehAccel = 16.5f, VehBrake = 20.0f, VehDrag = 3.2f;
@@ -59,6 +60,7 @@ namespace Zombera.GodotSpike
         public float RegisteredVehiclePitchRad { get; private set; }
         public float RegisteredVehicleRollRad { get; private set; }
         public float SlopeWheelLiftM { get; private set; }
+        public bool IsNearBuildingOrColliding { get; private set; }
         public bool JustExitedVehicle { get; private set; }
         public Vector3 LastExitPosition { get; private set; }
 
@@ -121,6 +123,7 @@ namespace Zombera.GodotSpike
                 _posY = useReg ? _registeredVehiclePos.Y : groundY;
                 _posZ = useReg ? _registeredVehiclePos.Z : anchorXZ.Y;
                 _yawRad = useReg ? _registeredVehicleYawRad : anchorYawRad;
+                ResolveObstaclesAt(ref _posX, ref _posZ, _posX, _posZ, horse ? HorseBldgPadM : CarBldgPadM, horse ? HorseFencePadM : CarFencePadM, out _, out _, out _);
                 _pitchRad = 0f; _rollRad = 0f; _speedMps = 0f;
                 _chaseFocusXZ = new Vector2(_posX, _posZ);
                 if (inVeh && !useReg)
@@ -138,8 +141,7 @@ namespace Zombera.GodotSpike
                 _registeredVehicleYawRad = _yawRad;
                 RegisteredVehiclePitchRad = _pitchRad;
                 RegisteredVehicleRollRad = _rollRad;
-                // Step player cleanly 1.65 m outside the left driver-side door (+X local = (cos(yaw), -sin(yaw))).
-                LastExitPosition = new Vector3(_posX + MathF.Cos(_yawRad) * 1.65f, _posY, _posZ - MathF.Sin(_yawRad) * 1.65f);
+                LastExitPosition = ResolveSafeExitPosition(_posX, _posY, _posZ, _yawRad);
                 JustExitedVehicle = true;
             }
             if (!nowActive) { _speedMps = 0f; _isBraking = false; _isBoosting = false; }
@@ -178,7 +180,7 @@ namespace Zombera.GodotSpike
                 boost = Input.IsKeyPressed(Key.Shift);
             }
 
-            IntegrateMotion(throttle, steer, boost, clampedDt, terrain, sampler, audio);
+            IntegrateMotion(throttle, steer, boost, clampedDt, simHost?.Scene?.Buildings, terrain, sampler, audio);
             SyncSimPlayerIfNeeded(simHost, clampedDt, force: false);
             UpdateChaseCamera(camera, clampedDt);
         }
@@ -198,11 +200,12 @@ namespace Zombera.GodotSpike
             var startX = _posX;
             var startZ = _posZ;
             var remaining = duration;
+            var buildings = simHost?.Scene?.Buildings;
 
             while (remaining > 0.001f)
             {
                 var step = MathF.Min(FixedStepSec, remaining);
-                IntegrateMotion(Math.Clamp(throttle, -1f, 1f), Math.Clamp(steer, -1f, 1f), boost, step, terrain, sampler, audio);
+                IntegrateMotion(Math.Clamp(throttle, -1f, 1f), Math.Clamp(steer, -1f, 1f), boost, step, buildings, terrain, sampler, audio);
                 remaining -= step;
             }
 
@@ -229,9 +232,10 @@ namespace Zombera.GodotSpike
         }
 
         private void IntegrateMotion(
-            float throttle, float steer, bool boost, float dt,
+            float throttle, float steer, bool boost, float dt, List<WorldSimBuildingMeta> buildings,
             WorldTerrainSampler terrain, GodotWalkableSurfaceSampler sampler, GodotAudioBridge audio)
         {
+            if (_impactAudioCooldown > 0f) _impactAudioCooldown = MathF.Max(0f, _impactAudioCooldown - dt);
             _isBoosting = boost && throttle > 0.1f;
             var maxFwd = _isHorse
                 ? (_isBoosting ? HorseMaxGallop : HorseMaxTrot)
@@ -254,10 +258,12 @@ namespace Zombera.GodotSpike
             if (MathF.Abs(steer) > 0.01f && MathF.Abs(_speedMps) > 0.15f)
                 _yawRad += steer * (_isHorse ? 2.35f : 1.85f) * turnFactor * dirSign * dt;
 
+            EnsureBuildingIndex(buildings);
             var fwdX = MathF.Sin(_yawRad);
             var fwdZ = MathF.Cos(_yawRad);
-            _posX += fwdX * _speedMps * dt;
-            _posZ += fwdZ * _speedMps * dt;
+            MoveWithObstacleCollision(fwdX, fwdZ, throttle, dt, audio);
+            fwdX = MathF.Sin(_yawRad);
+            fwdZ = MathF.Cos(_yawRad);
 
             AlignToGroundSlope(terrain, sampler, fwdX, fwdZ);
             if (!_isHorse)
