@@ -64,7 +64,7 @@ void fragment() {
 	float hz = waves(wp + vec2(0.0, e), t);
 	// Smooth circular rain-drop ripples perturb the crest normal — only on near foreground water (< 45 m).
 	// S1-PASS29: boost ring normal contrast under 36 m so individual expanding rain drops read crisply on dark storm water.
-	vec2 rip = smoothstep(0.05, 0.25, rain) * rain_ripple(wp * 3.0, t) * (0.09 + 0.09 * smoothstep(36.0, 12.0, length(VERTEX))) * smoothstep(45.0, 28.0, length(VERTEX));
+	vec2 rip = smoothstep(0.05, 0.25, rain) * rain_ripple(wp * 3.0, t) * (0.055 + 0.055 * smoothstep(36.0, 12.0, length(VERTEX))) * smoothstep(45.0, 28.0, length(VERTEX));
 	vec3 n_world = normalize(vec3((-(hx - h) * 1.6 + rip.x) * distFade, 1.0, (-(hz - h) * 1.6 + rip.y) * distFade));
 	// S1-PASS22: gate the two fine capillary noise octaves behind a near-camera LOD so distant bay/ocean water
 	// skips the micro-chop ALU; smoothstep fades them to 0 before the cutoff (zero pop-in). Declared outside the if.
@@ -121,6 +121,8 @@ void fragment() {
 	// Crisp sun sparkle off near-vertical crest facets.
 	// S1-PASS29: storm/overcast rain crushes the sun sparkle so the surface can't blow out to white.
 	float sparkle = pow(max(0.0, n_world.y), 40.0) * smoothstep(0.6, 1.0, h) * stormAtten;
+	// S1-PASS34: rain scatters crisp mirror glints into soft wet sheen — strongly damp the near-foreground white sparkle carpet on storm/night water.
+	sparkle *= 1.0 - 0.75 * smoothstep(0.25, 0.55, rain) * smoothstep(42.0, 18.0, length(VERTEX));
 	// S1-PASS22: crisper sunlit crest sparkle up close (reuses the capillary cam distance), easing off with range.
 	col += vec3(1.0, 0.97, 0.9) * sparkle * (0.22 + 0.10 * smoothstep(70.0, 20.0, camDist)) * distFade;
 	// Animated foam: shoreline band + wave-crest lace + rain stipple.
