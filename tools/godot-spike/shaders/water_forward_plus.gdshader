@@ -26,7 +26,7 @@ vec2 rain_ripple(vec2 p, float t) {
 	vec2 cell = floor(p);
 	vec2 f = fract(p) - 0.5;
 	float ph = hash21(cell);
-	vec2 c = 0.28 * vec2(sin(ph * 6.2832), cos(ph * 6.2832));
+	vec2 c = 0.3 * vec2(sin(ph * 6.2832), cos(ph * 11.3));
 	vec2 d = f - c;
 	float rr = length(d);
 	float wave = cos(rr * 34.0 - (t + ph * 6.2832) * 7.0) * exp(-rr * 7.0) * smoothstep(0.5, 0.0, rr);
@@ -64,7 +64,7 @@ void fragment() {
 	float hz = waves(wp + vec2(0.0, e), t);
 	// Smooth circular rain-drop ripples perturb the crest normal — only on near foreground water (< 45 m).
 	// S1-PASS29: boost ring normal contrast under 36 m so individual expanding rain drops read crisply on dark storm water.
-	vec2 rip = rain * rain_ripple(wp * 3.0, t) * (0.09 + 0.09 * smoothstep(36.0, 12.0, length(VERTEX))) * smoothstep(45.0, 28.0, length(VERTEX));
+	vec2 rip = smoothstep(0.05, 0.25, rain) * rain_ripple(wp * 3.0, t) * (0.09 + 0.09 * smoothstep(36.0, 12.0, length(VERTEX))) * smoothstep(45.0, 28.0, length(VERTEX));
 	vec3 n_world = normalize(vec3((-(hx - h) * 1.6 + rip.x) * distFade, 1.0, (-(hz - h) * 1.6 + rip.y) * distFade));
 	// S1-PASS22: gate the two fine capillary noise octaves behind a near-camera LOD so distant bay/ocean water
 	// skips the micro-chop ALU; smoothstep fades them to 0 before the cutoff (zero pop-in). Declared outside the if.
@@ -106,12 +106,15 @@ void fragment() {
 	// S1-PASS27: grade Fresnel sky glint shallow->deep so the coastal shelf reads softer than the mirror-bright deep column.
 	// S1-PASS29: collapse the grazing sky reflection under overcast/storm rain so the ocean never flashes milky white.
 	float stormAtten = 1.0 - rain * 0.85;
-	col = mix(col, sky_color, fres * mix(0.30, 0.44, deep) * stormAtten);
+	// S1-PASS33: a bright overcast storm sky (high luminance + rain) reflects as dark slate-steel, never a white sheet.
+	float overcast = smoothstep(0.25, 0.6, dot(sky_color, vec3(0.333))) * smoothstep(0.2, 0.5, rain);
+	vec3 refl_sky = mix(sky_color, sky_color * 0.3 + vec3(0.04, 0.05, 0.06), overcast);
+	col = mix(col, refl_sky, fres * mix(0.30, 0.44, deep) * stormAtten);
 	// S1-PASS15: warm sky (r>b at dusk/dawn) adds a gentle golden-amber Fresnel horizon sheen; night (dark sky) deepens
 	// the grazing reflection into twilight navy so the coastal column stays cohesive across the 6.5h->22.5h sweep.
 	float nightSky = smoothstep(0.34, 0.12, dot(sky_color, vec3(0.333)));
 	float dusk = clamp((sky_color.r - sky_color.b) * 3.0, 0.0, 1.0) * (1.0 - nightSky);
-	col = mix(col, col + vec3(0.30, 0.16, 0.04), fres * dusk * 0.5);
+	col = mix(col, col + vec3(0.30, 0.16, 0.04), fres * dusk * 0.5 * (1.0 - overcast));
 	col = mix(col, mix(col, deep_color * vec3(0.55, 0.60, 0.70), fres * 0.45), nightSky);
 	// Night storm sea settles into deep midnight-navy slate; moon glint is still added later via SPECULAR.
 	col = mix(col, deep_color * 0.6 + vec3(0.008, 0.012, 0.022), nightSky * 0.8);
@@ -150,7 +153,7 @@ void fragment() {
 	METALLIC = 0.0;
 	// S1-PASS8: moonlit silver glade on night water. Night inferred from a darkened sky_color; near-vertical crest facets (sparkle) catch the zenith moon's directional specular for a cool silver glade path.
 	float night = smoothstep(0.34, 0.12, dot(sky_color, vec3(0.333)));
-	SPECULAR = clamp(0.3 + fres * 0.5 * stormAtten + sparkle * 0.7 * distFade + sparkle * night * 0.6, 0.0, 1.0);
+	SPECULAR = clamp(0.3 * (1.0 - overcast * 0.5) + fres * 0.5 * stormAtten + sparkle * 0.7 * distFade + sparkle * night * 0.6, 0.0, 1.0);
 	// S1-PASS5: feather alpha to 0 at ultra-shallow shoreline so water dissolves into beaches/banks with no hard clip seam.
 	float shoreEdge = smoothstep(0.0, 0.045, deep);
 	ALPHA = clamp((mix(0.5, 0.95, deep) + foam * 0.4 + fres * 0.2) * shoreEdge, 0.0, 1.0);
