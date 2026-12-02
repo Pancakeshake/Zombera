@@ -1,10 +1,11 @@
 ﻿<#
 .SYNOPSIS
-  Autonomous Pre-Playtest 18-Strip Video QA Sweep (AF-2).
+  Autonomous Pre-Playtest 18-Strip Video QA Sweep (AF-2 + W2-4).
   Primary capture mode: Godot's in-process GodotVideoClipRecorder via POST /qa/record_clip +
   GET /qa/record_status (zero Session-0 gdigrab error 5, zero /screenshot VRAM readback stall),
-  anchored on live GET /qa/landmarks sightlines with 1 Hz /state + /playtest/world-visuals
-  telemetry polling and automatic graceful fallback to /screenshot if /qa/record_clip is 404.
+  anchored on live GET /qa/landmarks sightlines (including downtown boulevard, clear front-yard
+  fencedYard, and sunlit grass buildSpot) + 3rd-person follow-cam tracking + <= 1 Hz telemetry
+  polling, with graceful fallback to /screenshot if /qa/record_clip is 404.
   Outputs clip.mp4, 1920x1080 3x3 timestamped contact_sheet.png, sweep-summary.json, and
   defects-template.json. Supports -SelfTest (100% ZERO-GPU). PowerShell 5.1 clean (< 450L).
 #>
@@ -64,14 +65,17 @@ function Invoke-VideoQaSelfTest {
     $mockLandmarks = [PSCustomObject]@{
         ok = $true
         house78    = [PSCustomObject]@{ x = 10088.76; z = 667.99; camX = 10099.2; camZ = 676.1; yaw = 32.0; building = 78 }
-        fencedYard = [PSCustomObject]@{ x = 10115.0; z = 639.0; yaw = 50.0 }
-        boulevard  = [PSCustomObject]@{ x = 10140.0; z = 620.0; yaw = 12.0 }
+        fencedYard = [PSCustomObject]@{ x = 10099.2; z = 676.1; camX = 10099.2; camZ = 676.1; yaw = 32.0; targetX = 10088.76; targetZ = 667.99 }
+        boulevard  = [PSCustomObject]@{ x = 10140.0; z = 620.0; yaw = 12.0; clearM = 11.4 }
         commercial = [PSCustomObject]@{ x = 10180.0; z = 610.0; building = 14 }
         shoreline  = [PSCustomObject]@{ x = 10040.0; z = 710.0; yaw = 225.0 }
+        buildSpot  = [PSCustomObject]@{ x = 10118.4; z = 694.2; yaw = 38.0 }
     }
     $catalog = Get-VideoQaProbeCatalog -Landmarks $mockLandmarks
     if ($catalog.Count -ne 18) { throw "SelfTest FAILED: expected 18 registered video probes, got $($catalog.Count)" }
     if ($catalog['house_exterior_windows_night'].Cam.x -ne 10099.2) { throw "SelfTest FAILED: house78.camX landmark not applied" }
+    if ($catalog['fence_vault_jump'].Cam.x -ne 10099.2) { throw "SelfTest FAILED: fencedYard.camX landmark not applied" }
+    if ($catalog['build_mode_blueprint_craft'].Cam.x -ne 10118.4) { throw "SelfTest FAILED: buildSpot landmark not applied" }
     if ($catalog['house_enter_cutaway_interiors'].Anchor.building -ne 78 -or $catalog['house_enter_cutaway_interiors'].Commercial.building -ne 14) {
         throw "SelfTest FAILED: house78/commercial cutaway building indices not applied"
     }
@@ -118,7 +122,7 @@ function Invoke-VideoQaSelfTest {
         return [ordered]@{
             ok = $true; mode = 'self_test_zero_gpu'; primaryCaptureMode = 'inprocess_recorder'
             registeredProbeCount = $catalog.Count; registeredProbes = @($catalog.Values | ForEach-Object { $_.Folder })
-            suiteCounts = $suiteCounts; landmarksVerified = $true
+            suiteCounts = $suiteCounts; landmarksVerified = $true; buildSpotVerified = $true; fencedYardClearVerified = $true
             ffmpegPath = $ff.Path; ffmpegSource = $ff.Source; encoderUsed = $media.EncoderUsed
             clipBytes = $media.ClipBytes; contactSheetBytes = $media.ContactSheetBytes
             contactDimensions = "$($media.ContactWidth)x$($media.ContactHeight)"; videoExtractBytes = $fromVid.ContactSheetBytes
@@ -167,15 +171,15 @@ function Invoke-LiveProbeCaptureFallback {
     [CmdletBinding()]
     param(
         [int]$Port, [string]$ProbeId, [hashtable]$Spec, [string]$ProbeDir, [string]$FfmpegPath,
-        [string]$PreferredEncoder, [int]$CaptureFps, [double]$LiveX, [double]$LiveZ
+        [string]$PreferredEncoder, [int]$CaptureFps, [double]$LiveX, [double]$LiveZ, [hashtable]$ProbeState
     )
     $frameDir = Join-Path $ProbeDir '_frames'
     New-Item -ItemType Directory -Force -Path $frameDir | Out-Null
     $samples = New-Object System.Collections.Generic.List[object]
     $totalFrames = 9
     for ($f = 0; $f -lt $totalFrames; $f++) {
-        if ($Spec.Index -le 9) { Invoke-VideoQaProbeStepCore -Port $Port -ProbeId $ProbeId -Spec $Spec -StepIndex $f -TotalSteps $totalFrames -LiveX $LiveX -LiveZ $LiveZ }
-        else { Invoke-VideoQaProbeStepExt -Port $Port -ProbeId $ProbeId -Spec $Spec -StepIndex $f -TotalSteps $totalFrames -LiveX $LiveX -LiveZ $LiveZ }
+        if ($Spec.Index -le 9) { Invoke-VideoQaProbeStepCore -Port $Port -ProbeId $ProbeId -Spec $Spec -StepIndex $f -TotalSteps $totalFrames -LiveX $LiveX -LiveZ $LiveZ -ProbeState $ProbeState }
+        else { Invoke-VideoQaProbeStepExt -Port $Port -ProbeId $ProbeId -Spec $Spec -StepIndex $f -TotalSteps $totalFrames -LiveX $LiveX -LiveZ $LiveZ -ProbeState $ProbeState }
         $isCut = ($ProbeId -eq 'house_enter_cutaway_interiors' -and ($f -eq 0 -or $f -eq 2))
         $isPeace = [bool]$Spec.Day1 -or ($ProbeId -eq 'outbreak_stage1_vs_stage3_horde' -and $f -eq 0)
         if ($f -eq 0 -or $f -eq 4 -or $f -eq 8 -or $isCut) {
@@ -217,7 +221,6 @@ function Invoke-LiveVideoQaSweep {
     $runDir = Join-Path $OutRoot "sweep-$stamp"
     New-Item -ItemType Directory -Force -Path $runDir | Out-Null
     $probeReports = New-Object System.Collections.Generic.List[object]
-    $stepCount = [math]::Max(4, $ClipSeconds + 1)
 
     foreach ($pidKey in $selectedIds) {
         $spec = $catalog[$pidKey]
@@ -227,30 +230,31 @@ function Invoke-LiveVideoQaSweep {
         $preSample = Get-BridgeTelemetrySample -Port $Port
         $liveX = if ($null -ne $preSample.PlayerX) { [double]$preSample.PlayerX } else { [double]$spec.Anchor.x }
         $liveZ = if ($null -ne $preSample.PlayerZ) { [double]$preSample.PlayerZ } else { [double]$spec.Anchor.z }
-        $camBody = @{
-            x = if ($spec.FollowPlayer) { $liveX } else { [double]$spec.Cam.x }
-            z = if ($spec.FollowPlayer) { $liveZ } else { [double]$spec.Cam.z }
-            yaw = $spec.Cam.yaw; pitch = $spec.Cam.pitch; dist = $spec.Cam.dist
-        }
-        [void](Invoke-GodotBridgeJson -Port $Port -Route '/atmosphere' -Method Post -Body $spec.Atm -Retries 1)
-        [void](Invoke-GodotBridgeJson -Port $Port -Route '/camera' -Method Post -Body $camBody -Retries 1)
-        Start-Sleep -Milliseconds 150
+        $probeState = @{}
+        Invoke-VideoQaProbeSetup -Port $Port -ProbeId $pidKey -Spec $spec -LiveX $liveX -LiveZ $liveZ -ProbeState $probeState
+        Start-Sleep -Milliseconds 160
+        $postSetup = Get-BridgeTelemetrySample -Port $Port
+        if ($null -ne $postSetup.PlayerX -and $null -ne $postSetup.PlayerZ) { $liveX = [double]$postSetup.PlayerX; $liveZ = [double]$postSetup.PlayerZ }
 
+        $stepCount = if ($null -ne $spec.StepCount -and [int]$spec.StepCount -gt 0) { [int]$spec.StepCount } else { [math]::Max(4, $ClipSeconds + 1) }
         $resultObj = $null
         if (-not $UseScreenshotBridge) {
             $started = Start-GodotInProcessClip -Port $Port -DurationSec ([double]$ClipSeconds) -OutDir $probeDir -ProbeId $pidKey
             if ($started) {
                 $samples = New-Object System.Collections.Generic.List[object]
-                $stepMs = [int][math]::Max(650, [math]::Round(($ClipSeconds * 1000.0) / [double]$stepCount))
+                $stepMs = [int][math]::Max(380, [math]::Round(($ClipSeconds * 1000.0) / [double]$stepCount))
+                $pollSw = [System.Diagnostics.Stopwatch]::StartNew()
                 for ($sIdx = 0; $sIdx -lt $stepCount; $sIdx++) {
                     $tSw = [System.Diagnostics.Stopwatch]::StartNew()
-                    if ($spec.Index -le 9) { Invoke-VideoQaProbeStepCore -Port $Port -ProbeId $pidKey -Spec $spec -StepIndex $sIdx -TotalSteps $stepCount -LiveX $liveX -LiveZ $liveZ }
-                    else { Invoke-VideoQaProbeStepExt -Port $Port -ProbeId $pidKey -Spec $spec -StepIndex $sIdx -TotalSteps $stepCount -LiveX $liveX -LiveZ $liveZ }
+                    if ($spec.Index -le 9) { Invoke-VideoQaProbeStepCore -Port $Port -ProbeId $pidKey -Spec $spec -StepIndex $sIdx -TotalSteps $stepCount -LiveX $liveX -LiveZ $liveZ -ProbeState $probeState }
+                    else { Invoke-VideoQaProbeStepExt -Port $Port -ProbeId $pidKey -Spec $spec -StepIndex $sIdx -TotalSteps $stepCount -LiveX $liveX -LiveZ $liveZ -ProbeState $probeState }
                     $isCut = ($pidKey -eq 'house_enter_cutaway_interiors' -and ($sIdx -eq 0 -or $sIdx -eq 2))
                     $isPeace = [bool]$spec.Day1 -or ($pidKey -eq 'outbreak_stage1_vs_stage3_horde' -and $sIdx -eq 0)
-                    $smp = Get-BridgeTelemetrySample -Port $Port -IsCutawayTransition:$isCut -ExpectPeaceful:$isPeace
-                    $samples.Add($smp)
-                    if ($null -ne $smp.PlayerX -and $null -ne $smp.PlayerZ) { $liveX = [double]$smp.PlayerX; $liveZ = [double]$smp.PlayerZ }
+                    if ($sIdx -eq 0 -or $sIdx -eq ($stepCount - 1) -or $isCut -or $pollSw.ElapsedMilliseconds -ge 900) {
+                        $smp = Get-BridgeTelemetrySample -Port $Port -IsCutawayTransition:$isCut -ExpectPeaceful:$isPeace
+                        $samples.Add($smp); $pollSw.Restart()
+                        if ($null -ne $smp.PlayerX -and $null -ne $smp.PlayerZ) { $liveX = [double]$smp.PlayerX; $liveZ = [double]$smp.PlayerZ }
+                    }
                     $tSw.Stop()
                     $rem = $stepMs - [int]$tSw.ElapsedMilliseconds
                     if ($rem -gt 15) { Start-Sleep -Milliseconds $rem }
@@ -275,7 +279,7 @@ function Invoke-LiveVideoQaSweep {
 
         if ($null -eq $resultObj) {
             $resultObj = Invoke-LiveProbeCaptureFallback -Port $Port -ProbeId $pidKey -Spec $spec -ProbeDir $probeDir `
-                -FfmpegPath $ff.Path -PreferredEncoder $ff.PreferredEncoder -CaptureFps $CaptureFps -LiveX $liveX -LiveZ $liveZ
+                -FfmpegPath $ff.Path -PreferredEncoder $ff.PreferredEncoder -CaptureFps $CaptureFps -LiveX $liveX -LiveZ $liveZ -ProbeState $probeState
         }
 
         Invoke-VideoQaProbeCleanup -Port $Port -ProbeId $pidKey -Spec $spec
@@ -295,10 +299,7 @@ function Invoke-LiveVideoQaSweep {
 
     $reportArr = $probeReports.ToArray()
     $totalAnom = 0; $inProcCount = 0
-    foreach ($pr in $reportArr) {
-        $totalAnom += [int]$pr.anomalyCount
-        if ($pr.captureMode -eq 'inprocess_recorder') { $inProcCount++ }
-    }
+    foreach ($pr in $reportArr) { $totalAnom += [int]$pr.anomalyCount; if ($pr.captureMode -eq 'inprocess_recorder') { $inProcCount++ } }
     $effMode = if ($inProcCount -eq $reportArr.Length -and $inProcCount -gt 0) { 'inprocess_recorder' } elseif ($inProcCount -gt 0) { 'mixed_inprocess_and_fallback' } else { 'bridge_screenshot_fallback' }
     $defectsTemplatePath = Join-Path $runDir 'defects-template.json'
     $defectsTemplate = [ordered]@{
