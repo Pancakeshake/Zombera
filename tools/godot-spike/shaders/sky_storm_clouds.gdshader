@@ -126,8 +126,9 @@ void sky() {
 		vec2 sgrid = EYEDIR.xz / (up + 0.03);
 		float star = smoothstep(0.986, 1.0, hash(floor(sgrid * 95.0)));
 		// S1-PASS11: crisp pinpoint zenith starlight, clear skies only, gently twinkling (faded out by day/overcast).
-		float zstar = smoothstep(0.992, 1.0, hash(floor(sgrid * 150.0)));
-		float twinkle = 0.65 + 0.35 * sin(TIME * 2.3 + hash(floor(sgrid * 150.0)) * 40.0);
+		float h150 = hash(floor(sgrid * 150.0));
+		float zstar = smoothstep(0.992, 1.0, h150);
+		float twinkle = 0.65 + 0.35 * sin(TIME * 2.3 + h150 * 40.0);
 		col += vec3(0.9, 0.93, 1.0) * zstar * twinkle * smoothstep(0.25, 0.7, up) * (1.0 - deck) * (1.0 - coverage) * night;
 		float moon = pow(sun_cos, 260.0) + pow(sun_cos, 6.0) * 0.07 + pow(sun_cos, 1.5) * 0.05; // crisp disc + tight halo + broad soft moon glow
 		// S1-PASS8: faint cool airglow lifts the low horizon so night reads as atmospheric depth, not flat navy.

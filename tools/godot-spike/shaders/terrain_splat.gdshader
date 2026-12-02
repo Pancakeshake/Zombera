@@ -37,7 +37,7 @@ float fbm_tile(vec2 p, vec2 period) { float v = 0.0; float amp = 0.5; for (int i
 
 // Triplanar strata noise, periodic per projection (integer cycles over the 256 m tile) so cliff faces tile seamlessly.
 float triplanar_rock(vec3 pw, vec3 n, float m) {
-	vec3 w = pow(abs(n), vec3(4.0)); w /= (w.x + w.y + w.z);
+	vec3 an = abs(n); vec3 w = an * an; w *= w; w /= (w.x + w.y + w.z);
 	vec3 u = mod(pw, 256.0) / 256.0;
 	vec2 pv = vec2(90.0, 282.0) * m; vec2 ph = vec2(90.0, 90.0) * m;
 	float x = fbm_tile(vec2(u.z, u.y) * pv, pv);
@@ -151,8 +151,9 @@ void fragment() {
 		grass = mix(grass, dirt_color * (0.9 + 0.2 * macro), smoothstep(0.04, 0.14, slope) * 0.40);
 		vec3 col = mix(grass, dirt_color * (0.85 + 0.3 * mid), height_blend(dirt_mask * 0.72, mid, macro, 0.25));
 		// Crisper cliff strata: a sharper second octave bands the triplanar rock.
-		float strata = triplanar_rock(mod(v_world_pos, 256.0), v_world_norm, 1.0);
-		float bands = triplanar_rock(mod(v_world_pos, 256.0), v_world_norm, 3.0);
+		vec3 wmod3 = mod(v_world_pos, 256.0);
+		float strata = triplanar_rock(wmod3, v_world_norm, 1.0);
+		float bands = triplanar_rock(wmod3, v_world_norm, 3.0);
 		vec3 rock = rock_color * (0.60 + 0.55 * strata + 0.20 * bands * bands);
 		col = mix(col, rock, height_blend(rock_mask, mid, strata, 0.22));
 		// S1-PASS10: warm sandstone/basalt horizontal geological strata on exposed cliff faces + recessed crevice darkening (zero speckle).
@@ -206,17 +207,20 @@ void fragment() {
 		// S1-PASS3: razor-sharp close-range (<38 m) ground tactility under the player's boots — ultra-fine grass
 		// blade clusters, clover flush and pebble speckle, fading with distance so the overview stays natural.
 		float cdist = distance(CAMERA_POSITION_WORLD, v_world_pos);
-		float close = smoothstep(38.0, 4.0, cdist) * (1.0 - rock_mask) * (1.0 - sand_mask) * (1.0 - puddle);
-		float blades = noise2_tile(u * 1400.0, vec2(1400.0));
-		float clover = noise2_tile(u * 760.0 + 5.0, vec2(760.0));
-		float pebble = noise2_tile(u * 2200.0 + 2.0, vec2(2200.0));
-		col = mix(col, grass_lush * 1.10, close * smoothstep(0.60, 0.90, blades) * 0.30);
-		col = mix(col, grass_lush * 0.82, close * smoothstep(0.70, 0.95, clover) * 0.18);
-		col = mix(col, rock_color * 0.90, close * smoothstep(0.82, 0.97, pebble) * 0.22);
+		// Blade/clover/pebble micro-detail fades out by 38 m — skip its 3 high-freq noise taps beyond 45 m.
+		if (cdist < 45.0) {
+			float close = smoothstep(38.0, 4.0, cdist) * (1.0 - rock_mask) * (1.0 - sand_mask) * (1.0 - puddle);
+			float blades = noise2_tile(u * 1400.0, vec2(1400.0));
+			float clover = noise2_tile(u * 760.0 + 5.0, vec2(760.0));
+			float pebble = noise2_tile(u * 2200.0 + 2.0, vec2(2200.0));
+			col = mix(col, grass_lush * 1.10, close * smoothstep(0.60, 0.90, blades) * 0.30);
+			col = mix(col, grass_lush * 0.82, close * smoothstep(0.70, 0.95, clover) * 0.18);
+			col = mix(col, rock_color * 0.90, close * smoothstep(0.82, 0.97, pebble) * 0.22);
+		}
 		// S1-PASS5: gentle grazing-angle sunlit sheen on dry meadow grass — subtle warm rim, never blown out.
 		float grazeV = 1.0 - clamp(dot(normalize(v_world_norm), normalize(CAMERA_POSITION_WORLD - v_world_pos)), 0.0, 1.0);
 		float grassDry = (1.0 - rock_mask) * (1.0 - sand_mask) * smoothstep(0.52, 0.16, biome);
-		col += vec3(0.05, 0.045, 0.02) * pow(grazeV, 3.0) * grassDry;
+		col += vec3(0.05, 0.045, 0.02) * (grazeV * grazeV * grazeV) * grassDry;
 		ALBEDO = clamp(col, vec3(0.0), vec3(0.92));
 		ROUGHNESS = mix(mix(0.96, 0.80, max(rock_mask, alpine * 0.65)), 0.18, max(wet * 0.8, puddle));
 		ROUGHNESS = mix(ROUGHNESS, 0.04, puddle);
