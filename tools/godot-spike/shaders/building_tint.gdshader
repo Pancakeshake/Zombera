@@ -34,21 +34,27 @@ void fragment() {
 	vec3 albedo = COLOR.rgb * v_tint;
 	float rough = UV.x;
 	float metal = UV.y;
-	// Glass panes = reflective architectural glazing: Fresnel sky sheen over darkened interior.
-	float glass = 1.0 - smoothstep(0.12, 0.3, UV.x);
+	// Glass panes = reflective architectural glazing: Fresnel sky sheen over recessed interior.
+	// Detect roughness-coded panes (UV.x) AND vertical blue-glazed kit window surfaces (never blue roofs).
+	float is_vert = 1.0 - smoothstep(0.45, 0.65, abs(v_up));
+	float blue_glass = is_vert * (1.0 - step(0.5, COLOR.a)) * smoothstep(0.05, 0.14, COLOR.b - max(COLOR.r, COLOR.g * 0.90)) * smoothstep(0.08, 0.16, COLOR.b);
+	float glass = max(1.0 - smoothstep(0.12, 0.30, UV.x), blue_glass);
 	float frame = smoothstep(0.35, 0.65, UV.x) * (1.0 - glass);
 	albedo *= mix(1.0, 0.45, frame);
-	// Per-bay interior shadow depth (float32-safe wrapped world hash), vertical sky gradient, diagonal glint.
-	float g_interior = mix(0.55, 0.72, hash31(vec3(floor(mod(v_wpos.xz, 256.0) / 3.1), 3.7)));
+	// Dark recessed per-bay interior (float32-safe wrapped world hash), cool-sky Fresnel, diagonal sky highlight.
+	float bayHash = hash31(vec3(floor(mod(v_wpos.xz, 256.0) / 3.1), 3.7));
 	float g_vgrad = fract(v_wpos.y * 1.1);
+	// Horizontal blind/shelf band in the upper third, per-bay strength so adjacent panes differ.
+	float g_band = smoothstep(0.66, 0.70, g_vgrad) * mix(0.5, 1.0, hash31(vec3(floor(mod(v_wpos.xz, 256.0) / 3.1), 9.1)));
+	vec3 g_interior = albedo * mix(0.22, 0.44, bayHash) * (1.0 - 0.35 * g_band);
 	float g_fres = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 4.0);
-	float g_glint = smoothstep(0.6, 1.0, g_vgrad) * fract((mod(v_wpos.x, 256.0) + v_wpos.y) * 0.21);
+	float g_glint = smoothstep(0.45, 0.55, fract((v_wpos.x + v_wpos.y) * 0.5)) * smoothstep(0.1, 0.9, g_vgrad);
 	float g_day = 1.0 - night_windows;
 	vec3 g_sky = mix(vec3(0.30, 0.38, 0.52), vec3(0.78, 0.84, 0.95), g_vgrad);
-	vec3 g_albedo = albedo * g_interior + (g_sky * (g_fres * 0.6 + 0.12) + vec3(1.0, 0.92, 0.72) * g_glint * 0.25) * g_day;
+	vec3 g_albedo = g_interior + (g_sky * (g_fres * 0.6 + 0.12) + vec3(1.0, 0.98, 0.90) * g_glint * 0.22) * g_day;
 	albedo = mix(albedo, g_albedo, glass);
-	rough = mix(rough, 0.08, glass);
-	metal = mix(metal, 0.15, glass);
+	rough = mix(rough, 0.06, glass);
+	metal = mix(metal, 0.18, glass);
 	// Calibrated linear-PBR commercial flat-roof finishes (float32-safe mod 256 m coordinates).
 	float flat_roof = smoothstep(0.70, 0.90, v_up) * (1.0 - glass) * (1.0 - COLOR.a) * step(0.02, v_roof_style);
 	if (flat_roof > 0.01) {
@@ -87,6 +93,6 @@ void fragment() {
 	ALBEDO = albedo;
 	ROUGHNESS = rough;
 	METALLIC = metal;
-	SPECULAR = mix(0.5, 0.9, glass);
+	SPECULAR = mix(0.5, 0.92, glass);
 	float wh = hash31(floor(mod(v_wpos, 256.0) / 1.6)); float em = wh < 0.40 ? 0.0 : (wh < 0.75 ? 0.30 : 1.0); em *= 0.55 + 0.45 * step(0.5, fract(v_wpos.y * 1.1)); EMISSION = vec3(1.0, 0.78, 0.48) * glass * night_windows * em * 0.9 + cut_em;
 }
