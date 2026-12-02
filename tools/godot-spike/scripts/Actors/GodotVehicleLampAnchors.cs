@@ -47,9 +47,9 @@ namespace Zombera.GodotSpike
         public const float TaillightHeightFactor = 0.46f;
 
         private const float SpotPitchDownDeg = 4.5f;
-        private const float SpotLightEnergy = 4.2f;
-        private const float SpotRangeM = 42.0f;
-        private const float SpotAngleDeg = 30.0f;
+        private const float SpotLightEnergy = 11.5f;
+        private const float SpotRangeM = 58.0f;
+        private const float SpotAngleDeg = 36.0f;
 
         // Computes the true combined local-space visual AABB of all body MeshInstance3D children under root,
         // reading Mesh.GetAabb() directly so CustomAabb frustum-cull padding never inflates lamp anchors.
