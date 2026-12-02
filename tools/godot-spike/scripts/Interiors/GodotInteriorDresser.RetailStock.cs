@@ -3,7 +3,9 @@
 // All pieces batch into the existing _propMesh MultiMesh (zero extra draw calls, SrgbToLinear colors).
 
 using System;
+using System.Collections.Generic;
 using Godot;
+using ZomberaOrchHub.WorldSim;
 
 namespace Zombera.GodotSpike
 {
@@ -294,5 +296,182 @@ namespace Zombera.GodotSpike
             RoomFunction.Kitchen => (new Color(0.38f, 0.39f, 0.37f), Colors.Transparent),
             _ => (StorageConcrete, Colors.Transparent)
         };
+
+        private bool TryClaimFurnitureSpot(float cx, float cz, float halfW, float halfD, float pad = 0.14f)
+        {
+            if (OverlapsAnyOccupied(cx, cz, halfW, halfD, pad)) return false;
+            RecordOccupiedBox(cx, cz, halfW, halfD);
+            return true;
+        }
+
+        private void EmitWaitingLoungeGrouping(
+            ref int pCount, Basis bRot, Vector3 origin, float cx, float cz, float rw, float rd, float maxX, float maxZ)
+        {
+            var benchW = MathF.Min(1.48f, rw * 0.52f); var bz = cz - rd * 0.16f;
+            if (TryClaimFurnitureSpot(cx - rw * 0.06f, bz, benchW * 0.5f, 0.28f))
+            {
+                EmitPropBox(ref pCount, bRot, origin, cx - rw * 0.06f, 0f, bz, benchW, 0.38f, 0.54f, SofaCharcoal, cx, cz, rw, rd, maxX, maxZ);
+                EmitPropBox(ref pCount, bRot, origin, cx - rw * 0.06f, 0.38f, bz - 0.21f, benchW, 0.36f, 0.12f, SofaCharcoal.Darkened(0.14f), cx, cz, rw, rd, maxX, maxZ);
+                EmitPropBox(ref pCount, bRot, origin, cx - rw * 0.06f, 0.38f, bz + 0.04f, benchW * 0.88f, 0.07f, 0.42f, CushionLinen, cx, cz, rw, rd, maxX, maxZ);
+            }
+            var tw = MathF.Min(0.86f, rw * 0.34f);
+            if (TryClaimFurnitureSpot(cx - rw * 0.04f, cz + rd * 0.18f, tw * 0.5f, 0.24f, 0.10f))
+                EmitLeggedTable(ref pCount, bRot, origin, cx - rw * 0.04f, cz + rd * 0.18f, tw, 0.44f, 0.48f, WoodWalnut, cx, cz, rw, rd, maxX, maxZ);
+            var px = cx + rw * 0.32f; var pz = cz - rd * 0.20f;
+            if (TryClaimFurnitureSpot(px, pz, 0.23f, 0.23f, 0.10f))
+            {
+                EmitPropBox(ref pCount, bRot, origin, px, 0f, pz, 0.38f, 0.40f, 0.38f, WoodOak, cx, cz, rw, rd, maxX, maxZ);
+                EmitPropBox(ref pCount, bRot, origin, px, 0.40f, pz, 0.46f, 0.34f, 0.46f, new Color(0.19f, 0.34f, 0.18f), cx, cz, rw, rd, maxX, maxZ);
+            }
+        }
+
+        private void EmitRearAlcoveBenchAndCabinet(
+            ref int pCount, Basis bRot, Vector3 origin, float cx, float cz, float rw, float rd, float maxX, float maxZ)
+        {
+            var alongX = rw >= rd; var span = alongX ? rw : rd;
+            var slim = MathF.Min(0.44f, (alongX ? rd : rw) * 0.42f);
+            var cabLen = MathF.Min(1.25f, span * 0.32f); var off = span * 0.24f;
+            var ox = alongX ? off : 0f; var oz = alongX ? 0f : off;
+            var cw = alongX ? cabLen : slim; var cd = alongX ? slim : cabLen;
+            var pw = alongX ? 0.42f : slim; var pd = alongX ? slim : 0.42f;
+            var fw = alongX ? 0.46f : slim; var fd = alongX ? slim : 0.46f;
+            EmitPropBox(ref pCount, bRot, origin, cx - ox, 0f, cz - oz, cw, 0.78f, cd, WoodWalnut, cx, cz, rw, rd, maxX, maxZ);
+            EmitPropBox(ref pCount, bRot, origin, cx - ox, 0.78f, cz - oz, cw + 0.04f, 0.05f, cd + 0.04f, CounterSlate, cx, cz, rw, rd, maxX, maxZ);
+            EmitPropBox(ref pCount, bRot, origin, cx + ox, 0f, cz + oz, pw, 0.42f, pd, WoodOak, cx, cz, rw, rd, maxX, maxZ);
+            EmitPropBox(ref pCount, bRot, origin, cx + ox, 0.42f, cz + oz, fw, 0.32f, fd, new Color(0.19f, 0.34f, 0.18f), cx, cz, rw, rd, maxX, maxZ);
+        }
+
+        private bool TryFindExternalCutawayBuilding(out int buildingIdx, out MeshInstance3D cutNode)
+        {
+            buildingIdx = -1;
+            cutNode = _world != null && _world.LoadedKitCount > 0 ? FindCutawayMeshNode(_interiorsRoot?.GetParent()) : null;
+            if (cutNode == null || _scene?.Buildings == null) return false;
+            var cp = cutNode.GlobalPosition;
+            var bestD2 = 144f;
+            for (var i = 0; i < _scene.Buildings.Count; i++)
+            {
+                var b = _scene.Buildings[i];
+                float dx = b.X - cp.X, dz = b.Z - cp.Z, d2 = dx * dx + dz * dz;
+                if (d2 < bestD2) { bestD2 = d2; buildingIdx = i; }
+            }
+            return buildingIdx >= 0;
+        }
+
+        private static float ExtractKitCutawayYaw(MeshInstance3D cut)
+        {
+            var bz = cut.GlobalTransform.Basis.Z;
+            return MathF.Atan2(bz.X, bz.Z) - MathF.PI;
+        }
+
+        private void ResolveCutawayBuildingFrame(
+            int buildingIdx, WorldSimBuildingMeta b, MeshInstance3D knownCut,
+            out Vector3 groundOrigin, out float yaw, out float w, out float d, out MeshInstance3D cut)
+        {
+            ResolvedKitBounds kb = default;
+            var useKit = (_host?.EnterableBuildings != null && _host.EnterableBuildings.TryGetResolvedBuildingBounds(buildingIdx, out kb))
+                || BuildingWallSegmentBuilder.TryResolveKitBounds(_host, _world, buildingIdx, b, out kb);
+            float bx = useKit ? kb.Origin.X : b.X, bz = useKit ? kb.Origin.Z : b.Z;
+            yaw = useKit ? kb.YawRad : b.YawRad;
+            w = Math.Clamp(useKit ? kb.WidthM : b.Width, 4.5f, 24f);
+            d = Math.Clamp(useKit ? kb.DepthM : b.Depth, 4.5f, 24f);
+            var groundY = SampleFootprintMaxTerrain(bx, bz, w * 0.5f, d * 0.5f);
+
+            cut = knownCut ?? (_world != null && _world.LoadedKitCount > 0 ? FindCutawayMeshNode(_interiorsRoot?.GetParent()) : null);
+            if (cut != null && !cut.IsQueuedForDeletion())
+            {
+                var cp = cut.GlobalPosition;
+                float dx = cp.X - b.X, dz = cp.Z - b.Z;
+                if (dx * dx + dz * dz <= 144f) { bx = cp.X; bz = cp.Z; groundY = cp.Y; yaw = ExtractKitCutawayYaw(cut); }
+                else cut = null;
+            }
+            groundOrigin = new Vector3(bx, groundY, bz);
+        }
+
+        private int FindBuildingStrictlyContainingXZ(Vector2 pXZ)
+        {
+            var buildings = _scene.Buildings;
+            for (var i = 0; i < buildings.Count; i++)
+                if (BuildingWallSegmentBuilder.ContainsBuildingXZ(buildings[i], pXZ, -0.05f)) return i;
+            return -1;
+        }
+
+        private int FindBuildingContainingFocus(Vector2 focusXZ)
+        {
+            var bestIdx = -1; var bestDistSq = float.MaxValue;
+            var buildings = _scene.Buildings;
+            for (var i = 0; i < buildings.Count; i++)
+            {
+                var b = buildings[i];
+                var dSq = (b.X - focusXZ.X) * (b.X - focusXZ.X) + (b.Z - focusXZ.Y) * (b.Z - focusXZ.Y);
+                var triggerR = Math.Clamp(MathF.Max(b.Width, b.Depth) * 0.65f, 5.5f, 12.0f);
+                var inside = BuildingWallSegmentBuilder.ContainsBuildingXZ(b, focusXZ, 1.5f);
+                if ((inside || dSq <= triggerR * triggerR) && dSq < bestDistSq) { bestDistSq = dSq; bestIdx = i; }
+            }
+            return bestIdx;
+        }
+
+        private int PickBestBuildingForArchetype(string archetype, Vector2 focus, HashSet<int> used)
+        {
+            if (_scene?.Buildings == null || _scene.Buildings.Count == 0) return -1;
+            var wantCommercial = archetype == "corner-shop" || archetype == "clinic";
+            var bestIdx = -1; var bestScore = float.MaxValue;
+            for (var i = 0; i < _scene.Buildings.Count; i++)
+            {
+                if (used.Contains(i)) continue;
+                var b = _scene.Buildings[i];
+                var dist = MathF.Sqrt((b.X - focus.X) * (b.X - focus.X) + (b.Z - focus.Y) * (b.Z - focus.Y));
+                var isComm = (b.Use ?? "").Contains("Commercial", StringComparison.OrdinalIgnoreCase);
+                var score = dist + ((isComm == wantCommercial) ? 0f : 40f);
+                if (score < bestScore) { bestScore = score; bestIdx = i; }
+            }
+            return bestIdx;
+        }
+
+        private void RunCutawayFurnishingSelfTest()
+        {
+            if (_loader == null || _propMesh == null || _slabMesh == null) return;
+            var houseOk = ProbeArchetypeFurnishing("house-two-storey", 11.0f, 9.5f, 0.72f, true, out var houseCount, out var houseOverlaps);
+            var shopOk = ProbeArchetypeFurnishing("corner-shop", 13.0f, 11.0f, 0.35f, false, out var shopCount, out var shopOverlaps);
+            _activeProps.Clear(); _activeSockets.Clear(); _occupiedBoxes.Clear();
+            _placedFootprintCount = 0; _hasKitBounds = false; _kitFloorTris.Clear();
+            _propMesh.VisibleInstanceCount = 0; _slabMesh.VisibleInstanceCount = 0; ClearRealPropsVisible();
+
+            var pass = houseOk && shopOk;
+            GD.Print($"[Interiors] CutawaySelfTest={(pass ? "PASS" : "FAIL")} HouseProps={houseCount} ShopProps={shopCount} Overlaps={houseOverlaps + shopOverlaps}");
+            if (!pass)
+                GD.PushError($"[Interiors] CutawaySelfTest FAILED: house={houseCount} (ov={houseOverlaps}) shop={shopCount} (ov={shopOverlaps})");
+        }
+
+        private bool ProbeArchetypeFurnishing(string archetype, float w, float d, float yawRad, bool expectNoRetail, out int propCount, out int overlaps)
+        {
+            propCount = 0; overlaps = 0;
+            if (!_loader.Blueprints.TryGetValue(archetype, out var bp)) return false;
+            if (expectNoRetail && IsRetailArchetype(bp.BuildingId)) return false;
+            _activeProps.Clear(); _activeSockets.Clear();
+            _hasKitBounds = false; _kitFloorTris.Clear(); _activeFloorDeckRelY = FloorTopY;
+            var rects = BuildRoomRectsForBuilding(null, bp.BuildingId, w, d, out var centerXZ, out var storeyH);
+            _loader.ResolveBuilding(bp, -1, new Vector3(0f, FloorTopY, 0f), yawRad, storeyH, rects, centerXZ, _activeProps, _activeSockets);
+            var invRot = Basis.FromEuler(new Vector3(0f, -yawRad, 0f));
+            var bRot = Basis.FromEuler(new Vector3(0f, yawRad, 0f));
+            UploadActiveRealAndFallbackProps(Vector3.Zero, invRot, bRot, w, d, w * 0.5f - 0.36f, d * 0.5f - 0.36f, rects, centerXZ, bp.BuildingId);
+            propCount = _occupiedBoxes.Count;
+            overlaps = CountOccupiedOverlaps();
+            return propCount >= 8 && overlaps == 0;
+        }
+
+        private int CountOccupiedOverlaps()
+        {
+            var hits = 0;
+            for (var i = 0; i < _occupiedBoxes.Count; i++)
+            {
+                var a = _occupiedBoxes[i];
+                for (var j = i + 1; j < _occupiedBoxes.Count; j++)
+                {
+                    var b = _occupiedBoxes[j];
+                    if (a.MinX + 0.02f < b.MaxX && a.MaxX - 0.02f > b.MinX && a.MinZ + 0.02f < b.MaxZ && a.MaxZ - 0.02f > b.MinZ) hits++;
+                }
+            }
+            return hits;
+        }
     }
 }
