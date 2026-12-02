@@ -52,6 +52,10 @@ namespace Zombera.GodotSpike
             var name = prefab.Replace(" Variant", "").Trim();
             if (name.StartsWith("GA_Pine", StringComparison.Ordinal) || name.Contains("Conifer"))
                 return _protoByKey[prefab] = AddPine(name);
+            if (name.Equals("SM_Tree_Gum", StringComparison.Ordinal))
+                return _protoByKey[prefab] = AddProceduralTree(name, BuildGumTreeMesh());
+            if (name.Equals("SM_Tree_Street", StringComparison.Ordinal))
+                return _protoByKey[prefab] = AddProceduralTree(name, BuildStreetTreeMesh());
             if (Aliases.TryGetValue(name, out var alias)) name = alias;
             var mesh = _edge.Raw(name);
             if (mesh == null) return _protoByKey[prefab] = -1;
@@ -113,61 +117,155 @@ namespace Zombera.GodotSpike
 
         private int _wildPineProto = -1;
         private int _wildBroadleafProto = -1;
+        private int _slenderEucalyptProto = -1;
+
+        private int AddProceduralTree(string name, ArrayMesh mesh)
+        {
+            ApplyFoliage(mesh);
+            return AddProto(new ProtoMesh
+            { Name = name, Mesh = mesh, Shadow = true, VisibleM = 0f, BaseH = mesh.GetAabb().Size.Y, IsTree = true });
+        }
 
         // Procedural dark conifer for wild stands; cached so every hillside pine shares one MultiMesh proto.
-        public int EnsureWildPineProto()
-        {
-            if (_wildPineProto >= 0) return _wildPineProto;
-            var mesh = BuildPineMesh();
-            ApplyFoliage(mesh);
-            return _wildPineProto = AddProto(new ProtoMesh
-            { Name = "WildPine", Mesh = mesh, Shadow = true, VisibleM = 0f, BaseH = mesh.GetAabb().Size.Y, IsTree = true });
-        }
+        public int EnsureWildPineProto() => _wildPineProto >= 0 ? _wildPineProto : (_wildPineProto = AddProceduralTree("WildPine", BuildPineMesh()));
 
-        // Procedural rounded broadleaf (asymmetric 3-lobe oak dome) for wild stands; cached like the pine.
-        public int EnsureWildBroadleafProto()
-        {
-            if (_wildBroadleafProto >= 0) return _wildBroadleafProto;
-            var mesh = BuildBroadleafOakMesh();
-            ApplyFoliage(mesh);
-            return _wildBroadleafProto = AddProto(new ProtoMesh
-            { Name = "WildBroadleaf", Mesh = mesh, Shadow = true, VisibleM = 0f, BaseH = mesh.GetAabb().Size.Y, IsTree = true });
-        }
+        // Procedural broad spreading oak with multi-puff organic canopy (no faceted 5-sided diamonds).
+        public int EnsureWildBroadleafProto() => _wildBroadleafProto >= 0 ? _wildBroadleafProto : (_wildBroadleafProto = AddProceduralTree("WildBroadleaf", BuildBroadleafOakMesh()));
 
-        // Irregular asymmetric 3-lobe rounded dome crown on a darker sturdy trunk; swayed by foliage_wind.
+        // R41-A2 (06 #12): Distinct tall slender upright eucalypt silhouette to contrast broad oaks & conical pines in yards.
+        public int EnsureSlenderEucalyptProto() => _slenderEucalyptProto >= 0 ? _slenderEucalyptProto : (_slenderEucalyptProto = AddProceduralTree("SlenderEucalypt", BuildSlenderEucalyptMesh()));
+
         private static ArrayMesh BuildBroadleafOakMesh()
         {
-            var bark = new StandardMaterial3D { AlbedoColor = new Color(0.24f, 0.16f, 0.09f), Roughness = 0.9f, ResourceName = "Bark" };
-            var leaf = new StandardMaterial3D { AlbedoColor = new Color(0.16f, 0.30f, 0.12f), Roughness = 0.88f, Backlight = new Color(0.10f, 0.16f, 0.07f), ResourceName = "OakLeaf" };
             var mesh = new ArrayMesh();
-            var ts = new SurfaceTool();
-            ts.Begin(Mesh.PrimitiveType.Triangles);
-            ts.AppendFrom(new CylinderMesh { TopRadius = 0.14f, BottomRadius = 0.30f, Height = 2.8f, RadialSegments = 6 }, 0,
-                new Transform3D(Basis.Identity, new Vector3(0f, 1.4f, 0f)));
-            for (var b = 0; b < 3; b++)  // 3 short angled limbs feeding the airy crown
+            BuildForkedTrunk(mesh, 2.7f, 0.29f, 0.14f, 3, 1.45f, 1.25f, 0.55f, new Color(0.24f, 0.16f, 0.09f));
+            var fs = new SurfaceTool(); fs.Begin(Mesh.PrimitiveType.Triangles);
+            for (var k = 0; k < 12; k++)
             {
-                float a = b * 2.0944f + 0.6f;
-                var dir = new Vector3(MathF.Cos(a), 1.35f, MathF.Sin(a)).Normalized();
-                ts.AppendFrom(new CylinderMesh { TopRadius = 0.05f, BottomRadius = 0.11f, Height = 1.4f, RadialSegments = 4 }, 0,
-                    new Transform3D(BranchBasis(dir), new Vector3(0f, 2.7f, 0f) + dir * 0.7f));
+                float t = k * 2.39996323f, ring = k < 4 ? 0.55f : 1.05f + 0.72f * ((k * 5 % 7) / 6f);
+                float cy = (k < 4 ? 4.45f : 3.45f) + 0.75f * MathF.Sin(k * 1.4f);
+                float rx = 0.78f + 0.32f * ((k * 3 % 5) / 4f), ry = 0.70f + 0.24f * ((k * 7 % 4) / 3f);
+                AddOrganicPuff(fs, new Vector3(MathF.Cos(t) * ring, cy, MathF.Sin(t) * ring), new Vector3(rx, ry, rx * 0.94f), k + 11, 7, 4);
+            }
+            fs.Commit(mesh);
+            mesh.SurfaceSetMaterial(1, MakeLeafMat(new Color(0.16f, 0.30f, 0.12f), "OakLeaf"));
+            return mesh;
+        }
+
+        // R41-A2 (02 #4): Organic multi-cluster Australian gum tree (replaces faceted flat-tier SM_Tree_Gum above CLINIC).
+        private static ArrayMesh BuildGumTreeMesh()
+        {
+            var mesh = new ArrayMesh();
+            BuildForkedTrunk(mesh, 3.0f, 0.26f, 0.13f, 4, 1.95f, 1.15f, 0.35f, new Color(0.27f, 0.21f, 0.15f));
+            var fs = new SurfaceTool(); fs.Begin(Mesh.PrimitiveType.Triangles);
+            for (var b = 0; b < 4; b++)
+            {
+                float ba = b * 1.5708f + 0.35f, br = 1.15f + 0.35f * (b & 1), by = 4.35f + 0.45f * ((b + 1) & 1);
+                var bCenter = new Vector3(MathF.Cos(ba) * br, by, MathF.Sin(ba) * br);
+                for (var p = 0; p < 3; p++)
+                {
+                    float pa = ba + (p - 1) * 0.95f + 0.25f, pr = 0.55f + 0.22f * p;
+                    var off = new Vector3(MathF.Cos(pa) * pr, 0.32f * (p == 1 ? 1.2f : -0.25f), MathF.Sin(pa) * pr);
+                    float r = 0.74f + 0.22f * ((b + p) % 3) / 2f;
+                    AddOrganicPuff(fs, bCenter + off, new Vector3(r * 1.08f, r * 0.84f, r * 1.02f), b * 7 + p + 3, 8, 5);
+                }
+            }
+            for (var top = 0; top < 4; top++)
+            {
+                float ta = top * 1.65f + 0.8f, tr = top == 0 ? 0.15f : 0.72f;
+                AddOrganicPuff(fs, new Vector3(MathF.Cos(ta) * tr, 5.45f + (top == 0 ? 0.55f : 0.15f * top), MathF.Sin(ta) * tr),
+                    new Vector3(0.86f, 0.76f, 0.84f), top + 41, 8, 5);
+            }
+            fs.Commit(mesh);
+            mesh.SurfaceSetMaterial(1, MakeLeafMat(new Color(0.18f, 0.31f, 0.14f), "GumLeaf"));
+            return mesh;
+        }
+
+        // R41-A2 (02 #4): Organic billowing urban shade tree replacing faceted SM_Tree_Street (15 overlapping smooth puffs).
+        private static ArrayMesh BuildStreetTreeMesh()
+        {
+            var mesh = new ArrayMesh();
+            BuildForkedTrunk(mesh, 2.5f, 0.25f, 0.13f, 3, 1.35f, 1.45f, 0.2f, new Color(0.22f, 0.15f, 0.09f));
+            var fs = new SurfaceTool(); fs.Begin(Mesh.PrimitiveType.Triangles);
+            for (var k = 0; k < 15; k++)
+            {
+                float t = k * 2.39996323f;
+                float ring = k < 3 ? 0.35f : k < 9 ? 0.95f : 1.42f;
+                float cy = k < 3 ? 5.10f + 0.25f * k : k < 9 ? 4.25f + 0.42f * MathF.Sin(k * 1.7f) : 3.35f + 0.38f * MathF.Cos(k * 1.3f);
+                float r = 0.68f + 0.26f * ((k * 5 % 4) / 3f);
+                AddOrganicPuff(fs, new Vector3(MathF.Cos(t) * ring, cy, MathF.Sin(t) * ring), new Vector3(r * 1.04f, r * 0.92f, r), k + 71, 8, 5);
+            }
+            fs.Commit(mesh);
+            mesh.SurfaceSetMaterial(1, MakeLeafMat(new Color(0.15f, 0.28f, 0.12f), "StreetLeaf"));
+            return mesh;
+        }
+
+        // Tall narrow upright eucalypt with staggered airy foliage tufts (narrow silhouette for 06 #12 yard variety).
+        private static ArrayMesh BuildSlenderEucalyptMesh()
+        {
+            var mesh = new ArrayMesh();
+            BuildForkedTrunk(mesh, 3.6f, 0.20f, 0.09f, 3, 2.1f, 2.5f, 0.9f, new Color(0.26f, 0.20f, 0.14f));
+            var fs = new SurfaceTool(); fs.Begin(Mesh.PrimitiveType.Triangles);
+            for (var k = 0; k < 10; k++)
+            {
+                float t = k * 2.39996323f, frac = k / 9f;
+                float ring = (0.28f + 0.62f * (1f - MathF.Abs(frac - 0.45f) * 1.4f));
+                float cy = 3.4f + frac * 3.45f;
+                float r = 0.56f + 0.22f * MathF.Sin(frac * MathF.PI);
+                AddOrganicPuff(fs, new Vector3(MathF.Cos(t) * ring, cy, MathF.Sin(t) * ring), new Vector3(r * 0.92f, r * 1.12f, r * 0.90f), k + 103, 7, 4);
+            }
+            fs.Commit(mesh);
+            mesh.SurfaceSetMaterial(1, MakeLeafMat(new Color(0.17f, 0.29f, 0.13f), "EucalyptLeaf"));
+            return mesh;
+        }
+
+        private static StandardMaterial3D MakeLeafMat(Color col, string name) =>
+            new() { AlbedoColor = col, Roughness = 0.88f, Backlight = new Color(0.10f, 0.16f, 0.07f), ResourceName = name };
+
+        private static void BuildForkedTrunk(ArrayMesh mesh, float trunkH, float botR, float topR, int limbs, float limbLen, float limbUp, float angleOff, Color barkCol)
+        {
+            var bark = new StandardMaterial3D { AlbedoColor = barkCol, Roughness = 0.9f, ResourceName = "Bark" };
+            var ts = new SurfaceTool(); ts.Begin(Mesh.PrimitiveType.Triangles);
+            ts.AppendFrom(new CylinderMesh { TopRadius = topR, BottomRadius = botR, Height = trunkH, RadialSegments = 7 }, 0,
+                new Transform3D(Basis.Identity, new Vector3(0f, trunkH * 0.5f, 0f)));
+            for (var b = 0; b < limbs; b++)
+            {
+                float a = b * (MathF.Tau / limbs) + angleOff;
+                var dir = new Vector3(MathF.Cos(a), limbUp, MathF.Sin(a)).Normalized();
+                ts.AppendFrom(new CylinderMesh { TopRadius = topR * 0.40f, BottomRadius = topR * 0.82f, Height = limbLen, RadialSegments = 5 }, 0,
+                    new Transform3D(BranchBasis(dir), new Vector3(0f, trunkH - 0.15f, 0f) + dir * (limbLen * 0.48f)));
             }
             ts.Commit(mesh);
             mesh.SurfaceSetMaterial(0, bark);
-            var fs = new SurfaceTool();
-            fs.Begin(Mesh.PrimitiveType.Triangles);
-            for (var k = 0; k < 5; k++)  // 5 airy faceted crown lobes with deliberate sky gaps between them (~165 tris total)
+        }
+
+        // Smooth-normal organically perturbed botanical foliage puff (breaks up polygonal edges with zero flat facets).
+        private static void AddOrganicPuff(SurfaceTool fs, Vector3 center, Vector3 radii, int seed, int segs, int rings)
+        {
+            var pts = new Vector3[rings + 1, segs + 1];
+            var nrm = new Vector3[rings + 1, segs + 1];
+            for (var r = 0; r <= rings; r++)
             {
-                float t = k * 2.39996323f;                       // golden-angle spread around the crown
-                float rad = 1.1f + 0.7f * ((k * 7 % 5) / 4f);
-                float cy = 3.3f + 1.0f * MathF.Sin(k * 1.3f);
-                float cr = 1.05f + 0.4f * ((k * 3 % 4) / 3f);    // 1.05..1.45 m lobes
-                var pos = new Vector3(MathF.Cos(t) * rad, cy, MathF.Sin(t) * rad) + Vector3.Up * 0.35f;  // lift undersides
-                fs.AppendFrom(new SphereMesh { Radius = cr, Height = cr * 1.9f, RadialSegments = 5, Rings = 3 }, 0,
-                    new Transform3D(Basis.Identity, pos));
+                float phi = MathF.PI * r / rings, sp = MathF.Sin(phi), cp = MathF.Cos(phi);
+                for (var s = 0; s <= segs; s++)
+                {
+                    float th = MathF.Tau * s / segs, dx = sp * MathF.Cos(th), dz = sp * MathF.Sin(th);
+                    float bump = 1f + 0.13f * MathF.Sin(th * 3f + seed * 1.7f) * MathF.Sin(phi * 2f + seed)
+                                    + 0.08f * MathF.Cos(th * 5f - seed * 2.3f) * sp;
+                    pts[r, s] = center + new Vector3(dx * radii.X, cp * radii.Y, dz * radii.Z) * bump;
+                    nrm[r, s] = new Vector3(dx / radii.X, cp / radii.Y + 0.28f, dz / radii.Z).Normalized();
+                }
             }
-            fs.Commit(mesh);
-            mesh.SurfaceSetMaterial(1, leaf);
-            return mesh;
+            for (var r = 0; r < rings; r++)
+            for (var s = 0; s < segs; s++)
+            {
+                fs.SetNormal(nrm[r, s]); fs.AddVertex(pts[r, s]);
+                fs.SetNormal(nrm[r + 1, s]); fs.AddVertex(pts[r + 1, s]);
+                fs.SetNormal(nrm[r, s + 1]); fs.AddVertex(pts[r, s + 1]);
+                fs.SetNormal(nrm[r + 1, s]); fs.AddVertex(pts[r + 1, s]);
+                fs.SetNormal(nrm[r + 1, s + 1]); fs.AddVertex(pts[r + 1, s + 1]);
+                fs.SetNormal(nrm[r, s + 1]); fs.AddVertex(pts[r, s + 1]);
+            }
         }
 
         // Rotate a Y-axis cylinder (the limb) so its length points along dir.
