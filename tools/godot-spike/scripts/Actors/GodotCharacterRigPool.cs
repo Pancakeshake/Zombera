@@ -64,7 +64,7 @@ namespace Zombera.GodotSpike
         private MeshInstance3D _targetRing;
         private AnimationLibrary _combatLibrary, _zombieCombatLibrary;
         private Shader _modularShader;
-        private ShaderMaterial _squadBodyMat, _zombieBodyMat;
+        private ShaderMaterial _zombieBodyMat;
 
         private GodotSurvivorDraft _activeDraft;
         private Vector3 _playerScale = Vector3.One;
@@ -123,12 +123,13 @@ namespace Zombera.GodotSpike
 
         public void SyncAll(
             GameSimFrame frame, WorldTerrainSampler terrain, GodotWalkableSurfaceSampler surface,
-            IReadOnlyList<WorldSimBuildingMeta> buildings, float timeSec, int extraStressZombies, float dt = 0.016f)
+            IReadOnlyList<WorldSimBuildingMeta> buildings, float timeSec, int extraStressZombies,
+            float dt = 0.016f, bool playerCrouched = false, bool oneShotActionActive = false)
         {
             if (frame == null) return;
             GodotTier1CrowdPool.CollectNearbyBuildings(buildings, frame.FocusX, frame.FocusZ, 52f, _nearbyBuildings);
             _tier1.BeginContactShadows();
-            SyncPlayer(frame.Player, terrain, surface, dt);
+            SyncPlayer(frame.Player, terrain, surface, dt, playerCrouched, oneShotActionActive);
             var candCount = CollectNearestTier0Candidates(frame, extraStressZombies, timeSec);
             SyncTier0Slots(candCount, frame.FocusX, frame.FocusZ, terrain, surface, dt);
             _tier1.SyncAll(frame, _tier0ActiveKeys, RoleSquad, RolePed, RoleZombie, terrain, surface, buildings, timeSec, extraStressZombies);
@@ -149,13 +150,13 @@ namespace Zombera.GodotSpike
                 var attached = new List<MeshInstance3D>(8);
                 _garments.AttachOutfit(skel, isFemale, garmentNames, attached);
                 if (chestTint.HasValue) TintChestGarments(attached, chestTint.Value);
-                if (isZombie) GodotCharacterHairBuilder.AttachHairToSkeleton(skel, isFemale, isFemale ? new Color(0.28f, 0.16f, 0.12f) : new Color(0.18f, 0.15f, 0.12f), out _);
+                GodotCharacterHairBuilder.EnsureUndershirtAttached(skel, _garments, isFemale, attached);
+                var hairCol = isFemale ? new Color(0.28f, 0.16f, 0.12f) : new Color(0.18f, 0.14f, 0.10f);
+                GodotCharacterHairBuilder.AttachHairToSkeleton(skel, isFemale, isZombie ? hairCol.Darkened(0.22f) : hairCol, out var hMat);
+                StyleNaturalHairMaterial(hMat, isZombie ? hairCol.Darkened(0.22f) : hairCol);
             }
-            var meshes = new List<MeshInstance3D>(8);
-            GodotGlbMeshExtractor.CollectAll(clone, meshes);
-            for (var i = 0; i < meshes.Count; i++)
-                if (!meshes[i].Name.ToString().StartsWith("G_", StringComparison.OrdinalIgnoreCase))
-                    meshes[i].MaterialOverride = isZombie ? _zombieBodyMat : null;
+            if (isZombie) ApplyZombieBodyMaterial(clone, _zombieBodyMat);
+            else TintBodySkinMeshes(clone, DefaultSkinTint);
             ApplyRigShadowPolicy(clone, castPrimaryShadow: true);
             anim = GetCachedAnim(clone);
             if (anim != null)
@@ -227,8 +228,7 @@ namespace Zombera.GodotSpike
         {
             _modularShader = ResourceLoader.Exists("res://shaders/modular_character.gdshader")
                 ? GD.Load<Shader>("res://shaders/modular_character.gdshader") : null;
-            _squadBodyMat = CreateModularMaterial(new Color(0.84f, 0.94f, 1.0f), 0.62f, 0f, 0.05f, 0.08f, 0u);
-            _zombieBodyMat = CreateModularMaterial(new Color(0.68f, 0.73f, 0.64f), 0.84f, 0.78f, 0.34f, 0.10f, 0u);
+            _zombieBodyMat = CreateModularMaterial(new Color(0.68f, 0.73f, 0.64f), 0.84f, 0.78f, 0.34f, 0.10f, 1u | 2u | 8u | 16u);
         }
 
         private ShaderMaterial CreateModularMaterial(Color baseColor, float roughness, float infected, float blood, float wetness, uint hideMask)
@@ -282,7 +282,7 @@ namespace Zombera.GodotSpike
             }
             root.AddChild(model); PlayerGlbLoaded = true;
             _playerSkeleton = GodotGlbMeshExtractor.FindFirst<Skeleton3D>(model);
-            if (_playerSkeleton != null) { _garments.AttachOutfit(_playerSkeleton, isFemale: false, PlayerGarments, _playerGarments); ApplyPlayerOutfitPolish(null); }
+            if (_playerSkeleton != null) { _garments.AttachOutfit(_playerSkeleton, isFemale: false, PlayerGarments, _playerGarments); ApplyPlayerOutfitPolish(null, model); }
             ApplyRigShadowPolicy(model, castPrimaryShadow: true);
             BindPlayerAnimation(model);
             return root;
@@ -364,14 +364,16 @@ namespace Zombera.GodotSpike
             return slot;
         }
 
-        private void SyncPlayer(GameSimPlayerDto p, WorldTerrainSampler terrain, GodotWalkableSurfaceSampler surface, float dt)
+        private void SyncPlayer(GameSimPlayerDto p, WorldTerrainSampler terrain, GodotWalkableSurfaceSampler surface, float dt, bool playerCrouched, bool oneShotActionActive)
         {
             if (p == null || _playerRoot == null) return;
-            UpdatePlayerLocomotion(p, dt);
+            UpdatePlayerLocomotion(p, dt, playerCrouched, oneShotActionActive, out var procCrouch);
             var y = SampleWalkableY(terrain, surface, p.X, p.Z, p.Y);
             _playerRoot.GlobalPosition = new Vector3(p.X, y, p.Z);
-            _playerRoot.Rotation = new Vector3(0f, -p.Yaw, 0f);
-            _playerRoot.Scale = _playerScale;
+            _playerRoot.Rotation = new Vector3(procCrouch ? Mathf.DegToRad(15f) : 0f, -p.Yaw, 0f);
+            _playerRoot.Scale = procCrouch
+                ? new Vector3(_playerScale.X * 1.03f, _playerScale.Y * 0.78f, _playerScale.Z * 1.03f)
+                : _playerScale;
             if (_targetRing == null) return;
             var showRing = p.Moving && p.TargetX.HasValue && p.TargetZ.HasValue;
             _targetRing.Visible = showRing;
@@ -446,16 +448,9 @@ namespace Zombera.GodotSpike
             slot.Root.Visible = true;
             if (slot.Anim != null && !slot.Anim.Active) slot.Anim.Active = true;
             _tier1.AppendContactShadow(cx, y, cz, visualYaw, 1.12f);
-            if (slot.CurrentRole != cand.Role || cand.Role == RoleZombie)
-            {
-                ApplyTier0RoleOutfit(slot, cand.Role, cand.Key);
-                if (slot.CurrentRole != cand.Role)
-                {
-                    slot.CurrentRole = cand.Role;
-                    if (slot.BodyMesh != null) slot.BodyMesh.MaterialOverride = cand.Role == RoleZombie ? _zombieBodyMat : (cand.Role == RoleSquad ? _squadBodyMat : null);
-                    if (slot.BackpackMesh != null) slot.BackpackMesh.Visible = cand.Role == RoleSquad;
-                }
-            }
+            ApplyTier0RoleOutfit(slot, cand.Role, cand.Key);
+            slot.CurrentRole = cand.Role;
+            if (slot.BackpackMesh != null) slot.BackpackMesh.Visible = cand.Role == RoleSquad;
             UpdateSlotSecondaryShadows(slot, cand.DistSq <= SecondaryShadowCutoffSq);
             UpdateTier0SlotAnimation(slot, in cand, cx, cz, switched, dt);
         }
