@@ -54,17 +54,18 @@ namespace Zombera.GodotSpike
             new(4.8f, 11.2f)
         };
 
-        // 12 staggered alternating-lane wave pockets spanning the full 79 m boulevard (-17..+62 m):
-        // foreground/midground balance both lanes, while upper pockets (>+16 m) stagger evenly across
-        // the wide-open left & center lanes (-3.8..+2.2 m), staying clear of the right-side yellow van (08 #14).
+        // 13 staggered alternating-lane pockets spanning 78 m (-17..+60.5 m): 8 near/mid pockets (160 zombies,
+        // filling the open foreground-left bay beside the brown sedan) + 5 far pockets (100 zombies, pulled off
+        // the far-right clump at -3.6..+1.4 m) so every far-right zombie stands cleanly separated (08 #14).
         private static readonly Vector2[] AvenueHordePockets =
         {
-            new(-17.0f, -3.2f), new(-11.0f,  3.8f),
-            new( -4.0f, -4.0f), new(  2.5f,  4.0f),
-            new(  9.5f, -3.6f), new( 15.0f,  3.6f),
-            new( 21.5f, -2.6f), new( 27.5f,  1.8f),
-            new( 34.5f, -3.4f), new( 42.5f,  2.2f),
-            new( 51.5f, -3.8f), new( 62.0f,  1.4f)
+            new(-17.0f, -2.8f), new(-11.5f,  3.8f),
+            new(-10.5f, -4.6f), new( -4.5f,  4.0f),
+            new( -2.0f, -4.8f), new(  3.5f,  3.8f),
+            new( 10.0f, -3.6f), new( 15.5f,  3.2f),
+            new( 22.5f, -3.2f), new( 30.0f,  1.2f),
+            new( 39.0f, -3.6f), new( 49.0f,  1.4f),
+            new( 60.5f, -2.2f)
         };
 
         // Compact non-piercing poses (no wide forward/lateral arm reach) preferred when any neighbor is close.
@@ -201,14 +202,14 @@ namespace Zombera.GodotSpike
             yaw = (k % 4 == 0) ? (u4 * MathF.Tau) : (inward + scatter);
         }
 
-        // Bijective per-8-block ID mapping so even k (Male) and odd k (Female) each cycle through ALL 4 Tier-0
-        // outfits & hair colors (id & 3 == 0..3) and top-6 closest combat-camera spawns never repeat (05 #10).
+        // Bijective per-8-block ID mapping so Male (even k) & Female (odd k) each cycle all 4 Tier-0 outfits/hairs
+        // AND bottom-edge combat-camera neighbors (k=0,6,23) get 3 distinct hair colors + 3 distinct jackets (05 #11).
         public static int ComputeShowcaseExtraZombieId(int k)
         {
             var block = k >> 3;
             var pair = (k >> 1) & 3;
             var odd = k & 1;
-            return 10000 + (block << 3) + (odd << 2) + (((pair ^ (block & 1)) + block + odd * 2) & 3);
+            return 10000 + (block << 3) + (odd << 2) + (((pair ^ (block & 1)) + block + 2 + odd) & 3);
         }
 
         public static void ComputeShowcaseExtraSlot(
@@ -351,16 +352,17 @@ namespace Zombera.GodotSpike
                 _hordeX[k] = wx; _hordeZ[k] = wz; _hordeYaw[k] = yaw;
             }
 
-            // 8 zero-GC pairwise relaxation passes with far-zone (along > +14 m) separation boost 2.20 -> 2.02 m
-            // (+ 1.98 m final pass; near/mid 1.58 -> 1.42 m) interleaved with vehicle/building clearance (08 #14).
+            // 8 zero-GC pairwise relaxation passes with 3-tier distance-aware separation: far zone (along > +20 m)
+            // 2.45 -> 2.35 m (+ 2.32 m final), upper-mid (14..20 m) 2.15 -> 2.00 m, near/mid 1.58 -> 1.42 m (08 #14).
             ReadOnlySpan<float> nearSeps = stackalloc float[] { 1.58f, 1.54f, 1.52f, 1.50f, 1.48f, 1.46f, 1.44f, 1.42f };
-            ReadOnlySpan<float> upperSeps = stackalloc float[] { 2.20f, 2.18f, 2.15f, 2.12f, 2.10f, 2.07f, 2.05f, 2.02f };
+            ReadOnlySpan<float> midSeps = stackalloc float[] { 2.15f, 2.13f, 2.11f, 2.09f, 2.07f, 2.05f, 2.02f, 2.00f };
+            ReadOnlySpan<float> farSeps = stackalloc float[] { 2.45f, 2.44f, 2.42f, 2.41f, 2.39f, 2.38f, 2.36f, 2.35f };
             for (var pass = 0; pass < nearSeps.Length; pass++)
             {
-                RelaxPairwiseZombieSeparation(count, focusX, focusZ, alongX, alongZ, nearSeps[pass], upperSeps[pass]);
+                RelaxPairwiseZombieSeparation(count, focusX, focusZ, alongX, alongZ, nearSeps[pass], midSeps[pass], farSeps[pass]);
                 EnforceHordeObstacles(count, surface);
             }
-            RelaxPairwiseZombieSeparation(count, focusX, focusZ, alongX, alongZ, 1.38f, 1.98f);
+            RelaxPairwiseZombieSeparation(count, focusX, focusZ, alongX, alongZ, 1.38f, 1.98f, 2.32f);
             EnforceHordeObstacles(count, surface);
 
             var fgCount = 0;
@@ -369,7 +371,7 @@ namespace Zombera.GodotSpike
                 var wx = _hordeX[k]; var wz = _hordeZ[k];
                 var along = (wx - focusX) * alongX + (wz - focusZ) * alongZ;
                 var preferred = PickVariantIndex(20000 + k, wx, wz);
-                var compactOnly = HasCloseNeighbor(k, count, along > 14f ? 2.30f : 1.85f);
+                var compactOnly = HasCloseNeighbor(k, count, along > 20f ? 2.55f : (along > 14f ? 2.25f : 1.85f));
                 var variant = PickHordeCrowdVariant(preferred, wx, wz, fgCount, compactOnly);
                 _hordeVar[k] = variant;
                 if (fgCount < MaxForegroundTracked) { _fgPos[fgCount] = new Vector2(wx, wz); _fgVar[fgCount] = variant; fgCount++; }
@@ -377,20 +379,21 @@ namespace Zombera.GodotSpike
         }
 
         private void RelaxPairwiseZombieSeparation(
-            int count, float focusX, float focusZ, float alongX, float alongZ, float nearSep, float upperSep)
+            int count, float focusX, float focusZ, float alongX, float alongZ, float nearSep, float midSep, float farSep)
         {
-            var maxSep = MathF.Max(nearSep, upperSep);
+            var maxSep = MathF.Max(nearSep, MathF.Max(midSep, farSep));
             for (var i = 0; i < count; i++)
             {
                 var xi = _hordeX[i]; var zi = _hordeZ[i];
-                var upperI = ((xi - focusX) * alongX + (zi - focusZ) * alongZ) > 14f;
+                var alongI = (xi - focusX) * alongX + (zi - focusZ) * alongZ;
                 for (var j = i + 1; j < count; j++)
                 {
                     var dx = xi - _hordeX[j];
                     if (MathF.Abs(dx) >= maxSep) continue;
                     var dz = zi - _hordeZ[j];
                     if (MathF.Abs(dz) >= maxSep) continue;
-                    var minSep = (upperI || ((_hordeX[j] - focusX) * alongX + (_hordeZ[j] - focusZ) * alongZ) > 14f) ? upperSep : nearSep;
+                    var maxAlong = MathF.Max(alongI, (_hordeX[j] - focusX) * alongX + (_hordeZ[j] - focusZ) * alongZ);
+                    var minSep = maxAlong > 20f ? farSep : (maxAlong > 14f ? midSep : nearSep);
                     var dSq = dx * dx + dz * dz;
                     if (dSq >= minSep * minSep) continue;
 

@@ -13,16 +13,17 @@ namespace Zombera.GodotSpike
     {
         private enum RoomFunction { Corridor, Living, BedroomA, BedroomB, Kitchen, Study, Storage, Restroom }
 
-        private static readonly Color WoodEspresso = new(0.24f, 0.16f, 0.11f), WoodWalnut = new(0.32f, 0.21f, 0.14f), WoodOak = new(0.46f, 0.31f, 0.19f);
-        private static readonly Color CounterSlate = new(0.24f, 0.27f, 0.31f), GondolaSteel = new(0.29f, 0.314f, 0.345f), MetalDark = new(0.20f, 0.22f, 0.25f), SteelTrim = new(0.38f, 0.42f, 0.46f);
+        private static readonly Color WoodEspresso = new(0.32f, 0.23f, 0.16f), WoodWalnut = new(0.39f, 0.28f, 0.19f), WoodOak = new(0.49f, 0.37f, 0.25f);
+        private static readonly Color CounterSlate = new(0.28f, 0.31f, 0.35f), GondolaSteel = new(0.31f, 0.335f, 0.365f), MetalDark = new(0.30f, 0.32f, 0.36f), SteelTrim = new(0.42f, 0.45f, 0.49f);
         private static readonly Color EntryMatCharcoal = new(0.14f, 0.14f, 0.15f), TerrazzoBase = new(0.32f, 0.31f, 0.29f);
         private static readonly Color TerrazzoLight = new(0.52f, 0.51f, 0.48f), TerrazzoMid = new(0.46f, 0.45f, 0.43f);
         private static readonly Color CorridorSlate = new(0.32f, 0.34f, 0.38f), BaseboardDark = new(0.36f, 0.35f, 0.33f);
         private static readonly Color OfficeCarpetBlue = new(0.24f, 0.30f, 0.38f), StorageConcrete = new(0.46f, 0.45f, 0.42f), RestroomTileBlue = new(0.30f, 0.39f, 0.43f);
-        private static readonly Color SofaCharcoal = new(0.20f, 0.24f, 0.30f), CushionLinen = new(0.64f, 0.59f, 0.52f), LinenWhite = new(0.62f, 0.54f, 0.44f);
+        private static readonly Color SofaCharcoal = new(0.34f, 0.37f, 0.42f), CushionLinen = new(0.64f, 0.59f, 0.52f), LinenWhite = new(0.62f, 0.54f, 0.44f);
         private static readonly Color DuvetNavy = new(0.18f, 0.27f, 0.39f), CoolerGlass = new(0.18f, 0.28f, 0.36f);
-        private static readonly Color ScreenDark = new(0.10f, 0.13f, 0.18f), StockOlive = new(0.28f, 0.32f, 0.24f), CardboardTan = new(0.45f, 0.36f, 0.25f);
+        private static readonly Color ScreenDark = new(0.18f, 0.22f, 0.28f), StockOlive = new(0.28f, 0.32f, 0.24f), CardboardTan = new(0.45f, 0.36f, 0.25f);
 
+        private readonly HashSet<ulong> _darkFurnitureLiftedIds = new();
         private int _shelfCategorySeq;
 
         private float GetRoomFloorSurfaceY() => _activeFloorDeckRelY + 0.018f;
@@ -50,32 +51,13 @@ namespace Zombera.GodotSpike
                 if (rw < 0.75f || rd < 0.75f) continue;
 
                 if (rw >= 4.4f && rd >= 3.6f)
-                {
-                    EmitSalesFloorTerrazzo(ref cursor, bRot, origin, lcx, lcz, rw, rd, floorY, limX, limZ);
-                    EmitRoomPerimeterBaseboards(ref cursor, bRot, origin, lcx, lcz, rw, rd, floorY, limX, limZ);
-                    continue;
-                }
+                { EmitSalesFloorTerrazzo(ref cursor, bRot, origin, lcx, lcz, rw, rd, floorY, limX, limZ); EmitRoomPerimeterBaseboards(ref cursor, bRot, origin, lcx, lcz, rw, rd, floorY, limX, limZ); continue; }
                 if (fn == RoomFunction.Corridor)
-                {
-                    EmitCorridorLinoleum(ref cursor, bRot, origin, lcx, lcz, rw, rd, floorY, limX, limZ);
-                    EmitCorridorRunnerDetail(ref cursor, bRot, origin, lcx, lcz, rw, rd, floorY, limX, limZ);
-                    EmitRoomPerimeterBaseboards(ref cursor, bRot, origin, lcx, lcz, rw, rd, floorY, limX, limZ);
-                    continue;
-                }
+                { EmitCorridorLinoleum(ref cursor, bRot, origin, lcx, lcz, rw, rd, floorY, limX, limZ); EmitCorridorRunnerDetail(ref cursor, bRot, origin, lcx, lcz, rw, rd, floorY, limX, limZ); EmitRoomPerimeterBaseboards(ref cursor, bRot, origin, lcx, lcz, rw, rd, floorY, limX, limZ); continue; }
                 if (fn == RoomFunction.Restroom)
-                {
-                    EmitRestroomBlueTiles(ref cursor, bRot, origin, lcx, lcz, rw, rd, floorY, limX, limZ);
-                    EmitRestroomMatDetail(ref cursor, bRot, origin, lcx, lcz, rw, rd, floorY, limX, limZ);
-                    EmitRoomPerimeterBaseboards(ref cursor, bRot, origin, lcx, lcz, rw, rd, floorY, limX, limZ);
-                    continue;
-                }
+                { EmitRestroomBlueTiles(ref cursor, bRot, origin, lcx, lcz, rw, rd, floorY, limX, limZ); EmitRestroomMatDetail(ref cursor, bRot, origin, lcx, lcz, rw, rd, floorY, limX, limZ); EmitRoomPerimeterBaseboards(ref cursor, bRot, origin, lcx, lcz, rw, rd, floorY, limX, limZ); continue; }
                 if (fn == RoomFunction.Storage)
-                {
-                    EmitClampedFloorSlab(ref cursor, bRot, origin, lcx, floorY, lcz, rw, 0.016f, rd, StorageConcrete, limX, limZ);
-                    EmitStorageTrimDetail(ref cursor, bRot, origin, lcx, lcz, rw, rd, floorY, limX, limZ);
-                    EmitRoomPerimeterBaseboards(ref cursor, bRot, origin, lcx, lcz, rw, rd, floorY, limX, limZ);
-                    continue;
-                }
+                { EmitClampedFloorSlab(ref cursor, bRot, origin, lcx, floorY, lcz, rw, 0.016f, rd, StorageConcrete, limX, limZ); EmitStorageTrimDetail(ref cursor, bRot, origin, lcx, lcz, rw, rd, floorY, limX, limZ); EmitRoomPerimeterBaseboards(ref cursor, bRot, origin, lcx, lcz, rw, rd, floorY, limX, limZ); continue; }
 
                 var (floorCol, carpetCol) = PickRoomFloorColors(fn);
                 EmitClampedFloorSlab(ref cursor, bRot, origin, lcx, floorY, lcz, rw, 0.016f, rd, floorCol, limX, limZ);
@@ -162,17 +144,9 @@ namespace Zombera.GodotSpike
             var basis = p.WorldBasis;
 
             if (k.Contains("counter") || k.Contains("desk") || k.Contains("table") || k.Contains("recept") || k.Contains("cash") || k.Contains("bench"))
-            {
-                EmitCanonicalCheckoutCounter(ref pCount, basis, pos, sx, sy, sz, local);
-                return;
-            }
-
+            { EmitCanonicalCheckoutCounter(ref pCount, basis, pos, sx, sy, sz, local); return; }
             if (k.Contains("shelf") || k.Contains("rack") || k.Contains("cabinet") || k.Contains("locker") || k.Contains("book") || k.Contains("store") || k.Contains("display"))
-            {
-                EmitCanonicalShelfUnit(ref pCount, basis, pos, sx, sy, sz, local);
-                return;
-            }
-
+            { EmitCanonicalShelfUnit(ref pCount, basis, pos, sx, sy, sz, local); return; }
             if (k.Contains("fridge") || k.Contains("freez") || k.Contains("stove") || k.Contains("wash"))
             {
                 EmitOrientedSubBox(ref pCount, basis, pos, new Vector3(0f, sy * 0.5f, 0f), new Vector3(sx, sy, sz), MetalDark, local);
@@ -242,14 +216,52 @@ namespace Zombera.GodotSpike
                 if ((fn == RoomFunction.Study || fn == RoomFunction.Living) && !HasPropNear(_placedFootprintCount, lcx, lcz, 0.95f))
                     EmitWaitingLoungeGrouping(ref pCount, bRot, origin, lcx, lcz, rw, rd, maxX, maxZ);
             }
+            LiftNearBlackRealFurnitureMaterials();
         }
 
-        // Dresses any bare rear-office carpet inset (04 #9) with a low waiting bench, walnut side table, and potted planter.
+        // Lifts near-black rear-office desk, chair, and bookcase GLB albedos into warm walnut/oak/slate
+        // so desk panels, chair backs, and bookcase shelf compartments read crisply in cutaway (04 #9).
+        private void LiftNearBlackRealFurnitureMaterials()
+        {
+            var container = _interiorsRoot?.GetNodeOrNull<Node3D>("InteriorRealProps");
+            if (container == null) return;
+            for (var i = 0; i < container.GetChildCount(); i++)
+            {
+                if (container.GetChild(i) is not MultiMeshInstance3D mmi || mmi.Multimesh?.Mesh is not ArrayMesh mesh) continue;
+                var lower = mmi.Name.ToString().ToLowerInvariant();
+                if (!IsDarkOfficeFurnitureBatch(lower) || !_darkFurnitureLiftedIds.Add(mmi.GetInstanceId())) continue;
+                ApplyWarmDarkFurnitureLift(mesh, lower.Contains("chair") || lower.Contains("sofa"));
+            }
+        }
+
+        private static bool IsDarkOfficeFurnitureBatch(string n) =>
+            !n.Contains("shop_") && (n.Contains("desk") || n.Contains("book") || n.Contains("chair") || n.Contains("table") || n.Contains("cabinet") || n.Contains("shelf"));
+
+        private static void ApplyWarmDarkFurnitureLift(ArrayMesh mesh, bool isSeating)
+        {
+            for (var s = 0; s < mesh.GetSurfaceCount(); s++)
+            {
+                if (mesh.SurfaceGetMaterial(s) is not StandardMaterial3D sm) continue;
+                var odd = (s & 1) == 1;
+                sm.Roughness = Math.Clamp(sm.Roughness, 0.56f, 0.80f);
+                sm.Metallic = MathF.Min(sm.Metallic, 0.14f);
+                if (sm.AlbedoTexture == null)
+                {
+                    if (sm.AlbedoColor.Luminance < 0.30f)
+                        sm.AlbedoColor = isSeating ? new Color(0.36f, 0.38f, 0.42f) : (odd ? new Color(0.46f, 0.35f, 0.24f) : new Color(0.33f, 0.24f, 0.17f));
+                    continue;
+                }
+                sm.AlbedoColor = new Color(MathF.Max(sm.AlbedoColor.R, 0.90f), MathF.Max(sm.AlbedoColor.G, 0.86f), MathF.Max(sm.AlbedoColor.B, 0.80f), sm.AlbedoColor.A);
+                sm.EmissionEnabled = true;
+                sm.Emission = isSeating ? new Color(0.16f, 0.17f, 0.19f) : (odd ? new Color(0.30f, 0.23f, 0.16f) : new Color(0.22f, 0.16f, 0.11f));
+                sm.EmissionEnergyMultiplier = 0.26f;
+            }
+        }
+
         private void EmitWaitingLoungeGrouping(
             ref int pCount, Basis bRot, Vector3 origin, float cx, float cz, float rw, float rd, float maxX, float maxZ)
         {
-            var benchW = MathF.Min(1.48f, rw * 0.52f);
-            var bz = cz - rd * 0.16f;
+            var benchW = MathF.Min(1.48f, rw * 0.52f); var bz = cz - rd * 0.16f;
             EmitPropBox(ref pCount, bRot, origin, cx - rw * 0.06f, 0f, bz, benchW, 0.38f, 0.54f, SofaCharcoal, cx, cz, rw, rd, maxX, maxZ);
             EmitPropBox(ref pCount, bRot, origin, cx - rw * 0.06f, 0.38f, bz - 0.21f, benchW, 0.36f, 0.12f, SofaCharcoal.Darkened(0.14f), cx, cz, rw, rd, maxX, maxZ);
             EmitPropBox(ref pCount, bRot, origin, cx - rw * 0.06f, 0.38f, bz + 0.04f, benchW * 0.88f, 0.07f, 0.42f, CushionLinen, cx, cz, rw, rd, maxX, maxZ);
@@ -259,29 +271,20 @@ namespace Zombera.GodotSpike
             EmitPropBox(ref pCount, bRot, origin, px, 0.40f, pz, 0.46f, 0.34f, 0.46f, new Color(0.19f, 0.34f, 0.18f), cx, cz, rw, rd, maxX, maxZ);
         }
 
-        // Dresses bare narrow rear-wall alcoves (04 #9) with slim wall-hugging filing cabinets & planter, keeping passages clear.
         private void EmitRearAlcoveBenchAndCabinet(
             ref int pCount, Basis bRot, Vector3 origin, float cx, float cz, float rw, float rd, float maxX, float maxZ)
         {
-            var alongX = rw >= rd;
-            var span = alongX ? rw : rd;
+            var alongX = rw >= rd; var span = alongX ? rw : rd;
             var slim = MathF.Min(0.44f, (alongX ? rd : rw) * 0.42f);
-            var cabLen = MathF.Min(1.25f, span * 0.32f);
-            var off = span * 0.24f;
-            if (alongX)
-            {
-                EmitPropBox(ref pCount, bRot, origin, cx - off, 0f, cz, cabLen, 0.78f, slim, WoodWalnut, cx, cz, rw, rd, maxX, maxZ);
-                EmitPropBox(ref pCount, bRot, origin, cx - off, 0.78f, cz, cabLen + 0.04f, 0.05f, slim + 0.04f, CounterSlate, cx, cz, rw, rd, maxX, maxZ);
-                EmitPropBox(ref pCount, bRot, origin, cx + off, 0f, cz, 0.42f, 0.42f, slim, WoodOak, cx, cz, rw, rd, maxX, maxZ);
-                EmitPropBox(ref pCount, bRot, origin, cx + off, 0.42f, cz, 0.46f, 0.32f, slim, new Color(0.19f, 0.34f, 0.18f), cx, cz, rw, rd, maxX, maxZ);
-            }
-            else
-            {
-                EmitPropBox(ref pCount, bRot, origin, cx, 0f, cz - off, slim, 0.78f, cabLen, WoodWalnut, cx, cz, rw, rd, maxX, maxZ);
-                EmitPropBox(ref pCount, bRot, origin, cx, 0.78f, cz - off, slim + 0.04f, 0.05f, cabLen + 0.04f, CounterSlate, cx, cz, rw, rd, maxX, maxZ);
-                EmitPropBox(ref pCount, bRot, origin, cx, 0f, cz + off, slim, 0.42f, 0.42f, WoodOak, cx, cz, rw, rd, maxX, maxZ);
-                EmitPropBox(ref pCount, bRot, origin, cx, 0.42f, cz + off, slim, 0.32f, 0.46f, new Color(0.19f, 0.34f, 0.18f), cx, cz, rw, rd, maxX, maxZ);
-            }
+            var cabLen = MathF.Min(1.25f, span * 0.32f); var off = span * 0.24f;
+            var ox = alongX ? off : 0f; var oz = alongX ? 0f : off;
+            var cw = alongX ? cabLen : slim; var cd = alongX ? slim : cabLen;
+            var pw = alongX ? 0.42f : slim; var pd = alongX ? slim : 0.42f;
+            var fw = alongX ? 0.46f : slim; var fd = alongX ? slim : 0.46f;
+            EmitPropBox(ref pCount, bRot, origin, cx - ox, 0f, cz - oz, cw, 0.78f, cd, WoodWalnut, cx, cz, rw, rd, maxX, maxZ);
+            EmitPropBox(ref pCount, bRot, origin, cx - ox, 0.78f, cz - oz, cw + 0.04f, 0.05f, cd + 0.04f, CounterSlate, cx, cz, rw, rd, maxX, maxZ);
+            EmitPropBox(ref pCount, bRot, origin, cx + ox, 0f, cz + oz, pw, 0.42f, pd, WoodOak, cx, cz, rw, rd, maxX, maxZ);
+            EmitPropBox(ref pCount, bRot, origin, cx + ox, 0.42f, cz + oz, fw, 0.32f, fd, new Color(0.19f, 0.34f, 0.18f), cx, cz, rw, rd, maxX, maxZ);
         }
 
         private void FurnishMainRetailHall(
@@ -291,21 +294,13 @@ namespace Zombera.GodotSpike
             var leftX = cx - rw * 0.27f; var rightX = cx + rw * 0.27f;
             var shelfW = MathF.Min(2.15f, rw * 0.35f);
             var rowZ1 = cz - rd * 0.20f; var rowZ2 = cz + rd * 0.04f;
-            if (!HasPropNear(canonicalCount, leftX, rowZ1, 1.15f))
-                EmitOpenRetailGondola(ref pCount, bRot, origin, leftX, rowZ1, shelfW, 0, cx, cz, rw, rd, maxX, maxZ);
-            if (!HasPropNear(canonicalCount, leftX, rowZ2, 1.15f))
-                EmitOpenRetailGondola(ref pCount, bRot, origin, leftX, rowZ2, shelfW, 1, cx, cz, rw, rd, maxX, maxZ);
-            if (!HasPropNear(canonicalCount, rightX, rowZ1, 1.15f))
-                EmitOpenRetailGondola(ref pCount, bRot, origin, rightX, rowZ1, shelfW, 2, cx, cz, rw, rd, maxX, maxZ);
-            if (!HasPropNear(canonicalCount, rightX, rowZ2, 1.15f))
-                EmitOpenRetailGondola(ref pCount, bRot, origin, rightX, rowZ2, shelfW, 3, cx, cz, rw, rd, maxX, maxZ);
-
+            if (!HasPropNear(canonicalCount, leftX, rowZ1, 1.15f)) EmitOpenRetailGondola(ref pCount, bRot, origin, leftX, rowZ1, shelfW, 0, cx, cz, rw, rd, maxX, maxZ);
+            if (!HasPropNear(canonicalCount, leftX, rowZ2, 1.15f)) EmitOpenRetailGondola(ref pCount, bRot, origin, leftX, rowZ2, shelfW, 1, cx, cz, rw, rd, maxX, maxZ);
+            if (!HasPropNear(canonicalCount, rightX, rowZ1, 1.15f)) EmitOpenRetailGondola(ref pCount, bRot, origin, rightX, rowZ1, shelfW, 2, cx, cz, rw, rd, maxX, maxZ);
+            if (!HasPropNear(canonicalCount, rightX, rowZ2, 1.15f)) EmitOpenRetailGondola(ref pCount, bRot, origin, rightX, rowZ2, shelfW, 3, cx, cz, rw, rd, maxX, maxZ);
             var backWallZ = cz - rd * 0.42f;
-            if (!HasPropNear(canonicalCount, leftX, backWallZ, 0.95f))
-                EmitWallCooler(ref pCount, bRot, origin, leftX, backWallZ, MathF.Min(1.75f, rw * 0.30f), cx, cz, rw, rd, maxX, maxZ);
-            if (!HasPropNear(canonicalCount, rightX, backWallZ, 0.95f))
-                EmitWallCooler(ref pCount, bRot, origin, rightX, backWallZ, MathF.Min(1.75f, rw * 0.30f), cx, cz, rw, rd, maxX, maxZ);
-
+            if (!HasPropNear(canonicalCount, leftX, backWallZ, 0.95f)) EmitWallCooler(ref pCount, bRot, origin, leftX, backWallZ, MathF.Min(1.75f, rw * 0.30f), cx, cz, rw, rd, maxX, maxZ);
+            if (!HasPropNear(canonicalCount, rightX, backWallZ, 0.95f)) EmitWallCooler(ref pCount, bRot, origin, rightX, backWallZ, MathF.Min(1.75f, rw * 0.30f), cx, cz, rw, rd, maxX, maxZ);
             var frontZ = cz + rd * 0.32f;
             if (!HasPropNear(canonicalCount, leftX, frontZ, 1.10f))
             {
@@ -314,13 +309,8 @@ namespace Zombera.GodotSpike
                 EmitChair(ref pCount, bRot, origin, leftX - tw * 0.32f, frontZ - 0.56f, -1f, cx, cz, rw, rd, maxX, maxZ);
                 EmitChair(ref pCount, bRot, origin, leftX + tw * 0.32f, frontZ - 0.56f, -1f, cx, cz, rw, rd, maxX, maxZ);
             }
-            if (!HasPropNear(canonicalCount, rightX, frontZ, 1.25f))
-                EmitLShapedCheckoutCounter(ref pCount, bRot, origin, rightX, frontZ, MathF.Min(2.05f, rw * 0.35f), cx, cz, rw, rd, maxX, maxZ);
-
-            // Subtle aisle-end display crate/pallet near open center aisle when clear of canonical props.
-            var endcapX = cx; var endcapZ = cz + rd * 0.16f;
-            if (!HasPropNear(pCount, endcapX, endcapZ, 0.95f))
-                EmitSalesFloorEndcapPallet(ref pCount, bRot, origin, endcapX, endcapZ, cx, cz, rw, rd, maxX, maxZ);
+            if (!HasPropNear(canonicalCount, rightX, frontZ, 1.25f)) EmitLShapedCheckoutCounter(ref pCount, bRot, origin, rightX, frontZ, MathF.Min(2.05f, rw * 0.35f), cx, cz, rw, rd, maxX, maxZ);
+            if (!HasPropNear(pCount, cx, cz + rd * 0.16f, 0.95f)) EmitSalesFloorEndcapPallet(ref pCount, bRot, origin, cx, cz + rd * 0.16f, cx, cz, rw, rd, maxX, maxZ);
         }
 
         private void FurnishZone(
@@ -404,7 +394,12 @@ namespace Zombera.GodotSpike
             EmitLeggedTable(ref pCount, bRot, origin, cx, cz - rd * 0.16f, deskW, 0.74f, 0.68f, WoodOak, cx, cz, rw, rd, maxX, maxZ);
             EmitPropBox(ref pCount, bRot, origin, cx, 0.74f, cz - rd * 0.22f, 0.52f, 0.36f, 0.06f, ScreenDark, cx, cz, rw, rd, maxX, maxZ);
             EmitChair(ref pCount, bRot, origin, cx, cz + rd * 0.18f, 1f, cx, cz, rw, rd, maxX, maxZ);
-            EmitPropBox(ref pCount, bRot, origin, cx - rw * 0.32f, 0f, cz + rd * 0.18f, 0.40f, 1.18f, MathF.Min(1.15f, rd * 0.42f), WoodWalnut, cx, cz, rw, rd, maxX, maxZ);
+            var bkX = cx - rw * 0.32f; var bkZ = cz + rd * 0.18f; var bkD = MathF.Min(1.15f, rd * 0.42f);
+            EmitPropBox(ref pCount, bRot, origin, bkX, 0f, bkZ, 0.40f, 1.18f, bkD, WoodWalnut, cx, cz, rw, rd, maxX, maxZ);
+            EmitPropBox(ref pCount, bRot, origin, bkX + 0.04f, 0.42f, bkZ, 0.36f, 0.04f, bkD - 0.08f, WoodOak, cx, cz, rw, rd, maxX, maxZ);
+            EmitPropBox(ref pCount, bRot, origin, bkX + 0.04f, 0.80f, bkZ, 0.36f, 0.04f, bkD - 0.08f, WoodOak, cx, cz, rw, rd, maxX, maxZ);
+            EmitPropBox(ref pCount, bRot, origin, bkX + 0.05f, 0.46f, bkZ - bkD * 0.20f, 0.26f, 0.24f, bkD * 0.26f, StockCrimsonBox, cx, cz, rw, rd, maxX, maxZ);
+            EmitPropBox(ref pCount, bRot, origin, bkX + 0.05f, 0.84f, bkZ + bkD * 0.16f, 0.26f, 0.22f, bkD * 0.28f, StockCobaltBox, cx, cz, rw, rd, maxX, maxZ);
         }
 
         private void EmitLeggedTable(

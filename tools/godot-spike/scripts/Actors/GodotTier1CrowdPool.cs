@@ -318,6 +318,8 @@ namespace Zombera.GodotSpike
                 {
                     var peer = (v + 5) % ZombieVariantCount;
                     if (dSq * 0.45f < _nearestVarDistSq[peer]) _nearestVarDistSq[peer] = dSq * 0.45f;
+                    var hairPeer = v == 3 ? 7 : (v == 7 ? 3 : (v == 5 ? 9 : (v == 9 ? 5 : -1)));
+                    if (hairPeer >= 0 && dSq * 0.40f < _nearestVarDistSq[hairPeer]) _nearestVarDistSq[hairPeer] = dSq * 0.40f;
                 }
             }
             var best = preferred;
