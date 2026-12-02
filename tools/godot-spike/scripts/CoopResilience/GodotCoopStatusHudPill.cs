@@ -12,6 +12,9 @@ namespace Zombera.GodotSpike
     {
         private const float RefreshIntervalSec = 0.25f;
         private const int MaxZombieSampleCap = 512;
+        private const float PillTopY = 112f;
+        private const float PillCompactBottomY = 146f;
+        private const float PillGraceBottomY = 172f;
 
         private readonly Vector2[] _zombiePosBuf = new Vector2[MaxZombieSampleCap];
         private readonly List<int> _relevantScratch = new(128);
@@ -84,11 +87,12 @@ namespace Zombera.GodotSpike
 
         private void BuildPillLayout()
         {
+            // Seated cleanly below top-left TopBar (0..42) and Diagnostics/Debug strip (50..104) with zero overlap.
             _pill = new PanelContainer
             {
                 Name = "CoopResiliencePill",
                 AnchorLeft = 0f, AnchorRight = 0f, AnchorTop = 0f, AnchorBottom = 0f,
-                OffsetLeft = 12f, OffsetRight = 390f, OffsetTop = 52f, OffsetBottom = 86f,
+                OffsetLeft = 12f, OffsetRight = 376f, OffsetTop = PillTopY, OffsetBottom = PillCompactBottomY,
                 MouseFilter = MouseFilterEnum.Stop
             };
             _pill.AddThemeStyleboxOverride("panel", CT.MakeBox(CT.PanelBg, CT.Hairline, 1, 2, 8, 4, leftSlashW: 3));
@@ -193,13 +197,13 @@ namespace Zombera.GodotSpike
                 _graceBar.Value = remaining;
                 _graceLbl.Text = $"P{peerId} RECONNECT GRACE {Mathf.CeilToInt(remaining)}s / {Mathf.RoundToInt(GraceWindowSec)}s";
                 _statusDot.Color = CT.AmberWarn;
-                _pill.OffsetBottom = 112f;
+                _pill.OffsetBottom = PillGraceBottomY;
             }
             else
             {
                 GraceRemainingSec = 0f;
                 _graceBox.Visible = false;
-                _pill.OffsetBottom = 86f;
+                _pill.OffsetBottom = PillCompactBottomY;
             }
         }
 
