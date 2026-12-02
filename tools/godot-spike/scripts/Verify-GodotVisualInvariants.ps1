@@ -274,10 +274,14 @@ if ((Test-Path -LiteralPath $qaTuneInv -PathType Leaf) -and (Test-Path -LiteralP
         $sfOk = ($scT -match 'GodotStreetscapeFastCache\.BuildOrRestoreFields') -and ($scT -match 'LoadAllFast') -and ($scT -match 'SnapOrphanSwitchbackPolesFast') -and ($scT -match '\[STREET_PROFILE\]') -and ($scT -match 'streetFastMissPatched') -and ($sfTxt -match 'ZSF1') -and ($sfTxt -match 'ZPL1') -and ($sfTxt -match 'RasterRoadsParallel')
         if (-not $sfOk) { [void]$failures.Add('[STREET_FAST_MISS_CACHE] Missing EXP-075 GodotStreetscapeFastCache ZSF1/ZPL1/powerlines fast-miss or [STREET_PROFILE] wiring') }
         [void]$checks.Add([ordered]@{ name = 'street_fast_miss_cache_guard'; ok = $sfOk; present = $true })
+        $svOk = ($scT -match 'AddWildVegetationFast') -and ($scT -match 'AddFencesFast') -and ($scT -match 'Parallel\.ForEach\(_cells\.Values') -and ($scT -match 'streetParallelVegFencePatched')
+        if (-not $svOk) { [void]$failures.Add('[STREET_PARALLEL_VEG_FENCE] Missing EXP-076 parallel wild veg/fences/cell-sort wiring in Ensure-Gate3StreetCache.ps1') }
+        [void]$checks.Add([ordered]@{ name = 'street_parallel_veg_fence_guard'; ok = $svOk; present = $true })
     } else {
         [void]$checks.Add([ordered]@{ name = 'street_cache_wildcard_hash'; ok = $true; present = $false; note = 'Ensure-Gate3StreetCache.ps1 not on this branch' })
         [void]$checks.Add([ordered]@{ name = 'street_cache_scoped_hash_guard'; ok = $true; present = $false; note = 'Ensure-Gate3StreetCache.ps1 not on this branch' })
         [void]$checks.Add([ordered]@{ name = 'street_fast_miss_cache_guard'; ok = $true; present = $false; note = 'Ensure-Gate3StreetCache.ps1 not on this branch' })
+        [void]$checks.Add([ordered]@{ name = 'street_parallel_veg_fence_guard'; ok = $true; present = $false; note = 'Ensure-Gate3StreetCache.ps1 not on this branch' })
     }
     $rwOk = ($qtT -match 'TryStartThrottleRewarmup') -and ($qtT -match 'QA_GPU_REWARMUP') -and ($qtT -match 'ThrottleRewarmupFrames\s*=\s*45') -and ($qtT -match '_throttleRetryUsedForShot') -and ($qtT -match 'perShotThrottleRewarmupPatched')
     if (-not $rwOk) { [void]$failures.Add('[PER_SHOT_THROTTLE_REWARMUP] Missing EXP-064 per-shot transient GPU throttle re-warmup guard in Ensure-Gate3QaTuning.ps1') }
@@ -357,6 +361,7 @@ if ((Test-Path -LiteralPath $qaTuneInv -PathType Leaf) -and (Test-Path -LiteralP
     [void]$checks.Add([ordered]@{ name = 'road_cache_geom_fingerprint_guard'; ok = $true; present = $false; note = 'Lane D critic scripts not on this branch' })
     [void]$checks.Add([ordered]@{ name = 'street_cache_scoped_hash_guard'; ok = $true; present = $false; note = 'Lane D critic scripts not on this branch' })
     [void]$checks.Add([ordered]@{ name = 'street_fast_miss_cache_guard'; ok = $true; present = $false; note = 'Lane D critic scripts not on this branch' })
+    [void]$checks.Add([ordered]@{ name = 'street_parallel_veg_fence_guard'; ok = $true; present = $false; note = 'Lane D critic scripts not on this branch' })
     [void]$checks.Add([ordered]@{ name = 'road_hairpin_disk_cache_guard'; ok = $true; present = $false; note = 'Lane D critic scripts not on this branch' })
     [void]$checks.Add([ordered]@{ name = 'cutaway_isolation_guard'; ok = $true; present = $false; note = 'Lane D critic scripts not on this branch' })
 }
@@ -375,6 +380,47 @@ if (Test-Path -LiteralPath $apronShaderPath -PathType Leaf) {
 } else {
     [void]$checks.Add([ordered]@{ name = 'shader_multimesh_vertex_color_guard'; ok = $true; present = $false; note = 'apron_wet.gdshader not on this branch' })
 }
+
+# 3f. MILESTONE Guard #50: GDShader vec3-helper argument arity/type & balanced ()/{} guard (prevents R42a hash31(vec2) compile errors)
+$arityViolations = New-Object System.Collections.ArrayList
+$arityFiles = 0
+if (Test-Path -LiteralPath $shaderDir) {
+    foreach ($sf in @(Get-ChildItem -LiteralPath $shaderDir -Filter '*.gdshader' -File | Sort-Object Name)) {
+        $arityFiles++
+        $code = [regex]::Replace([regex]::Replace([System.IO.File]::ReadAllText($sf.FullName), '/\*[\s\S]*?\*/', ''), '//[^\r\n]*', '')
+        $pDepth = 0; $bDepth = 0; $balBad = $false
+        for ($ci = 0; $ci -lt $code.Length; $ci++) {
+            $ch = $code[$ci]
+            if ($ch -eq '(') { $pDepth++ } elseif ($ch -eq ')') { $pDepth--; if ($pDepth -lt 0) { $balBad = $true; break } }
+            elseif ($ch -eq '{') { $bDepth++ } elseif ($ch -eq '}') { $bDepth--; if ($bDepth -lt 0) { $balBad = $true; break } }
+        }
+        if ($balBad -or $pDepth -ne 0 -or $bDepth -ne 0) {
+            [void]$arityViolations.Add("$($sf.Name): unbalanced delimiters (paren=$pDepth brace=$bDepth)")
+            [void]$failures.Add("[SHADER_FUNC_ARITY] $($sf.Name): unbalanced parentheses/braces (paren=$pDepth brace=$bDepth)")
+        }
+        $vec3Fns = [regex]::Matches($code, '(?m)^\s*(?:float|int|vec2|vec3|vec4)\s+(\w+)\s*\(\s*vec3\s+\w+') | ForEach-Object { $_.Groups[1].Value } | Select-Object -Unique
+        foreach ($fn in $vec3Fns) {
+            foreach ($cm in [regex]::Matches($code, "\b$([regex]::Escape($fn))\s*\(")) {
+                $pre = $code.Substring([Math]::Max(0, $cm.Index - 20), [Math]::Min(20, $cm.Index))
+                if ($pre -match '(?:float|int|vec2|vec3|vec4)\s+$') { continue }
+                $pos = $cm.Index + $cm.Length; $d = 1; $aStart = $pos; $aEnd = $pos
+                while ($pos -lt $code.Length -and $d -gt 0) {
+                    $c2 = $code[$pos]
+                    if ($c2 -eq '(') { $d++ } elseif ($c2 -eq ')') { $d--; if ($d -eq 0) { $aEnd = $pos; break } }
+                    elseif ($c2 -eq ',' -and $d -eq 1) { $aEnd = $pos; break }
+                    $pos++
+                }
+                $arg0 = $code.Substring($aStart, $aEnd - $aStart).Trim()
+                $badVec2 = ([string]::IsNullOrWhiteSpace($arg0)) -or (($arg0 -notmatch '\bvec3\s*\(') -and (($arg0 -match '\.(xz|xy|yz|zx|yx|zy|rg|st)\b') -or ($arg0 -match '^\s*vec2\s*\(')))
+                if ($badVec2) {
+                    [void]$arityViolations.Add("$($sf.Name): $fn($arg0) passes vec2/empty to vec3 parameter")
+                    [void]$failures.Add("[SHADER_FUNC_ARITY] $($sf.Name): call $fn($arg0) passes vec2/empty expression to vec3 parameter")
+                }
+            }
+        }
+    }
+}
+[void]$checks.Add([ordered]@{ name = 'shader_func_arity_guard'; ok = ($arityViolations.Count -eq 0); filesScanned = $arityFiles; violations = @($arityViolations.ToArray()) })
 
 # 3d. Guard #43: BuildingKitAssigner.cs zkit1 cache injection line headroom (<=455L unpatched, <=500L patched)
 $bkaInv = Join-Path $scriptsDir 'World\BuildingKitAssigner.cs'
