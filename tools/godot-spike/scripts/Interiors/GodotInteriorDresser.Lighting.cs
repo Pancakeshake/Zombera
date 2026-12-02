@@ -16,13 +16,10 @@ namespace Zombera.GodotSpike
         private const float CutawayCeilingLightHeightM = 2.18f;
         private const float CutawayWindowDaylightInsetM = 1.50f;
         private const int MaxTiledFloorRooms = 4;
-        private static readonly Color WorktableWarmOak = new(0.62f, 0.54f, 0.44f);
-        private static readonly Color WorktableEspressoRim = new(0.24f, 0.21f, 0.18f);
 
         private MeshInstance3D _roofShadowProxy, _entryApron, _entryLanding, _entryCurb, _entrySideWalk;
         private readonly MeshInstance3D[] _salesFloorTileMeshes = new MeshInstance3D[MaxTiledFloorRooms];
         private readonly StandardMaterial3D[] _salesFloorTileMats = new StandardMaterial3D[MaxTiledFloorRooms];
-        private readonly HashSet<ulong> _workSurfaceTunedIds = new();
         private int _salesFloorTileCount;
         private DirectionalLight3D _cachedSunLight;
         private readonly OmniLight3D[] _indoorLights = new OmniLight3D[6];
@@ -164,30 +161,47 @@ namespace Zombera.GodotSpike
         private void SyncCutawayLighting(Vector3 groundOrigin, float yawRad, float w, float d)
         {
             if (_roofShadowProxy == null) return;
-            var bRot = Basis.FromEuler(new Vector3(0f, -yawRad, 0f));
-            var proxyW = MathF.Max(3.2f, w - CutawayWindowDaylightInsetM);
-            var proxyD = MathF.Max(3.2f, d - CutawayWindowDaylightInsetM);
-            _roofShadowProxy.GlobalTransform = new Transform3D(
-                bRot * Basis.FromScale(new Vector3(proxyW, 0.16f, proxyD)),
-                groundOrigin + new Vector3(0f, _activeFloorDeckRelY + CutawayRoofProxyHeightM, 0f));
-            _roofShadowProxy.Visible = true;
-
-            var ceilY = _activeFloorDeckRelY + CutawayCeilingLightHeightM;
-            var bounceY = _activeFloorDeckRelY + 1.60f;
-            var rearBounceY = _activeFloorDeckRelY + 1.65f;
-            // Align bounce lights to the true up-sun (+sun.Basis.Z) AND camera-near front row:
-            // +alongLocal points toward the active camera so lights 0..2 cover the neighbor-shadowed front row,
-            // while lights 3 & 5 lift the rear-top lounge sofa/bookcase and rear-left office desk/chair (04 #7).
-            var upSunLocal = ResolveUpSunLocalXZ(bRot);
-            var camLocal = ResolveToCameraLocalXZ(bRot, groundOrigin);
-            var alongLocal = new Vector3(-upSunLocal.Z, 0f, upSunLocal.X);
-            if (alongLocal.Dot(camLocal) < 0f) alongLocal = -alongLocal;
-
+            // Use +yawRad (matching BuildCutawayArchitecture & ScanKitCutawayFloorGeometry) so non-axis-aligned
+            // buildings never project a skewed 2*yaw diagonal roof-proxy shadow across outer walls/porches!
+            var bRot = Basis.FromEuler(new Vector3(0f, yawRad, 0f));
             var minX = _hasKitBounds ? _kitMinX : -w * 0.5f;
             var maxX = _hasKitBounds ? _kitMaxX : w * 0.5f;
             var minZ = _hasKitBounds ? _kitMinZ : -d * 0.5f;
             var maxZ = _hasKitBounds ? _kitMaxZ : d * 0.5f;
             var midX = (minX + maxX) * 0.5f; var midZ = (minZ + maxZ) * 0.5f;
+            var ceilY = _activeFloorDeckRelY + CutawayCeilingLightHeightM;
+
+            if (_activeBuildingIsResidential)
+            {
+                // Residential cutaway: open sunlit floorplan (zero skewed overhead shadow proxy, 1 soft fill light,
+                // zero commercial apron/walkway slabs) for crisp visibility and low Forward+ GPU frame time.
+                _roofShadowProxy.Visible = false;
+                for (var i = 0; i < _indoorLights.Length; i++)
+                {
+                    if (_indoorLights[i] == null) continue;
+                    var keep = i == 4;
+                    if (keep) _indoorLights[i].GlobalPosition = groundOrigin + bRot * new Vector3(midX, ceilY, midZ);
+                    _indoorLights[i].Visible = keep;
+                }
+                SetCutawayFloorBounceEmission(true);
+                HideWalkwaySlabs();
+                CalibrateOverbrightWorkSurfaceProps();
+                return;
+            }
+
+            var proxyW = MathF.Max(3.2f, w - CutawayWindowDaylightInsetM);
+            var proxyD = MathF.Max(3.2f, d - CutawayWindowDaylightInsetM);
+            _roofShadowProxy.GlobalTransform = new Transform3D(
+                bRot * Basis.FromScale(new Vector3(proxyW, 0.16f, proxyD)),
+                groundOrigin + bRot * new Vector3(midX, _activeFloorDeckRelY + CutawayRoofProxyHeightM, midZ));
+            _roofShadowProxy.Visible = true;
+
+            var bounceY = _activeFloorDeckRelY + 1.60f;
+            var rearBounceY = _activeFloorDeckRelY + 1.65f;
+            var upSunLocal = ResolveUpSunLocalXZ(bRot);
+            var camLocal = ResolveToCameraLocalXZ(bRot, groundOrigin);
+            var alongLocal = new Vector3(-upSunLocal.Z, 0f, upSunLocal.X);
+            if (alongLocal.Dot(camLocal) < 0f) alongLocal = -alongLocal;
             var inX = MathF.Max(1.0f, (maxX - minX) * 0.5f - 0.90f);
             var inZ = MathF.Max(1.0f, (maxZ - minZ) * 0.5f - 0.90f);
             var extU = MathF.Abs(upSunLocal.X) * inX + MathF.Abs(upSunLocal.Z) * inZ;
@@ -270,43 +284,6 @@ namespace Zombera.GodotSpike
             if (root is DirectionalLight3D dl && dl.Visible) return dl;
             for (var i = 0; i < root.GetChildCount(); i++) { var f = FindSceneSunLight(root.GetChild(i)); if (f != null) return f; }
             return null;
-        }
-
-        // Tones any pure-white / glare-prone GLB worktables, carts, appliances & stools in InteriorRealProps
-        // down to warm oak/birch with espresso trim so tabletops read crisply against lit stone floor tiles (04 #9).
-        private void CalibrateOverbrightWorkSurfaceProps()
-        {
-            var container = _interiorsRoot?.GetNodeOrNull<Node3D>("InteriorRealProps");
-            if (container == null) return;
-            for (var i = 0; i < container.GetChildCount(); i++)
-            {
-                if (container.GetChild(i) is not MultiMeshInstance3D mmi || mmi.Multimesh?.Mesh is not ArrayMesh mesh) continue;
-                if (!_workSurfaceTunedIds.Add(mmi.GetInstanceId())) continue;
-                for (var s = 0; s < mesh.GetSurfaceCount(); s++)
-                {
-                    if (mesh.SurfaceGetMaterial(s) is not StandardMaterial3D sm) continue;
-                    var lum = sm.AlbedoColor.Luminance;
-                    if (sm.AlbedoTexture == null)
-                    {
-                        if (lum <= 0.56f) continue;
-                        sm.AlbedoColor = (s & 1) == 0 ? WorktableWarmOak : WorktableEspressoRim;
-                        sm.Roughness = Math.Clamp(sm.Roughness, 0.74f, 0.90f);
-                        sm.Metallic = MathF.Min(sm.Metallic, 0.14f);
-                        sm.EmissionEnabled = false;
-                        continue;
-                    }
-                    if (lum > 0.68f)
-                    {
-                        sm.AlbedoColor = new Color(
-                            sm.AlbedoColor.R * WorktableWarmOak.R,
-                            sm.AlbedoColor.G * WorktableWarmOak.G,
-                            sm.AlbedoColor.B * WorktableWarmOak.B,
-                            sm.AlbedoColor.A);
-                        sm.Roughness = Math.Clamp(sm.Roughness, 0.72f, 0.88f);
-                        sm.Metallic = MathF.Min(sm.Metallic, 0.15f);
-                    }
-                }
-            }
         }
 
         private void SyncCutawayEntranceWalkway(Vector3 groundOrigin, Basis bRot, float w, float d)

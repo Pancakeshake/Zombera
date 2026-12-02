@@ -14,6 +14,7 @@ namespace Zombera.GodotSpike
     public sealed partial class GodotInteriorDresser
     {
         private const float CutawayDoorHeightM = 1.22f;
+        private const float ResidentialCutawayDoorHeightM = 0.96f;
         private static readonly Color DoorCasingCream = new(0.86f, 0.83f, 0.76f);
         private static readonly Color DoorLeafOak = new(0.46f, 0.30f, 0.18f);
         private static readonly Color DoorPanelRecess = new(0.27f, 0.16f, 0.10f);
@@ -36,16 +37,28 @@ namespace Zombera.GodotSpike
         }
 
         private readonly List<DetectedDoor> _detectedDoors = new(16);
+        private readonly List<DetectedDoor> _cachedKitDoors = new(16);
+        private ulong _cachedDoorScanCutId;
 
         private void EmitCutawayInteriorDoors(
             ref int pCount, Basis invRot, Basis bRot, Vector3 origin, float w, float d,
-            IReadOnlyDictionary<string, InteriorRectXZ[]> rects, Vector2 centerXZ)
+            IReadOnlyDictionary<string, InteriorRectXZ[]> rects, Vector2 centerXZ, MeshInstance3D knownCut = null)
         {
             _detectedDoors.Clear();
             var floorY = GetRoomFloorSurfaceY();
-            var cut = FindCutawayMeshNode(_interiorsRoot?.GetParent());
+            var cut = knownCut ?? FindCutawayMeshNode(_interiorsRoot?.GetParent());
             if (cut != null && cut.Mesh != null)
-                DetectKitInteriorDoors(cut, invRot, origin, w, d, floorY);
+            {
+                var cutId = cut.GetInstanceId();
+                if (cutId == _cachedDoorScanCutId) _detectedDoors.AddRange(_cachedKitDoors);
+                else
+                {
+                    DetectKitInteriorDoors(cut, invRot, origin, w, d, floorY);
+                    _cachedKitDoors.Clear();
+                    _cachedKitDoors.AddRange(_detectedDoors);
+                    _cachedDoorScanCutId = cutId;
+                }
+            }
 
             if (_detectedDoors.Count == 0 && rects != null && rects.Count > 1)
                 DetectFallbackRoomBoundaryDoors(rects, centerXZ, w, d, floorY);
@@ -54,7 +67,7 @@ namespace Zombera.GodotSpike
             for (var i = 0; i < _detectedDoors.Count && pCount < MaxRenderedProps - 24; i++)
             {
                 var door = _detectedDoors[i];
-                var swingAjar = ajarEmitted < 2 && (i == 0 || i == 2 || (i == 1 && _detectedDoors.Count <= 2));
+                var swingAjar = !_activeBuildingIsResidential && ajarEmitted < 2 && (i == 0 || i == 2 || (i == 1 && _detectedDoors.Count <= 2));
                 EmitSingleArchitecturalDoor(ref pCount, bRot, origin, in door, floorY, swingAjar, (i & 1) == 0 ? 1f : -1f);
                 if (swingAjar) ajarEmitted++;
             }
@@ -195,15 +208,15 @@ namespace Zombera.GodotSpike
             ref int pCount, Basis bRot, Vector3 origin, in DetectedDoor door, float floorY, bool swingAjar, float swingSide)
         {
             var doorW = Math.Clamp(door.Width, 0.78f, 1.80f);
-            // Strictly clamp every cutaway door & side jamb to <= 1.22 m (below the 1.28 m wall cut plane; zero header/lintel!).
-            var doorH = Math.Clamp(door.MaxY - MathF.Max(floorY, door.MinY), 1.05f, CutawayDoorHeightM);
+            var maxDoorH = _activeBuildingIsResidential ? ResidentialCutawayDoorHeightM : CutawayDoorHeightM;
+            var doorH = Math.Clamp(door.MaxY - MathF.Max(floorY, door.MinY), MathF.Min(0.90f, maxDoorH), maxDoorH);
             var wallT = MathF.Max(0.14f, door.Thickness);
             var frameDepth = wallT + 0.095f;
             var doorYaw = door.AlongX ? 0f : Mathf.Pi * 0.5f;
             var doorBasis = bRot * Basis.FromEuler(new Vector3(0f, doorYaw, 0f));
             var baseWorld = origin + bRot * new Vector3(door.CenterX, floorY, door.CenterZ);
 
-            // 1. Contrasting pale cream painted side door jambs strictly flush within the 1.22 m cutaway slice (no top lintel!).
+            // 1. Contrasting pale cream painted side door jambs strictly flush within the cutaway wall slice.
             const float jambW = 0.095f;
             EmitDoorBox(ref pCount, doorBasis, baseWorld, new Vector3(-(doorW * 0.5f + jambW * 0.36f), doorH * 0.5f, 0f), new Vector3(jambW, doorH, frameDepth), DoorCasingCream);
             EmitDoorBox(ref pCount, doorBasis, baseWorld, new Vector3(doorW * 0.5f + jambW * 0.36f, doorH * 0.5f, 0f), new Vector3(jambW, doorH, frameDepth), DoorCasingCream);
@@ -211,6 +224,10 @@ namespace Zombera.GodotSpike
             // 2. Grounded oak + brushed-steel floor threshold saddle strip across the doorway.
             EmitDoorBox(ref pCount, doorBasis, baseWorld, new Vector3(0f, 0.011f, 0f), new Vector3(doorW + 0.06f, 0.020f, wallT + 0.30f), DoorThresholdOak);
             EmitDoorBox(ref pCount, doorBasis, baseWorld, new Vector3(0f, 0.018f, 0f), new Vector3(doorW - 0.04f, 0.010f, 0.075f), DoorThresholdMetal);
+
+            // Residential cutaways keep interior doorways cleanly open (no solid closed slabs blocking occupants
+            // or 37-deg ajar door leaves clipping dining tables!).
+            if (_activeBuildingIsResidential) return;
 
             // 3. Cutaway-height oak door leaf, lower recessed panel molding & brushed-brass lever handles on BOTH door faces.
             var faceZ = wallT * 0.5f + 0.014f;

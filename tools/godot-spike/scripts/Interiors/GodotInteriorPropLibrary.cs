@@ -32,6 +32,8 @@ namespace Zombera.GodotSpike
         private readonly Dictionary<string, string> _glbPaths = new(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<string, PropBatch> _batches = new(StringComparer.OrdinalIgnoreCase);
         private readonly HashSet<string> _failedIds = new(StringComparer.OrdinalIgnoreCase);
+        private readonly List<string> _warmupQueue = new(64);
+        private int _warmupCursor;
 
         private Node3D _root;
 
@@ -39,6 +41,7 @@ namespace Zombera.GodotSpike
         public int LoadedGlbTypeCount => _batches.Count;
         public int LastFlushedInstances { get; private set; }
         public int LastFlushedGlbTypes { get; private set; }
+        public bool HasPendingWarmup => _warmupCursor < _warmupQueue.Count;
 
         public void Initialize(Node3D parent, string interiorPropsDir)
         {
@@ -48,6 +51,8 @@ namespace Zombera.GodotSpike
             _glbPaths.Clear();
             _batches.Clear();
             _failedIds.Clear();
+            _warmupQueue.Clear();
+            _warmupCursor = 0;
 
             if (string.IsNullOrWhiteSpace(interiorPropsDir) || !Directory.Exists(interiorPropsDir)) return;
             foreach (var file in Directory.EnumerateFiles(interiorPropsDir, "*.glb", SearchOption.TopDirectoryOnly))
@@ -55,6 +60,30 @@ namespace Zombera.GodotSpike
                 var id = Path.GetFileNameWithoutExtension(file);
                 if (!string.IsNullOrWhiteSpace(id)) _glbPaths[id] = file;
             }
+        }
+
+        public void RegisterWarmupPropIds(IEnumerable<string> propIds)
+        {
+            if (propIds == null || _glbPaths.Count == 0) return;
+            var seen = new HashSet<string>(_warmupQueue, StringComparer.OrdinalIgnoreCase);
+            foreach (var rawId in propIds)
+            {
+                if (string.IsNullOrWhiteSpace(rawId) || !_glbPaths.ContainsKey(rawId)) continue;
+                if (seen.Add(rawId)) _warmupQueue.Add(rawId);
+            }
+        }
+
+        // Amortized idle GLB pre-warmup (<= 1 cached prop mesh per idle frame, Visible=false => 0 draw calls outside).
+        public bool WarmupOneBatch()
+        {
+            while (_warmupCursor < _warmupQueue.Count)
+            {
+                var id = _warmupQueue[_warmupCursor++];
+                if (_batches.ContainsKey(id) || _failedIds.Contains(id)) continue;
+                GetOrLoadBatch(id);
+                return true;
+            }
+            return false;
         }
 
         public bool HasPropGlb(string propId) =>
@@ -110,7 +139,7 @@ namespace Zombera.GodotSpike
             return true;
         }
 
-        public void FlushBatches(out int totalInstances, out int activeGlbTypes)
+        public void FlushBatches(out int totalInstances, out int activeGlbTypes, bool allowPropShadows = true)
         {
             totalInstances = 0;
             activeGlbTypes = 0;
@@ -118,7 +147,12 @@ namespace Zombera.GodotSpike
             {
                 var b = kv.Value;
                 var count = b.Pending.Count;
-                if (count == 0) { b.MultiMesh.VisibleInstanceCount = 0; continue; }
+                if (count == 0)
+                {
+                    b.MultiMesh.VisibleInstanceCount = 0;
+                    b.Instance.Visible = false;
+                    continue;
+                }
 
                 if (count > b.MultiMesh.InstanceCount)
                 {
@@ -127,6 +161,10 @@ namespace Zombera.GodotSpike
                 }
                 for (var i = 0; i < count; i++) b.MultiMesh.SetInstanceTransform(i, b.Pending[i]);
                 b.MultiMesh.VisibleInstanceCount = count;
+                b.Instance.CastShadow = allowPropShadows && b.Bounds.Size.Y >= 0.75f
+                    ? GeometryInstance3D.ShadowCastingSetting.On
+                    : GeometryInstance3D.ShadowCastingSetting.Off;
+                b.Instance.Visible = true;
                 totalInstances += count;
                 activeGlbTypes++;
             }
@@ -136,7 +174,11 @@ namespace Zombera.GodotSpike
 
         public void ClearVisible()
         {
-            foreach (var kv in _batches) kv.Value.MultiMesh.VisibleInstanceCount = 0;
+            foreach (var kv in _batches)
+            {
+                kv.Value.MultiMesh.VisibleInstanceCount = 0;
+                kv.Value.Instance.Visible = false;
+            }
             LastFlushedInstances = 0;
             LastFlushedGlbTypes = 0;
         }
@@ -171,7 +213,8 @@ namespace Zombera.GodotSpike
                 CustomAabb = WorldBoundsAabb,
                 ExtraCullMargin = 16384f,
                 IgnoreOcclusionCulling = true,
-                CastShadow = GeometryInstance3D.ShadowCastingSetting.On
+                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+                Visible = false
             };
             _root.AddChild(inst);
 

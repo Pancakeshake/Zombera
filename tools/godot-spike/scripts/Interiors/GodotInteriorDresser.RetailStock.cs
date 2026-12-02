@@ -256,14 +256,16 @@ namespace Zombera.GodotSpike
 
         private void EmitResidentialBookcase(ref int pCount, Basis basis, Vector3 pos, float sx, float sy, float sz, Vector3 local)
         {
-            var h = Math.Clamp(sy, 1.10f, 1.55f);
-            var d = MathF.Min(sz, 0.44f);
+            var h = Math.Clamp(sy, 0.76f, 0.84f);
+            var d = MathF.Min(sz, 0.42f);
             EmitOrientedSubBox(ref pCount, basis, pos, new Vector3(0f, h * 0.5f, -d * 0.44f), new Vector3(sx, h, 0.04f), WoodEspresso, local);
             EmitOrientedSubBox(ref pCount, basis, pos, new Vector3(-sx * 0.47f, h * 0.5f, 0f), new Vector3(0.05f, h, d), WoodWalnut, local);
             EmitOrientedSubBox(ref pCount, basis, pos, new Vector3(sx * 0.47f, h * 0.5f, 0f), new Vector3(0.05f, h, d), WoodWalnut, local);
             EmitOrientedSubBox(ref pCount, basis, pos, new Vector3(0f, 0.24f, 0f), new Vector3(sx * 0.92f, 0.04f, d * 0.90f), WoodOak, local);
             EmitOrientedSubBox(ref pCount, basis, pos, new Vector3(0f, h * 0.54f, 0f), new Vector3(sx * 0.92f, 0.04f, d * 0.90f), WoodOak, local);
             EmitOrientedSubBox(ref pCount, basis, pos, new Vector3(0f, h - 0.02f, 0f), new Vector3(sx, 0.05f, d), WoodWalnut, local);
+            EmitOrientedSubBox(ref pCount, basis, pos, new Vector3(-sx * 0.18f, h * 0.56f + 0.11f, 0.02f), new Vector3(MathF.Min(0.28f, sx * 0.28f), 0.20f, d * 0.56f), StockCrimsonBox, local);
+            EmitOrientedSubBox(ref pCount, basis, pos, new Vector3(sx * 0.16f, h * 0.56f + 0.10f, 0.02f), new Vector3(MathF.Min(0.26f, sx * 0.26f), 0.18f, d * 0.54f), StockCobaltBox, local);
         }
 
         private void EmitResidentialTableOrCounter(ref int pCount, Basis basis, Vector3 pos, float sx, float sy, float sz, Vector3 local)
@@ -434,23 +436,28 @@ namespace Zombera.GodotSpike
         private void RunCutawayFurnishingSelfTest()
         {
             if (_loader == null || _propMesh == null || _slabMesh == null) return;
-            var houseOk = ProbeArchetypeFurnishing("house-two-storey", 11.0f, 9.5f, 0.72f, true, out var houseCount, out var houseOverlaps, out var houseRetail, out var houseWallClips);
-            var shopOk = ProbeArchetypeFurnishing("corner-shop", 13.0f, 11.0f, 0.35f, false, out var shopCount, out var shopOverlaps, out _, out var shopWallClips);
+            var houseOk = ProbeArchetypeFurnishing("house-two-storey", 11.0f, 9.5f, 0.72f, true, out var houseCount, out var houseOverlaps, out var houseRetail, out var houseTallGrid, out var houseWallClips);
+            var shopOk = ProbeArchetypeFurnishing("corner-shop", 13.0f, 11.0f, 0.35f, false, out var shopCount, out var shopOverlaps, out _, out _, out var shopWallClips);
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            ProbeArchetypeFurnishing("house-two-storey", 11.0f, 9.5f, 0.72f, true, out _, out _, out _, out _, out _);
+            sw.Stop();
+            var warmMs = sw.Elapsed.TotalMilliseconds;
             _activeProps.Clear(); _activeSockets.Clear(); _occupiedBoxes.Clear();
             _placedFootprintCount = 0; _hasKitBounds = false; _kitFloorTris.Clear(); _activeBuildingIsResidential = false;
             _propMesh.VisibleInstanceCount = 0; _slabMesh.VisibleInstanceCount = 0; ClearRealPropsVisible();
 
-            var pass = houseOk && shopOk && houseRetail == 0 && houseWallClips == 0 && shopWallClips == 0;
-            GD.Print($"[Interiors] CutawaySelfTest={(pass ? "PASS" : "FAIL")} HouseProps={houseCount} ShopProps={shopCount} HouseRetailProps={houseRetail} WallClipViolations={houseWallClips + shopWallClips} Overlaps={houseOverlaps + shopOverlaps}");
+            var wallClampOk = VerifyCutawayWallClampSelfTest();
+            var pass = houseOk && shopOk && wallClampOk && houseRetail == 0 && houseTallGrid == 0 && houseWallClips == 0 && shopWallClips == 0 && ResidentialCutawayWallMaxM <= 1.45f && warmMs < 15.0;
+            GD.Print($"[Interiors] CutawaySelfTest={(pass ? "PASS" : "FAIL")} HouseProps={houseCount} ShopProps={shopCount} HouseRetailProps={houseRetail} HouseTallGridProps={houseTallGrid} WallClipViolations={houseWallClips + shopWallClips} Overlaps={houseOverlaps + shopOverlaps} WallClampOk={wallClampOk} ResWallMaxM={ResidentialCutawayWallMaxM:F2} CutawayWarmMs={warmMs:F2}");
             if (!pass)
-                GD.PushError($"[Interiors] CutawaySelfTest FAILED: house={houseCount} (ov={houseOverlaps},retail={houseRetail},clips={houseWallClips}) shop={shopCount} (ov={shopOverlaps},clips={shopWallClips})");
+                GD.PushError($"[Interiors] CutawaySelfTest FAILED: house={houseCount} (ov={houseOverlaps},retail={houseRetail},grid={houseTallGrid},clips={houseWallClips}) shop={shopCount} (ov={shopOverlaps},clips={shopWallClips}) wallClamp={wallClampOk} warmMs={warmMs:F2}");
         }
 
         private bool ProbeArchetypeFurnishing(
             string archetype, float w, float d, float yawRad, bool expectNoRetail,
-            out int propCount, out int overlaps, out int retailProps, out int wallClips)
+            out int propCount, out int overlaps, out int retailProps, out int tallGridProps, out int wallClips)
         {
-            propCount = 0; overlaps = 0; retailProps = 0; wallClips = 0;
+            propCount = 0; overlaps = 0; retailProps = 0; tallGridProps = 0; wallClips = 0;
             if (!_loader.Blueprints.TryGetValue(archetype, out var bp)) return false;
             if (expectNoRetail && IsRetailArchetype(bp.BuildingId)) return false;
             _activeProps.Clear(); _activeSockets.Clear();
@@ -463,8 +470,9 @@ namespace Zombera.GodotSpike
             propCount = _occupiedBoxes.Count;
             overlaps = CountOccupiedOverlaps();
             retailProps = _lastHouseRetailPropsEmitted;
+            tallGridProps = _lastHouseTallGridPropsEmitted;
             wallClips = _lastWallClipViolations;
-            return propCount >= 8 && overlaps == 0 && (!expectNoRetail || retailProps == 0) && wallClips == 0;
+            return propCount >= 8 && overlaps == 0 && (!expectNoRetail || (retailProps == 0 && tallGridProps == 0)) && wallClips == 0;
         }
 
         private int CountOccupiedOverlaps()
