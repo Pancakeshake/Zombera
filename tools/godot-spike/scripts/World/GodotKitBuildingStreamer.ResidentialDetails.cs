@@ -67,39 +67,48 @@ namespace Zombera.GodotSpike
                 EmitResidentialCrossGableAndChimney(floorOrigin, rot, effW, effD, totalH, sideSign, roofColor, (h & 16u) != 0u);
         }
 
-        // 3-way residential parcel outbuilding variety synced with ResidentialPaths.cs & R37-C4 shade trees:
-        // lotKind 0 = shaded tree lawn (pergola), 1 = planted kitchen-garden parcel (cedar shed),
-        // 2 = prominent detached pitched-roof garage directly meeting the wide concrete/gravel driveway!
+        // 3-way 320m-legible residential outbuilding variety synced with ResidentialPaths.cs & R38-C3 shade trees:
+        // lotKind 0 = shaded tree lawn (pergola), 1 = planted garden & patio (4.2x3.2m terracotta-roofed timber shed),
+        // 2 = prominent detached pitched-roof garage (4.6x6.4m, slate/terracotta roof) directly meeting the 4.5m driveway!
         private void EmitResidentialOutbuilding(
             int lotKind, Vector3 floorOrigin, Basis rot, float effW, float effD,
             float sideSign, Color wallColor, Color roofColor)
         {
-            var maxSideOut = 9.45f - effW * 0.5f;
-            if (lotKind == 2 && maxSideOut >= 3.0f)
+            var maxSideOut = 9.55f - effW * 0.5f;
+            if (lotKind == 2)
             {
-                // Prominent detached pitched-roof garage aligned cleanly at the end of the 4.25m street driveway!
-                float gw = MathF.Min(3.95f, maxSideOut + 0.40f), gd = 5.85f, gh = 2.75f, rh = 1.60f;
-                float gx = sideSign * MathF.Min(effW * 0.5f + gw * 0.5f + 0.40f, 9.45f - gw * 0.5f);
-                float gz = -effD * 0.08f;
+                bool sideFit = maxSideOut >= 3.2f;
+                float gw = sideFit ? MathF.Min(4.60f, maxSideOut + 0.45f) : 4.60f;
+                float gd = 6.40f, gh = 2.85f, rh = 1.75f;
+                float gx = sideFit
+                    ? sideSign * MathF.Min(effW * 0.5f + gw * 0.5f + 0.35f, 9.55f - gw * 0.5f)
+                    : sideSign * MathF.Min(effW * 0.34f, 5.80f);
+                float gz = sideFit ? -effD * 0.18f : -(effD * 0.5f + gd * 0.5f + 0.85f);
+                var garRoof = (((int)MathF.Abs(floorOrigin.X * 1.7f + floorOrigin.Z)) & 1) == 0
+                    ? new Color(0.24f, 0.28f, 0.34f) : new Color(0.60f, 0.28f, 0.19f);
                 AddLocalBox(_penthouseBoxes, floorOrigin, rot, new Vector3(gx, gh * 0.5f, gz), new Vector3(gw, gh, gd), wallColor);
-                AddLocalBox(_pitchedPrisms, floorOrigin, rot, new Vector3(gx, gh + rh * 0.5f, gz), new Vector3(gw + 0.44f, rh, gd + 0.40f), roofColor);
-                AddLocalBox(_hvacBoxes, floorOrigin, rot, new Vector3(gx, 1.18f, gz + gd * 0.50f + 0.04f), new Vector3(gw * 0.78f, 2.15f, 0.08f), new Color(0.86f, 0.84f, 0.80f));
+                AddLocalBox(_pitchedPrisms, floorOrigin, rot, new Vector3(gx, gh + rh * 0.5f, gz), new Vector3(gw + 0.48f, rh, gd + 0.44f), garRoof);
+                AddLocalBox(_hvacBoxes, floorOrigin, rot, new Vector3(gx, gh + rh + 0.04f, gz), new Vector3(0.20f, 0.10f, gd + 0.46f), new Color(0.76f, 0.78f, 0.81f));
+                AddLocalBox(_hvacBoxes, floorOrigin, rot, new Vector3(gx, 1.22f, gz + gd * 0.50f + 0.04f), new Vector3(gw * 0.78f, 2.25f, 0.08f), new Color(0.86f, 0.84f, 0.80f));
                 return;
             }
-            if (lotKind == 1 && maxSideOut >= 2.4f)
+            if (lotKind == 1)
             {
-                // Warm cedar pitched-roof garden shed beside the dark-soil raised vegetable garden beds.
-                float sw = 3.25f, sd = 2.65f, sh = 2.25f, rh = 1.15f;
-                float sx = -sideSign * MathF.Min(effW * 0.5f + 1.65f, 9.45f - sw * 0.5f);
-                float sz = -effD * 0.30f;
-                AddLocalBox(_penthouseBoxes, floorOrigin, rot, new Vector3(sx, sh * 0.5f, sz), new Vector3(sw, sh, sd), new Color(0.52f, 0.37f, 0.24f));
-                AddLocalBox(_pitchedPrisms, floorOrigin, rot, new Vector3(sx, sh + rh * 0.5f, sz), new Vector3(sw + 0.38f, rh, sd + 0.36f), roofColor);
-                AddLocalBox(_hvacBoxes, floorOrigin, rot, new Vector3(sx, 0.98f, sz + sd * 0.50f + 0.03f), new Vector3(1.08f, 1.88f, 0.06f), new Color(0.82f, 0.79f, 0.74f));
+                bool sideFit = maxSideOut >= 2.8f;
+                float sw = sideFit ? MathF.Min(4.20f, maxSideOut + 0.35f) : 4.20f;
+                float sd = 3.20f, sh = 2.35f, rh = 1.25f;
+                float sx = sideFit
+                    ? -sideSign * MathF.Min(effW * 0.5f + sw * 0.5f + 0.30f, 9.55f - sw * 0.5f)
+                    : -sideSign * MathF.Min(effW * 0.34f, 5.60f);
+                float sz = sideFit ? -effD * 0.36f : -(effD * 0.5f + sd * 0.5f + 0.90f);
+                AddLocalBox(_penthouseBoxes, floorOrigin, rot, new Vector3(sx, sh * 0.5f, sz), new Vector3(sw, sh, sd), new Color(0.50f, 0.35f, 0.22f));
+                AddLocalBox(_pitchedPrisms, floorOrigin, rot, new Vector3(sx, sh + rh * 0.5f, sz), new Vector3(sw + 0.42f, rh, sd + 0.38f), new Color(0.62f, 0.28f, 0.19f));
+                AddLocalBox(_hvacBoxes, floorOrigin, rot, new Vector3(sx, 1.02f, sz + sd * 0.50f + 0.03f), new Vector3(1.16f, 1.94f, 0.06f), new Color(0.82f, 0.79f, 0.74f));
                 return;
             }
             if (maxSideOut >= 2.2f)
             {
-                // Warm timber patio pergola shading the open lawn on tree-yard parcels (lotKind == 0).
+                // Warm timber patio pergola leaving open backyard grass for R38-C3's huge mature shade trees (lotKind == 0).
                 float pw = MathF.Min(3.1f, maxSideOut - 0.10f), pd = MathF.Min(4.6f, effD * 0.60f), ph = 2.60f;
                 float px = -sideSign * (effW * 0.5f + pw * 0.5f - 0.10f);
                 var cedar = new Color(0.46f, 0.31f, 0.19f);
@@ -107,6 +116,7 @@ namespace Zombera.GodotSpike
                 AddLocalBox(_penthouseBoxes, floorOrigin, rot, new Vector3(px - sideSign * (pw * 0.44f), ph * 0.5f, -effD * 0.08f + pd * 0.44f), new Vector3(0.16f, ph, 0.16f), cedar);
                 AddLocalBox(_penthouseBoxes, floorOrigin, rot, new Vector3(px - sideSign * (pw * 0.44f), ph * 0.5f, -effD * 0.08f - pd * 0.44f), new Vector3(0.16f, ph, 0.16f), cedar);
             }
+            _ = roofColor;
         }
 
         // Four distinct suburban L-, T-, and courtyard-shaped footprints clearly legible from 320 m overview

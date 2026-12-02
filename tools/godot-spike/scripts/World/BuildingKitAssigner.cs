@@ -143,12 +143,13 @@ namespace Zombera.GodotSpike
             axisToRoad = Vector2.Zero;
             courtDepthM = 0f;
             facesWidthAxis = false;
-            if (district == 0 || useId != 1 || h >= BuildingKitMatcher.TowerMinH || scene == null) return false;
+            if (district == 0 || h >= BuildingKitMatcher.TowerMinH || scene == null) return false;
+            if (useId != 1 && useId != 3 && useId != 7 && useId != 11 && useId != 12) return false;
             if (IsCutawayBuilding(scene, cx, cz)) return false;
             float maxDim = MathF.Max(w, d), minDim = MathF.Min(w, d);
-            if (maxDim < 13.5f || minDim > 14.5f) return false;
+            if (maxDim < 13.5f || maxDim >= 28.0f || minDim > 14.5f) return false;
             var hash = BuildingKitMatcher.SpatialHash(cx * 1.93 + 31.7, cz * 2.17 - 19.3);
-            if ((hash % 3u) != 0u) return false;
+            if ((hash % 2u) != 0u) return false;
             var near = ResidentialPodiumGrader.FindNearestRoad(scene, cx, cz);
             if (near == null) return false;
 
@@ -170,9 +171,9 @@ namespace Zombera.GodotSpike
                 depthSpan = d;
             }
             if (depthSpan < 12.0f) return false;
-            float rawDepth = 3.8f + (((hash >> 8) & 0xFFu) / 255f) * 1.8f;
-            courtDepthM = MathF.Min(rawDepth, depthSpan * 0.31f);
-            return courtDepthM >= 2.8f;
+            float rawDepth = 4.8f + (((hash >> 8) & 0xFFu) / 255f) * 2.0f;
+            courtDepthM = MathF.Min(rawDepth, depthSpan * 0.34f);
+            return courtDepthM >= 3.0f;
         }
 
         private static KitAssignment BuildAssignment(
@@ -211,7 +212,7 @@ namespace Zombera.GodotSpike
                 // Front-locked rear recession: front wall stays 0.00m shifted for Shopfronts.cs while rear steps in 4.2..5.8m.
                 var qt = MathF.Abs(MathF.Sin(yawOff)) > 0.5f;
                 var axisSpan = rearFacesWidth ? b.W : b.D;
-                var shrink = Math.Clamp((axisSpan - courtDepthM) / MathF.Max(1f, axisSpan), 0.67f, 0.80f);
+                var shrink = Math.Clamp((axisSpan - courtDepthM) / MathF.Max(1f, axisSpan), 0.64f, 0.74f);
                 var actualCourt = axisSpan * (1f - shrink);
                 if (rearFacesWidth ? !qt : qt) wMod *= shrink;
                 else dMod *= shrink;
@@ -252,11 +253,11 @@ namespace Zombera.GodotSpike
             var stride = (int)MathF.Floor((cz + cx) / 13.5f);
             var start = ((stride % 3) + 3) % 3;
             var bestTier = start;
-            var bestPenalty = nearbyTierCounts[start] + (start == nearestTier ? 12 : 0) + (nearestTier >= 1 && start >= 1 ? 5 : 0);
+            var bestPenalty = nearbyTierCounts[start] * 2 + (start == nearestTier ? 14 : 0);
             for (var step = 1; step < 3; step++)
             {
                 var cand = (start + step) % 3;
-                var penalty = nearbyTierCounts[cand] + (cand == nearestTier ? 12 : 0) + (nearestTier >= 1 && cand >= 1 ? 5 : 0);
+                var penalty = nearbyTierCounts[cand] * 2 + (cand == nearestTier ? 14 : 0);
                 if (penalty >= bestPenalty) continue;
                 bestPenalty = penalty; bestTier = cand;
             }
@@ -307,15 +308,17 @@ namespace Zombera.GodotSpike
             else if (sz > sx * maxRatio) dMod = MathF.Max(0.72f, dMod * (sx * maxRatio / sz));
         }
 
-        // Break up uniform commercial avenue envelopes: LOW 1-storey wide retail pavilions (1.32..1.38x) vs SLIM tall towers (0.84..0.92x).
+        // Break up uniform commercial avenue envelopes: bold wider 3-storey corner/midblock anchors (1.38x) vs slim towers & 1-storey pavilions.
         private static void ApplyCommercialMassingRhythm(
             in SceneBuildingRec b, int heightTier, float yawOff, ref float wMod, ref float dMod)
         {
             var qt = MathF.Abs(MathF.Sin(yawOff)) > 0.5f;
             var h = BuildingKitMatcher.SpatialHash(b.Cx * 2.13 + 7.3, b.Cz * 1.77 - 15.1);
-            var wJitter = (heightTier == 0 ? 1.35f : heightTier == 2 ? 0.87f : 1.06f) * (0.96f + ((h & 0xFFu) / 255f) * 0.08f);
+            bool wideAnchor = heightTier == 2 && ((h >> 8) & 1u) == 0u;
+            var baseW = wideAnchor ? 1.38f : heightTier == 2 ? 0.88f : heightTier == 0 ? 1.24f : 1.02f;
+            var wJitter = baseW * (0.97f + ((h & 0xFFu) / 255f) * 0.06f);
             var minW = b.UseId == 0 ? 0.72f : 0.82f; // >= 0.82 keeps Shopfronts.cs signs (<= 0.82*wide) cleanly on wall
-            if (MathF.Min(b.W, b.D) < 22f) { if (qt) dMod = Math.Clamp(dMod * wJitter, minW, 1.38f); else wMod = Math.Clamp(wMod * wJitter, minW, 1.38f); }
+            if (MathF.Min(b.W, b.D) < 22f) { if (qt) dMod = Math.Clamp(dMod * wJitter, minW, 1.40f); else wMod = Math.Clamp(wMod * wJitter, minW, 1.40f); }
             if (heightTier == 0 && b.UseId == 0) { if (qt) wMod = MathF.Max(0.70f, wMod * 0.76f); else dMod = MathF.Max(0.70f, dMod * 0.76f); }
         }
 

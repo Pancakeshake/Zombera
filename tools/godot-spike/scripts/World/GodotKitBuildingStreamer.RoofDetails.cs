@@ -184,41 +184,41 @@ namespace Zombera.GodotSpike
             }
         }
 
-        // Varied L-plan, stepped-terrace, atrium & cross-ridge rooflines; LOW 1-storey shops get detailed standing-seam gables.
+        // Varied high-street rooflines readable at 320 m (ZERO consecutive repeats!): standing-seam gable ONLY on slot 0 low shops.
         private void EmitHighStreetAvenueRoof(
             int slot, float wallH, Vector3 origin, Basis rot, float fw, float fd, float sideSign,
             Color masonryTone, Color metalTone, Color cladTone)
         {
-            var silver = new Color(0.76f, 0.78f, 0.81f);
+            Color silver = new(0.76f, 0.78f, 0.81f), darkSlate = new(0.22f, 0.26f, 0.31f), terracotta = new(0.64f, 0.30f, 0.20f);
             var rot90 = rot * new Basis(Vector3.Up, MathF.PI * 0.5f);
-            if (wallH <= 5.8f)
+            if (wallH <= 5.8f && (slot % 5) == 0 && slot == 0)
             {
                 EmitStandingSeamGable(slot, origin, rot, fw, fd, silver);
                 return;
             }
             switch (slot)
             {
-                case 0: // Clean single-ridge front gable + stepped rear mechanical parapet deck (zero intersecting prisms!)
+                case 0: // Tall stepped setback upper terrace penthouse & dark charcoal-slate pitched roof (bold 3-storey anchor!)
                 {
-                    var rh = Math.Clamp(MathF.Min(fw, fd) * 0.30f, 2.55f, 3.55f);
-                    var frontD = fd * 0.64f;
-                    AddLocalBox(_pitchedPrisms, origin, rot, new Vector3(0f, rh * 0.5f, fd * 0.18f), new Vector3(fw * 0.98f, rh, frontD), cladTone);
-                    AddLocalBox(_hvacBoxes, origin, rot, new Vector3(0f, rh + 0.04f, fd * 0.18f), new Vector3(0.18f, 0.10f, frontD + 0.04f), silver);
-                    AddLocalBox(_penthouseBoxes, origin, rot, new Vector3(sideSign * fw * 0.18f, 0.58f, -fd * 0.30f), new Vector3(fw * 0.52f, 1.16f, fd * 0.28f), masonryTone);
-                    AddLocalBox(_hvacBoxes, origin, rot, new Vector3(-sideSign * fw * 0.24f, 0.44f, -fd * 0.30f), new Vector3(1.55f, 0.88f, 1.35f), metalTone);
+                    float pw = fw * 0.64f, pd = fd * 0.58f, ph = 2.65f, rh = Math.Clamp(MathF.Min(pw, pd) * 0.30f, 1.85f, 2.70f);
+                    AddLocalBox(_hvacBoxes, origin, rot, new Vector3(0f, 0.08f, 0f), new Vector3(fw * 0.96f, 0.16f, fd * 0.96f), new Color(0.60f, 0.59f, 0.56f));
+                    AddLocalBox(_penthouseBoxes, origin, rot, new Vector3(0f, 0.16f + ph * 0.5f, fd * 0.08f), new Vector3(pw, ph, pd), masonryTone);
+                    AddLocalBox(_pitchedPrisms, origin, rot, new Vector3(0f, 0.16f + ph + rh * 0.5f, fd * 0.08f), new Vector3(pw + 0.32f, rh, pd + 0.32f), darkSlate);
+                    AddLocalBox(_hvacBoxes, origin, rot, new Vector3(0f, 0.16f + ph + rh + 0.04f, fd * 0.08f), new Vector3(0.20f, 0.10f, pd + 0.34f), silver);
+                    AddLocalBox(_hvacBoxes, origin, rot, new Vector3(sideSign * fw * 0.24f, 0.54f, -fd * 0.32f), new Vector3(1.75f, 0.88f, 1.35f), metalTone);
                     break;
                 }
-                case 1: // L-shaped corner penthouse tower (one quadrant) + open lower gravel deck & framed solar rows
+                case 1: // Low flat-parapet solar-deck shop: bright gravel roof, twin angled dark-blue solar arrays & compact stair bulkhead
                 {
-                    float pw = fw * 0.58f, pd = fd * 0.58f, px = sideSign * (fw - pw) * 0.5f, pz = (fd - pd) * 0.5f;
-                    var capH = Math.Clamp(MathF.Min(pw, pd) * 0.30f, 1.55f, 2.35f);
-                    AddLocalBox(_penthouseBoxes, origin, rot, new Vector3(px, 1.35f, pz), new Vector3(pw, 2.70f, pd), masonryTone);
-                    AddLocalBox(_pitchedPrisms, origin, rot, new Vector3(px, 2.70f + capH * 0.5f, pz), new Vector3(pw + 0.24f, capH, pd + 0.24f), cladTone);
-                    AddLocalBox(_hvacBoxes, origin, rot, new Vector3(-sideSign * fw * 0.08f, 0.24f, -fd * 0.24f), new Vector3(fw * 0.72f, 0.12f, fd * 0.24f), new Color(0.14f, 0.20f, 0.31f));
-                    AddLocalBox(_hvacBoxes, origin, rot, new Vector3(-sideSign * fw * 0.28f, 0.46f, fd * 0.16f), new Vector3(1.45f, 0.92f, 1.35f), metalTone);
+                    var solarCol = new Color(0.11f, 0.19f, 0.34f);
+                    AddLocalBox(_hvacBoxes, origin, rot, new Vector3(0f, 0.08f, 0f), new Vector3(fw * 0.95f, 0.16f, fd * 0.95f), new Color(0.67f, 0.66f, 0.62f));
+                    AddLocalBox(_hvacBoxes, origin, rot, new Vector3(-sideSign * fw * 0.10f, 0.30f, fd * 0.20f), new Vector3(fw * 0.68f, 0.14f, fd * 0.28f), solarCol);
+                    AddLocalBox(_hvacBoxes, origin, rot, new Vector3(-sideSign * fw * 0.10f, 0.30f, -fd * 0.20f), new Vector3(fw * 0.68f, 0.14f, fd * 0.28f), solarCol);
+                    AddLocalBox(_penthouseBoxes, origin, rot, new Vector3(sideSign * fw * 0.30f, 1.05f, -fd * 0.22f), new Vector3(MathF.Min(fw * 0.28f, 3.4f), 1.95f, MathF.Min(fd * 0.28f, 3.0f)), new Color(0.74f, 0.72f, 0.68f));
+                    AddLocalBox(_hvacBoxes, origin, rot, new Vector3(sideSign * fw * 0.30f, 0.50f, fd * 0.24f), new Vector3(1.45f, 0.86f, 1.25f), metalTone);
                     break;
                 }
-                case 2: // Front-half steep sweeping skillion pavilion stepping sharply down to a rear mechanical court
+                case 2: // Front-half sweeping monopitch skillion pavilion stepping sharply down to a rear mechanical court
                 {
                     float mh = Math.Clamp(MathF.Min(fw, fd) * 0.31f, 2.65f, 3.60f), frontD = fd * 0.62f, fz = sideSign > 0f ? fd * 0.19f : -fd * 0.19f;
                     var pRot = sideSign > 0f ? rot : rot * new Basis(Vector3.Up, MathF.PI);
@@ -228,25 +228,33 @@ namespace Zombera.GodotSpike
                     AddLocalBox(_hvacBoxes, origin, rot, new Vector3(-sideSign * fw * 0.18f, 0.34f, -fd * 0.30f), new Vector3(fw * 0.36f, 0.48f, 0.62f), silver);
                     break;
                 }
-                case 3: // Full-span twin sawtooth clerestory sheds with smoked-glass daylight strips
-                    EmitSawtoothMonitors(origin, rot, fw * 0.95f, fd * 0.95f, sideSign, cladTone, metalTone);
-                    break;
-                case 4: // Stepped-in central clerestory atrium lantern + wraparound parapet walk + brick chimney
+                case 3: // Transverse (rot90) warm-terracotta pitched gable + recessed flat rear service parapet (90-deg cross axis!)
                 {
-                    float aw = fw * 0.68f, ad = fd * 0.60f, capH = Math.Clamp(MathF.Min(aw, ad) * 0.30f, 1.95f, 2.75f);
-                    AddLocalBox(_penthouseBoxes, origin, rot, new Vector3(0f, 0.78f, 0f), new Vector3(aw, 1.56f, ad), masonryTone);
-                    AddLocalBox(_pitchedPrisms, origin, rot, new Vector3(0f, 1.56f + capH * 0.5f, 0f), new Vector3(aw + 0.28f, capH, ad + 0.28f), cladTone);
-                    AddLocalBox(_penthouseBoxes, origin, rot, new Vector3(sideSign * fw * 0.38f, 1.15f, -fd * 0.34f), new Vector3(0.75f, 2.30f, 0.75f), new Color(0.54f, 0.31f, 0.24f));
+                    float xh = Math.Clamp(MathF.Min(fw, fd) * 0.29f, 2.35f, 3.30f), frontD = fd * 0.66f;
+                    AddLocalBox(_penthouseBoxes, origin, rot, new Vector3(0f, 0.38f, fd * 0.17f), new Vector3(fw * 0.94f, 0.76f, frontD), masonryTone);
+                    AddLocalBox(_pitchedPrisms, origin, rot90, new Vector3(-fd * 0.17f, 0.76f + xh * 0.5f, 0f), new Vector3(frontD, xh, fw * 0.96f), terracotta);
+                    AddLocalBox(_hvacBoxes, origin, rot90, new Vector3(-fd * 0.17f, 0.76f + xh + 0.04f, 0f), new Vector3(0.20f, 0.10f, fw * 0.98f), silver);
+                    AddLocalBox(_penthouseBoxes, origin, rot, new Vector3(sideSign * fw * 0.20f, 0.58f, -fd * 0.30f), new Vector3(fw * 0.50f, 1.16f, fd * 0.28f), masonryTone * 0.90f);
+                    AddLocalBox(_hvacBoxes, origin, rot, new Vector3(-sideSign * fw * 0.24f, 0.44f, -fd * 0.30f), new Vector3(1.50f, 0.88f, 1.30f), metalTone);
                     break;
                 }
-                default: // Transverse cross-ridge front gable (rot90) + recessed half-width rear service wing + comms mast
+                case 4: // Stepped clerestory atrium lantern + wraparound parapet walk + smoked glass band + red-brick chimney
                 {
-                    float xh = Math.Clamp(MathF.Min(fw, fd) * 0.28f, 2.35f, 3.20f), frontD = fd * 0.64f;
-                    AddLocalBox(_penthouseBoxes, origin, rot, new Vector3(0f, 0.44f, fd * 0.18f), new Vector3(fw * 0.92f, 0.88f, frontD), masonryTone);
-                    AddLocalBox(_pitchedPrisms, origin, rot90, new Vector3(-fd * 0.18f, 0.88f + xh * 0.5f, 0f), new Vector3(frontD, xh, fw * 0.94f), cladTone);
-                    AddLocalBox(_hvacBoxes, origin, rot90, new Vector3(-fd * 0.18f, 0.88f + xh + 0.04f, 0f), new Vector3(0.18f, 0.10f, fw * 0.96f), silver);
-                    AddLocalBox(_penthouseBoxes, origin, rot, new Vector3(sideSign * fw * 0.20f, 0.72f, -fd * 0.28f), new Vector3(fw * 0.50f, 1.44f, fd * 0.32f), masonryTone * 0.90f);
-                    AddLocalBox(_hvacBoxes, origin, rot, new Vector3(-sideSign * fw * 0.26f, 1.85f, -fd * 0.28f), new Vector3(0.16f, 3.40f, 0.16f), silver);
+                    float aw = fw * 0.66f, ad = fd * 0.58f, capH = Math.Clamp(MathF.Min(aw, ad) * 0.30f, 1.95f, 2.75f);
+                    AddLocalBox(_penthouseBoxes, origin, rot, new Vector3(0f, 0.82f, 0f), new Vector3(aw, 1.64f, ad), masonryTone);
+                    AddLocalBox(_skylightBoxes, origin, rot, new Vector3(0f, 1.15f, ad * 0.50f + 0.03f), new Vector3(aw * 0.78f, 0.48f, 0.08f), new Color(0.24f, 0.33f, 0.42f));
+                    AddLocalBox(_pitchedPrisms, origin, rot, new Vector3(0f, 1.64f + capH * 0.5f, 0f), new Vector3(aw + 0.30f, capH, ad + 0.30f), cladTone);
+                    AddLocalBox(_penthouseBoxes, origin, rot, new Vector3(sideSign * fw * 0.38f, 1.15f, -fd * 0.34f), new Vector3(0.76f, 2.30f, 0.76f), new Color(0.54f, 0.31f, 0.24f));
+                    break;
+                }
+                default: // Asymmetric L-plan stepped setback terrace penthouse + dark charcoal-slate roof + tall comms mast
+                {
+                    float pw = fw * 0.60f, pd = fd * 0.58f, px = sideSign * (fw - pw) * 0.5f, pz = (fd - pd) * 0.5f;
+                    var capH = Math.Clamp(MathF.Min(pw, pd) * 0.30f, 1.75f, 2.55f);
+                    AddLocalBox(_penthouseBoxes, origin, rot, new Vector3(px, 1.38f, pz), new Vector3(pw, 2.76f, pd), masonryTone);
+                    AddLocalBox(_pitchedPrisms, origin, rot, new Vector3(px, 2.76f + capH * 0.5f, pz), new Vector3(pw + 0.28f, capH, pd + 0.28f), darkSlate);
+                    AddLocalBox(_hvacBoxes, origin, rot, new Vector3(-sideSign * fw * 0.12f, 0.20f, -fd * 0.22f), new Vector3(fw * 0.64f, 0.14f, fd * 0.30f), new Color(0.56f, 0.55f, 0.52f));
+                    AddLocalBox(_hvacBoxes, origin, rot, new Vector3(-sideSign * fw * 0.28f, 1.85f, -fd * 0.26f), new Vector3(0.16f, 3.40f, 0.16f), silver);
                     break;
                 }
             }
@@ -288,26 +296,17 @@ namespace Zombera.GodotSpike
 
         private static readonly float[] MonitorSideSigns = { -1f, 1f };
 
-        // Two cleanly separated pitched skylight monitors with generous parapet gravel margin, 1.35 m central valley,
-        // light-silver metal base flashing skirts, and crisp ridge cap strips (zero parapet crowding or overlap!).
-        private void EmitTwinGableCrown(
-            Vector3 origin, Basis rot, float safeW, float safeD, float sideSign, Color cladTone, Color metalTone)
+        // Two cleanly separated pitched skylight monitors with generous parapet gravel margin, 1.35 m central valley, and silver flashing.
+        private void EmitTwinGableCrown(Vector3 origin, Basis rot, float safeW, float safeD, float sideSign, Color cladTone, Color metalTone)
         {
-            var spanW = MathF.Min(safeW * 0.72f, 11.4f);
-            var spanD = MathF.Min(safeD * 0.68f, 9.8f);
-            const float valleyM = 1.35f;
-            var bayW = MathF.Max(2.2f, (spanW - valleyM) * 0.5f);
-            var ridgeH = Math.Clamp(bayW * 0.44f, 1.55f, 2.35f);
-            var offsetX = (bayW + valleyM) * 0.5f;
+            float spanW = MathF.Min(safeW * 0.72f, 11.4f), spanD = MathF.Min(safeD * 0.68f, 9.8f), valleyM = 1.35f;
+            float bayW = MathF.Max(2.2f, (spanW - valleyM) * 0.5f), ridgeH = Math.Clamp(bayW * 0.44f, 1.55f, 2.35f), offsetX = (bayW + valleyM) * 0.5f;
             var silverFlash = new Color(0.76f, 0.78f, 0.81f);
-
             foreach (var sign in MonitorSideSigns)
             {
                 var cx = sign * offsetX;
-                // Crisp light-silver metal base flashing collar skirt framing each monitor cleanly above the gravel deck.
                 AddLocalBox(_hvacBoxes, origin, rot, new Vector3(cx, 0.09f, 0f), new Vector3(bayW + 0.24f, 0.18f, spanD + 0.24f), silverFlash);
                 AddLocalBox(_pitchedPrisms, origin, rot, new Vector3(cx, 0.18f + ridgeH * 0.5f, 0f), new Vector3(bayW, ridgeH, spanD), sign < 0f ? cladTone : cladTone * 0.94f);
-                // Slim silver metal ridge cap strip along the apex.
                 AddLocalBox(_hvacBoxes, origin, rot, new Vector3(cx, 0.18f + ridgeH + 0.03f, 0f), new Vector3(0.16f, 0.08f, spanD + 0.08f), silverFlash);
             }
             AddLocalBox(_hvacBoxes, origin, rot, new Vector3(sideSign * (offsetX + bayW * 0.5f + 0.75f), 0.48f, -spanD * 0.34f), new Vector3(0.48f, 0.96f, 0.48f), metalTone);
