@@ -37,11 +37,11 @@ namespace Zombera.GodotSpike
 
         private Node3D _root, _vehicleRoot, _mountRoot;
         private WorldTerrainSampler _terrain;
-        private Vector2 _anchorXZ;
+        private Vector2 _anchorXZ, _campAnchorXZ;
         private Vector3 _visualPos;
         private int _fxCursor, _constructedBlueprintCount;
         private float _flickerTime, _anchorYawRad, _visualYawRad;
-        private bool _inVehicle, _mountedHorse, _visualPoseInitialized;
+        private bool _inVehicle, _mountedHorse, _visualPoseInitialized, _campAnchorLatched;
 
         public int ConstructedBlueprintCount => _constructedBlueprintCount;
 
@@ -60,7 +60,13 @@ namespace Zombera.GodotSpike
             InitVehicleAndMountVisuals();
         }
 
-        public void SetAnchorXZ(Vector2 anchorXZ) => _anchorXZ = anchorXZ;
+        public void SetAnchorXZ(Vector2 anchorXZ)
+        {
+            _anchorXZ = anchorXZ;
+            if (_campAnchorLatched) return;   // latch safehouse origin once at spawn so props don't follow the player
+            _campAnchorXZ = anchorXZ;
+            _campAnchorLatched = true;
+        }
 
         public void SetAnchorPose(Vector2 anchorXZ, float headingYawRad)
         {
@@ -356,7 +362,7 @@ namespace Zombera.GodotSpike
                         if (b.PowerNodes[i].X * b.PowerNodes[i].X + b.PowerNodes[i].Z * b.PowerNodes[i].Z > 400f)
                             return new Vector2(b.PowerNodes[i].X, b.PowerNodes[i].Z);
             }
-            return _anchorXZ;
+            return _campAnchorLatched ? _campAnchorXZ : _anchorXZ;
         }
 
         private static void PruneRemoved<TKey, TVal>(Dictionary<TKey, TVal> map, HashSet<TKey> keep, List<TKey> scratch, Action<TVal> dispose)
