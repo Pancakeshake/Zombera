@@ -216,6 +216,19 @@ namespace Zombera.GodotSpike
 
         public void Dispose() => _vfx.Dispose();
 
+        public void FireVisualShot(Vector3 muzzlePos, Vector3 aimDir, float rangeM = 32f)
+        {
+            if (_slots == null) return;
+            var p = _slots[_equippedIdx].Profile;
+            var dirNorm = aimDir.LengthSquared() > 1e-6f ? aimDir.Normalized() : Vector3.Forward;
+            var endPos = muzzlePos + dirNorm * Math.Clamp(rangeM, 2f, 64f);
+            var right = dirNorm.Cross(Vector3.Up);
+            var ejectDir = (right.LengthSquared() > 1e-4f ? right.Normalized() : Vector3.Right) - dirNorm * 0.25f;
+            _vfx.TriggerMuzzleFlash(muzzlePos, p.IsSuppressed);
+            _vfx.SpawnTracer(muzzlePos, endPos, p.IsSuppressed);
+            _vfx.SpawnShellCasing(muzzlePos, ejectDir, p.Caliber, SampleGroundY(muzzlePos.X, muzzlePos.Z));
+        }
+
         private BallisticsFireResult HandleEmptyTrigger(WeaponSlot slot, float coneDeg)
         {
             var attempt = EmptyMagazineResponse.ShouldAttemptReload(true, slot.Magazine.IsFull, slot.Reload.IsReloading, slot.Magazine.Reserve);
