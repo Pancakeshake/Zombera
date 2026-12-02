@@ -102,7 +102,8 @@ void fragment() {
 	// Schlick Fresnel sky reflection.
 	float ndotv = clamp(dot(NORMAL, VIEW), 0.0, 1.0);
 	float fres = pow(1.0 - ndotv, fresnel_power);
-	col = mix(col, sky_color, fres * 0.38);
+	// S1-PASS27: grade Fresnel sky glint shallow->deep so the coastal shelf reads softer than the mirror-bright deep column.
+	col = mix(col, sky_color, fres * mix(0.30, 0.44, deep));
 	// S1-PASS15: warm sky (r>b at dusk/dawn) adds a gentle golden-amber Fresnel horizon sheen; night (dark sky) deepens
 	// the grazing reflection into twilight navy so the coastal column stays cohesive across the 6.5h->22.5h sweep.
 	float nightSky = smoothstep(0.34, 0.12, dot(sky_color, vec3(0.333)));
@@ -117,7 +118,9 @@ void fragment() {
 	col += vec3(1.0, 0.97, 0.9) * sparkle * (0.22 + 0.10 * smoothstep(70.0, 20.0, camDist)) * distFade;
 	// Animated foam: shoreline band + wave-crest lace + rain stipple.
 	float foam_n = noise2(wp * 1.7 + vec2(t * 0.4, -t * 0.3));
-	float shore_foam = step(0.001, thickness) * (1.0 - smoothstep(0.0, foam_width, thickness)) * (0.6 + 0.4 * foam_n);
+	// S1-PASS27: square the waterline falloff so breaking foam softens into a wispy lace edge instead of a hard band.
+	float shoreFall = 1.0 - smoothstep(0.0, foam_width, thickness);
+	float shore_foam = step(0.001, thickness) * shoreFall * shoreFall * (0.6 + 0.4 * foam_n);
 	// Elevated mountain streams render deep blue-teal, not solid white foam.
 	float coastal = 1.0 - smoothstep(1.5, 4.0, v_world.y);
 	shore_foam *= mix(0.18, 1.0, coastal);
