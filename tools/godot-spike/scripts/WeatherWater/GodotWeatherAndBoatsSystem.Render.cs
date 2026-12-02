@@ -137,10 +137,12 @@ namespace Zombera.GodotSpike.WeatherWater
                 var c = _ripples[i].Center;
                 if (!IsVfxVisible(c, 3.8f, focus)) continue;
                 var t = _ripples[i].Age / _ripples[i].Life;
-                var r = 0.4f + t * 3.5f;
-                _rippleMm.SetInstanceTransform(n, new Transform3D(Basis.Identity.Scaled(new Vector3(r, 1f, r)), c));
-                var ripCol = new Color(0.72f, 0.86f, 0.96f).Lerp(new Color(0.42f, 0.56f, 0.78f), _cachedNightFactor);
-                ripCol.A = (1f - t) * Mathf.Lerp(1f, 0.75f, _cachedNightFactor);
+                var r = 0.45f + t * 2.8f;
+                var pos = new Vector3(c.X, c.Y + 0.02f, c.Z);
+                _rippleMm.SetInstanceTransform(n, new Transform3D(Basis.Identity.Scaled(new Vector3(r, 0.06f, r)), pos));
+                var ripCol = new Color(0.76f, 0.88f, 0.95f).Lerp(new Color(0.32f, 0.46f, 0.68f), _cachedNightFactor);
+                var fade = MathF.Sin(t * MathF.PI) * (1f - t);
+                ripCol.A = fade * Mathf.Lerp(0.42f, 0.24f, _cachedNightFactor);
                 _rippleMm.SetInstanceColor(n, ripCol.SrgbToLinear());
                 n++;
 

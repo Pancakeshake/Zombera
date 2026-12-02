@@ -47,7 +47,7 @@ namespace Zombera.GodotSpike.WeatherWater
         readonly PlayableBoat[] _boats = new PlayableBoat[BoatCount];
 
         bool _spawned, _overWaterActive, _savedSdfgiCaptured, _savedSdfgiEnabled, _savedSdfgiOcclusion, _lastAtmoOverWater, _stormSkyTintedNight;
-        float _rippleTimer, _strikeTimer, _elapsedDays, _wakeTimer, _breathTimer, _rainTimer;
+        float _rippleTimer, _strikeTimer, _elapsedDays, _wakeTimer, _breathTimer;
         float _lastVfxCullM = -1f, _lastFarCullM = -1f, _lastAtmoHour = float.NaN, _cachedNightFactor;
         int _boarded = -1, _lastTerrainWaterChildren = -1;
         WeatherPreset _lastAtmoWeather = (WeatherPreset)(-1);
@@ -80,7 +80,8 @@ namespace Zombera.GodotSpike.WeatherWater
             _root = new Node3D { Name = "G40WeatherWater" };
             parent.AddChild(_root);
 
-            (_rippleNode, _rippleMm) = BuildPool("Ripples", RippleCap, new TorusMesh { InnerRadius = 0.8f, OuterRadius = 1.0f, Rings = 6, RingSegments = 16 }, alpha: true, FallbackVfxCullM);
+            // Smooth 32-segment circular water ripple ring (was Rings=6 hexagon!); flattened onto water in RenderRipples.
+            (_rippleNode, _rippleMm) = BuildPool("Ripples", RippleCap, new TorusMesh { InnerRadius = 0.90f, OuterRadius = 1.0f, Rings = 32, RingSegments = 8 }, alpha: true, FallbackVfxCullM);
             (_rainNode, _rainMm) = BuildPool("StormRainStreaks", RainCap, new BoxMesh { Size = new Vector3(0.03f, 0.85f, 0.03f) }, alpha: true, FallbackVfxCullM);
             (_hullNode, _hullMm) = BuildPool("BoatHulls", BoatCount, new BoxMesh { Size = new Vector3(3.6f, 0.7f, 1.5f) }, alpha: false, 520f);
             (_cabinNode, _cabinMm) = BuildPool("BoatCabins", BoatCount, new BoxMesh { Size = new Vector3(1.1f, 0.9f, 1.1f) }, alpha: false, 520f);
@@ -117,12 +118,12 @@ namespace Zombera.GodotSpike.WeatherWater
             var t0 = Stopwatch.GetTimestamp();
             var clampedDt = Math.Clamp(dt, 0f, 0.25f);
             if (!_spawned) SpawnBoats(focus);
-            UpdateImmersion(focus, clampedDt);
+            UpdateImmersion(clampedDt);
             UpdateBoats(clampedDt);
             UpdateRipples(clampedDt);
             UpdateLightning(weather, focus, clampedDt);
             UpdateSeasons(weather, clampedDt);
-            UpdateWeatherFx(focus, weather, clampedDt);
+            UpdateWeatherFx(clampedDt);
             SyncLiveAtmosphereAndOcean(focus, weather);
             Render(focus, weather, clampedDt);
             _governor?.RecordVfxWorkMs(GodotFrameBudgetGovernor.ElapsedMsSince(t0));
@@ -139,10 +140,13 @@ namespace Zombera.GodotSpike.WeatherWater
             }
         }
 
-        void UpdateImmersion(Vector2 focus, float dt)
+        void UpdateImmersion(float dt)
         {
             if (_boarded >= 0) { Immersion = ImmersionState.Dry; Depth = 0f; SwimStamina = Mathf.Min(1f, SwimStamina + dt * 0.1f); return; }
-            Depth = WeatherWaterMath.DepthAt(Ground(focus.X, focus.Y));
+            // Evaluate immersion strictly at the actual player actor position (NEVER camera TargetXZ over empty sea!).
+            var player = _host?.LastFrame?.Player;
+            if (player == null) { Immersion = ImmersionState.Dry; Depth = 0f; return; }
+            Depth = WeatherWaterMath.DepthAt(Ground(player.X, player.Z));
             Immersion = WeatherWaterMath.Classify(Depth);
             SwimStamina = Immersion == ImmersionState.Swimming
                 ? Mathf.Max(0f, SwimStamina - dt * 0.08f)
@@ -150,7 +154,7 @@ namespace Zombera.GodotSpike.WeatherWater
             if (Immersion != ImmersionState.Dry)
             {
                 _rippleTimer -= dt;
-                if (_rippleTimer <= 0f) { EmitRipple(new Vector3(focus.X, WeatherWaterMath.SeaLevel, focus.Y)); _rippleTimer = 0.35f; }
+                if (_rippleTimer <= 0f) { EmitRipple(new Vector3(player.X, WeatherWaterMath.SeaLevel, player.Z)); _rippleTimer = 0.45f; }
             }
         }
 
@@ -198,6 +202,7 @@ namespace Zombera.GodotSpike.WeatherWater
             var fwd = new Vector3(Mathf.Sin(b.Yaw), 0f, Mathf.Cos(b.Yaw));
             EmitInto(_wake, b.Position - fwd * 2.2f, 1.4f);
             EmitInto(_wake, b.Position + fwd * 2.0f, 0.5f);
+            EmitRipple(new Vector3(b.Position.X, WeatherWaterMath.SeaLevel, b.Position.Z));
         }
 
         void UpdateLightning(WeatherPreset weather, Vector2 focus, float dt)
@@ -240,23 +245,14 @@ namespace Zombera.GodotSpike.WeatherWater
                 if (!pool[i].Active) { pool[i] = new WaterRipple { Center = center, Age = 0f, Life = life, Active = true }; return; }
         }
 
-        void UpdateWeatherFx(Vector2 focus, WeatherPreset weather, float dt)
+        void UpdateWeatherFx(float dt)
         {
-            if (_boarded < 0 && Season.TempC < 2f)
+            var player = _host?.LastFrame?.Player;
+            if (_boarded < 0 && Season.TempC < 2f && player != null)
             {
                 _breathTimer -= dt;
-                if (_breathTimer <= 0f) { _breathTimer = 0.6f; EmitInto(_breath, new Vector3(focus.X, WeatherWaterMath.SeaLevel + 1.6f, focus.Y), 1f); }
+                if (_breathTimer <= 0f) { _breathTimer = 0.6f; EmitInto(_breath, new Vector3(player.X, Ground(player.X, player.Z) + 1.6f, player.Z), 1f); }
             }
-            if (weather == WeatherPreset.Clear) return;
-
-            var density = _governor != null ? Math.Clamp(_governor.WeatherDensityScale * _governor.VfxBudgetThrottle, 0.25f, 1f) : 1f;
-            _rainTimer -= dt;
-            if (_rainTimer > 0f) return;
-            _rainTimer = (weather == WeatherPreset.Storm ? 0.15f : 0.30f) / density;
-            var ox = ((float)_rng.NextDouble() - 0.5f) * 30f;
-            var oz = ((float)_rng.NextDouble() - 0.5f) * 30f;
-            var pos = new Vector3(focus.X + ox, WeatherWaterMath.SeaLevel, focus.Y + oz);
-            if (IsVfxVisible(pos, 2.0f, focus)) EmitRipple(pos);
         }
 
         public bool ToggleBoard(Vector2 focus)
@@ -293,10 +289,18 @@ namespace Zombera.GodotSpike.WeatherWater
             var prevGov = _governor;
             _governor = null;
             for (var i = 0; i < RippleCap; i++) _ripples[i].Active = false;
+            var smoothRingOk = _rippleMm?.Mesh is TorusMesh tm && tm.Rings >= 28;
             EmitRipple(Vector3.Zero);
-            r.RipplesOk = _ripples[0].Active;
+            r.RipplesOk = smoothRingOk && _ripples[0].Active;
             UpdateRipples(2.0f);
             r.RipplesOk &= !_ripples[0].Active;
+            // Verify zero spurious idle ripples emit when no actor is actually swimming in water.
+            var prevHost = _host;
+            _host = null;
+            _rippleTimer = 0f;
+            UpdateImmersion(0.5f);
+            r.RipplesOk &= !_ripples[0].Active && Immersion == ImmersionState.Dry;
+            _host = prevHost;
             _governor = prevGov;
 
             float Sample(float x, float z) => x > 50f ? 1f : -2f;
@@ -316,9 +320,12 @@ namespace Zombera.GodotSpike.WeatherWater
             _wakeTimer = 0f;
             EmitWake(new PlayableBoat { SpeedMps = 2f, Position = Vector3.Zero, Yaw = 0f });
             r.WakeOk = _wake[0].Active;
+            for (var i = 0; i < WakeCap; i++) _wake[i].Active = false;
+            for (var i = 0; i < RippleCap; i++) _ripples[i].Active = false;
             for (var i = 0; i < BreathCap; i++) _breath[i].Active = false;
             EmitInto(_breath, Vector3.Zero, 1f);
             r.BreathOk = _breath[0].Active;
+            for (var i = 0; i < BreathCap; i++) _breath[i].Active = false;
             var testGov = new GodotFrameBudgetGovernor();
             bool cullOk;
             try
