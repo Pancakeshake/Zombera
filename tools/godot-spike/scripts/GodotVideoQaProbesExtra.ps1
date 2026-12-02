@@ -1,0 +1,312 @@
+<#
+.SYNOPSIS
+  Extra Video QA Probes 19 & 20 (W3-A6):
+  - Probe 19 (19-house-walkthrough-and-doors, group 'interiors'): Full House #78 porch approach ->
+    hinged front door auto-open swing -> furnished living room (smooth roof cutaway) -> interior
+    doorway into adjacent room -> walk cleanly back out onto front lawn.
+  - Probe 20 (20-horde-animation-smoothness, group 'outbreak'): 12 Stage III advancing zombies on
+    open flat downtown boulevard, close unobstructed side-3/4 cam (dist 8.0m, pitch 14 deg),
+    dual 3x3 contact_sheet.png + dense 4x4 16-frame contact_sheet_16f.png (~0.16s interval) +
+    clean Stage I / horde=0 reset after clip.
+  Strictly PowerShell 5.1 compatible (< 500L).
+#>
+
+function Merge-VideoQaProbeCatalogExtra {
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)]$Catalog, $Plan = $null, $LiveAnchor = $null, $Landmarks = $null)
+
+    $a = Resolve-VideoQaAnchorBundle -Plan $Plan -LiveAnchor $LiveAnchor -Landmarks $Landmarks
+    $h = $a.House78; $bv = $a.Boulevard
+
+    $hx = [double]$h.x; $hz = [double]$h.z
+    $hyaw = if ($null -ne $h.yaw) { [double]$h.yaw } else { 34.0 }
+    $hRad = $hyaw * [math]::PI / 180.0
+    $fx = if ($null -ne $h.targetX) { [double]$h.targetX } else { $hx + [math]::Sin($hRad) * 4.2 }
+    $fz = if ($null -ne $h.targetZ) { [double]$h.targetZ } else { $hz + [math]::Cos($hRad) * 4.2 }
+    $dx = $fx - $hx; $dz = $fz - $hz; $dLen = [math]::Sqrt($dx * $dx + $dz * $dz)
+    if ($dLen -lt 0.6) {
+        $nx = [math]::Sin($hRad); $nz = [math]::Cos($hRad)
+        $fx = $hx + $nx * 4.2; $fz = $hz + $nz * 4.2
+    } else {
+        $nx = $dx / $dLen; $nz = $dz / $dLen
+    }
+    $rx = -$nz; $rz = $nx
+
+    $houseWalkAnchor = @{
+        x = $hx; z = $hz; yaw = $hyaw
+        building = if ($null -ne $h.building) { [int]$h.building } else { 78 }
+        nx = [math]::Round($nx, 4); nz = [math]::Round($nz, 4)
+        rx = [math]::Round($rx, 4); rz = [math]::Round($rz, 4)
+        startX  = [math]::Round($fx + $nx * 3.2, 2); startZ  = [math]::Round($fz + $nz * 3.2, 2)
+        doorX   = [math]::Round($fx + $nx * 0.35, 2); doorZ   = [math]::Round($fz + $nz * 0.35, 2)
+        entryX  = [math]::Round($fx - $nx * 1.15, 2); entryZ  = [math]::Round($fz - $nz * 1.15, 2)
+        livingX = [math]::Round($hx + $rx * 1.15, 2); livingZ = [math]::Round($hz + $rz * 1.15, 2)
+        room2X  = [math]::Round($hx - $rx * 2.4 - $nx * 1.0, 2); room2Z  = [math]::Round($hz - $rz * 2.4 - $nz * 1.0, 2)
+        exitX   = [math]::Round($fx + $nx * 3.1, 2); exitZ   = [math]::Round($fz + $nz * 3.1, 2)
+    }
+
+    $walkCamYaw = ($hyaw + 28.0) % 360.0
+    $Catalog['house_walkthrough_and_doors'] = @{
+        Index = 19; Folder = '19-house-walkthrough-and-doors'; Group = 'interiors'
+        Day1 = $true; Move = $true; Cutaway = $true; FollowPlayer = $true; UseThirdPerson = $false
+        StepCount = 6; HighCadenceFrames = 9; ClipDurationSec = 3.0
+        Anchor = $houseWalkAnchor
+        Cam = @{ x = $hx; z = $hz; yaw = $walkCamYaw; pitch = 38; dist = 13.5 }
+        Atm = @{ hour = 13.5; weather = 'clear'; horde = 0; outbreak = 0.0; hud = $true }
+    }
+
+    $bvYaw = if ($null -ne $bv.yaw) { [double]$bv.yaw } else { 14.0 }
+    $hordeCamYaw = ($bvYaw + 52.0) % 360.0
+    $Catalog['horde_animation_smoothness'] = @{
+        Index = 20; Folder = '20-horde-animation-smoothness'; Group = 'outbreak'
+        Day1 = $false; Move = $false; Cutaway = $false; FollowPlayer = $false; UseThirdPerson = $false
+        StepCount = 6; HighCadenceFrames = 16; ClipDurationSec = 2.6; FrameIntervalMs = 160
+        Anchor = $bv
+        Cam = @{ x = $bv.x; z = $bv.z; yaw = $hordeCamYaw; pitch = 14; dist = 8.0 }
+        Atm = @{ hour = 14.5; weather = 'overcast'; horde = 12; outbreak = 0.85; hud = $true }
+    }
+    return $Catalog
+}
+
+function Resolve-VideoQaSuiteProbesExtra {
+    [CmdletBinding()]
+    param([string]$Suite = 'all', [string[]]$ExplicitProbes = @(), [Parameter(Mandatory = $true)]$Catalog)
+
+    $extraAliases = @{
+        'house_walkthrough' = 'house_walkthrough_and_doors'
+        'house_doors'       = 'house_walkthrough_and_doors'
+        'horde_smoothness'  = 'horde_animation_smoothness'
+        'horde_anim'        = 'horde_animation_smoothness'
+    }
+    if ($null -ne $ExplicitProbes -and $ExplicitProbes.Count -gt 0) {
+        $mapped = @($ExplicitProbes | ForEach-Object {
+            $k = $_.Trim().ToLowerInvariant()
+            if ($extraAliases.ContainsKey($k)) { $extraAliases[$k] } else { $_ }
+        })
+        return Resolve-VideoQaSuiteProbes -Suite $Suite -ExplicitProbes $mapped -Catalog $Catalog
+    }
+    $sl = $Suite.ToLowerInvariant()
+    if ($sl -eq 'interiors' -or $sl -eq 'outbreak') {
+        return @($Catalog.Keys | Where-Object { $Catalog[$_].Group -eq $sl })
+    }
+    return Resolve-VideoQaSuiteProbes -Suite $Suite -ExplicitProbes $ExplicitProbes -Catalog $Catalog
+}
+
+function Invoke-VideoQaProbeSetupExtra {
+    [CmdletBinding()]
+    param([int]$Port, [string]$ProbeId, [hashtable]$Spec, [double]$LiveX, [double]$LiveZ, [hashtable]$ProbeState)
+
+    if ($ProbeId -eq 'house_walkthrough_and_doors') {
+        [void](Invoke-GodotBridgeJson -Port $Port -Route '/atmosphere' -Method Post -Body $Spec.Atm -Retries 1)
+        $a = $Spec.Anchor; $hBld = [int]$a.building
+        if ($hBld -ge 0) {
+            [void](Invoke-GodotBridgeJson -Port $Port -Route '/qa/cutaway' -Method Post -Body @{ building = $hBld; floor = 99 } -Retries 1)
+        }
+        $faceDoorYaw = ([double]$a.yaw + 180.0) % 360.0
+        $camYaw = ([double]$a.yaw + 28.0) % 360.0
+        [void](Invoke-GodotStagePlayer -Port $Port -X ([double]$a.startX) -Z ([double]$a.startZ) `
+            -YawDeg $faceDoorYaw -CamYawDeg $camYaw -Mode 'rts' -Dist 13.5 -Pitch 38.0)
+        Sync-CloseFollowCamera -Port $Port -X ([double]$a.doorX) -Z ([double]$a.doorZ) -Yaw $camYaw -Pitch 38.0 -Dist 13.5
+        return $true
+    }
+
+    if ($ProbeId -eq 'horde_animation_smoothness') {
+        $bv = $Spec.Anchor; $bx = [double]$bv.x; $bz = [double]$bv.z
+        $bvYaw = if ($null -ne $bv.yaw) { [double]$bv.yaw } else { 14.0 }
+        $camYaw = ($bvYaw + 52.0) % 360.0
+        [void](Invoke-GodotStagePlayer -Port $Port -X $bx -Z $bz -YawDeg $bvYaw -CamYawDeg $camYaw -Mode 'rts' -Dist 8.0 -Pitch 14.0)
+        [void](Invoke-GodotBridgeJson -Port $Port -Route '/atmosphere' -Method Post -Body $Spec.Atm -Retries 1)
+        [void](Invoke-GodotBridgeJson -Port $Port -Route '/outbreak/noise-pulse' -Method Post -Body @{ x = [math]::Round($bx, 2); z = [math]::Round($bz, 2); radius = 48.0 } -Retries 1)
+        Sync-CloseFollowCamera -Port $Port -X $bx -Z $bz -Yaw $camYaw -Pitch 14.0 -Dist 8.0
+        Start-Sleep -Milliseconds 220
+        return $true
+    }
+    return $false
+}
+
+function Invoke-VideoQaProbeStepExtra {
+    [CmdletBinding()]
+    param([int]$Port, [string]$ProbeId, [hashtable]$Spec, [int]$StepIndex, [int]$TotalSteps, [double]$LiveX, [double]$LiveZ, [hashtable]$ProbeState)
+
+    $frac = if ($TotalSteps -gt 1) { $StepIndex / [double]($TotalSteps - 1) } else { 0.0 }
+
+    if ($ProbeId -eq 'house_walkthrough_and_doors') {
+        $a = $Spec.Anchor; $hBld = [int]$a.building; $baseYaw = [double]$a.yaw
+        if ($StepIndex -eq 0) {
+            # #1-#2: Smooth walk up to front doorway porch
+            [void](Invoke-GodotBridgeJson -Port $Port -Route '/playtest/action' -Method Post -Body @{ action = 'rts_move_order'; x = $a.doorX; z = $a.doorZ; order = 'MoveTo'; squadIdx = 0 } -Retries 1)
+            Sync-CloseFollowCamera -Port $Port -X ([double]$a.doorX) -Z ([double]$a.doorZ) -Yaw (($baseYaw + 28.0) % 360.0) -Pitch 38.0 -Dist 13.5
+        } elseif ($StepIndex -eq 1) {
+            # #3: Step across threshold (auto-swings hinged door open) + activate roof cutaway smoothly
+            [void](Invoke-GodotBridgeJson -Port $Port -Route '/playtest/action' -Method Post -Body @{ action = 'rts_move_order'; x = $a.entryX; z = $a.entryZ; order = 'MoveTo'; squadIdx = 0 } -Retries 1)
+            if ($hBld -ge 0) { [void](Invoke-GodotBridgeJson -Port $Port -Route '/qa/cutaway' -Method Post -Body @{ building = $hBld; floor = 0 } -Retries 1) }
+            $mx = ([double]$a.doorX + [double]$a.x) * 0.5; $mz = ([double]$a.doorZ + [double]$a.z) * 0.5
+            Sync-CloseFollowCamera -Port $Port -X $mx -Z $mz -Yaw (($baseYaw + 33.0) % 360.0) -Pitch 40.0 -Dist 13.2
+        } elseif ($StepIndex -eq 2) {
+            # #4-#5: Walk inside furnished living room
+            [void](Invoke-GodotBridgeJson -Port $Port -Route '/playtest/action' -Method Post -Body @{ action = 'rts_move_order'; x = $a.livingX; z = $a.livingZ; order = 'MoveTo'; squadIdx = 0 } -Retries 1)
+            Sync-CloseFollowCamera -Port $Port -X ([double]$a.x) -Z ([double]$a.z) -Yaw (($baseYaw + 38.0) % 360.0) -Pitch 42.0 -Dist 13.0
+        } elseif ($StepIndex -eq 3) {
+            # #6: Walk through interior doorway into adjacent room
+            [void](Invoke-GodotBridgeJson -Port $Port -Route '/playtest/action' -Method Post -Body @{ action = 'rts_move_order'; x = $a.room2X; z = $a.room2Z; order = 'MoveTo'; squadIdx = 0 } -Retries 1)
+            Sync-CloseFollowCamera -Port $Port -X ([double]$a.x) -Z ([double]$a.z) -Yaw (($baseYaw + 44.0) % 360.0) -Pitch 42.0 -Dist 13.2
+        } elseif ($StepIndex -eq 4) {
+            # #7: Turn back through interior doorway toward front foyer
+            [void](Invoke-GodotBridgeJson -Port $Port -Route '/playtest/action' -Method Post -Body @{ action = 'rts_move_order'; x = $a.entryX; z = $a.entryZ; order = 'MoveTo'; squadIdx = 0 } -Retries 1)
+            $mx = ([double]$a.doorX + [double]$a.x) * 0.5; $mz = ([double]$a.doorZ + [double]$a.z) * 0.5
+            Sync-CloseFollowCamera -Port $Port -X $mx -Z $mz -Yaw (($baseYaw + 36.0) % 360.0) -Pitch 40.0 -Dist 13.2
+        } else {
+            # #8-#9: Walk cleanly back out through open front doorway onto front lawn
+            [void](Invoke-GodotBridgeJson -Port $Port -Route '/playtest/action' -Method Post -Body @{ action = 'rts_move_order'; x = $a.exitX; z = $a.exitZ; order = 'MoveTo'; squadIdx = 0 } -Retries 1)
+            Sync-CloseFollowCamera -Port $Port -X ([double]$a.doorX) -Z ([double]$a.doorZ) -Yaw (($baseYaw + 30.0) % 360.0) -Pitch 38.0 -Dist 13.5
+        }
+        return $true
+    }
+
+    if ($ProbeId -eq 'horde_animation_smoothness') {
+        $bv = $Spec.Anchor; $bx = [double]$bv.x; $bz = [double]$bv.z
+        $bvYaw = if ($null -ne $bv.yaw) { [double]$bv.yaw } else { 14.0 }
+        $camYaw = ($bvYaw + 50.0 + $frac * 8.0) % 360.0
+        if ($StepIndex -eq 2) {
+            [void](Invoke-GodotBridgeJson -Port $Port -Route '/outbreak/noise-pulse' -Method Post -Body @{ x = [math]::Round($bx, 2); z = [math]::Round($bz, 2); radius = 48.0 } -Retries 1)
+        }
+        Sync-CloseFollowCamera -Port $Port -X $bx -Z $bz -Yaw $camYaw -Pitch 14.0 -Dist 8.0
+        return $true
+    }
+    return $false
+}
+
+function Invoke-VideoQaProbeCleanupExtra {
+    [CmdletBinding()]
+    param([int]$Port, [string]$ProbeId, [hashtable]$Spec)
+
+    if ($ProbeId -eq 'house_walkthrough_and_doors') {
+        if ($null -ne $Spec.Anchor.building -and [int]$Spec.Anchor.building -ge 0) {
+            [void](Invoke-GodotBridgeJson -Port $Port -Route '/qa/cutaway' -Method Post -Body @{ building = [int]$Spec.Anchor.building; floor = 99 } -Retries 1)
+        }
+        [void](Invoke-GodotBridgeJson -Port $Port -Route '/atmosphere' -Method Post -Body @{ hour = 11.5; weather = 'clear'; horde = 0; outbreak = 0.0; hud = $true } -Retries 1)
+    }
+    if ($ProbeId -eq 'horde_animation_smoothness') {
+        # Explicit Stage I + zero horde reset so zero zombies leak into subsequent probes or playtest!
+        [void](Invoke-GodotBridgeJson -Port $Port -Route '/atmosphere' -Method Post -Body @{ hour = 11.5; weather = 'clear'; horde = 0; outbreak = 0.0; hud = $true } -Retries 1)
+    }
+}
+
+function New-TimestampedContactOverlay4x4 {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)][string]$RawGridPath, [Parameter(Mandatory = $true)][string]$OutPath,
+        [Parameter(Mandatory = $true)][string]$ProbeLabel, [string[]]$CellLabels = @(), [string[]]$AnomalyCodes = @()
+    )
+    Add-Type -AssemblyName System.Drawing
+    $rawBytes = [System.IO.File]::ReadAllBytes($RawGridPath)
+    $ms = New-Object System.IO.MemoryStream(, $rawBytes)
+    $src = [System.Drawing.Image]::FromStream($ms)
+    $bmp = $null; $g = $null
+    try {
+        $w = $src.Width; $h = $src.Height
+        $bmp = New-Object System.Drawing.Bitmap($w, $h, [System.Drawing.Imaging.PixelFormat]::Format24bppRgb)
+        $g = [System.Drawing.Graphics]::FromImage($bmp)
+        $g.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
+        $g.TextRenderingHint = [System.Drawing.Text.TextRenderingHint]::ClearTypeGridFit
+        $g.DrawImage($src, 0, 0, $w, $h)
+
+        $gridPen = New-Object System.Drawing.Pen([System.Drawing.Color]::FromArgb(195, 22, 26, 32), 2)
+        $cellW = [int]($w / 4); $cellH = [int]($h / 4)
+        for ($c = 1; $c -le 3; $c++) { $g.DrawLine($gridPen, $cellW * $c, 0, $cellW * $c, $h); $g.DrawLine($gridPen, 0, $cellH * $c, $w, $cellH * $c) }
+
+        $badgeBg = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(205, 12, 15, 20))
+        $txtBrush = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(245, 238, 242, 248))
+        $font = New-Object System.Drawing.Font('Consolas', 11, [System.Drawing.FontStyle]::Bold)
+        $hdrFont = New-Object System.Drawing.Font('Consolas', 13, [System.Drawing.FontStyle]::Bold)
+
+        for ($idx = 0; $idx -lt 16; $idx++) {
+            $col = $idx % 4; $row = [int][math]::Floor($idx / 4)
+            $label = if ($idx -lt $CellLabels.Count -and -not [string]::IsNullOrWhiteSpace($CellLabels[$idx])) { $CellLabels[$idx] } else { ("#{0:D2}" -f ($idx + 1)) }
+            $tx = $col * $cellW + 6; $ty = $row * $cellH + $cellH - 26
+            $sz = $g.MeasureString($label, $font)
+            $g.FillRectangle($badgeBg, $tx - 3, $ty - 2, [int]$sz.Width + 8, 22)
+            $g.DrawString($label, $font, $txtBrush, $tx, $ty)
+        }
+
+        $hasAnom = $AnomalyCodes.Count -gt 0
+        $bannerCol = if ($hasAnom) { [System.Drawing.Color]::FromArgb(215, 165, 26, 26) } else { [System.Drawing.Color]::FromArgb(205, 18, 86, 48) }
+        $bannerBrush = New-Object System.Drawing.SolidBrush($bannerCol)
+        $anomText = if ($hasAnom) { "FLAGS: $($AnomalyCodes -join ', ')" } else { 'FLAGS: NONE (CLEAN)' }
+        $hdrText = "ZOMBERA VIDEO QA 16F (4x4) | $ProbeLabel | $anomText"
+        $hSz = $g.MeasureString($hdrText, $hdrFont)
+        $g.FillRectangle($bannerBrush, 8, 6, [math]::Min($w - 16, [int]$hSz.Width + 16), 26)
+        $g.DrawString($hdrText, $hdrFont, $txtBrush, 14, 9)
+        $bmp.Save($OutPath, [System.Drawing.Imaging.ImageFormat]::Png)
+        $gridPen.Dispose(); $badgeBg.Dispose(); $txtBrush.Dispose(); $bannerBrush.Dispose(); $font.Dispose(); $hdrFont.Dispose()
+    } finally {
+        if ($null -ne $g) { $g.Dispose() }; if ($null -ne $bmp) { $bmp.Dispose() }
+        if ($null -ne $src) { $src.Dispose() }; $ms.Dispose()
+    }
+}
+
+function Build-ContactSheet16FromFrames {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)][System.IO.FileInfo[]]$Frames, [Parameter(Mandatory = $true)][string]$OutDir,
+        [Parameter(Mandatory = $true)][string]$FfmpegPath, [double]$Fps = 10.0, [string]$ProbeLabel = 'probe',
+        [object[]]$FrameTelemetry = @(), [string[]]$AnomalyCodes = @(), [int]$ContactWidth = 1920
+    )
+    $contactPath = Join-Path $OutDir 'contact_sheet_16f.png'
+    $kfTemp = Join-Path $OutDir '_kf16_tmp'
+    if (Test-Path -LiteralPath $kfTemp) { Remove-Item -Recurse -Force -LiteralPath $kfTemp }
+    New-Item -ItemType Directory -Force -Path $kfTemp | Out-Null
+    $cellLabels = New-Object System.Collections.Generic.List[string]
+    try {
+        for ($k = 0; $k -lt 16; $k++) {
+            $srcIdx = if ($Frames.Count -le 1) { 0 } else { [math]::Max(0, [math]::Min($Frames.Count - 1, [int][math]::Round(($k * ($Frames.Count - 1)) / 15.0))) }
+            Copy-Item -LiteralPath $Frames[$srcIdx].FullName -Destination (Join-Path $kfTemp ("kf_{0:D2}.png" -f ($k + 1))) -Force
+            $tSec = if ($Fps -gt 0) { [math]::Round($srcIdx / $Fps, 2) } else { [math]::Round($k * 0.16, 2) }
+            $fpsTag = ''
+            if ($FrameTelemetry.Count -gt 0) {
+                $tIdx = [math]::Min($FrameTelemetry.Count - 1, [int][math]::Round(($k * ($FrameTelemetry.Count - 1)) / 15.0))
+                if ($null -ne $FrameTelemetry[$tIdx] -and $null -ne $FrameTelemetry[$tIdx].Fps -and [double]$FrameTelemetry[$tIdx].Fps -gt 0) {
+                    $fpsTag = " | $([math]::Round([double]$FrameTelemetry[$tIdx].Fps, 0))fps"
+                }
+            }
+            $cellLabels.Add(("#{0:D2} T+{1:0.00}s{2}" -f ($k + 1), $tSec, $fpsTag))
+        }
+        $tileW = [int][math]::Floor($ContactWidth / 4); $tileH = [int][math]::Round($tileW * 9.0 / 16.0)
+        $rawGrid = Join-Path $kfTemp 'grid16_raw.png'
+        $gridVf = "scale=${tileW}:${tileH}:force_original_aspect_ratio=decrease,pad=${tileW}:${tileH}:(ow-iw)/2:(oh-ih)/2:color=0x111418,tile=4x4"
+        $gridRun = Invoke-ZomberaFfmpeg -FfmpegPath $FfmpegPath -Arguments @('-y', '-hide_banner', '-loglevel', 'error', '-i', (Join-Path $kfTemp 'kf_%02d.png'), '-vf', $gridVf, '-frames:v', '1', $rawGrid)
+        if ($gridRun.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $rawGrid)) { throw "ffmpeg failed to tile 4x4 16f contact sheet: $($gridRun.Output)" }
+        New-TimestampedContactOverlay4x4 -RawGridPath $rawGrid -OutPath $contactPath -ProbeLabel $ProbeLabel -CellLabels $cellLabels.ToArray() -AnomalyCodes $AnomalyCodes
+    } finally {
+        try { if (Test-Path -LiteralPath $kfTemp) { Remove-Item -Recurse -Force -LiteralPath $kfTemp -ErrorAction SilentlyContinue } } catch {}
+    }
+    $sheetBytes = [System.IO.File]::ReadAllBytes($contactPath)
+    Add-Type -AssemblyName System.Drawing
+    $msChk = New-Object System.IO.MemoryStream(, $sheetBytes); $imgProbe = [System.Drawing.Image]::FromStream($msChk)
+    $sheetW = $imgProbe.Width; $sheetH = $imgProbe.Height
+    $imgProbe.Dispose(); $msChk.Dispose()
+    return [PSCustomObject]@{ Ok = ($sheetBytes.Length -gt 0); Path = $contactPath; Bytes = $sheetBytes.Length; Width = $sheetW; Height = $sheetH; KeyframeCount = 16 }
+}
+
+function New-ContactSheet16FromVideoClip {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)][string]$ClipPath, [Parameter(Mandatory = $true)][string]$OutDir,
+        [Parameter(Mandatory = $true)][string]$FfmpegPath, [double]$ExtractFps = 10.0, [string]$ProbeLabel = 'probe',
+        [object[]]$FrameTelemetry = @(), [string[]]$AnomalyCodes = @(), [int]$ContactWidth = 1920
+    )
+    if (-not (Test-Path -LiteralPath $ClipPath) -or (Get-Item -LiteralPath $ClipPath).Length -lt 512) { return [PSCustomObject]@{ Ok = $false; Bytes = 0; Path = '' } }
+    $extDir = Join-Path $OutDir '_vid16_frames'
+    if (Test-Path -LiteralPath $extDir) { Remove-Item -Recurse -Force -LiteralPath $extDir }
+    New-Item -ItemType Directory -Force -Path $extDir | Out-Null
+    try {
+        $fpsArg = "fps=$([math]::Round($ExtractFps, 2))"
+        $extRun = Invoke-ZomberaFfmpeg -FfmpegPath $FfmpegPath -Arguments @('-y', '-hide_banner', '-loglevel', 'error', '-i', $ClipPath, '-vf', $fpsArg, (Join-Path $extDir 'frame_%04d.png'))
+        $frames = @(Get-ChildItem -LiteralPath $extDir -Filter 'frame_*.png' -File | Sort-Object Name)
+        if ($extRun.ExitCode -ne 0 -or $frames.Count -eq 0) { return [PSCustomObject]@{ Ok = $false; Bytes = 0; Path = '' } }
+        return Build-ContactSheet16FromFrames -Frames $frames -OutDir $OutDir -FfmpegPath $FfmpegPath `
+            -Fps $ExtractFps -ProbeLabel $ProbeLabel -FrameTelemetry $FrameTelemetry -AnomalyCodes $AnomalyCodes -ContactWidth $ContactWidth
+    } finally {
+        try { if (Test-Path -LiteralPath $extDir) { Remove-Item -Recurse -Force -LiteralPath $extDir -ErrorAction SilentlyContinue } } catch {}
+    }
+}
