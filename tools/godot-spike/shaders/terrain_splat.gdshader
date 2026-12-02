@@ -84,7 +84,7 @@ void fragment() {
 		ridge_lit = clamp(mix(ridge_lit, ridge_lit * ridge_lit * (3.0 - 2.0 * ridge_lit), facet), 0.0, 1.0);
 		vec3 fcol = mix(far_forest, mix(far_shadow, far_sunlit, ridge_lit), alp);
 		// S1-PASS25: meadow->woodland tonal drift on distant hills (reuses macro fbm, zero new taps) so Probe 15 sunlit slopes read layered, not flat green.
-		fcol *= mix(vec3(0.95, 1.0, 0.92), vec3(1.05, 1.02, 0.96), macro);
+		fcol *= mix(vec3(0.90, 0.98, 0.88), vec3(1.08, 1.04, 0.95), macro);
 		vec3 cliff = mix(alpine_rock * 0.62, far_sunlit * 1.12, ridge_lit);
 		fcol = mix(fcol, rock_color, alp * macro * 0.18);
 		fcol = mix(fcol, cliff, facet * mix(0.35, 0.85, macro));
@@ -163,7 +163,7 @@ void fragment() {
 		if (slope > 0.25) {
 			cliffFace = smoothstep(0.45, 0.62, slope);
 			float strataBand = 0.5 + 0.5 * sin(v_world_pos.y * 2.3 + strata * 4.0);
-			col = mix(col, col * mix(vec3(0.84, 0.80, 0.74), vec3(1.05, 1.02, 0.98), smoothstep(0.35, 0.65, strataBand)), cliffFace * 0.5);
+			col = mix(col, col * mix(vec3(0.80, 0.76, 0.70), vec3(1.06, 1.03, 0.98), smoothstep(0.42, 0.58, strataBand)), cliffFace * 0.5);
 			float seamTone = smoothstep(0.38, 0.62, fbm_tile(u * 16.0 + 9.0, vec2(16.0)) + (strata - 0.5) * 0.30);
 			col = mix(col, col * mix(vec3(1.10, 1.00, 0.80), vec3(0.72, 0.70, 0.68), seamTone), cliffFace * 0.32);
 		}
