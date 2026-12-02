@@ -34,7 +34,7 @@ namespace Zombera.GodotSpike.Networking
         private readonly List<int> _connectedPeers = new(8);
         private GodotObject _steam;
         private MultiplayerPeer _peer;
-        private bool _steamReady, _isHost;
+        private bool _steamReady, _isHost, _wasConnected, _disconnectSignaled, _isPolling, _pendingLeave, _pendingHostDrop;
         private ulong _localSteamId, _activeLobbyId;
         private string _personaName = "";
 
@@ -50,6 +50,7 @@ namespace Zombera.GodotSpike.Networking
         public event Action<int> PeerConnected;
         public event Action<int> PeerDisconnected;
         public event Action<int, byte[]> PacketReceived;
+        public event Action HostDisconnected;
 
         public SteamProbeSnapshot Probe()
         {
@@ -115,13 +116,17 @@ namespace Zombera.GodotSpike.Networking
 
         public void Leave()
         {
+            if (_isPolling) { _pendingLeave = true; return; }
+            _pendingLeave = false;
+            _pendingHostDrop = false;
             if (_peer != null)
             {
-                _peer.PeerConnected -= OnPeerConnected;
-                _peer.PeerDisconnected -= OnPeerDisconnected;
-                try { _peer.Call(SnClose); } catch { /* ignore */ }
-                _peer.Dispose();
+                var peer = _peer;
                 _peer = null;
+                peer.PeerConnected -= OnPeerConnected;
+                peer.PeerDisconnected -= OnPeerDisconnected;
+                try { peer.Call(SnClose); } catch { /* ignore */ }
+                peer.Dispose();
             }
             if (_steamReady && _steam != null && _activeLobbyId > 0)
             {
@@ -129,6 +134,8 @@ namespace Zombera.GodotSpike.Networking
             }
             _activeLobbyId = 0;
             _isHost = false;
+            _wasConnected = false;
+            _disconnectSignaled = false;
             _connectedPeers.Clear();
         }
 
@@ -149,13 +156,26 @@ namespace Zombera.GodotSpike.Networking
             {
                 try { _steam.Call(SnRunCallbacks); } catch { /* ignore */ }
             }
+            if (_peer == null || _isPolling) return;
+            _isPolling = true;
+            try { _peer.Call(SnPoll); }
+            finally { _isPolling = false; }
+            if (_pendingLeave) { Leave(); return; }
             if (_peer == null) return;
-            _peer.Call(SnPoll);
-            while (_peer != null && _peer.GetAvailablePacketCount() > 0)
+
+            while (_peer != null && !_pendingLeave && _peer.GetAvailablePacketCount() > 0)
             {
                 var sender = _peer.GetPacketPeer();
                 var data = _peer.GetPacket();
                 if (data != null && data.Length > 0) PacketReceived?.Invoke(sender, data);
+            }
+            if (_pendingLeave) { Leave(); return; }
+            if (!_isHost && _peer != null)
+            {
+                var status = _peer.GetConnectionStatus();
+                if (status == MultiplayerPeer.ConnectionStatus.Connected && !_pendingHostDrop) { _wasConnected = true; _disconnectSignaled = false; }
+                else if ((_pendingHostDrop || (_wasConnected && status == MultiplayerPeer.ConnectionStatus.Disconnected)) && !_disconnectSignaled)
+                { _pendingHostDrop = false; _disconnectSignaled = true; _wasConnected = false; _connectedPeers.Clear(); HostDisconnected?.Invoke(); }
             }
         }
 
@@ -205,7 +225,7 @@ namespace Zombera.GodotSpike.Networking
             return _peer.PutPacket(payload) == Error.Ok;
         }
 
-        private void OnPeerConnected(long id) { var p = (int)id; if (!_connectedPeers.Contains(p)) _connectedPeers.Add(p); PeerConnected?.Invoke(p); }
-        private void OnPeerDisconnected(long id) { var p = (int)id; _connectedPeers.Remove(p); PeerDisconnected?.Invoke(p); }
+        private void OnPeerConnected(long id) { var p = (int)id; if (!_connectedPeers.Contains(p)) _connectedPeers.Add(p); if (!_isHost && p == 1) { _wasConnected = true; _disconnectSignaled = false; _pendingHostDrop = false; } PeerConnected?.Invoke(p); }
+        private void OnPeerDisconnected(long id) { var p = (int)id; _connectedPeers.Remove(p); PeerDisconnected?.Invoke(p); if (!_isHost && p == 1 && !_disconnectSignaled) _pendingHostDrop = true; }
     }
 }

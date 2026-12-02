@@ -1,5 +1,6 @@
 // GodotEnetCoopTransport.cs — Native Godot 4.7 ENetMultiplayerPeer listen-server and client
 // transport for LAN co-op, dual-instance localhost playtesting, and headless CI fallback.
+// Includes re-entrancy-safe Poll/Leave lifecycle so host disconnects never dispose native ENet peers mid-Poll.
 
 using System;
 using System.Collections.Generic;
@@ -19,6 +20,11 @@ namespace Zombera.GodotSpike.Networking
 
         private ENetMultiplayerPeer _peer;
         private bool _isHost;
+        private bool _wasConnected;
+        private bool _disconnectSignaled;
+        private bool _isPolling;
+        private bool _pendingLeave;
+        private bool _pendingHostDrop;
         private string _activeEndpoint = "";
 
         public string BackendName => "ENet";
@@ -32,6 +38,7 @@ namespace Zombera.GodotSpike.Networking
         public event Action<int> PeerConnected;
         public event Action<int> PeerDisconnected;
         public event Action<int, byte[]> PacketReceived;
+        public event Action HostDisconnected;
 
         public Task<CoopTransportResult> HostLobbyAsync(CoopHostOptions options)
         {
@@ -73,18 +80,12 @@ namespace Zombera.GodotSpike.Networking
 
         public void Leave()
         {
-            if (_peer != null)
+            if (_isPolling)
             {
-                _peer.PeerConnected -= OnPeerConnected;
-                _peer.PeerDisconnected -= OnPeerDisconnected;
-                try { _peer.Close(); } catch { /* ignore shutdown errors */ }
-                _peer.Dispose();
-                _peer = null;
+                _pendingLeave = true;
+                return;
             }
-
-            _isHost = false;
-            _activeEndpoint = "";
-            _connectedPeers.Clear();
+            DisposePeerNow();
         }
 
         public bool SendStatePacket(byte[] payload, int targetPeerId = 0, bool reliable = false)
@@ -114,24 +115,86 @@ namespace Zombera.GodotSpike.Networking
 
         public void Poll()
         {
+            if (_peer == null || _isPolling) return;
+
+            _isPolling = true;
+            try { _peer.Poll(); }
+            finally { _isPolling = false; }
+
+            if (_pendingLeave) { DisposePeerNow(); return; }
             if (_peer == null) return;
 
-            _peer.Poll();
-            while (_peer != null && _peer.GetAvailablePacketCount() > 0)
+            while (_peer != null && !_pendingLeave && _peer.GetAvailablePacketCount() > 0)
             {
                 var sender = _peer.GetPacketPeer();
                 var data = _peer.GetPacket();
                 if (data != null && data.Length > 0)
                     PacketReceived?.Invoke(sender, data);
             }
+
+            if (_pendingLeave) { DisposePeerNow(); return; }
+            CheckClientConnectionHealth();
         }
 
         public void Dispose() => Leave();
+
+        private void DisposePeerNow()
+        {
+            _pendingLeave = false;
+            _pendingHostDrop = false;
+            if (_peer != null)
+            {
+                var peer = _peer;
+                _peer = null;
+                peer.PeerConnected -= OnPeerConnected;
+                peer.PeerDisconnected -= OnPeerDisconnected;
+                if (_isHost && _connectedPeers.Count > 0)
+                {
+                    for (var i = 0; i < _connectedPeers.Count; i++)
+                    {
+                        try { peer.DisconnectPeer(_connectedPeers[i], false); } catch { /* ignore */ }
+                    }
+                    try { peer.Poll(); } catch { /* ignore */ }
+                }
+                try { peer.Close(); } catch { /* ignore shutdown errors */ }
+                peer.Dispose();
+            }
+
+            _isHost = false;
+            _wasConnected = false;
+            _disconnectSignaled = false;
+            _activeEndpoint = "";
+            _connectedPeers.Clear();
+        }
+
+        private void CheckClientConnectionHealth()
+        {
+            if (_isHost || _peer == null) return;
+            var status = _peer.GetConnectionStatus();
+            if (status == MultiplayerPeer.ConnectionStatus.Connected && !_pendingHostDrop)
+            {
+                _wasConnected = true;
+                _disconnectSignaled = false;
+                return;
+            }
+            if ((_pendingHostDrop || (_wasConnected && status == MultiplayerPeer.ConnectionStatus.Disconnected)) && !_disconnectSignaled)
+            {
+                _pendingHostDrop = false;
+                _disconnectSignaled = true;
+                _wasConnected = false;
+                _connectedPeers.Clear();
+                HostDisconnected?.Invoke();
+            }
+        }
 
         private void BindPeer(ENetMultiplayerPeer peer, bool isHost, string endpoint)
         {
             _peer = peer;
             _isHost = isHost;
+            _wasConnected = false;
+            _disconnectSignaled = false;
+            _pendingLeave = false;
+            _pendingHostDrop = false;
             _activeEndpoint = endpoint;
             _peer.PeerConnected += OnPeerConnected;
             _peer.PeerDisconnected += OnPeerDisconnected;
@@ -142,6 +205,12 @@ namespace Zombera.GodotSpike.Networking
             var peerId = (int)id;
             if (!_connectedPeers.Contains(peerId))
                 _connectedPeers.Add(peerId);
+            if (!_isHost && peerId == 1)
+            {
+                _wasConnected = true;
+                _disconnectSignaled = false;
+                _pendingHostDrop = false;
+            }
             PeerConnected?.Invoke(peerId);
         }
 
@@ -150,6 +219,8 @@ namespace Zombera.GodotSpike.Networking
             var peerId = (int)id;
             _connectedPeers.Remove(peerId);
             PeerDisconnected?.Invoke(peerId);
+            if (!_isHost && peerId == 1 && !_disconnectSignaled)
+                _pendingHostDrop = true;
         }
     }
 }

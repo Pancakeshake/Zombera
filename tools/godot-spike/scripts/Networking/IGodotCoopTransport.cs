@@ -53,6 +53,7 @@ namespace Zombera.GodotSpike.Networking
         event Action<int> PeerConnected;
         event Action<int> PeerDisconnected;
         event Action<int, byte[]> PacketReceived;
+        event Action HostDisconnected;
 
         Task<CoopTransportResult> HostLobbyAsync(CoopHostOptions options);
         Task<CoopTransportResult> JoinLobbyAsync(CoopJoinOptions options);
