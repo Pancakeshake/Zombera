@@ -43,6 +43,11 @@ namespace Zombera.GodotSpike
         private MultiMesh _carMultiMesh, _sirenMultiMesh;
         private MultiMeshInstance3D _carInstance, _sirenInstance;
         private float _meshBottomY, _lightClockSec;
+        private MultiMesh _wheelMultiMesh;
+        private MultiMeshInstance3D _wheelInstance;
+        private readonly Dictionary<int, float> _wheelAngleById = new(32);
+        private ulong _lastSyncMs;
+        private const float WheelRadius = 0.34f, WheelHalfWid = 0.82f, WheelHalfLen = 1.5f;
 
         public IReadOnlyList<AutonomousTrafficAgent> Agents => _agents;
         public int ActiveAgentCount => _agents.Count;
@@ -359,6 +364,17 @@ namespace Zombera.GodotSpike
             _sirenMultiMesh = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseColors = true, InstanceCount = MaxTrafficAgents, VisibleInstanceCount = 0, Mesh = sirenBox };
             _sirenInstance = new MultiMeshInstance3D { Name = "TrafficEmergencyLightbars", Multimesh = _sirenMultiMesh, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, VisibilityRangeEnd = 240f };
             _root.AddChild(_sirenInstance);
+
+            var wheelMesh = new CylinderMesh
+            {
+                TopRadius = WheelRadius, BottomRadius = WheelRadius, Height = 0.18f,
+                RadialSegments = 10, Rings = 1,
+                Material = new StandardMaterial3D { AlbedoColor = new Color(0.04f, 0.04f, 0.05f) }
+            };
+            _wheelMultiMesh = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseColors = false, InstanceCount = MaxTrafficAgents * 4, VisibleInstanceCount = 0, Mesh = wheelMesh };
+            _wheelInstance = new MultiMeshInstance3D { Name = "TrafficWheels", Multimesh = _wheelMultiMesh, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, VisibilityRangeEnd = 240f };
+            _root.AddChild(_wheelInstance);
+            _lastSyncMs = Time.GetTicksMsec();
             SyncMultiMeshes();
         }
 
@@ -366,6 +382,9 @@ namespace Zombera.GodotSpike
         {
             if (_carMultiMesh == null) return;
             var count = Math.Min(_agents.Count, MaxTrafficAgents); var sirenIdx = 0;
+            var nowMs = Time.GetTicksMsec();
+            var dt = Mathf.Clamp((nowMs - _lastSyncMs) / 1000f, 0f, 0.1f);
+            _lastSyncMs = nowMs; var wheelIdx = 0;
             var flashRed = ((int)(_lightClockSec * 7f) & 1) == 0;
             for (var i = 0; i < count; i++)
             {
@@ -374,6 +393,13 @@ namespace Zombera.GodotSpike
                 var origin = new Vector3(a.X, a.Y - _meshBottomY + 0.04f, a.Z);
                 _carMultiMesh.SetInstanceTransform(i, new Transform3D(basis, origin));
                 _carMultiMesh.SetInstanceColor(i, a.BodyTint.SrgbToLinear());
+                _wheelAngleById.TryGetValue(a.AgentId, out var wang);
+                if (a.CurrentSpeedMps > 0.25f)
+                {
+                    wang = (wang + a.CurrentSpeedMps * dt / WheelRadius) % (MathF.PI * 2f);
+                    _wheelAngleById[a.AgentId] = wang;
+                    PlaceAgentWheels(basis, origin, wang, ref wheelIdx);
+                }
                 if (a.IsEmergency && sirenIdx < MaxTrafficAgents)
                 {
                     var barCol = flashRed ? new Color(0.95f, 0.14f, 0.18f) : new Color(0.18f, 0.48f, 0.98f);
@@ -383,7 +409,27 @@ namespace Zombera.GodotSpike
                 }
             }
             _carMultiMesh.VisibleInstanceCount = count; _carInstance.Visible = count > 0;
+            _wheelMultiMesh.VisibleInstanceCount = wheelIdx; _wheelInstance.Visible = wheelIdx > 0;
             _sirenMultiMesh.VisibleInstanceCount = sirenIdx; _sirenInstance.Visible = sirenIdx > 0;
+        }
+
+        // Rolls 4 wheels at the agent's lower corners, spinning about the car's right (axle) axis.
+        private void PlaceAgentWheels(Basis b, Vector3 origin, float angle, ref int wheelIdx)
+        {
+            Vector3 right = b.X, up = b.Y, fwd = b.Z;
+            var c = MathF.Cos(angle); var s = MathF.Sin(angle);
+            var rolledUp = up * c + fwd * s;
+            var rolledFwd = fwd * c - up * s;
+            var wb = new Basis(rolledUp, right, rolledFwd); // cylinder Y-axis -> axle
+            var baseY = origin.Y + WheelRadius;
+            for (var sx = -1; sx <= 1; sx += 2)
+            for (var sz = -1; sz <= 1; sz += 2)
+            {
+                if (wheelIdx >= _wheelMultiMesh.InstanceCount) return;
+                var pos = origin + right * (sx * WheelHalfWid) + fwd * (sz * WheelHalfLen);
+                pos.Y = baseY;
+                _wheelMultiMesh.SetInstanceTransform(wheelIdx++, new Transform3D(wb, pos));
+            }
         }
 
         private static ArrayMesh BuildProceduralCarMesh()
