@@ -21,6 +21,7 @@ namespace Zombera.GodotSpike
         private Vector2 _directPosXZ, _lmbDownPos, _lmbDragPos;
         private Vector2? _directMoveTargetXZ;
         private Vector3 _aimWorldPos;
+        public bool IsAimingRmb => _isAimingRmb; public bool IsMeleeWeaponEquipped => _isMeleeWeaponEquipped; public Vector3 AimWorldPos => _aimWorldPos;
         private float _directVisualYaw, _directSpeedMps, _directSimSyncAccum, _meleeSwingAnimTimer;
         private AnimationPlayer _cachedPlayerAnim;
         private string _directActiveClip = "";
@@ -449,15 +450,12 @@ namespace Zombera.GodotSpike
         private void UpdateAimLineVisual()
         {
             if (_aimVisualRoot == null) return;
+            if (!_isMeleeWeaponEquipped) { _aimVisualRoot.Visible = false; return; }
             var start = new Vector3(_directPosXZ.X, SampleWalkableGroundY(_directPosXZ.X, _directPosXZ.Y) + 0.14f, _directPosXZ.Y);
             var delta = new Vector3(_aimWorldPos.X, _aimWorldPos.Y + 0.14f, _aimWorldPos.Z) - start;
             var dir = delta.LengthSquared() > 1e-4f ? delta.Normalized() : new Vector3(MathF.Sin(_directVisualYaw), 0f, MathF.Cos(_directVisualYaw));
             _aimVisualRoot.Visible = true;
-            if (_isMeleeWeaponEquipped) { _aimLineMesh.Visible = false; _aimReticleRing.GlobalPosition = start + dir * 2.1f; _aimReticleRing.Scale = new Vector3(2.2f, 1f, 2.2f); return; }
-            var len = Math.Clamp(delta.Length(), 0.3f, 36f);
-            _aimLineMesh.Visible = true; _aimLineMesh.GlobalPosition = start + dir * (len * 0.5f);
-            _aimLineMesh.Rotation = new Vector3(0f, MathF.Atan2(dir.X, dir.Z), 0f); _aimLineMesh.Scale = new Vector3(1f, 1f, len);
-            _aimReticleRing.GlobalPosition = start + dir * len; _aimReticleRing.Scale = Vector3.One;
+            _aimLineMesh.Visible = false; _aimReticleRing.GlobalPosition = start + dir * 2.1f; _aimReticleRing.Scale = new Vector3(2.2f, 1f, 2.2f);
         }
         private void SetAimVisualsVisible(bool vis) { if (_aimVisualRoot != null) _aimVisualRoot.Visible = vis; }
 
