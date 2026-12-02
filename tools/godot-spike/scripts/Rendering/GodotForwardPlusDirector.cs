@@ -185,28 +185,38 @@ namespace Zombera.GodotSpike
                 mat.SetShaderParameter("rain_wetness", wetness);
         }
 
-        private readonly System.Collections.Generic.Dictionary<string, (Color Albedo, float Rough, float Metal)> _apronDry = new();
+        private readonly System.Collections.Generic.Dictionary<string, ShaderMaterial> _apronWet = new();
 
-        // Exposed foreground storefront aprons/sidewalks (StandardMaterial3D on MultiMesh) catch rain sheen in
-        // Storm matching the wet street (07 #13); dry values cached once and restored when wetness <= 0.1.
+        // Exposed foreground storefront aprons/sidewalks + plinths (StandardMaterial3D on MultiMesh) get a lightweight
+        // apron_wet.gdshader so Storm pools broken sky-reflecting puddles on paving (07 #13); dry is bit-identical.
         private void SetApronWetness(float wetness)
         {
-            bool wet = wetness > 0.1f;
-            foreach (var name in new[] { "ShopSidewalk", "ShopPlinth", "RoadCurbsAndGutters" })
-            {
-                if (_sceneRoot.FindChild(name, true, false) is not MultiMeshInstance3D mi
-                    || mi.Multimesh?.Mesh is not PrimitiveMesh pm
-                    || pm.Material is not StandardMaterial3D mat)
-                    continue;
-                if (!_apronDry.ContainsKey(name))
-                    _apronDry[name] = (mat.AlbedoColor, mat.Roughness, mat.Metallic);
-                var dry = _apronDry[name];
-                mat.AlbedoColor = wet
-                    ? new Color(dry.Albedo.R * 0.64f, dry.Albedo.G * 0.64f, dry.Albedo.B * 0.64f, dry.Albedo.A)
-                    : dry.Albedo;
-                mat.Roughness = wet ? 0.24f : dry.Rough;
-                mat.Metallic = wet ? 0.06f : dry.Metal;
-            }
+            foreach (var name in new[] { "ShopSidewalk", "ShopPlinth", "RoadCurbsAndGutters", "Plinths" })
+                GetApronWetShader(name)?.SetShaderParameter("rain_wetness", wetness);
+        }
+
+        // Swap the apron's StandardMaterial3D for apron_wet.gdshader once (albedo/roughness/metallic carried as
+        // uniforms so dry is bit-identical); zero extra draw calls. Replaces whichever material carried the colour.
+        private ShaderMaterial GetApronWetShader(string name)
+        {
+            if (_apronWet.TryGetValue(name, out var cached))
+                return cached;
+            if (_sceneRoot.FindChild(name, true, false) is not MultiMeshInstance3D mi)
+                return null;
+            var surf = (mi.Multimesh?.Mesh as PrimitiveMesh)?.Material as StandardMaterial3D;
+            var src = surf ?? mi.MaterialOverride as StandardMaterial3D;
+            if (src == null)
+                return null;
+            var sm = new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/apron_wet.gdshader") };
+            sm.SetShaderParameter("albedo_tint", src.AlbedoColor);
+            sm.SetShaderParameter("base_roughness", src.Roughness);
+            sm.SetShaderParameter("base_metallic", src.Metallic);
+            if (surf != null)
+                ((PrimitiveMesh)mi.Multimesh.Mesh).Material = sm;
+            else
+                mi.MaterialOverride = sm;
+            _apronWet[name] = sm;
+            return sm;
         }
 
         private void AimSun(float h, float elev, float sunset, float dim)

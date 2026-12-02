@@ -98,7 +98,9 @@ void fragment() {
 		// Dry (rain_wetness <= 0.1) smooths medAgg/oilWear/lightFleck contrast by 55% so the corner reads
 		// clean & coherent (05 #10); cK == 1.0 in Storm leaves rain_wetness > 0.1 albedo bit-identical.
 		float cK = 1.0 - 0.55 * (1.0 - step(0.1, rain_wetness));
-		float aggS = coarseAgg * 0.34 + mix(0.5, medAgg, cK) * 0.34 + fineGrit * 0.22 + sparkle * 0.10;
+		// Damp the coarse/med low-freq bands in dry too (05 #9): kills the coarse blue-grey fleck clusters at
+		// grazing angles, leaving subtle uniform fine aggregate. cK == 1.0 in Storm -> identity, bit-identical.
+		float aggS = mix(0.5, coarseAgg, cK) * 0.34 + mix(0.5, medAgg, cK) * 0.34 + fineGrit * 0.22 + sparkle * 0.10;
 		// Base asphalt tone + high-definition quartz/basalt mineral flecks at player close-up distance.
 		vec3 aspTone = srgb2lin(vec3(0.255, 0.260, 0.274));
 		vec3 asph = aspTone * (0.84 + 0.34 * aggS);
@@ -117,6 +119,10 @@ void fragment() {
 		// Dry asphalt locked clean & flat (05 #10): no roughness/spec mottle, flat normal, zero metallic.
 		float r = 0.96;
 		float s = 0.04;
+		// Grazing roughness AA (05 #9): lift roughness at grazing angles so no coarse blue-grey specular glint
+		// survives; Storm reassigns r below so this stays bit-identical when rain_wetness > 0.1.
+		float graze = pow(1.0 - max(dot(NORMAL, VIEW), 0.0), 2.0);
+		r = mix(r, 0.99, graze * 0.6);
 
 
 		if (rain_wetness > 0.1) {
