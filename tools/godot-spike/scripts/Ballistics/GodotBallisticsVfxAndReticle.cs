@@ -428,8 +428,7 @@ namespace Zombera.GodotSpike
                     DrawString(ThemeDB.FallbackFont, c + new Vector2(gap + 12f, 5f), _weaponTag, HorizontalAlignment.Left, -1f, 11, CT.Bone);
                 return;
             }
-            var pct = (int)(Math.Clamp(_reloadProgress01, 0f, 1f) * 100f);
-            var status = _isJammed ? "JAM [R]" : _isReloading ? $"RELOAD {pct}%" : _magRounds == 0 ? "EMPTY [R]" : $"{_magRounds}/{_reserve}";
+            var status = _isJammed ? "JAM [R]" : _magRounds == 0 ? "EMPTY [R]" : $"{_magRounds}/{_reserve}";
             DrawString(ThemeDB.FallbackFont, c + new Vector2(gap + 14f, 5f), $"{_weaponTag} {status}", HorizontalAlignment.Left, -1f, 12, stroke);
         }
 
@@ -446,11 +445,12 @@ namespace Zombera.GodotSpike
             // Compact Crimson reload progress bar neatly below the reticle tag
             const float barW = 68f;
             const float barH = 5f;
-            var bx = c.X + gap + 14f;
-            var by = c.Y + 11f;
+            var bx = c.X - barW * 0.5f;
+            var by = c.Y * 1.5f;
             DrawRect(new Rect2(bx, by, barW, barH), CT.PanelDeep, true);
             DrawRect(new Rect2(bx, by, barW * prog, barH), CT.CrimsonBright, true);
             DrawRect(new Rect2(bx, by, barW, barH), CT.Hairline, false, 1f);
+            if (ThemeDB.FallbackFont != null) DrawString(ThemeDB.FallbackFont, new Vector2(bx, by - 4f), $"RELOAD {(int)(prog * 100f)}%", HorizontalAlignment.Left, barW, 12, CT.CrimsonBright);
         }
     }
 }

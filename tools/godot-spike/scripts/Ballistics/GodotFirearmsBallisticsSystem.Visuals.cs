@@ -14,14 +14,14 @@ namespace Zombera.GodotSpike
         private const int MaxSmokePuffs = 32;
         private const int MaxBrassCasings = 48;
         private const float MuzzleBurstLifeSec = 0.11f;
-        private const float SmokePuffLifeSec = 0.42f;
+        private const float SmokePuffLifeSec = 0.30f;
         private const float BrassCasingLifeSec = 2.60f;
         private const float ZombieAimHeightM = 1.35f;
 
         private static readonly Aabb JuiceBoundsAabb = new(new Vector3(-20000f, -500f, -20000f), new Vector3(40000f, 3000f, 40000f));
         private static readonly Color ColBurstCore = new(1.00f, 0.94f, 0.68f, 1.0f);
         private static readonly Color ColBurstOuter = new(1.00f, 0.64f, 0.18f, 1.0f);
-        private static readonly Color ColSmokeWarm = new(0.68f, 0.66f, 0.63f, 0.56f);
+        private static readonly Color ColSmokeWarm = new(0.68f, 0.66f, 0.63f, 0.24f);
         private static readonly Color ColBrassGold = new(0.92f, 0.74f, 0.28f, 1.0f);
         private static readonly string[] PistolReloadAnimClips = { "combat/KI_Gun_Reload", "combat/KI_Rifle_Reload", "Reload" };
         private static readonly string[] RifleReloadAnimClips = { "combat/KI_Rifle_Reload", "combat/KI_AR_Reload", "combat/KI_Gun_Reload", "Reload" };
@@ -38,6 +38,7 @@ namespace Zombera.GodotSpike
         private MultiMesh _burstMm, _smokeMm, _brassMm;
         private Skeleton3D _cachedPlayerSkel;
         private BoneAttachment3D _cachedRightHandMount;
+        private Node3D _cachedMuzzleSocket;
         private int _cachedRightHandBone = -1;
         private int _burstCursor, _smokeCursor, _brassCursor;
         private int _lastObservedOverlayMag = -1;
@@ -92,7 +93,6 @@ namespace Zombera.GodotSpike
             var ejectDir = (right.LengthSquared() > 1e-4f ? right.Normalized() : Vector3.Right) - dirNorm * 0.25f;
             var groundY = SampleGroundY(exactMuzzle.X, exactMuzzle.Z);
             _vfx.TriggerMuzzleFlash(exactMuzzle, p.IsSuppressed);
-            _vfx.SpawnTracer(exactMuzzle, endPos, p.IsSuppressed);
             _vfx.SpawnShellCasing(exactMuzzle, ejectDir, p.Caliber, groundY);
             SpawnShotJuice(exactMuzzle, dirNorm, p.IsSuppressed, groundY);
 
@@ -115,7 +115,13 @@ namespace Zombera.GodotSpike
             }
 
             if (_cachedRightHandMount != null && GodotObject.IsInstanceValid(_cachedRightHandMount))
-                return _cachedRightHandMount.GlobalPosition + dirNorm * 0.24f;
+            {
+                if (_cachedMuzzleSocket == null || !GodotObject.IsInstanceValid(_cachedMuzzleSocket))
+                    _cachedMuzzleSocket = _cachedRightHandMount.FindChild("MuzzleSocket", true, false) as Node3D;
+                return _cachedMuzzleSocket != null
+                    ? _cachedMuzzleSocket.GlobalPosition
+                    : _cachedRightHandMount.GlobalPosition + dirNorm * 0.24f;
+            }
             if (_cachedPlayerSkel != null && _cachedRightHandBone >= 0)
                 return _cachedPlayerSkel.ToGlobal(_cachedPlayerSkel.GetBoneGlobalPose(_cachedRightHandBone).Origin) + dirNorm * 0.24f;
             return fallbackMuzzle;
@@ -346,7 +352,7 @@ namespace Zombera.GodotSpike
                 p.Pos += p.Vel * dt;
                 p.Vel *= MathF.Max(0.1f, 1f - 2.4f * dt);
                 var t = p.Age / p.Life;
-                var sc = p.StartScale * (0.75f + t * 1.85f);
+                var sc = p.StartScale * (0.46f + t * 1.39f);
                 var col = new Color(ColSmokeWarm.R, ColSmokeWarm.G, ColSmokeWarm.B, ColSmokeWarm.A * (1f - t));
                 _smokeMm.SetInstanceTransform(vis, new Transform3D(Basis.FromScale(Vector3.One * sc), p.Pos));
                 _smokeMm.SetInstanceColor(vis++, col.SrgbToLinear());
@@ -396,7 +402,7 @@ namespace Zombera.GodotSpike
             if (_juiceRoot != null && GodotObject.IsInstanceValid(_juiceRoot)) { _juiceRoot.GetParent()?.RemoveChild(_juiceRoot); _juiceRoot.QueueFree(); }
             _juiceRoot = null; _burstMm = null; _smokeMm = null; _brassMm = null;
             ResetBloodJuiceRefs();
-            _cachedPlayerSkel = null; _cachedRightHandMount = null; _cachedRightHandBone = -1;
+            _cachedPlayerSkel = null; _cachedMuzzleSocket = null; _cachedRightHandMount = null; _cachedRightHandBone = -1;
         }
 
         private MultiMesh BuildJuicePool(string name, int cap, Mesh mesh, bool unshaded, bool alpha, float metallic, float rough)
