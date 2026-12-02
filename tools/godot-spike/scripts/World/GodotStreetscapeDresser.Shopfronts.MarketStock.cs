@@ -301,9 +301,14 @@ namespace Zombera.GodotSpike
             EmitPreserveJar(cx, gy, cz, r, o, topY + 0.13f, outC - 0.01f, bx - boxW * 0.08f, new Color(0.18f, 0.62f, 0.22f), new Color(0.92f, 0.80f, 0.26f), stock);
             AddCylinder(stock, WallBox(cx, gy, cz, r, o, 0.11f, 0.20f, 0.11f, topY + 0.28f, outC - 0.02f, bx + boxW * 0.14f), new Color(0.14f, 0.58f, 0.72f));
             AddCylinder(stock, WallBox(cx, gy, cz, r, o, 0.114f, 0.08f, 0.114f, topY + 0.30f, outC - 0.02f, bx + boxW * 0.14f), new Color(0.88f, 0.20f, 0.14f));
-            AddSphere(stock, WallBox(cx, gy, cz, r, o, 0.14f, 0.13f, 0.14f, topY + 0.28f, outC + 0.04f, bx - boxW * 0.18f), new Color(0.88f, 0.14f, 0.12f));
-            AddSphere(stock, WallBox(cx, gy, cz, r, o, 0.14f, 0.13f, 0.14f, topY + 0.29f, outC + 0.04f, bx + boxW * 0.04f), new Color(0.96f, 0.50f, 0.08f));
-            AddSphere(stock, WallBox(cx, gy, cz, r, o, 0.13f, 0.11f, 0.12f, topY + 0.27f, outC + 0.03f, bx + boxW * 0.28f), new Color(0.96f, 0.88f, 0.16f));
+            AddSphere(stock, WallBox(cx, gy, cz, r, o, 0.075f, 0.075f, 0.075f, topY + 0.26f, outC + 0.02f, bx - boxW * 0.20f), new Color(0.88f, 0.14f, 0.12f));
+            AddSphere(stock, WallBox(cx, gy, cz, r, o, 0.075f, 0.075f, 0.075f, topY + 0.26f, outC + 0.02f, bx - boxW * 0.04f), new Color(0.96f, 0.50f, 0.08f));
+            // R46-C4 #5: tight 0.30x fruit mound + tan loaf replacing isolated peeking balls; reuses sphere/cylinder pools (0 extra draw calls).
+            AddSphere(stock, WallBox(cx, gy, cz, r, o, 0.075f, 0.075f, 0.075f, topY + 0.26f, outC + 0.02f, bx + boxW * 0.12f), new Color(0.96f, 0.88f, 0.16f));
+            AddSphere(stock, WallBox(cx, gy, cz, r, o, 0.075f, 0.075f, 0.075f, topY + 0.26f, outC + 0.02f, bx + boxW * 0.26f), new Color(0.18f, 0.58f, 0.22f));
+            AddSphere(stock, WallBox(cx, gy, cz, r, o, 0.07f, 0.07f, 0.07f, topY + 0.305f, outC + 0.005f, bx - boxW * 0.08f), new Color(0.90f, 0.30f, 0.10f));
+            AddSphere(stock, WallBox(cx, gy, cz, r, o, 0.07f, 0.07f, 0.07f, topY + 0.305f, outC + 0.005f, bx + boxW * 0.06f), new Color(0.94f, 0.72f, 0.14f));
+            AddCylinder(stock, WallBox(cx, gy, cz, r, o, 0.20f, 0.065f, 0.09f, topY + 0.25f, outC + 0.035f, bx + boxW * 0.40f), new Color(0.80f, 0.60f, 0.34f));
         }
 
         private static void EmitPreserveJar(

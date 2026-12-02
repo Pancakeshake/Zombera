@@ -116,7 +116,7 @@ namespace Zombera.GodotSpike
                     float upperBaseY = Mathf.Min(gy, centerGround);
                     if (!(isFront && word == 3))
                         TryEmitGroundedUpperWindowRow(b, heightTiers[bIdx], cx, upperBaseY, cz, w.wide, wRight, wOut, isFront, townX, townZ, buf, up);
-                    if (!isFront && !isSide) continue;
+                    if (!isFront && !isSide) { if (w.wide >= bigWide * 0.5f) EmitSideServiceStoop(cx, gy, cz, wRight, wOut, buf); continue; }
 
                     ref readonly var arch = ref BusinessArchetypes[word % BusinessArchetypes.Length];
                     float h1 = Hash2(b.X + i * 1.3f, b.Z - i * 1.7f);
