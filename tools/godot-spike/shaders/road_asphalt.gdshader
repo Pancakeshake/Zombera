@@ -147,6 +147,9 @@ void fragment() {
 		// +/-0.03) so paved street edges read as real weathered tarmac meeting the kerb -- continuous, zero speckle.
 		float dust = crown * (1.0 - rain_wetness) * (1.0 - tire);
 		asph = mix(asph, asph * vec3(1.06, 1.02, 0.93), dust * 0.30);
+		// S1-PASS18: gentle sunlit-warm vs shadow-cool tonal split across the broad low-freq mottle so dry
+		// daylight tarmac gains subtle depth (dryK-gated, smooth pfbm -> zero speckle; Storm stays bit-identical).
+		asph *= mix(vec3(1.0), mix(vec3(0.975, 0.985, 1.015), vec3(1.025, 1.010, 0.965), mottle), dryK * 0.5);
 		// S1-PASS4: view-angle sunlit mineral aggregate micro-glint (<24 m) + aged patch tonal drift across long
 		// avenues. Both scaled by dryK so Storm (rain_wetness >= 0.65) stays bit-identical and dry stays matte.
 		float glintClose = smoothstep(24.0, 2.0, cdist);
@@ -162,6 +165,12 @@ void fragment() {
 		// Wet puddle/normal reflections only above Storm threshold; Overcast (0.28) & dry stay matte (05 #9).
 		// Storm (0.92) unchanged -> bit-identical wet puddles preserved.
 		if (rain_wetness > 0.35) {
+			// S1-PASS18: fade the wet look in from the 0.35 gate so there's no hard darkening step at the
+			// dry/damp boundary (Storm rain_wetness >= 0.65 -> wetK = 1, so wet puddles stay bit-identical).
+			float wetK = smoothstep(0.35, 0.52, rain_wetness);
+			vec3 dryAsph = asph;
+			float dryR = r;
+			float dryS = s;
 			float fres = pow(1.0 - max(dot(NORMAL, VIEW), 0.0), 3.0);
 			// Bold 8–16 m organic shallow puddles pooled into gutters/low patches. Wrapped world coords only
 			// (mod(v_wpos.xz, 256.0) -> w); a coarse low band biases pooling into curb-gutter strips.
@@ -188,6 +197,13 @@ void fragment() {
 			s = mix(0.62, 0.96, mirror);
 			metal = 0.26 * mirror;
 			nWorld = normalize(mix(nWorld, vec3(0.0, 1.0, 0.0), mirror * 0.9));
+			// Ramp every wet term back toward the dry surface near the gate; identity at Storm (wetK = 1).
+			asph = mix(dryAsph, asph, wetK);
+			r = mix(dryR, r, wetK);
+			s = mix(dryS, s, wetK);
+			metal *= wetK;
+			emit *= wetK;
+			nWorld = normalize(mix(vec3(0.0, 1.0, 0.0), nWorld, wetK));
 		}
 
 		col = mix(col, asph, isAsphalt);

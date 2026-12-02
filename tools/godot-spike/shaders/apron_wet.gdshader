@@ -78,11 +78,11 @@ void fragment() {
 	float joint = max(smoothstep(0.02, 0.0, abs(fract(w.x * 0.5) - 0.5)),
 					  smoothstep(0.02, 0.0, abs(fract(w.y * 0.5) - 0.5)));
 	col *= 1.0 + grain * 0.08;
-	col *= 1.0 - joint * 0.10;
+	col *= 1.0 - joint * 0.08; // S1-PASS18: softer slab-joint shadow line
 	// S1-PASS10: warm weathered aggregate drift (+/-0.035) + damp moss/soil settled into the expansion-joint grooves.
 	float warmAgg = pnoise(w * 6.0 + vec2(13.0, 7.0), 1536.0) - 0.5;
 	col *= vec3(1.0 + warmAgg * 0.035, 1.0 + warmAgg * 0.018, 1.0 - warmAgg * 0.02);
-	col = mix(col, col * vec3(0.72, 0.80, 0.62), joint * 0.35);
+	col = mix(col, col * vec3(0.72, 0.80, 0.62), joint * 0.28);
 	rough = clamp(base_roughness + grain * 0.045, 0.86, 0.95);
 	// Brushed-concrete broom finish: fine anisotropic striations across up-facing paving (period stays integer -> seamless).
 	float up = smoothstep(0.7, 0.85, v_wnorm.y);
@@ -129,10 +129,12 @@ void fragment() {
 		float pud = puddle * smoothstep(0.35, 0.6, rain_wetness);
 		float damp = clamp(rain_wetness, 0.0, 1.0);
 		float fres = pow(1.0 - max(dot(NORMAL, VIEW), 0.0), 3.0);
+		// S1-PASS18: gentle low-freq variation so storm puddles don't read as one uniform grey sky-sheen film.
+		float sheenVar = pnoise(w * 0.25 + vec2(7.0, 13.0), 256.0);
 
 		// Wet paving is DARKER than dry, never brighter (07 #12). A cool grey-blue sky sheen sits only in puddles.
 		vec3 wetCol = col * mix(0.68, 0.44, damp);
-		vec3 puddleCol = mix(wetCol, vec3(0.24, 0.28, 0.33), puddle * fres * 0.45);
+		vec3 puddleCol = mix(wetCol, vec3(0.24, 0.28, 0.33), puddle * fres * (0.35 + 0.20 * sheenVar));
 		col = mix(col, puddleCol, storm);
 		rough = mix(rough, mix(0.55, 0.05, pud), storm); // near-mirror only inside deep standing water
 		spec = mix(spec, mix(0.5, 0.85, pud), storm);
