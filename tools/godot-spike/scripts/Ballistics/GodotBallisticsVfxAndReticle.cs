@@ -60,7 +60,7 @@ namespace Zombera.GodotSpike
         {
             _host = host; _vfxRoot = new Node3D { Name = "ZomberaBallisticsVfx" }; host.AddChild(_vfxRoot);
             BuildMuzzleFlash();
-            _tracerMm = BuildPoolMultiMesh("BallisticsTracers", new BoxMesh { Size = new Vector3(0.02f, 0.02f, 1.0f) }, true, 2.4f);
+            _tracerMm = BuildPoolMultiMesh("BallisticsTracers", new BoxMesh { Size = new Vector3(0.014f, 0.014f, 1.0f) }, true, 2.4f);
             _casingMm = BuildPoolMultiMesh("BallisticsCasings", new CylinderMesh { TopRadius = 0.008f, BottomRadius = 0.008f, Height = 0.030f, RadialSegments = 6, Rings = 1 }, false, 0f);
             _sparkMm = BuildPoolMultiMesh("BallisticsSparks", new BoxMesh { Size = new Vector3(0.028f, 0.028f, 0.20f) }, true, 2.2f);
             BuildBulletHolePools();
@@ -226,7 +226,8 @@ namespace Zombera.GodotSpike
             var pt = _host.Subsystems?.GameplaySystem as GodotPlaytestController;
             var rts = _host.CameraController?.ControlMode == GodotCameraControlMode.RtsTactical;
             var hardHidden = _host.IsQaHudHidden || !_host.IsHudVisible || pt?.IsMenuActive == true
-                || (pt?.CrimsonUi != null && pt.CrimsonUi.ActivePanelIndex >= 0);
+                || (pt?.CrimsonUi != null && pt.CrimsonUi.ActivePanelIndex >= 0)
+                || pt?.DriveController?.IsActive == true;
             // RTS only hides the crosshair + ammo tag; the lower-center reload bar must still render
             // (Probe 07 unlocks the close-up camera with Mode='rts', which used to hide the whole reticle).
             _reticle.HideCrosshair = rts;
@@ -463,7 +464,7 @@ namespace Zombera.GodotSpike
             const float barW = 156f;
             const float barH = 24f;
             var bx = c.X - barW * 0.5f;
-            var by = c.Y * 1.56f;
+            var by = c.Y * 1.68f;
             DrawRect(new Rect2(bx, by, barW, barH), CT.PanelDeep, true);
             DrawRect(new Rect2(bx, by, barW * prog, barH), CT.CrimsonBright, true);
             DrawRect(new Rect2(bx, by, barW, barH), CT.Hairline, false, 1.5f);
