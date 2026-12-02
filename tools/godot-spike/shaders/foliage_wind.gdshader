@@ -71,7 +71,8 @@ void fragment() {
 	// S1-PASS13: golden-olive sunlit leaf tips (high dapple) vs cool deep forest-shadow leaf core (low dapple).
 	c = mix(c * vec3(0.86, 0.94, 1.04), c * vec3(1.12, 1.07, 0.80), smoothstep(0.35, 0.85, dap) * leaf);
 	// S1-PASS3: subtle view-angle rim scatter so eye-level canopies read lush and sculpted, never flat.
-	float rim = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
+	float rv = 1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0);
+	float rim = rv * rv * rv;
 	c += tint * rim * leaf * 0.12;
 	ALBEDO = clamp(c, vec3(0.0), vec3(0.92));
 	// Leaf roughness breakup 0.68..0.92; coarser fibrous bark 0.86..0.96.

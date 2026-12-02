@@ -61,7 +61,9 @@ void sky() {
 	// Sun/moon sits opposite the light travel vector; drives golden-hour warmth, Mie silver lining, Rayleigh.
 	vec3 sun_dir = -LIGHT0_DIRECTION;
 	float sun_cos = max(dot(EYEDIR, sun_dir), 0.0);
-	float golden = smoothstep(0.32, 0.015, sun_dir.y); // warm low-sun golden hour
+	// Warm twilight scatter only near the horizon: rises from sun_y=-0.10, fades to 0 below so true
+	// midnight navy shows at 22:30 (Probe #14 pink-dusk fix) instead of a bright pink-amber band.
+	float golden = smoothstep(0.32, 0.015, sun_dir.y) * smoothstep(-0.10, 0.02, sun_dir.y);
 	float mie = pow(sun_cos, 7.0);                     // forward Mie silver lining
 
 	// Heavy thunderhead belly deck, punchy silver break shafts, and broad overhead billows.
