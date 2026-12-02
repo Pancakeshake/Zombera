@@ -19,6 +19,19 @@ uniform sampler2D near_cells : filter_nearest;
 uniform vec4 near_bounds = vec4(0.0, 0.0, 1.0, 1.0);
 varying vec3 v_world;
 float hash21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+
+// Smooth circular concentric rain-drop ripples: one jittered drop per cell, an expanding ring that
+// decays with radius. Returns the outward radial slope so foreground water shows round rings, not a lattice.
+vec2 rain_ripple(vec2 p, float t) {
+	vec2 cell = floor(p);
+	vec2 f = fract(p) - 0.5;
+	float ph = hash21(cell);
+	vec2 c = 0.28 * vec2(sin(ph * 6.2832), cos(ph * 6.2832));
+	vec2 d = f - c;
+	float rr = length(d);
+	float wave = cos(rr * 34.0 - (t + ph * 6.2832) * 7.0) * exp(-rr * 7.0) * smoothstep(0.5, 0.0, rr);
+	return d / (rr + 0.001) * wave;
+}
 float noise2(vec2 p) {
 	vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
 	return mix(mix(hash21(i), hash21(i + vec2(1, 0)), f.x), mix(hash21(i + vec2(0, 1)), hash21(i + vec2(1, 1)), f.x), f.y);
@@ -49,9 +62,9 @@ void fragment() {
 	float h = waves(wp, t);
 	float hx = waves(wp + vec2(e, 0.0), t);
 	float hz = waves(wp + vec2(0.0, e), t);
-	// Rain dimples + flow-aligned river ripple perturb the crest normal.
-	float r = rain * (noise2(wp * 6.0 + t * 3.0) - 0.5) * 0.35;
-	vec3 n_world = normalize(vec3((-(hx - h) * 1.6 + r) * distFade, 1.0, (-(hz - h) * 1.6 + r) * distFade));
+	// Smooth circular rain-drop ripples perturb the crest normal — only on near foreground water (< 45 m).
+	vec2 rip = rain * rain_ripple(wp * 3.0, t) * 0.09 * smoothstep(45.0, 28.0, length(VERTEX));
+	vec3 n_world = normalize(vec3((-(hx - h) * 1.6 + rip.x) * distFade, 1.0, (-(hz - h) * 1.6 + rip.y) * distFade));
 	// S1-PASS22: gate the two fine capillary noise octaves behind a near-camera LOD so distant bay/ocean water
 	// skips the micro-chop ALU; smoothstep fades them to 0 before the cutoff (zero pop-in). Declared outside the if.
 	float camDist = length(VERTEX);
@@ -96,6 +109,8 @@ void fragment() {
 	float dusk = clamp((sky_color.r - sky_color.b) * 3.0, 0.0, 1.0) * (1.0 - nightSky);
 	col = mix(col, col + vec3(0.30, 0.16, 0.04), fres * dusk * 0.5);
 	col = mix(col, mix(col, deep_color * vec3(0.70, 0.80, 1.25), fres * 0.45), nightSky);
+	// Night storm sea settles into deep midnight-navy slate; moon glint is still added later via SPECULAR.
+	col = mix(col, deep_color * 0.6 + vec3(0.008, 0.012, 0.022), nightSky * 0.5);
 	// Crisp sun sparkle off near-vertical crest facets.
 	float sparkle = pow(max(0.0, n_world.y), 40.0) * smoothstep(0.6, 1.0, h);
 	// S1-PASS22: crisper sunlit crest sparkle up close (reuses the capillary cam distance), easing off with range.
