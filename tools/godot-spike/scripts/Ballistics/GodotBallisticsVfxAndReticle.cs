@@ -13,7 +13,7 @@ namespace Zombera.GodotSpike
     public sealed class GodotBallisticsVfxAndReticle
     {
         public const int PoolCapacity = 128;
-        private const float MuzzleFlashDurationSec = 0.05f;
+        private const float MuzzleFlashDurationSec = 0.07f;
 
         private static readonly Color ColTracer = new(1.00f, 0.86f, 0.44f, 1.0f);
         private static readonly Color ColCasing = new(0.84f, 0.67f, 0.25f, 1.0f);
@@ -60,7 +60,7 @@ namespace Zombera.GodotSpike
         {
             _host = host; _vfxRoot = new Node3D { Name = "ZomberaBallisticsVfx" }; host.AddChild(_vfxRoot);
             BuildMuzzleFlash();
-            _tracerMm = BuildPoolMultiMesh("BallisticsTracers", new BoxMesh { Size = new Vector3(0.032f, 0.032f, 1.0f) }, true, 2.4f);
+            _tracerMm = BuildPoolMultiMesh("BallisticsTracers", new BoxMesh { Size = new Vector3(0.02f, 0.02f, 1.0f) }, true, 2.4f);
             _casingMm = BuildPoolMultiMesh("BallisticsCasings", new CylinderMesh { TopRadius = 0.008f, BottomRadius = 0.008f, Height = 0.030f, RadialSegments = 6, Rings = 1 }, false, 0f);
             _sparkMm = BuildPoolMultiMesh("BallisticsSparks", new BoxMesh { Size = new Vector3(0.028f, 0.028f, 0.20f) }, true, 2.2f);
             BuildBulletHolePools();
@@ -96,7 +96,7 @@ namespace Zombera.GodotSpike
             if (_muzzleLight == null || _muzzleQuad == null) return;
             _muzzleFlashTimer = suppressed ? MuzzleFlashDurationSec * 0.45f : MuzzleFlashDurationSec;
             _muzzleLight.GlobalPosition = muzzlePos; _muzzleLight.LightEnergy = suppressed ? 0.65f : 2.8f; _muzzleLight.Visible = true;
-            _muzzleQuad.GlobalPosition = muzzlePos; _muzzleQuad.Scale = Vector3.One * (suppressed ? 0.10f : 0.24f); _muzzleQuad.Visible = true;
+            _muzzleQuad.GlobalPosition = muzzlePos; _muzzleQuad.Scale = Vector3.One * (suppressed ? 0.08f : 0.17f); _muzzleQuad.Visible = true;
         }
 
         public void SpawnTracer(Vector3 start, Vector3 end, bool suppressed)
@@ -443,14 +443,14 @@ namespace Zombera.GodotSpike
             DrawCircle(c + new Vector2(MathF.Cos(endA) * ringR, MathF.Sin(endA) * ringR), 2.1f, CT.Bone);
 
             // Compact Crimson reload progress bar neatly below the reticle tag
-            const float barW = 68f;
-            const float barH = 5f;
+            const float barW = 156f;
+            const float barH = 24f;
             var bx = c.X - barW * 0.5f;
-            var by = c.Y * 1.5f;
+            var by = c.Y * 1.56f;
             DrawRect(new Rect2(bx, by, barW, barH), CT.PanelDeep, true);
             DrawRect(new Rect2(bx, by, barW * prog, barH), CT.CrimsonBright, true);
-            DrawRect(new Rect2(bx, by, barW, barH), CT.Hairline, false, 1f);
-            if (ThemeDB.FallbackFont != null) DrawString(ThemeDB.FallbackFont, new Vector2(bx, by - 4f), $"RELOAD {(int)(prog * 100f)}%", HorizontalAlignment.Left, barW, 12, CT.CrimsonBright);
+            DrawRect(new Rect2(bx, by, barW, barH), CT.Hairline, false, 1.5f);
+            if (ThemeDB.FallbackFont != null) DrawString(ThemeDB.FallbackFont, new Vector2(bx, by + 17f), $"RELOAD {(int)(prog * 100f)}%", HorizontalAlignment.Center, barW, 13, Colors.White);
         }
     }
 }

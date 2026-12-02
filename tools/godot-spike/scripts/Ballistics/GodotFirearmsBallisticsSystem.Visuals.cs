@@ -116,7 +116,7 @@ namespace Zombera.GodotSpike
 
             if (_cachedRightHandMount != null && GodotObject.IsInstanceValid(_cachedRightHandMount))
             {
-                if (_cachedMuzzleSocket == null || !GodotObject.IsInstanceValid(_cachedMuzzleSocket))
+                // re-resolve every shot: MuzzleSocket swaps when the active weapon changes
                     _cachedMuzzleSocket = _cachedRightHandMount.FindChild("MuzzleSocket", true, false) as Node3D;
                 return _cachedMuzzleSocket != null
                     ? _cachedMuzzleSocket.GlobalPosition

@@ -11,9 +11,9 @@ namespace Zombera.GodotSpike
     public sealed class GodotWeaponSlashRibbon
     {
         public const int MaxRibbonSamples = 10;
-        private const float FadeOutDurationSec = 0.22f;
-        private const float MinArcWidthM = 0.22f;
-        private const float MaxArcWidthM = 0.32f;
+        private const float FadeOutDurationSec = 0.15f;
+        private const float MinArcWidthM = 0.15f;
+        private const float MaxArcWidthM = 0.22f;
         private const float ActiveSweepEnd01 = 0.80f;
 
         private readonly Vector3[] _bases = new Vector3[MaxRibbonSamples];
@@ -294,7 +294,7 @@ namespace Zombera.GodotSpike
             _mesh.SurfaceBegin(Mesh.PrimitiveType.TriangleStrip);
             var start = (_head - _count + MaxRibbonSamples) % MaxRibbonSamples;
             var denom = MathF.Max(1f, _count - 1);
-            var maxTipAlpha = (_isHeavyOrFinisher ? 0.36f : 0.30f) * _fadeAlpha;
+            var maxTipAlpha = (_isHeavyOrFinisher ? 0.28f : 0.24f) * _fadeAlpha;
             var maxBaseAlpha = (_isHeavyOrFinisher ? 0.22f : 0.18f) * _fadeAlpha;
 
             for (var i = 0; i < _count; i++)
@@ -317,7 +317,7 @@ namespace Zombera.GodotSpike
             _mesh.SurfaceBegin(Mesh.PrimitiveType.TriangleStrip);
             var start = (_head - _count + MaxRibbonSamples) % MaxRibbonSamples;
             var denom = MathF.Max(1f, _count - 1);
-            var edgeAlpha = (_isHeavyOrFinisher ? 0.38f : 0.32f) * _fadeAlpha;
+            var edgeAlpha = (_isHeavyOrFinisher ? 0.28f : 0.24f) * _fadeAlpha;
 
             for (var i = 0; i < _count; i++)
             {
