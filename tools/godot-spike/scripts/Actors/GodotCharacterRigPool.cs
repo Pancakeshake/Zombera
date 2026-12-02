@@ -12,10 +12,11 @@ namespace Zombera.GodotSpike
 {
     public sealed partial class GodotCharacterRigPool
     {
-        private const int MaxTier0Slots = 10;
+        private const int MaxTier0Slots = 32;
+        private const int MaxHordeStressTier0Slots = 14;
         private const int MaxShowcaseTier0Zombies = 6;
-        private const int PrewarmTier0Slots = 6;
-        private const float Tier0RadiusSq = 28f * 28f;
+        private const int PrewarmTier0Slots = 12;
+        private const float Tier0RadiusSq = 68f * 68f;
         private const int RoleSquad = 1, RolePed = 2, RoleZombie = 3;
 
         private static readonly string[] PlayerGarments =
@@ -28,7 +29,7 @@ namespace Zombera.GodotSpike
         private struct Tier0Candidate
         {
             public int Key, Role;
-            public float DistSq, X, Y, Z, Yaw, Speed;
+            public float DistSq, SortScore, X, Y, Z, Yaw, Speed;
             public bool IsFemale, FastFlag;
         }
 
@@ -38,8 +39,9 @@ namespace Zombera.GodotSpike
             public Skeleton3D Skeleton;
             public AnimationPlayer Anim;
             public MeshInstance3D BodyMesh, BackpackMesh;
-            public bool IsFemale, UsedThisFrame;
+            public bool IsFemale, UsedThisFrame, HasPrevPos;
             public int AssignedKey, CurrentRole, OutfitVariant = -2;
+            public float PrevX, PrevZ, SmoothSpeed, MoveHoldSec;
             public string ActiveClip = "";
         }
 
@@ -118,14 +120,14 @@ namespace Zombera.GodotSpike
 
         public void SyncAll(
             GameSimFrame frame, WorldTerrainSampler terrain, GodotWalkableSurfaceSampler surface,
-            IReadOnlyList<WorldSimBuildingMeta> buildings, float timeSec, int extraStressZombies)
+            IReadOnlyList<WorldSimBuildingMeta> buildings, float timeSec, int extraStressZombies, float dt = 0.016f)
         {
             if (frame == null) return;
-            GodotTier1CrowdPool.CollectNearbyBuildings(buildings, frame.FocusX, frame.FocusZ, 48f, _nearbyBuildings);
+            GodotTier1CrowdPool.CollectNearbyBuildings(buildings, frame.FocusX, frame.FocusZ, 72f, _nearbyBuildings);
             _tier1.BeginContactShadows();
-            SyncPlayer(frame.Player, terrain, surface);
+            SyncPlayer(frame.Player, terrain, surface, dt);
             var candCount = CollectNearestTier0Candidates(frame, extraStressZombies, timeSec);
-            SyncTier0Slots(candCount, frame.FocusX, frame.FocusZ, terrain, surface);
+            SyncTier0Slots(candCount, frame.FocusX, frame.FocusZ, terrain, surface, dt);
             _tier1.SyncAll(frame, _tier0ActiveKeys, RoleSquad, RolePed, RoleZombie, terrain, surface, buildings, timeSec, extraStressZombies);
         }
 
@@ -326,6 +328,7 @@ namespace Zombera.GodotSpike
             var anim = GodotGlbMeshExtractor.FindFirst<AnimationPlayer>(clone);
             if (anim != null)
             {
+                ConfigureLocomotionLoops(anim);
                 anim.Active = true;
                 if (!isFemale && _zombieCombatLibrary != null && !anim.HasAnimationLibrary("zcombat")) anim.AddAnimationLibrary("zcombat", _zombieCombatLibrary);
             }
@@ -349,19 +352,14 @@ namespace Zombera.GodotSpike
             return slot;
         }
 
-        private void SyncPlayer(GameSimPlayerDto p, WorldTerrainSampler terrain, GodotWalkableSurfaceSampler surface)
+        private void SyncPlayer(GameSimPlayerDto p, WorldTerrainSampler terrain, GodotWalkableSurfaceSampler surface, float dt)
         {
             if (p == null || _playerRoot == null) return;
+            UpdatePlayerLocomotion(p, dt);
             var y = SampleWalkableY(terrain, surface, p.X, p.Z, p.Y);
             _playerRoot.GlobalPosition = new Vector3(p.X, y, p.Z);
             _playerRoot.Rotation = new Vector3(0f, -p.Yaw, 0f);
             _playerRoot.Scale = _playerScale;
-
-            if (_playerAnim != null)
-            {
-                var desired = !p.Moving ? "Idle" : (p.Speed > 4.6f ? "Sprint" : (p.Speed > 2.4f ? "Jog" : "Walk"));
-                PlayClipIfExists(_playerAnim, desired, ref _playerActiveClip, 0.14f);
-            }
             if (_targetRing == null) return;
             var showRing = p.Moving && p.TargetX.HasValue && p.TargetZ.HasValue;
             _targetRing.Visible = showRing;
@@ -370,24 +368,24 @@ namespace Zombera.GodotSpike
         }
 
         private void TryInsertCandidate(
-            ref int count, int key, int role, float distSq, bool isFemale,
+            ref int count, int slotLimit, int key, int role, float distSq, bool isFemale,
             float x, float y, float z, float yaw, float speed, bool fastFlag)
         {
-            var slotLimit = SuppressTier0ForShowcase ? MaxShowcaseTier0Zombies : MaxTier0Slots;
+            var sortScore = role == RoleZombie ? distSq : distSq * 0.45f;
             var slotIdx = count;
             if (count >= slotLimit)
             {
-                var worstIdx = 0; var worstDist = _candidates[0].DistSq;
+                var worstIdx = 0; var worstScore = _candidates[0].SortScore;
                 for (var i = 1; i < slotLimit; i++)
-                    if (_candidates[i].DistSq > worstDist) { worstDist = _candidates[i].DistSq; worstIdx = i; }
-                if (distSq >= worstDist) return;
+                    if (_candidates[i].SortScore > worstScore) { worstScore = _candidates[i].SortScore; worstIdx = i; }
+                if (sortScore >= worstScore) return;
                 slotIdx = worstIdx;
             }
             else count++;
-            _candidates[slotIdx] = new Tier0Candidate { Key = key, Role = role, DistSq = distSq, IsFemale = isFemale, X = x, Y = y, Z = z, Yaw = yaw, Speed = speed, FastFlag = fastFlag };
+            _candidates[slotIdx] = new Tier0Candidate { Key = key, Role = role, DistSq = distSq, SortScore = sortScore, IsFemale = isFemale, X = x, Y = y, Z = z, Yaw = yaw, Speed = speed, FastFlag = fastFlag };
         }
 
-        private void SyncTier0Slots(int candCount, float focusX, float focusZ, WorldTerrainSampler terrain, GodotWalkableSurfaceSampler surface)
+        private void SyncTier0Slots(int candCount, float focusX, float focusZ, WorldTerrainSampler terrain, GodotWalkableSurfaceSampler surface, float dt)
         {
             _tier0ActiveKeys.Clear();
             _tier0PlacedCount = 0;
@@ -400,11 +398,11 @@ namespace Zombera.GodotSpike
                 if (slot == null) continue;
                 var switched = slot.AssignedKey != cand.Key;
                 slot.UsedThisFrame = true; slot.AssignedKey = cand.Key;
-                ApplyCandidateToSlot(slot, in cand, focusX, focusZ, switched, terrain, surface);
+                ApplyCandidateToSlot(slot, in cand, focusX, focusZ, switched, terrain, surface, dt);
                 _tier0ActiveKeys.Add(cand.Key); active++;
             }
             for (var i = 0; i < _tier0Pool.Count; i++)
-                if (!_tier0Pool[i].UsedThisFrame) { _tier0Pool[i].Root.Visible = false; _tier0Pool[i].AssignedKey = -1; }
+                if (!_tier0Pool[i].UsedThisFrame) { _tier0Pool[i].Root.Visible = false; _tier0Pool[i].AssignedKey = -1; _tier0Pool[i].HasPrevPos = false; }
             ActiveTier0Count = active;
         }
 
@@ -417,7 +415,7 @@ namespace Zombera.GodotSpike
             return null;
         }
 
-        private void ApplyCandidateToSlot(SkinnedSlot slot, in Tier0Candidate cand, float focusX, float focusZ, bool switched, WorldTerrainSampler terrain, GodotWalkableSurfaceSampler surface)
+        private void ApplyCandidateToSlot(SkinnedSlot slot, in Tier0Candidate cand, float focusX, float focusZ, bool switched, WorldTerrainSampler terrain, GodotWalkableSurfaceSampler surface, float dt)
         {
             var cx = cand.X; var cz = cand.Z;
             GodotTier1CrowdPool.TryPushOutsideBuildings(_nearbyBuildings, ref cx, ref cz, 2.0f, cand.Key);
@@ -439,42 +437,7 @@ namespace Zombera.GodotSpike
                     if (slot.BackpackMesh != null) slot.BackpackMesh.Visible = cand.Role == RoleSquad;
                 }
             }
-            if (slot.Anim != null)
-            {
-                PlayClipIfExists(slot.Anim, SelectAnimationClip(cand.Role, cand.Speed, cand.FastFlag), ref slot.ActiveClip, 0.16f);
-                if (switched && !string.IsNullOrEmpty(slot.ActiveClip) && slot.Anim.HasAnimation(slot.ActiveClip))
-                {
-                    var clipLen = slot.Anim.GetAnimation(slot.ActiveClip)?.Length ?? 0f;
-                    if (clipLen > 0.1f) slot.Anim.Seek(((Math.Abs(cand.Key * 37) % 100) * 0.01f) * clipLen, true);
-                }
-            }
-        }
-
-        private static string SelectAnimationClip(int role, float speed, bool fastFlag)
-        {
-            if (role == RoleZombie) return fastFlag || speed > 2.2f ? "ZombieRun" : (speed > 0.15f ? "ZombieWalk" : "ZombieIdle");
-            if (role == RolePed) return fastFlag || speed > 3.2f ? "Sprint" : (speed > 0.15f ? "Walk" : "Idle");
-            return fastFlag || speed > 2.4f ? "Jog" : (speed > 0.15f ? "Walk" : "Idle");
-        }
-
-        private static void ConfigureLocomotionLoops(AnimationPlayer anim)
-        {
-            var list = anim.GetAnimationList();
-            for (var i = 0; i < list.Length; i++)
-            {
-                var n = list[i]; var a = anim.GetAnimation(n);
-                if (a != null && (n.Contains("Idle", StringComparison.OrdinalIgnoreCase) || n.Contains("Walk", StringComparison.OrdinalIgnoreCase)
-                    || n.Contains("Jog", StringComparison.OrdinalIgnoreCase) || n.Contains("Run", StringComparison.OrdinalIgnoreCase)
-                    || n.Contains("Sprint", StringComparison.OrdinalIgnoreCase)))
-                    a.LoopMode = Animation.LoopModeEnum.Linear;
-            }
-        }
-
-        private static void PlayClipIfExists(AnimationPlayer anim, string clip, ref string activeClip, float blendSec)
-        {
-            if (activeClip == clip || string.IsNullOrEmpty(clip)) return;
-            if (anim.HasAnimation(clip)) { anim.Play(clip, blendSec); activeClip = clip; return; }
-            if (anim.HasAnimation("Idle") && activeClip != "Idle") { anim.Play("Idle", blendSec); activeClip = "Idle"; }
+            UpdateTier0SlotAnimation(slot, in cand, cx, cz, switched, dt);
         }
 
         private static MeshInstance3D CreateMoveTargetRing() => new()

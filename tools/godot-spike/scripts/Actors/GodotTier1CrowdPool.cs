@@ -159,7 +159,8 @@ namespace Zombera.GodotSpike
                 var dx = wx - focusX; var dz = wz - focusZ;
                 var nearClash = dx * dx + dz * dz < 26f * 26f;
                 var yaw = nearClash ? MathF.Atan2(dx, dz) + (Hash01(p.Id + 5) - 0.5f) * 0.65f : -p.Yaw;
-                var spd = nearClash ? MathF.Max(p.Speed, 2.3f) : p.Speed;
+                var pedSpd = p.Speed > 0.15f ? p.Speed : (!p.Paused && !string.IsNullOrEmpty(p.Gait) && !p.Gait.Equals("Idle", StringComparison.OrdinalIgnoreCase) ? 1.35f : 0f);
+                var spd = nearClash ? MathF.Max(pedSpd, 2.3f) : pedSpd;
                 var scaleY = 0.93f + (Math.Abs(p.Id) % 7) * 0.022f;
                 var scaleXZ = 0.94f + (Math.Abs(p.Id * 7 + 3) % 7) * 0.020f;
                 var col = p.Fleeing ? new Color(0.88f, 0.78f, 0.66f) : PickCivilianTint(p.Id);
@@ -418,15 +419,15 @@ namespace Zombera.GodotSpike
         {
             surface?.ResolveParkedVehiclePushout(ref x, ref z);
             var groundY = surface != null ? surface.SampleActorGroundY(terrain, x, z) : (terrain != null ? terrain.Sample(x, z) : fallbackY);
-            var moving = speed > 0.15f;
-            var freq = moving ? Math.Clamp(speed * (1.85f + Hash01(id * 23 + 9) * 0.55f), 3.4f, 9.6f) : 1.4f;
+            var moving = speed > 0.20f;
+            var freq = moving ? Math.Clamp(speed * (2.15f + Hash01(id * 23 + 9) * 0.45f), 3.6f, 10.2f) : 1.4f;
             var phase = timeSec * freq + Hash01(id * 73 + 29) * MathF.Tau;
-            var bobY = moving ? MathF.Abs(MathF.Sin(phase)) * 0.024f : 0f;
-            var leanRoll = (Hash01(id * 41 + 13) - 0.5f) * 0.38f; // +/- 11 deg base stance roll (+/- 14 deg with stride sway).
-            var swayZ = leanRoll + (moving ? MathF.Sin(phase) * 0.055f : 0f);
-            var pitchX = (Hash01(id * 59 + 17) - 0.5f) * 0.40f + (moving ? 0.055f + MathF.Sin(phase * 2f) * 0.035f : 0f); // +/- 14 deg torso pitch variety.
-
+            var bobY = moving ? MathF.Abs(MathF.Sin(phase)) * 0.042f : 0f;
+            var leanRoll = (Hash01(id * 41 + 13) - 0.5f) * 0.34f;
+            var swayZ = leanRoll + (moving ? MathF.Sin(phase) * 0.085f : 0f);
+            var pitchX = (Hash01(id * 59 + 17) - 0.5f) * 0.34f + (moving ? 0.085f + MathF.Sin(phase * 2f) * 0.045f : 0f);
             var cy = MathF.Cos(yaw); var sy = MathF.Sin(yaw);
+            if (moving) { var latShift = MathF.Sin(phase) * 0.045f; x += cy * latShift; z -= sy * latShift; }
             var cz = MathF.Cos(swayZ); var sz = MathF.Sin(swayZ);
             var cx = MathF.Cos(pitchX); var sx = MathF.Sin(pitchX);
             var o = idx * FloatsPerInstance;
