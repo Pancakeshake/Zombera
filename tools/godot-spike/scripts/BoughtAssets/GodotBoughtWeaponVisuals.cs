@@ -4,6 +4,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.IO;
 using Godot;
 
 namespace Zombera.GodotSpike
@@ -26,20 +27,28 @@ namespace Zombera.GodotSpike
     {
         private static readonly BoughtWeaponSpec[] Specs =
         {
-            new("glock", 0.14f),
-            new("revolver", 0.15f),
-            new("shotgun", 0.20f),
-            new("uzi", 0.24f),
-            new("m14", 0.22f),
+            new("glock", 0.18f),
+            new("revolver", 0.19f),
+            new("shotgun", 0.24f),
+            new("uzi", 0.25f),
+            new("m14", 0.26f),
             new("lmg", 0.36f),
             new("50_cal", 0.42f),
-            new("rocket_propelled_rifl", 0.30f),
-            new("crossbow", 0.30f),
+            new("rocket_propelled_rifl", 0.32f),
+            new("crossbow", 0.32f),
             new("katana", 1.05f),
-            new("fire_axe", 0.78f),
-            new("sledgehammer", 0.90f),
-            new("fryingpan", 0.10f),
+            new("fire_axe", 0.88f),
+            new("sledgehammer", 0.92f),
+            new("fryingpan", 0.14f),
             new("pool_cue", 1.35f)
+        };
+
+        private static readonly Dictionary<string, string> CombatFallbackFiles = new(StringComparer.OrdinalIgnoreCase)
+        {
+            ["glock"] = "pistol.glb", ["revolver"] = "pistol.glb", ["uzi"] = "pistol.glb",
+            ["m14"] = "rifle.glb", ["shotgun"] = "rifle.glb", ["lmg"] = "assault_rifle.glb", ["50_cal"] = "rifle.glb",
+            ["crossbow"] = "bow.glb", ["fire_axe"] = "fire_axe.glb", ["katana"] = "katana.glb",
+            ["sledgehammer"] = "sledgehammer.glb", ["pool_cue"] = "polearm.glb"
         };
 
         private static readonly Dictionary<string, BoughtWeaponSpec> SpecById = BuildSpecMap();
@@ -73,7 +82,8 @@ namespace Zombera.GodotSpike
         public static string ResolveWeaponId(string weaponId)
         {
             if (string.IsNullOrWhiteSpace(weaponId)) return "";
-            var key = weaponId.Trim().ToLowerInvariant();
+            var key = weaponId.Trim().ToLowerInvariant().Replace(' ', '_').Replace('-', '_');
+            if (key.StartsWith("weapon_", StringComparison.Ordinal)) key = key.Substring(7);
             if (SpecById.ContainsKey(key)) return key;
             return Aliases.TryGetValue(key, out var mapped) ? mapped : key;
         }
@@ -93,10 +103,27 @@ namespace Zombera.GodotSpike
             if (parent == null) return false;
             var id = ResolveWeaponId(weaponId);
             if (!SpecById.TryGetValue(id, out var spec)) return false;
-            if (!GodotBoughtGlbLoader.TryInstantiateNormalizedNode(
-                paths, "weapons", spec.Id, spec.TargetHeightM, out node, spec.YawDeg, castShadow))
+            if (!GodotBoughtGlbLoader.TryInstantiateNormalizedNode(paths, "weapons", spec.Id, spec.TargetHeightM, out node, spec.YawDeg, castShadow)
+                && !TryInstantiateCombatWeaponFallback(paths, spec, out node, castShadow))
                 return false;
             parent.AddChild(node);
+            return true;
+        }
+
+        private static bool TryInstantiateCombatWeaponFallback(ZomberaAssetPaths paths, BoughtWeaponSpec spec, out Node3D node, bool castShadow)
+        {
+            node = null;
+            if (string.IsNullOrWhiteSpace(paths?.CombatAssetsDir) || !CombatFallbackFiles.TryGetValue(spec.Id, out var file)) return false;
+            var glbPath = Path.Combine(paths.CombatAssetsDir, "weapons", file);
+            if (!File.Exists(glbPath)) return false;
+            var scene = GodotGlbMeshExtractor.LoadScene(glbPath);
+            if (scene == null) return false;
+            var meshes = new List<MeshInstance3D>(4);
+            GodotGlbMeshExtractor.CollectAll(scene, meshes);
+            var shadow = castShadow ? GeometryInstance3D.ShadowCastingSetting.On : GeometryInstance3D.ShadowCastingSetting.Off;
+            for (var i = 0; i < meshes.Count; i++) meshes[i].CastShadow = shadow;
+            scene.Name = $"CombatWpn_{spec.Id}";
+            node = scene;
             return true;
         }
 

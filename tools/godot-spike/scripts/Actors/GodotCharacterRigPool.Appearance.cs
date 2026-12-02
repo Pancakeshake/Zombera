@@ -17,29 +17,34 @@ namespace Zombera.GodotSpike
             { new(0.90f, 0.75f, 0.64f), new(0.86f, 0.69f, 0.56f), new(0.79f, 0.62f, 0.48f), new(0.69f, 0.50f, 0.37f), new(0.49f, 0.34f, 0.24f) };
 
         private CharacterAppearanceProfile _activeProfile = new();
-        private AnimationLibrary _femaleCombatLibrary;
+        private AnimationLibrary _femaleCombatLibrary, _femaleZombieCombatLibrary;
         private ShaderMaterial _playerHairMat;
 
         public CharacterAppearanceProfile ActiveAppearanceProfile => _activeProfile;
         public bool PlayerIsFemale => _playerIsFemale;
         public int AttachedPlayerGarmentCount => _playerGarments.Count;
 
-        private AnimationLibrary ResolveCombatLibraryForPlayer(AnimationPlayer anim, bool isFemale)
-        {
-            if (_combatLibrary == null || anim == null) return null;
-            if (!isFemale) return _combatLibrary;
-            if (_femaleCombatLibrary != null) return _femaleCombatLibrary;
+        private AnimationLibrary ResolveCombatLibraryForPlayer(AnimationPlayer anim, bool isFemale) =>
+            ResolveLibraryForGender(_combatLibrary, ref _femaleCombatLibrary, anim, isFemale, _playerSkeleton);
 
+        private AnimationLibrary ResolveZombieCombatLibraryForSlot(AnimationPlayer anim, bool isFemale, Skeleton3D skel) =>
+            ResolveLibraryForGender(_zombieCombatLibrary, ref _femaleZombieCombatLibrary, anim, isFemale, skel);
+
+        private static AnimationLibrary ResolveLibraryForGender(
+            AnimationLibrary maleSrc, ref AnimationLibrary femaleCache, AnimationPlayer anim, bool isFemale, Skeleton3D skel)
+        {
+            if (maleSrc == null || anim == null) return null;
+            if (!isFemale) return maleSrc;
+            if (femaleCache != null) return femaleCache;
             var dstPrefix = ResolveSkeletonTrackPrefix(anim);
             var lib = new AnimationLibrary();
-            foreach (var name in _combatLibrary.GetAnimationList())
+            foreach (var name in maleSrc.GetAnimationList())
             {
-                var src = _combatLibrary.GetAnimation(name);
-                if (src?.Duplicate(true) is not Animation dup) continue;
-                RetargetClipTracksToSkeleton(dup, dstPrefix, _playerSkeleton);
+                if (maleSrc.GetAnimation(name)?.Duplicate(true) is not Animation dup) continue;
+                RetargetClipTracksToSkeleton(dup, dstPrefix, skel);
                 lib.AddAnimation(name, dup);
             }
-            _femaleCombatLibrary = lib;
+            femaleCache = lib;
             return lib;
         }
 
@@ -60,15 +65,10 @@ namespace Zombera.GodotSpike
         {
             for (var t = clip.GetTrackCount() - 1; t >= 0; t--)
             {
-                var raw = clip.TrackGetPath(t).ToString();
-                var colon = raw.IndexOf(':');
+                var raw = clip.TrackGetPath(t).ToString(); var colon = raw.IndexOf(':');
                 if (colon <= 0) continue;
                 var sub = raw.Substring(colon + 1);
-                if (skel != null && !sub.Contains('/') && skel.FindBone(sub) < 0)
-                {
-                    clip.RemoveTrack(t);
-                    continue;
-                }
+                if (skel != null && !sub.Contains('/') && skel.FindBone(sub) < 0) { clip.RemoveTrack(t); continue; }
                 clip.TrackSetPath(t, dstPrefix + ":" + sub);
             }
         }
@@ -77,9 +77,7 @@ namespace Zombera.GodotSpike
         {
             if (profile == null) return;
             _activeProfile = GodotCharacterCreatorBridge.Normalize(profile);
-            draft ??= GodotCharacterCreatorBridge.ToDraft(_activeProfile);
-
-            ApplySurvivorDraft(draft);
+            ApplySurvivorDraft(draft ?? GodotCharacterCreatorBridge.ToDraft(_activeProfile));
             ApplyExplicitProfileTints(_activeProfile);
         }
 
@@ -122,46 +120,34 @@ namespace Zombera.GodotSpike
         private static void ApplyZombieBodyMaterial(Node3D root, ShaderMaterial zombieMat)
         {
             if (root == null) return;
-            var meshes = new List<MeshInstance3D>(8);
-            GodotGlbMeshExtractor.CollectAll(root, meshes);
-            for (var i = 0; i < meshes.Count; i++)
-                if (!meshes[i].Name.ToString().StartsWith("G_", StringComparison.OrdinalIgnoreCase))
-                    meshes[i].MaterialOverride = zombieMat;
+            var meshes = new List<MeshInstance3D>(8); GodotGlbMeshExtractor.CollectAll(root, meshes);
+            for (var i = 0; i < meshes.Count; i++) if (!meshes[i].Name.ToString().StartsWith("G_", StringComparison.OrdinalIgnoreCase)) meshes[i].MaterialOverride = zombieMat;
         }
 
         private static void TintNamedGarments(List<MeshInstance3D> attached, string prefix, Color tint, float weight)
         {
-            for (var i = 0; i < attached.Count; i++)
-                if (attached[i] != null && attached[i].Name.ToString().StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
-                    TintFirstSurface(attached[i], tint, weight);
+            for (var i = 0; i < attached.Count; i++) if (attached[i] != null && attached[i].Name.ToString().StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) TintFirstSurface(attached[i], tint, weight);
         }
 
         private static void TintBodySkinMeshes(Node3D root, Color skinTint)
         {
             if (root == null) return;
             var hideMask = GodotCharacterHairBuilder.ComputeBodyHideMask(root);
-            var meshes = new List<MeshInstance3D>(8);
-            GodotGlbMeshExtractor.CollectAll(root, meshes);
+            var meshes = new List<MeshInstance3D>(8); GodotGlbMeshExtractor.CollectAll(root, meshes);
             for (var i = 0; i < meshes.Count; i++)
             {
-                var mi = meshes[i];
-                var name = mi.Name.ToString();
+                var mi = meshes[i]; var name = mi.Name.ToString();
                 if (name.StartsWith("G_", StringComparison.OrdinalIgnoreCase) || name.Equals("FallbackPlayer", StringComparison.OrdinalIgnoreCase)) continue;
-                mi.MaterialOverride = null;
-                GodotCharacterHairBuilder.ApplyBodySkin(mi, skinTint, hideMask);
+                mi.MaterialOverride = null; GodotCharacterHairBuilder.ApplyBodySkin(mi, skinTint, hideMask);
             }
         }
 
         private static void TintFirstSurface(MeshInstance3D mi, Color tint, float blendWeight)
         {
             if (mi.Mesh == null || mi.Mesh.GetSurfaceCount() == 0) return;
-            var baseMat = mi.GetSurfaceOverrideMaterial(0) ?? mi.GetActiveMaterial(0);
-            if (baseMat is StandardMaterial3D sm)
-            {
-                var clone = (StandardMaterial3D)sm.Duplicate();
-                clone.AlbedoColor = Colors.White.Lerp(tint, blendWeight);
-                mi.SetSurfaceOverrideMaterial(0, clone);
-            }
+            if ((mi.GetSurfaceOverrideMaterial(0) ?? mi.GetActiveMaterial(0)) is not StandardMaterial3D sm) return;
+            var clone = (StandardMaterial3D)sm.Duplicate(); clone.AlbedoColor = Colors.White.Lerp(tint, blendWeight);
+            mi.SetSurfaceOverrideMaterial(0, clone);
         }
 
         // Layered everyday civilian zombie outfits for close-up Tier-0 rigs (zero smooth mannequin tees, zero backpacks/SWAT).
@@ -241,7 +227,8 @@ namespace Zombera.GodotSpike
                     var wx = z.X; var wz = z.Z;
                     if (SuppressTier0ForShowcase && DistSq(wx, wz, fx, fz) < 6.4f * 6.4f) continue;
                     var dSq = MathF.Min(DistSq(wx, wz, fx, fz), DistSq(wx, wz, cx, cz));
-                    if (dSq <= Tier0RadiusSq) TryInsertCandidate(ref count, slotLimit, PackKey(RoleZombie, z.Id), RoleZombie, dSq, IsFemaleSex(z.Sex), wx, z.Y, wz, z.Yaw, z.Speed, string.Equals(z.State, "chasing", StringComparison.OrdinalIgnoreCase));
+                    var cState = ClassifyZombieCombatState(z.State, wx, wz, frame.Player?.X ?? fx, frame.Player?.Z ?? fz);
+                    if (dSq <= Tier0RadiusSq) TryInsertCandidate(ref count, slotLimit, PackKey(RoleZombie, z.Id), RoleZombie, dSq, IsFemaleSex(z.Sex), wx, z.Y, wz, z.Yaw, z.Speed, string.Equals(z.State, "chasing", StringComparison.OrdinalIgnoreCase), cState);
                 }
 
             // During combat showcase (24 ambient zombies, < 100 stress cap), promote the closest-to-camera extra zombies to full Tier-0 Modular Rigs!
@@ -404,7 +391,7 @@ namespace Zombera.GodotSpike
             slot.PrevX = cx; slot.PrevZ = cz; slot.HasPrevPos = true;
             if (slot.Anim == null) return;
 
-            var desired = SelectAnimationClip(cand.Role, slot.SmoothSpeed, cand.FastFlag);
+            var desired = SelectAnimationClip(cand.Role, slot.SmoothSpeed, cand.FastFlag, cand.CombatState, cand.Key);
             var speedScale = ComputeLocomotionSpeedScale(desired, slot.SmoothSpeed);
             PlayLocomotionClip(slot.Anim, desired, ref slot.ActiveClip, ref slot.LastDesiredClip, 0.16f, speedScale);
             if (!switched || string.IsNullOrEmpty(slot.ActiveClip) || !slot.Anim.HasAnimation(slot.ActiveClip)) return;
@@ -412,9 +399,24 @@ namespace Zombera.GodotSpike
             if (clipLen > 0.15f) slot.Anim.Seek(Math.Clamp(((Math.Abs(cand.Key * 37) % 100) * 0.01f) * clipLen, 0.02f, clipLen - 0.05f), true);
         }
 
-        private static string SelectAnimationClip(int role, float speed, bool fastFlag)
+        private static byte ClassifyZombieCombatState(string state, float zx, float zz, float px, float pz)
         {
-            if (role == RoleZombie) return fastFlag || speed > 2.2f ? "ZombieRun" : (speed > 0.20f ? "ZombieWalk" : "ZombieIdle");
+            if (string.IsNullOrEmpty(state)) return 0;
+            if (state.Contains("dead", StringComparison.OrdinalIgnoreCase) || state.Contains("dying", StringComparison.OrdinalIgnoreCase)) return 3;
+            if (state.Contains("hit", StringComparison.OrdinalIgnoreCase) || state.Contains("stagger", StringComparison.OrdinalIgnoreCase) || state.Contains("stun", StringComparison.OrdinalIgnoreCase)) return 2;
+            if (state.Contains("attack", StringComparison.OrdinalIgnoreCase) || state.Contains("lunge", StringComparison.OrdinalIgnoreCase) || state.Contains("bite", StringComparison.OrdinalIgnoreCase)) return 1;
+            return state.Contains("chas", StringComparison.OrdinalIgnoreCase) && DistSq(zx, zz, px, pz) <= 2.15f * 2.15f ? (byte)1 : (byte)0;
+        }
+
+        private static string SelectAnimationClip(int role, float speed, bool fastFlag, byte combatState, int key)
+        {
+            if (role == RoleZombie)
+            {
+                if (combatState == 3) return (key & 1) == 0 ? "zcombat/ZF_Death_1" : "zcombat/ZF_Death_2";
+                if (combatState == 2) return "zcombat/ZF_Hit_Head";
+                if (combatState == 1) return (key & 1) == 0 ? "zcombat/ZF_Attack_Lunge_1" : "zcombat/ZF_Attack_Combo_1";
+                return fastFlag || speed > 2.2f ? "ZombieRun" : (speed > 0.20f ? "ZombieWalk" : "ZombieIdle");
+            }
             if (speed < 0.25f) return "Idle";
             if (role == RolePed) return fastFlag || speed > 4.6f ? "Sprint" : (speed > 2.6f ? "Jog" : "Walk");
             return fastFlag || speed > 5.4f ? "Sprint" : (speed > 2.8f ? "Jog" : "Walk");
@@ -431,13 +433,17 @@ namespace Zombera.GodotSpike
         private static bool IsLoopingLocomotionClip(string n)
         {
             if (string.IsNullOrEmpty(n)) return false;
-            if (n.Contains("Bite", StringComparison.OrdinalIgnoreCase) || n.Contains("Scratch", StringComparison.OrdinalIgnoreCase)
-                || n.Contains("Attack", StringComparison.OrdinalIgnoreCase) || n.Contains("Hit", StringComparison.OrdinalIgnoreCase)
-                || n.Contains("Dead", StringComparison.OrdinalIgnoreCase)) return false;
+            if (n.Contains("Attack", StringComparison.OrdinalIgnoreCase) || n.Contains("Hit", StringComparison.OrdinalIgnoreCase)
+                || n.Contains("Dead", StringComparison.OrdinalIgnoreCase) || n.Contains("Death", StringComparison.OrdinalIgnoreCase)
+                || n.Contains("Shoot", StringComparison.OrdinalIgnoreCase) || n.Contains("Reload", StringComparison.OrdinalIgnoreCase)
+                || n.Contains("Swing", StringComparison.OrdinalIgnoreCase) || n.Contains("Slash", StringComparison.OrdinalIgnoreCase)
+                || n.Contains("Dodge", StringComparison.OrdinalIgnoreCase) || n.Contains("Bite", StringComparison.OrdinalIgnoreCase)
+                || n.Contains("Damage", StringComparison.OrdinalIgnoreCase) || n.Contains("Grab", StringComparison.OrdinalIgnoreCase)) return false;
             return n.Contains("Idle", StringComparison.OrdinalIgnoreCase) || n.Contains("Walk", StringComparison.OrdinalIgnoreCase)
                 || n.Contains("Jog", StringComparison.OrdinalIgnoreCase) || n.Contains("Run", StringComparison.OrdinalIgnoreCase)
-                || n.Contains("Sprint", StringComparison.OrdinalIgnoreCase) || n.Contains("Strafe", StringComparison.OrdinalIgnoreCase)
-                || n.Contains("Crouch", StringComparison.OrdinalIgnoreCase) || n.Contains("Zombie", StringComparison.OrdinalIgnoreCase);
+                || n.Contains("Sprint", StringComparison.OrdinalIgnoreCase) || n.Contains("Crouch", StringComparison.OrdinalIgnoreCase)
+                || n.Contains("Aim", StringComparison.OrdinalIgnoreCase) || n.Contains("Hold", StringComparison.OrdinalIgnoreCase)
+                || n.Contains("Loop", StringComparison.OrdinalIgnoreCase) || n.Contains("Zombie", StringComparison.OrdinalIgnoreCase);
         }
 
         private static void ConfigureLocomotionLoops(AnimationPlayer anim)

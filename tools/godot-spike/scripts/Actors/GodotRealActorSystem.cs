@@ -28,11 +28,26 @@ namespace Zombera.GodotSpike
         private ZomberaAssetPaths _paths;
 
         private BoneAttachment3D _weaponHandMount;
-        private Node3D _attachedWeaponNode;
+        private Node3D _weaponMetricRoot, _attachedWeaponNode;
         private string _activeWeaponKey = "";
         private AnimationPlayer _oneShotAnim;
         private string _oneShotClipName = "";
         private float _oneShotRemainingSec;
+
+        private static readonly string[][] MeleeComboClips =
+        {
+            new[] { "combat/UAL_Sword_Light_A", "combat/KI_2H_Swing_1", "combat/KI_1H_Slash_R1", "Sword", "Attack" },
+            new[] { "combat/UAL_Sword_Regular_A", "combat/KI_2H_Swing_2", "combat/KI_1H_Slash_R2", "Sword", "Attack" },
+            new[] { "combat/UAL_Sword_Heavy_A", "combat/KI_2H_Swing_3", "combat/KI_1H_Slash_R3", "Sword", "Attack" },
+            new[] { "combat/UAL_Sword_Light_B", "combat/KI_2H_Swing_4", "combat/KI_1H_Slash_R4", "Sword", "Attack" }
+        };
+        private static readonly string[] PistolShootClips = { "combat/KI_Gun_Shoot", "combat/KI_AR_Shoot", "Shoot" };
+        private static readonly string[] RifleShootClips = { "combat/KI_Rifle_Shoot", "combat/KI_AR_Shoot", "combat/KI_Gun_Shoot", "Shoot" };
+        private static readonly string[] BowShootClips = { "combat/KI_Bow_Release", "combat/KI_Gun_Shoot" };
+        private static readonly string[] PistolReloadClips = { "combat/KI_Gun_Reload", "combat/KI_Rifle_Reload", "Reload" };
+        private static readonly string[] RifleReloadClips = { "combat/KI_Rifle_Reload", "combat/KI_AR_Reload", "combat/KI_Gun_Reload", "Reload" };
+        private static readonly string[] DodgeClips = { "combat/KI_Dodge", "combat/UAL_Dodge_R", "combat/UAL_Dodge_L", "Dodge" };
+        private static readonly string[] BlockClips = { "combat/UAL_Sword_Block", "combat/KI_2H_Parry_Loop", "combat/KI_1H_Parry_Loop", "Block" };
 
         public bool PlayerGlbLoaded => _characters.PlayerGlbLoaded;
         public int ExtraStressZombies { get; set; }
@@ -249,13 +264,42 @@ namespace Zombera.GodotSpike
 
             DetachEquippedWeaponNode();
             _activeWeaponKey = key;
-            if (string.IsNullOrEmpty(key) || PlayerRoot == null) return;
+            var skel = PlayerRoot != null ? GodotGlbMeshExtractor.FindFirst<Skeleton3D>(PlayerRoot) : null;
+            if (string.IsNullOrEmpty(key) || skel == null) { UpdatePlayerGripModifier(skel, ""); return; }
 
-            var mount = EnsurePlayerRightHandMount();
+            var mount = EnsurePlayerRightHandMount(skel);
             if (mount == null) return;
             if (!GodotBoughtWeaponVisuals.TryAttachWeaponNode(_paths, mount, key, out var node, castShadow: true) || node == null) return;
             ApplyWeaponHandGripTransform(node, key);
+            UpdatePlayerGripModifier(skel, key);
             _attachedWeaponNode = node;
+        }
+
+        public void TriggerCombatOneShot(string kind, string weaponIdOrName, int comboIndex = 0)
+        {
+            var key = string.IsNullOrEmpty(weaponIdOrName) ? _activeWeaponKey : ResolveHeldWeaponKey(weaponIdOrName);
+            var isRifle = key is "m14" or "shotgun" or "lmg" or "50_cal" or "rocket_propelled_rifl";
+            var isBow = key == "crossbow";
+            switch (kind)
+            {
+                case "melee": TriggerOneShotActionClip(MeleeComboClips[Math.Abs(comboIndex) % MeleeComboClips.Length], 0.58f); break;
+                case "fire": TriggerOneShotActionClip(isBow ? BowShootClips : (isRifle ? RifleShootClips : PistolShootClips), 0.34f); break;
+                case "reload": TriggerOneShotActionClip(isRifle ? RifleReloadClips : PistolReloadClips, 1.10f); break;
+                case "dodge": TriggerOneShotActionClip(DodgeClips, 0.52f); break;
+                case "block": TriggerOneShotActionClip(BlockClips, 0.48f); break;
+            }
+        }
+
+        public string ResolveAimAnimationClip(AnimationPlayer anim, string weaponIdOrName = "")
+        {
+            if (anim == null) return "";
+            var key = string.IsNullOrEmpty(weaponIdOrName) ? _activeWeaponKey : ResolveHeldWeaponKey(weaponIdOrName);
+            var want = key == "crossbow"
+                ? new[] { "combat/KI_Bow_Hold", "combat/KI_Bow_Idle" }
+                : (key is "m14" or "shotgun" or "lmg" or "50_cal"
+                    ? new[] { "combat/KI_Rifle_Aim", "combat/KI_AR_Aim", "combat/KI_Gun_Aim" }
+                    : new[] { "combat/KI_Gun_Aim", "combat/KI_Rifle_Aim" });
+            return ResolveBestClipName(anim, want);
         }
 
         public void TriggerOneShotActionClip(string[] preferredClipNames, float durationSec = 0.55f)
@@ -286,17 +330,49 @@ namespace Zombera.GodotSpike
             }
         }
 
-        private BoneAttachment3D EnsurePlayerRightHandMount()
+        private Node3D EnsurePlayerRightHandMount(Skeleton3D skel)
         {
-            var skel = GodotGlbMeshExtractor.FindFirst<Skeleton3D>(PlayerRoot);
             if (skel == null) return null;
-            if (_weaponHandMount != null && GodotObject.IsInstanceValid(_weaponHandMount) && _weaponHandMount.GetParent() == skel)
-                return _weaponHandMount;
+            var invScale = ComputeRightHandInverseScale(skel);
+            if (_weaponHandMount != null && GodotObject.IsInstanceValid(_weaponHandMount) && _weaponHandMount.GetParent() == skel
+                && _weaponMetricRoot != null && GodotObject.IsInstanceValid(_weaponMetricRoot))
+            {
+                _weaponMetricRoot.Scale = new Vector3(invScale, invScale, invScale);
+                return _weaponMetricRoot;
+            }
             var handIdx = GodotWeaponGripModifier.FindRightHandBone(skel);
             if (handIdx < 0) return null;
             _weaponHandMount = new BoneAttachment3D { Name = "PlayerRightHandWeaponMount", BoneName = skel.GetBoneName(handIdx), BoneIdx = handIdx };
             skel.AddChild(_weaponHandMount);
-            return _weaponHandMount;
+            // Compensate UMA_Male_Rig / UMA_Female_Rig ~0.0088x armature scale so attached 3D weapons render in exact 1:1 meters!
+            _weaponMetricRoot = new Node3D { Name = "WeaponMetricScaleRoot", Scale = new Vector3(invScale, invScale, invScale) };
+            _weaponHandMount.AddChild(_weaponMetricRoot);
+            return _weaponMetricRoot;
+        }
+
+        private float ComputeRightHandInverseScale(Skeleton3D skel)
+        {
+            var acc = 1f;
+            for (Node cur = skel; cur != null && cur != PlayerRoot; cur = cur.GetParent())
+                if (cur is Node3D n3) acc *= MathF.Max(1e-4f, MathF.Abs(n3.Scale.Y));
+            return acc < 0.5f ? (1f / acc) : 1f;
+        }
+
+        private static void UpdatePlayerGripModifier(Skeleton3D skel, string key)
+        {
+            if (skel == null) return;
+            var mod = skel.GetNodeOrNull<GodotWeaponGripModifier>("PlayerHandGripModifier");
+            if (string.IsNullOrEmpty(key)) { if (mod != null) { mod.Influence = 0f; mod.Active = false; } return; }
+            if (mod == null) { mod = new GodotWeaponGripModifier { Name = "PlayerHandGripModifier" }; skel.AddChild(mod); }
+            mod.Style = key switch
+            {
+                "glock" or "revolver" or "uzi" => GripStyle.Pistol,
+                "m14" or "shotgun" or "lmg" or "50_cal" or "rocket_propelled_rifl" => GripStyle.Rifle,
+                "crossbow" => GripStyle.Bow,
+                "fire_axe" or "sledgehammer" or "katana" or "pool_cue" => GripStyle.TwoHandBlade,
+                _ => GripStyle.OneHandBlade
+            };
+            mod.Influence = 1f; mod.Active = true;
         }
 
         private void DetachEquippedWeaponNode()
@@ -336,9 +412,9 @@ namespace Zombera.GodotSpike
         {
             var isPistol = key is "glock" or "revolver" or "uzi";
             var isMelee = key is "fire_axe" or "katana" or "sledgehammer" or "pool_cue" or "fryingpan";
-            if (isPistol) { weapon.Position = new Vector3(0.01f, 0.06f, 0.03f); weapon.RotationDegrees = new Vector3(82f, 0f, -90f); return; }
-            if (isMelee) { weapon.Position = new Vector3(0.01f, 0.08f, 0.02f); weapon.RotationDegrees = new Vector3(12f, 90f, -8f); return; }
-            weapon.Position = new Vector3(0.02f, 0.08f, 0.05f); weapon.RotationDegrees = new Vector3(84f, 0f, -90f);
+            if (isPistol) { weapon.Position = new Vector3(0.025f, 0.06f, 0.015f); weapon.RotationDegrees = new Vector3(0f, 0f, 90f); return; }
+            if (isMelee) { weapon.Position = new Vector3(0.005f, 0.055f, -0.15f); weapon.RotationDegrees = new Vector3(85f, 0f, -15f); return; }
+            weapon.Position = new Vector3(0.02f, 0.065f, 0.02f); weapon.RotationDegrees = new Vector3(0f, 0f, 90f);
         }
 
         private static string ResolveBestClipName(AnimationPlayer anim, string[] preferred)
@@ -350,6 +426,9 @@ namespace Zombera.GodotSpike
                 var want = preferred[p];
                 if (anim.HasAnimation(want)) return want;
                 if (anim.HasAnimation("combat/" + want)) return "combat/" + want;
+                var suffix = "/" + want;
+                for (var i = 0; i < list.Length; i++)
+                    if (list[i].EndsWith(suffix, StringComparison.OrdinalIgnoreCase)) return list[i];
                 for (var i = 0; i < list.Length; i++)
                     if (list[i].Contains(want, StringComparison.OrdinalIgnoreCase)) return list[i];
             }

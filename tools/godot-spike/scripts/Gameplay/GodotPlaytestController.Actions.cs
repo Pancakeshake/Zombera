@@ -101,8 +101,9 @@ namespace Zombera.GodotSpike
                 ResolveLiveShotHitscan(aimPt, isMelee);
                 ownsShotFlag = true;
                 var realActors = _actors as GodotRealActorSystem;
-                if (isMelee) { _meleeSwingAnimTimer = 0.36f; realActors?.TriggerOneShotActionClip(MeleeSwingClips, 0.45f); }
-                else realActors?.TriggerOneShotActionClip(FirearmShotClips, 0.28f);
+                var wKey = !string.IsNullOrWhiteSpace(snap?.Combat?.EquippedWeaponId) ? snap.Combat.EquippedWeaponId : (snap?.Combat?.EquippedWeaponName ?? "");
+                if (isMelee) { _meleeSwingAnimTimer = 0.42f; realActors?.TriggerCombatOneShot("melee", wKey, _meleeComboSeq++); }
+                else realActors?.TriggerCombatOneShot("fire", wKey);
             }
             if (_actors?.PlayerRoot != null) _actors.PlayerRoot.Rotation = new Vector3(0f, _directVisualYaw, 0f);
 
@@ -270,14 +271,17 @@ namespace Zombera.GodotSpike
                     _unitBars.TriggerLeaderAction((_isMeleeWeaponEquipped || res.State?.Combat?.IsMelee == true) ? "STRIKE" : "FIRING", 1.8f, new Color(0.98f, 0.44f, 0.24f, 0.96f));
                     break;
                 case "combat.block":
+                    (_actors as GodotRealActorSystem)?.TriggerCombatOneShot("block", "");
                     _combatFeedback.SpawnDefense(headPos + new Vector3(1.5f, 0.2f, 0f), blocked: true);
                     _unitBars.TriggerLeaderAction("BLOCKING", 1.6f, new Color(0.45f, 0.78f, 0.98f, 0.96f));
                     break;
                 case "combat.dodge":
+                    (_actors as GodotRealActorSystem)?.TriggerCombatOneShot("dodge", "");
                     _combatFeedback.SpawnDefense(headPos + new Vector3(1.5f, 0.2f, 0f), blocked: false);
                     _unitBars.TriggerLeaderAction("DODGING", 1.2f, new Color(0.75f, 0.86f, 0.96f, 0.96f));
                     break;
                 case "combat.reload":
+                    (_actors as GodotRealActorSystem)?.TriggerCombatOneShot("reload", "");
                     _unitBars.TriggerLeaderAction("RELOADING", 1.8f, new Color(0.98f, 0.78f, 0.24f, 0.96f));
                     break;
                 case "heal_wound" or "health.heal":

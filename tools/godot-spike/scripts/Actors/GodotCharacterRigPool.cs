@@ -32,6 +32,7 @@ namespace Zombera.GodotSpike
             public int Key, Role;
             public float DistSq, SortScore, X, Y, Z, Yaw, Speed;
             public bool IsFemale, FastFlag;
+            public byte CombatState;
         }
 
         private sealed class SkinnedSlot
@@ -202,10 +203,7 @@ namespace Zombera.GodotSpike
         private static void StripGarmentChildren(Skeleton3D skel)
         {
             for (var i = skel.GetChildCount() - 1; i >= 0; i--)
-            {
-                var ch = skel.GetChild(i);
-                if (ch is MeshInstance3D && ch.Name.ToString().StartsWith("G_", StringComparison.OrdinalIgnoreCase)) { skel.RemoveChild(ch); ch.QueueFree(); }
-            }
+                if (skel.GetChild(i) is MeshInstance3D ch && ch.Name.ToString().StartsWith("G_", StringComparison.OrdinalIgnoreCase)) { skel.RemoveChild(ch); ch.QueueFree(); }
         }
 
         private static void TintChestGarments(List<MeshInstance3D> attached, Color tint)
@@ -242,13 +240,24 @@ namespace Zombera.GodotSpike
             return mat;
         }
 
+        private static readonly string[] SurvivorCombatPackFiles =
+            { "clips_ual_combat.glb", "clips_ki_melee.glb", "clips_ki_ranged.glb" };
+
         private void ResolveAndLoadCombatLibraries(ZomberaAssetPaths paths, Node3D rawMale)
         {
             if (string.IsNullOrWhiteSpace(paths?.CombatAssetsDir)) return;
             var skel = rawMale != null ? GodotGlbMeshExtractor.FindFirst<Skeleton3D>(rawMale) : null;
             var skelPrefix = ResolveSkeletonTrackPrefix(rawMale);
-            _combatLibrary = GodotGlbMeshExtractor.ExtractAnimationClips(Path.Combine(paths.CombatAssetsDir, "clips_ual_combat.glb"), skelPrefix, skel);
-            if (_combatLibrary != null) CombatClipCount += _combatLibrary.GetAnimationList().Count;
+            var merged = new AnimationLibrary();
+            for (var i = 0; i < SurvivorCombatPackFiles.Length; i++)
+            {
+                var pack = GodotGlbMeshExtractor.ExtractAnimationClips(Path.Combine(paths.CombatAssetsDir, SurvivorCombatPackFiles[i]), skelPrefix, skel);
+                if (pack == null) continue;
+                foreach (var clipName in pack.GetAnimationList())
+                    if (!merged.HasAnimation(clipName)) merged.AddAnimation(clipName, pack.GetAnimation(clipName));
+            }
+            var survCount = merged.GetAnimationList().Count;
+            if (survCount > 0) { _combatLibrary = merged; CombatClipCount += survCount; }
             _zombieCombatLibrary = GodotGlbMeshExtractor.ExtractAnimationClips(Path.Combine(paths.CombatAssetsDir, "clips_zombie_combat.glb"), skelPrefix, skel);
             if (_zombieCombatLibrary != null) CombatClipCount += _zombieCombatLibrary.GetAnimationList().Count;
         }
@@ -302,9 +311,10 @@ namespace Zombera.GodotSpike
         {
             _playerActiveClip = ""; _playerLastDesiredClip = ""; _playerAnim = GetCachedAnim(model);
             if (_playerAnim == null) return;
-            _playerAnim.Active = true; ConfigureLocomotionLoops(_playerAnim);
+            _playerAnim.Active = true;
             var combatLib = ResolveCombatLibraryForPlayer(_playerAnim, _playerIsFemale);
             if (combatLib != null && !_playerAnim.HasAnimationLibrary("combat")) _playerAnim.AddAnimationLibrary("combat", combatLib);
+            ConfigureLocomotionLoops(_playerAnim);
             PlayClipIfExists(_playerAnim, "Idle", ref _playerActiveClip, 0f);
         }
 
@@ -339,15 +349,16 @@ namespace Zombera.GodotSpike
             if (src?.Duplicate() is not Node3D clone) return null;
             clone.Name = $"Tier0Actor_{_tier0Pool.Count}"; clone.Visible = false; _tier0Host.AddChild(clone);
             var anim = GetCachedAnim(clone);
+            var skel = GodotGlbMeshExtractor.FindFirst<Skeleton3D>(clone);
             if (anim != null)
             {
-                ConfigureLocomotionLoops(anim);
                 anim.Active = false;
-                if (!isFemale && _zombieCombatLibrary != null && !anim.HasAnimationLibrary("zcombat")) anim.AddAnimationLibrary("zcombat", _zombieCombatLibrary);
+                var zLib = ResolveZombieCombatLibraryForSlot(anim, isFemale, skel);
+                if (zLib != null && !anim.HasAnimationLibrary("zcombat")) anim.AddAnimationLibrary("zcombat", zLib);
+                ConfigureLocomotionLoops(anim);
             }
             var meshes = new List<MeshInstance3D>(8);
             GodotGlbMeshExtractor.CollectAll(clone, meshes);
-            var skel = GodotGlbMeshExtractor.FindFirst<Skeleton3D>(clone);
             var slot = new SkinnedSlot { Root = clone, Skeleton = skel, Anim = anim, IsFemale = isFemale, AssignedKey = -1 };
             for (var i = 0; i < meshes.Count; i++)
             {
@@ -383,7 +394,7 @@ namespace Zombera.GodotSpike
 
         private void TryInsertCandidate(
             ref int count, int slotLimit, int key, int role, float distSq, bool isFemale,
-            float x, float y, float z, float yaw, float speed, bool fastFlag)
+            float x, float y, float z, float yaw, float speed, bool fastFlag, byte combatState = 0)
         {
             var sortScore = role == RoleZombie ? distSq : distSq * 0.45f;
             var slotIdx = count;
@@ -396,7 +407,7 @@ namespace Zombera.GodotSpike
                 slotIdx = worstIdx;
             }
             else count++;
-            _candidates[slotIdx] = new Tier0Candidate { Key = key, Role = role, DistSq = distSq, SortScore = sortScore, IsFemale = isFemale, X = x, Y = y, Z = z, Yaw = yaw, Speed = speed, FastFlag = fastFlag };
+            _candidates[slotIdx] = new Tier0Candidate { Key = key, Role = role, DistSq = distSq, SortScore = sortScore, IsFemale = isFemale, X = x, Y = y, Z = z, Yaw = yaw, Speed = speed, FastFlag = fastFlag, CombatState = combatState };
         }
 
         private void SyncTier0Slots(int candCount, float focusX, float focusZ, WorldTerrainSampler terrain, GodotWalkableSurfaceSampler surface, float dt)
