@@ -44,8 +44,20 @@ namespace Zombera.GodotSpike
         public bool TriggerVehicleDoorSwing(string vehicleId, bool driverSide = true)
         {
             if (!_vehicles.TryGetValue(vehicleId, out var v)) return false;
+            if (MathF.Abs(v.SpeedMps) > 0.25f)
+            {
+                if (LatchDoorsClosed(v) && (v.InstalledArmor & VehicleArmorSlot.DoorPlates) != 0) _armorDirty = true;
+                return false;
+            }
             VehicleDoorSwingSolver.TriggerEnterExitCue(ref v.Doors, driverSide);
             if ((v.InstalledArmor & VehicleArmorSlot.DoorPlates) != 0) _armorDirty = true;
+            return true;
+        }
+
+        public bool ForceCloseVehicleDoors(string vehicleId)
+        {
+            if (!_vehicles.TryGetValue(vehicleId, out var v)) return false;
+            if (LatchDoorsClosed(v) && (v.InstalledArmor & VehicleArmorSlot.DoorPlates) != 0) _armorDirty = true;
             return true;
         }
 

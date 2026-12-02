@@ -43,6 +43,7 @@ namespace Zombera.GodotSpike
 
         private bool _wasPlayerInCar;
         private bool _hasPrevPlayerMotion;
+        private float _playerInCarSec;
         private float _prevPlayerSpeedMps;
         private float _prevPlayerYawRad;
         private Vector3 _prevPlayerVehPos;
@@ -67,6 +68,7 @@ namespace Zombera.GodotSpike
             _damageSparkMm = null;
             _wasPlayerInCar = false;
             _hasPrevPlayerMotion = false;
+            _playerInCarSec = 0f;
             Array.Clear(_smokePool, 0, _smokePool.Length);
             Array.Clear(_sparkPool, 0, _sparkPool.Length);
         }
@@ -143,10 +145,10 @@ namespace Zombera.GodotSpike
             if (drive == null) return;
 
             bool inCar = drive.IsActive && !drive.IsHorse;
-            if (!inCar && !drive.HasRegisteredVehicle) { _wasPlayerInCar = false; _hasPrevPlayerMotion = false; return; }
+            if (!inCar && !drive.HasRegisteredVehicle) { _wasPlayerInCar = false; _hasPrevPlayerMotion = false; _playerInCarSec = 0f; return; }
 
             var v = EnsurePlayerLiveVehicle(drive);
-            HandlePlayerDoorEnterExit(v, drive, inCar);
+            HandlePlayerDoorEnterExit(v, drive, inCar, dt);
 
             var vehPos = inCar ? drive.Position : drive.RegisteredVehiclePos;
             var vehYaw = inCar ? drive.YawRad : drive.RegisteredVehicleYawRad;
@@ -171,15 +173,46 @@ namespace Zombera.GodotSpike
             return RegisterVehicle(PlayerLiveVehicleId, drive.RegisteredVehiclePos, isLocked: false, hasKey: true, yawRad: drive.RegisteredVehicleYawRad);
         }
 
-        private void HandlePlayerDoorEnterExit(VehicleHotwireState v, GodotMountedDrivingController drive, bool inCar)
+        private void HandlePlayerDoorEnterExit(VehicleHotwireState v, GodotMountedDrivingController drive, bool inCar, float dt)
         {
             bool entered = inCar && !_wasPlayerInCar;
             bool exited = (!inCar && _wasPlayerInCar) || drive.JustExitedVehicle;
             _wasPlayerInCar = inCar;
-            if (!entered && !exited) return;
 
-            VehicleDoorSwingSolver.TriggerEnterExitCue(ref v.Doors, driverSide: true);
-            if ((v.InstalledArmor & VehicleArmorSlot.DoorPlates) != 0) _armorDirty = true;
+            if (inCar) _playerInCarSec = entered ? 0f : _playerInCarSec + MathF.Max(0f, dt);
+            else _playerInCarSec = 0f;
+
+            if (exited)
+            {
+                VehicleDoorSwingSolver.TriggerEnterExitCue(ref v.Doors, driverSide: true, holdSec: 0.35f);
+                if ((v.InstalledArmor & VehicleArmorSlot.DoorPlates) != 0) _armorDirty = true;
+                return;
+            }
+
+            bool shouldLatchClosed = inCar && (MathF.Abs(drive.SpeedMps) > 0.25f || _playerInCarSec > 0.25f);
+            if (shouldLatchClosed)
+            {
+                if (LatchDoorsClosed(v) && (v.InstalledArmor & VehicleArmorSlot.DoorPlates) != 0) _armorDirty = true;
+                return;
+            }
+
+            if (entered)
+            {
+                VehicleDoorSwingSolver.TriggerEnterExitCue(ref v.Doors, driverSide: true, holdSec: 0.15f);
+                if ((v.InstalledArmor & VehicleArmorSlot.DoorPlates) != 0) _armorDirty = true;
+            }
+        }
+
+        internal static bool LatchDoorsClosed(VehicleHotwireState v)
+        {
+            bool changed = v.Doors.AnyDoorMoving || v.Doors.DriverAngleRad > 0f || v.Doors.PassengerAngleRad > 0f;
+            VehicleDoorSwingSolver.SetDoorOpen(ref v.Doors, driverSide: true, open: false);
+            VehicleDoorSwingSolver.SetDoorOpen(ref v.Doors, driverSide: false, open: false);
+            v.Doors.DriverAngleRad = 0f;
+            v.Doors.DriverVelRad = 0f;
+            v.Doors.PassengerAngleRad = 0f;
+            v.Doors.PassengerVelRad = 0f;
+            return changed;
         }
 
         private void ComputeLivePlayerAccel(
@@ -289,7 +322,7 @@ namespace Zombera.GodotSpike
 
         private void EmitSwingingDoorVisuals(VehicleHotwireState v, Vector3 origin, Basis basis, ref int idx)
         {
-            if (_doorSwingMm == null || !v.Doors.AnyDoorMoving) return;
+            if (_doorSwingMm == null || !v.Doors.AnyDoorMoving || MathF.Abs(v.SpeedMps) > 0.25f) return;
             if (v.Doors.DriverAngleRad > 0.01f)
                 EmitSingleDoorVisual(origin, basis, true, v.Doors.DriverAngleRad, ref idx);
             if (v.Doors.PassengerAngleRad > 0.01f)
