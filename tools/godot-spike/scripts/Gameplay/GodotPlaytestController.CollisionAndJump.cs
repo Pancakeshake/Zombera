@@ -470,6 +470,8 @@ namespace Zombera.GodotSpike
         private void AlignCombatRecentFxToLiveShot(List<PlaytestFxEventDto> recentFx)
         {
             if (recentFx == null || recentFx.Count == 0) return;
+            // Snap the recentFx tracer onto the live Glock barrel tip, not the eye-height hitscan origin that drew a beam above/behind the gun.
+            if (_main?.Ballistics is { } bal && bal.LastTracerStart != Vector3.Zero) { _liveShotMuzzlePos = bal.LastTracerStart; _liveShotImpactPos = bal.LastTracerEnd; }
             for (var i = 0; i < recentFx.Count; i++)
             {
                 var ev = recentFx[i];

@@ -333,7 +333,7 @@ namespace Zombera.GodotSpike
                 var orthoUp = dir.Cross(right).Normalized();
 
                 var isMelee = ev.Kind != null && (ev.Kind.Contains("melee", StringComparison.OrdinalIgnoreCase) || ev.Kind.Contains("slash", StringComparison.OrdinalIgnoreCase));
-                var thick = isMelee ? 0.11f : 0.05f;
+                var thick = isMelee ? 0.11f : 0.02f;
                 slot.BaseColor = isMelee ? new Color(0.90f, 0.16f, 0.22f) : new Color(1.0f, 0.92f, 0.35f);
                 slot.Mat.AlbedoColor = new Color(slot.BaseColor.R, slot.BaseColor.G, slot.BaseColor.B, 0.95f);
                 slot.Mesh.Transform = new Transform3D(new Basis(right * thick, orthoUp * thick, dir * len), (p1 + p2) * 0.5f);
