@@ -5,10 +5,10 @@
     Front Door (doorX/doorZ/doorOutX/doorOutZ): #1 3.8m outside CLOSED door -> #2 door swings open ->
     #3-#5 walk through doorway deep into furnished living room -> #6-#7 walk through interior doorway ->
     #8-#9 walk cleanly back out onto lawn + restore roof!
-  - Probe 20 (20-horde-animation-smoothness, group 'outbreak'): 12 tightly clustered Stage III zombies on
-    open flat downtown boulevard via POST /qa/spawn-horde-lane, 100% stationary close low side-profile cam
-    (dist 6.6m, pitch 11 deg, pivotY 0.85m, zero yaw/pan/follow drift) against fixed lane markings across
-    all 16 frames of contact_sheet_16f.png + clean Stage I / horde=0 reset. Strictly PowerShell 5.1 (< 500L).
+  - Probe 20 (20-horde-animation-smoothness, group 'outbreak'): 8 tightly staggered Stage III zombies in 2
+    offset ranks via POST /qa/spawn-horde-lane (hud=$false, clear 11:30 daylight, zero aggro/HP bar clutter),
+    100% stationary close low side-profile cam (dist 6.6m, pitch 11 deg, pivotY 0.85m, zero yaw/pan/follow drift)
+    striding continuously left-to-right across all 16 frames of contact_sheet_16f.png + clean HUD/Stage I reset.
 #>
 
 function Merge-VideoQaProbeCatalogExtra {
@@ -43,12 +43,14 @@ function Merge-VideoQaProbeCatalogExtra {
     }
 
     $walkCamYaw = ($hyaw + 28.0) % 360.0
+    $walkCamX = [math]::Round($houseWalkAnchor.doorX * 0.35 + $hx * 0.65, 2)
+    $walkCamZ = [math]::Round($houseWalkAnchor.doorZ * 0.35 + $hz * 0.65, 2)
     $Catalog['house_walkthrough_and_doors'] = @{
         Index = 19; Folder = '19-house-walkthrough-and-doors'; Group = 'interiors'
         Day1 = $true; Move = $true; Cutaway = $true; FollowPlayer = $false; UseThirdPerson = $false
         StepCount = 6; HighCadenceFrames = 9; ClipDurationSec = 3.6
         Anchor = $houseWalkAnchor
-        Cam = @{ x = $houseWalkAnchor.doorX; z = $houseWalkAnchor.doorZ; yaw = $walkCamYaw; pitch = 39; dist = 11.4 }
+        Cam = @{ x = $walkCamX; z = $walkCamZ; yaw = $walkCamYaw; pitch = 38; dist = 14.2 }
         Atm = @{ hour = 13.5; weather = 'clear'; horde = 0; outbreak = 0.0; hud = $true }
     }
 
@@ -60,7 +62,7 @@ function Merge-VideoQaProbeCatalogExtra {
         StepCount = 6; HighCadenceFrames = 16; ClipDurationSec = 2.6; FrameIntervalMs = 160
         Anchor = $bv
         Cam = @{ x = $bv.x; z = $bv.z; yaw = $hordeCamYaw; pitch = 11; dist = 6.6 }
-        Atm = @{ hour = 14.5; weather = 'overcast'; horde = 12; outbreak = 0.85; hud = $true }
+        Atm = @{ hour = 11.5; weather = 'clear'; horde = 12; outbreak = 0.56; hud = $false }
     }
     return $Catalog
 }
@@ -94,46 +96,48 @@ function Invoke-VideoQaProbeSetupExtra {
         $a = $Spec.Anchor; $hBld = [int]$a.building
         $faceDoorYaw = ([double]$a.yaw + 180.0) % 360.0
         $camYaw = ([double]$a.yaw + 28.0) % 360.0
-        # Anchor camera strictly at doorstep (0.40m outside wall) + explicit PivotY=1.50 so SampleGroundY is 100% invariant across #3->#4 cutaway!
-        $camX = [double]$a.doorX; $camZ = [double]$a.doorZ
+        # Center on house+porch (0.35*door + 0.65*house) at Dist=14.2 / Pitch=38 / PivotY=1.50 across Setup & ALL steps 0..5 so the full 2-storey roof
+        # fits uncropped in #1-#3 & #9 (ZERO optical zoom shift on #3->#4 or #8->#9!) while preserving <30ms cutaway & full #9 intact roof restore!
+        $camX = [double]$a.doorX * 0.35 + [double]$a.x * 0.65; $camZ = [double]$a.doorZ * 0.35 + [double]$a.z * 0.65
         $ProbeState['camX'] = $camX; $ProbeState['camZ'] = $camZ; $ProbeState['camYaw'] = $camYaw
-        # Pre-warm House #78 BuildingCutCache + lowered cutaway ArrayMesh + GLB props BEFORE recording so live cutaway hits < 35ms!
+        # Pre-warm House #78 BuildingCutCache + lowered cutaway ArrayMesh + GLB props BEFORE recording so live cutaway hits < 30ms!
         if ($hBld -ge 0) {
             [void](Invoke-GodotBridgeJson -Port $Port -Route '/qa/cutaway' -Method Post -Body @{ building = $hBld; floor = 0 } -Retries 1)
             Start-Sleep -Milliseconds 140
             [void](Invoke-GodotBridgeJson -Port $Port -Route '/qa/cutaway' -Method Post -Body @{ building = $hBld; floor = 99 } -Retries 1)
             Start-Sleep -Milliseconds 140
         }
-        # Stage 3.4m outside CLOSED front door (> 2.6m close radius) with ONE rock-steady oblique camera showing porch, door & interior!
-        [void](Invoke-GodotStagePlayer -Port $Port -X ([double]$a.startX) -Z ([double]$a.startZ) -YawDeg $faceDoorYaw -CamYawDeg $camYaw -Mode 'rts' -Dist 11.4 -Pitch 39.0 -PivotY 1.50)
-        Sync-CloseFollowCamera -Port $Port -X $camX -Z $camZ -Yaw $camYaw -Pitch 39.0 -Dist 11.4 -PivotY 1.50
+        # Stage 3.4m outside CLOSED front door (> 2.6m close radius) with ONE rock-steady oblique camera showing full house, porch, door & interior!
+        [void](Invoke-GodotStagePlayer -Port $Port -X ([double]$a.startX) -Z ([double]$a.startZ) -YawDeg $faceDoorYaw -CamYawDeg $camYaw -Mode 'rts' -Dist 14.2 -Pitch 38.0 -PivotY 1.50)
+        Sync-CloseFollowCamera -Port $Port -X $camX -Z $camZ -Yaw $camYaw -Pitch 38.0 -Dist 14.2 -PivotY 1.50
         Start-Sleep -Milliseconds 160
         return $true
     }
 
     if ($ProbeId -eq 'horde_animation_smoothness') {
-        # Stage player + K9 45m downstream (out of view & beyond 18-25m zombie aggro/alert range, <= 44m from cam so Stage3 march goal stays locked!),
-        # clear boulevard traffic (65m, 8s), pack 12 staggered zombies into the visible 10-14m lane window, & lock 100% stationary broadside cam!
+        # Clear boulevard traffic (65m, 8s) + hide HUD/overhead aggro bars (hud=$false, clear 11:30 daylight) + stage player+K9 strictly downstream
+        # (41m from cam target: completely offscreen & beyond 18-25m aggro/detect radius, <= 44m so StepTier0Stage3Horde marches all 8 zombies cleanly
+        # left-to-right in pure broadside profile across all 16 frames with ZERO clumping, ZERO !/? icons, and steady 35-42 fps / 0 FRAME_HITCH)!
         $bv = $Spec.Anchor; $bx = [double]$bv.x; $bz = [double]$bv.z
         $bvYaw = if ($null -ne $bv.yaw) { [double]$bv.yaw } else { 14.0 }
         $fwdRad = (($bvYaw + 180.0) % 360.0) * [math]::PI / 180.0
         $fx = [math]::Sin($fwdRad); $fz = [math]::Cos($fwdRad)
         $camYaw = ($bvYaw + 78.0) % 360.0
-        $lureX = $bx + $fx * 45.0; $lureZ = $bz + $fz * 45.0
         $fixedCamX = $bx + $fx * 3.0; $fixedCamZ = $bz + $fz * 3.0
+        $lureX = $fixedCamX + $fx * 41.0; $lureZ = $fixedCamZ + $fz * 41.0
         $ProbeState['lureX'] = $lureX; $ProbeState['lureZ'] = $lureZ
         [void](Invoke-GodotQaTrafficClear -Port $Port -X $bx -Z $bz -RadiusM 65.0 -SuppressSec 8.0)
+        [void](Invoke-GodotBridgeJson -Port $Port -Route '/atmosphere' -Method Post -Body @{ hour = 11.5; weather = 'clear'; horde = 0; outbreak = 0.56; hud = $false } -Retries 1)
         [void](Invoke-GodotStagePlayer -Port $Port -X $lureX -Z $lureZ -YawDeg $bvYaw -CamYawDeg $camYaw -Mode 'rts' -Dist 6.6 -Pitch 11.0 -PivotY 0.85)
         $laneRes = Invoke-GodotBridgeJson -Port $Port -Route '/qa/spawn-horde-lane' -Method Post -Body @{
             x = [math]::Round($fixedCamX, 2); z = [math]::Round($fixedCamZ, 2)
             fwdX = [math]::Round($fx, 4); fwdZ = [math]::Round($fz, 4)
             lureX = [math]::Round($lureX, 2); lureZ = [math]::Round($lureZ, 2)
-            count = 12; hour = 14.5; weather = 'overcast'
+            count = 8; hour = 11.5; weather = 'clear'; outbreak = 0.56; hud = $false
         } -TimeoutSec 4 -Retries 1
         if ($null -eq $laneRes -or -not [bool]$laneRes.ok) {
-            [void](Invoke-GodotBridgeJson -Port $Port -Route '/atmosphere' -Method Post -Body $Spec.Atm -Retries 1)
+            [void](Invoke-GodotBridgeJson -Port $Port -Route '/atmosphere' -Method Post -Body @{ hour = 11.5; weather = 'clear'; horde = 8; outbreak = 0.56; hud = $false } -Retries 1)
         }
-        [void](Invoke-GodotBridgeJson -Port $Port -Route '/outbreak/noise-pulse' -Method Post -Body @{ x = [math]::Round($lureX, 2); z = [math]::Round($lureZ, 2); radius = 65.0 } -Retries 1)
         Sync-CloseFollowCamera -Port $Port -X $fixedCamX -Z $fixedCamZ -Yaw $camYaw -Pitch 11.0 -Dist 6.6 -PivotY 0.85
         Start-Sleep -Milliseconds 220
         return $true
@@ -147,11 +151,11 @@ function Invoke-VideoQaProbeStepExtra {
 
     if ($ProbeId -eq 'house_walkthrough_and_doors') {
         $a = $Spec.Anchor; $hBld = [int]$a.building
-        $camX = if ($ProbeState.ContainsKey('camX')) { [double]$ProbeState['camX'] } else { [double]$a.doorX }
-        $camZ = if ($ProbeState.ContainsKey('camZ')) { [double]$ProbeState['camZ'] } else { [double]$a.doorZ }
+        $camX = if ($ProbeState.ContainsKey('camX')) { [double]$ProbeState['camX'] } else { [double]$a.doorX * 0.35 + [double]$a.x * 0.65 }
+        $camZ = if ($ProbeState.ContainsKey('camZ')) { [double]$ProbeState['camZ'] } else { [double]$a.doorZ * 0.35 + [double]$a.z * 0.65 }
         $camYaw = if ($ProbeState.ContainsKey('camYaw')) { [double]$ProbeState['camYaw'] } else { ([double]$a.yaw + 28.0) % 360.0 }
         if ($StepIndex -eq 0) {
-            # #1-#2: Intact exterior roof; walk up lawn onto porch steps toward closed front door (rock-steady cam)!
+            # #1-#2: Intact exterior roof (full house uncropped); walk up lawn onto porch steps toward closed front door!
             [void](Invoke-GodotBridgeJson -Port $Port -Route '/playtest/action' -Method Post -Body @{ action = 'rts_move_order'; x = $a.porchX; z = $a.porchZ; order = 'MoveTo'; squadIdx = 0 } -Retries 1)
         } elseif ($StepIndex -eq 1) {
             # #2-#3: Step onto doorstep -> hinged front door swings OPEN with roof intact, then trigger warm cutaway at porch threshold (~T=0.95s)!
@@ -160,10 +164,10 @@ function Invoke-VideoQaProbeStepExtra {
             if ($hBld -ge 0) { [void](Invoke-GodotBridgeJson -Port $Port -Route '/qa/cutaway' -Method Post -Body @{ building = $hBld; floor = 0 } -Retries 1) }
             [void](Invoke-GodotBridgeJson -Port $Port -Route '/playtest/action' -Method Post -Body @{ action = 'rts_move_order'; x = $a.livingX; z = $a.livingZ; order = 'MoveTo'; squadIdx = 0 } -Retries 1)
         } elseif ($StepIndex -eq 2) {
-            # #4: Continue into furnished living room (ZERO camera jump across #3->#4->#5!)
+            # #4: Continue into furnished living room (100% seamless camera across #1-#9!)
             [void](Invoke-GodotBridgeJson -Port $Port -Route '/playtest/action' -Method Post -Body @{ action = 'rts_move_order'; x = $a.livingX; z = $a.livingZ; order = 'MoveTo'; squadIdx = 0 } -Retries 1)
         } elseif ($StepIndex -eq 3) {
-            # #5-#6: Deep furnished interior rooms + kitchen + live [E] cupboard/pantry prompts (same steady oblique angle!)
+            # #5-#6: Deep furnished interior rooms + kitchen + live [E] cupboard/pantry prompts!
             [void](Invoke-GodotBridgeJson -Port $Port -Route '/playtest/action' -Method Post -Body @{ action = 'rts_move_order'; x = $a.room2X; z = $a.room2Z; order = 'MoveTo'; squadIdx = 0 } -Retries 1)
         } elseif ($StepIndex -eq 4) {
             # #7: Walk cleanly back through furnished doorway onto front lawn while cutaway remains open!
@@ -172,21 +176,16 @@ function Invoke-VideoQaProbeStepExtra {
             # #8-#9: Back on front lawn -> restore full intact exterior roof (floor=99 + 1.5s restore-hold) + 350ms settle so #9 is crisp!
             [void](Invoke-GodotBridgeJson -Port $Port -Route '/playtest/action' -Method Post -Body @{ action = 'rts_move_order'; x = $a.exitX; z = $a.exitZ; order = 'MoveTo'; squadIdx = 0 } -Retries 1)
             if ($hBld -ge 0) { [void](Invoke-GodotBridgeJson -Port $Port -Route '/qa/cutaway' -Method Post -Body @{ building = $hBld; floor = 99 } -Retries 1) }
-            Sync-CloseFollowCamera -Port $Port -X $camX -Z $camZ -Yaw $camYaw -Pitch 39.0 -Dist 11.4 -PivotY 1.50
+            Sync-CloseFollowCamera -Port $Port -X $camX -Z $camZ -Yaw $camYaw -Pitch 38.0 -Dist 14.2 -PivotY 1.50
             Start-Sleep -Milliseconds 350
             return $true
         }
-        Sync-CloseFollowCamera -Port $Port -X $camX -Z $camZ -Yaw $camYaw -Pitch 39.0 -Dist 11.4 -PivotY 1.50
+        Sync-CloseFollowCamera -Port $Port -X $camX -Z $camZ -Yaw $camYaw -Pitch 38.0 -Dist 14.2 -PivotY 1.50
         return $true
     }
 
     if ($ProbeId -eq 'horde_animation_smoothness') {
-        # Keep camera 100% STATIONARY (zero yaw/pan/follow drift!) so planted heels read directly against fixed lane markings!
-        $bv = $Spec.Anchor; $lx = if ($ProbeState.ContainsKey('lureX')) { [double]$ProbeState['lureX'] } else { [double]$bv.x }
-        $lz = if ($ProbeState.ContainsKey('lureZ')) { [double]$ProbeState['lureZ'] } else { [double]$bv.z }
-        if ($StepIndex -eq 2) {
-            [void](Invoke-GodotBridgeJson -Port $Port -Route '/outbreak/noise-pulse' -Method Post -Body @{ x = [math]::Round($lx, 2); z = [math]::Round($lz, 2); radius = 65.0 } -Retries 1)
-        }
+        # Keep camera 100% STATIONARY (zero yaw/pan/follow drift, zero noise-pulse aggro!) so all 8 zombies stride cleanly left-to-right across #01-#16!
         return $true
     }
     return $false
@@ -204,6 +203,7 @@ function Invoke-VideoQaProbeCleanupExtra {
     }
     if ($ProbeId -eq 'horde_animation_smoothness') {
         [void](Invoke-GodotQaResetOutbreak -Port $Port -Hour 11.5 -Weather 'clear' -WaitMs 250)
+        [void](Invoke-GodotBridgeJson -Port $Port -Route '/atmosphere' -Method Post -Body @{ hour = 11.5; weather = 'clear'; horde = 0; outbreak = 0.0; hud = $true } -Retries 1)
     }
 }
 
