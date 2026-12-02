@@ -204,7 +204,6 @@ namespace Zombera.GodotSpike
                 if ((roomRetail || role == "Waiting") && (fn == RoomFunction.Study || fn == RoomFunction.Living) && !HasPropNear(_placedFootprintCount, lcx, lcz, 0.95f)) EmitWaitingLoungeGrouping(ref pCount, bRot, origin, lcx, lcz, rw, rd, maxX, maxZ);
                 TryAppendOrchRoomSocket(bRot, origin, lcx, lcz, kv.Key, string.IsNullOrEmpty(role) ? MapFnToRole(fn) : role, layoutId);
             }
-            LiftNearBlackRealFurnitureMaterials();
         }
 
         private void LiftNearBlackRealFurnitureMaterials()
@@ -218,13 +217,14 @@ namespace Zombera.GodotSpike
             {
                 if (container.GetChild(i) is not MultiMeshInstance3D mmi || mmi.Multimesh?.Mesh is not ArrayMesh mesh) continue;
                 var lower = mmi.Name.ToString().ToLowerInvariant();
-                if (!IsDarkOfficeFurnitureBatch(lower) || !_darkFurnitureLiftedIds.Add(mmi.GetInstanceId())) continue;
+                if (!IsDarkOfficeFurnitureBatch(lower, _activeBuildingIsResidential) || !_darkFurnitureLiftedIds.Add(mmi.GetInstanceId())) continue;
                 ApplyWarmDarkFurnitureLift(mesh, lower.Contains("chair") || lower.Contains("sofa"));
             }
         }
 
-        private static bool IsDarkOfficeFurnitureBatch(string n) =>
-            !n.Contains("shop_") && (n.Contains("desk") || n.Contains("book") || n.Contains("chair") || n.Contains("table") || n.Contains("cabinet") || n.Contains("shelf")
+        private static bool IsDarkOfficeFurnitureBatch(string n, bool residential) =>
+            residential ? (!n.Contains("shop_") && !n.Contains("tv") && !n.Contains("monitor") && !n.Contains("stove") && !n.Contains("oven"))
+            : !n.Contains("shop_") && (n.Contains("desk") || n.Contains("book") || n.Contains("chair") || n.Contains("table") || n.Contains("cabinet") || n.Contains("shelf")
                 || n.Contains("cupboard") || n.Contains("wardrobe") || n.Contains("closet") || n.Contains("pantry") || n.Contains("dresser"));
 
         private static void ApplyWarmDarkFurnitureLift(ArrayMesh mesh, bool isSeating)
@@ -236,12 +236,12 @@ namespace Zombera.GodotSpike
                 sm.Roughness = Math.Clamp(sm.Roughness, 0.56f, 0.80f); sm.Metallic = MathF.Min(sm.Metallic, 0.14f);
                 if (sm.AlbedoTexture == null)
                 {
-                    if (sm.AlbedoColor.Luminance < 0.30f)
-                        sm.AlbedoColor = isSeating ? new Color(0.36f, 0.38f, 0.42f) : (odd ? new Color(0.46f, 0.35f, 0.24f) : new Color(0.33f, 0.24f, 0.17f));
+                    if (sm.AlbedoColor.Luminance < 0.34f)
+                        sm.AlbedoColor = isSeating ? new Color(0.36f, 0.38f, 0.42f) : (odd ? new Color(0.56f, 0.42f, 0.28f) : new Color(0.45f, 0.33f, 0.21f));
                     continue;
                 }
                 sm.AlbedoColor = new Color(MathF.Max(sm.AlbedoColor.R, 0.90f), MathF.Max(sm.AlbedoColor.G, 0.86f), MathF.Max(sm.AlbedoColor.B, 0.80f), sm.AlbedoColor.A);
-                sm.EmissionEnabled = true; sm.EmissionEnergyMultiplier = 0.26f;
+                sm.EmissionEnabled = true; sm.EmissionEnergyMultiplier = 0.32f;
                 sm.Emission = isSeating ? new Color(0.16f, 0.17f, 0.19f) : (odd ? new Color(0.30f, 0.23f, 0.16f) : new Color(0.22f, 0.16f, 0.11f));
             }
         }
