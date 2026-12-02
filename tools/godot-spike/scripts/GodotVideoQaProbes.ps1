@@ -181,8 +181,9 @@ function Get-VideoQaProbeCatalog {
         }
         'melee_swing_and_grip' = @{
             Index = 6; Folder = '06-melee-swing-and-grip'; Group = 'combat'
-            Day1 = $false; Move = $false; Cutaway = $false; FollowPlayer = $false; UseThirdPerson = $false; StepCount = 4
-            Anchor = $bs; Cam = @{ x = $bs.x; z = $bs.z; yaw = 56; pitch = 24; dist = 5.8 }
+            Day1 = $false; Move = $false; Cutaway = $false; FollowPlayer = $false; UseThirdPerson = $false
+            StepCount = 6; ClipDurationSec = 3.0
+            Anchor = $bs; Cam = @{ x = $bs.x; z = $bs.z; yaw = 52; pitch = 20; dist = 4.7 }
             Atm = @{ hour = 12.0; weather = 'clear'; horde = 0; hud = $true }
         }
         'firearm_aim_tracer_reload' = @{
@@ -276,26 +277,26 @@ function Invoke-VideoQaProbeSetup {
         }
         'melee_swing_and_grip' {
             # Strictly stage on sunlit residential lawn ($bs - 1.5, $bs.z), clear traffic & outbreak, spawn melee target 2.0m ahead!
-            # NEVER allow stale Probe 05 road coords from Get-GodotLivePlayerPos to overwrite $sx/$sz!
+            # Tighter 4.7m / 20deg 3/4 framing on player+axe midpoint so hands, Fire Axe head, slash arcs & hits read across #2/#4/#7!
             $sx = [double]$Spec.Anchor.x - 1.5; $sz = [double]$Spec.Anchor.z
             [void](Invoke-GodotQaResetOutbreak -Port $Port -Hour 12.0 -Weather 'clear' -WaitMs 200)
             [void](Invoke-GodotQaTrafficClear -Port $Port -X $sx -Z $sz -RadiusM 50.0 -SuppressSec 7.0)
-            [void](Invoke-GodotStagePlayer -Port $Port -X $sx -Z $sz -YawDeg 0.0 -CamYawDeg 56.0 -Mode 'rts' -Dist 5.8 -Pitch 24.0 -PivotY 1.15)
+            [void](Invoke-GodotStagePlayer -Port $Port -X $sx -Z $sz -YawDeg 0.0 -CamYawDeg 52.0 -Mode 'rts' -Dist 4.7 -Pitch 20.0 -PivotY 1.10)
             [void](Invoke-GodotBridgeJson -Port $Port -Route '/playtest/action' -Method Post -Body @{ action = 'equip_weapon'; args = @{ itemId = 'weapon_fire_axe' } } -Retries 1)
             Start-Sleep -Milliseconds 180
             $chk = Get-GodotLivePlayerPos -Port $Port -FallbackX $sx -FallbackZ $sz
             if ([math]::Sqrt([math]::Pow($chk.X - $sx, 2) + [math]::Pow($chk.Z - $sz, 2)) -gt 1.5) {
-                [void](Invoke-GodotStagePlayer -Port $Port -X $sx -Z $sz -YawDeg 0.0 -CamYawDeg 56.0 -Mode 'rts' -Dist 5.8 -Pitch 24.0 -PivotY 1.15)
+                [void](Invoke-GodotStagePlayer -Port $Port -X $sx -Z $sz -YawDeg 0.0 -CamYawDeg 52.0 -Mode 'rts' -Dist 4.7 -Pitch 20.0 -PivotY 1.10)
                 Start-Sleep -Milliseconds 150
             }
             $tgt = Invoke-GodotSpawnTarget -Port $Port -DistM 2.0 -FallbackX $sx -FallbackZ $sz
             $tx = [double]$tgt.x; $tz = [double]$tgt.z
             $aimDeg = if ($null -ne $tgt.aimYawDeg) { [double]$tgt.aimYawDeg } else { 0.0 }
-            $mx = ($sx + $tx) * 0.5; $mz = ($sz + $tz) * 0.5; $camYaw = ($aimDeg + 56.0) % 360.0
+            $mx = $sx * 0.55 + $tx * 0.45; $mz = $sz * 0.55 + $tz * 0.45; $camYaw = ($aimDeg + 52.0) % 360.0
             $ProbeState['sx'] = $sx; $ProbeState['sz'] = $sz; $ProbeState['tx'] = $tx; $ProbeState['tz'] = $tz
             $ProbeState['mx'] = $mx; $ProbeState['mz'] = $mz; $ProbeState['camYaw'] = $camYaw
             if ($null -ne $tgt.targetId) { $ProbeState['targetId'] = [int]$tgt.targetId }
-            Sync-CloseFollowCamera -Port $Port -X $mx -Z $mz -Yaw $camYaw -Pitch 24.0 -Dist 5.8 -PivotY 1.15
+            Sync-CloseFollowCamera -Port $Port -X $mx -Z $mz -Yaw $camYaw -Pitch 20.0 -Dist 4.7 -PivotY 1.10
         }
         'firearm_aim_tracer_reload' {
             # Pull back +0.35m (dist 3.55m, pivotY 1.32m) so RELOAD XX% sits cleanly below shoes with zero K9-ear overlap!
@@ -419,16 +420,16 @@ function Invoke-VideoQaProbeStepCore {
             else { Invoke-GodotSetThirdPersonFollow -Port $Port -Dist 9.5 -Pitch 22.0 }
         }
         'melee_swing_and_grip' {
-            # Keep camera locked strictly on staged sunlit-lawn midpoint ($mx, $mz) showing Fire Axe swing & hit feedback across #1-#9!
+            # Lock closer 4.7m/20deg 3/4 cam on sunlit-lawn midpoint ($mx, $mz) + continuous 500ms swings across #2/#4/#6/#7/#8!
             $tx = if ($ProbeState.ContainsKey('tx')) { [double]$ProbeState['tx'] } else { [double]$Spec.Anchor.x - 1.5 }
-            $tz = if ($ProbeState.ContainsKey('tz')) { [double]$ProbeState['tz'] } else { [double]$Spec.Anchor.z + 1.95 }
+            $tz = if ($ProbeState.ContainsKey('tz')) { [double]$ProbeState['tz'] } else { [double]$Spec.Anchor.z + 2.0 }
             $mx = if ($ProbeState.ContainsKey('mx')) { [double]$ProbeState['mx'] } else { [double]$Spec.Anchor.x - 1.5 }
-            $mz = if ($ProbeState.ContainsKey('mz')) { [double]$ProbeState['mz'] } else { [double]$Spec.Anchor.z + 1.0 }
-            $cy = if ($ProbeState.ContainsKey('camYaw')) { [double]$ProbeState['camYaw'] } else { 56.0 }
+            $mz = if ($ProbeState.ContainsKey('mz')) { [double]$ProbeState['mz'] } else { [double]$Spec.Anchor.z + 0.9 }
+            $cy = if ($ProbeState.ContainsKey('camYaw')) { [double]$ProbeState['camYaw'] } else { 52.0 }
             $meleeArgs = @{ aimX = [math]::Round($tx, 2); aimZ = [math]::Round($tz, 2) }
             if ($ProbeState.ContainsKey('targetId') -and [int]$ProbeState['targetId'] -ge 0) { $meleeArgs['targetId'] = [int]$ProbeState['targetId'] }
             [void](Invoke-GodotBridgeJson -Port $Port -Route '/playtest/action' -Method Post -Body @{ action = 'combat.melee'; args = $meleeArgs } -Retries 1)
-            Sync-CloseFollowCamera -Port $Port -X $mx -Z $mz -Yaw (($cy + $StepIndex * 2.5) % 360.0) -Pitch 24.0 -Dist 5.8 -PivotY 1.15
+            Sync-CloseFollowCamera -Port $Port -X $mx -Z $mz -Yaw (($cy + $StepIndex * 1.4) % 360.0) -Pitch 20.0 -Dist 4.7 -PivotY 1.10
         }
         'firearm_aim_tracer_reload' {
             $sx = if ($ProbeState.ContainsKey('sx')) { [double]$ProbeState['sx'] } else { $LiveX }; $sz = if ($ProbeState.ContainsKey('sz')) { [double]$ProbeState['sz'] } else { $LiveZ }

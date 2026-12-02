@@ -1,8 +1,8 @@
-// GodotHttpControlBridge.VideoQa.cs — Video QA & Autonomous Flow HTTP routes (AF-1..W6-A1):
+// GodotHttpControlBridge.VideoQa.cs — Video QA & Autonomous Flow HTTP routes (AF-1..W8-A1):
 // POST /qa/record_clip, GET /qa/record_status, GET /qa/landmarks, POST /qa/camera-mode, POST /qa/cam,
 // POST /qa/drive-chase, POST /qa/reset-outbreak (clears zombies + blood pools + corpses/ragdolls),
 // POST /qa/traffic-rehome, POST /qa/traffic-clear, POST /qa/ui-screen, POST /qa/creator-yaw,
-// POST /qa/creator-focus, POST /qa/stage-player, POST /qa/spawn-target, POST /qa/vault.
+// POST /qa/creator-focus, POST /qa/stage-player, POST /qa/spawn-target, POST /qa/spawn-horde-lane, POST /qa/vault.
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -21,8 +21,8 @@ namespace Zombera.GodotSpike
         private static readonly string[] PoleTokens = { "pole", "lamp", "mast", "signal", "trafficlight", "streetlight", "power" };
         private static readonly string[] TreePlacementPats = { "placements-city-trees.json", "placements-city-garden-*.json", "placements-parks.json", "placements-wilderness-nature-*.json" };
         private static readonly string[] PolePlacementPats = { "placements-power-lines.json", "placements-street-lamps.json", "placements-traffic-lights.json", "placements-street-signs.json" };
-        private static MethodInfo _clearTrafficNearMethod, _ballisticsClearGoreMethod, _goreClearMethod;
-        private static bool _clearTrafficNearProbed, _goreMethodsProbed, _directFieldsProbed;
+        private static MethodInfo _clearTrafficNearMethod, _ballisticsClearGoreMethod, _goreClearMethod, _spawnTargetZombieMethod;
+        private static bool _clearTrafficNearProbed, _goreMethodsProbed, _directFieldsProbed, _spawnTargetZombieProbed;
         private static FieldInfo _fDirectPos, _fDirectInit, _fDirectTarget, _fDirectYaw, _fDirectMoving, _fDirectSpeed;
 
         private bool TryHandleVideoQaRoute(PendingRequest req)
@@ -44,6 +44,7 @@ namespace Zombera.GodotSpike
                 case "/qa/creator-focus": HandleQaCreatorFocus(req); return true;
                 case "/qa/stage-player": HandleQaStagePlayer(req); return true;
                 case "/qa/spawn-target": HandleQaSpawnTarget(req); return true;
+                case "/qa/spawn-horde-lane": HandleQaSpawnHordeLane(req); return true;
                 case "/qa/vault": HandleQaVault(req); return true;
                 default: return false;
             }
@@ -88,6 +89,7 @@ namespace Zombera.GodotSpike
             using var doc = JsonDocument.Parse(string.IsNullOrWhiteSpace(req.Body) ? "{}" : req.Body); var r = doc.RootElement;
             _host?.SetAtmosphereControl(ReadFloat(r, "hour", 11.5f), ParseWeather(ReadString(r, "weather")) ?? WeatherPreset.Clear, 0.0f); _host?.SetHordeCount(0);
             var anchor = ResolvePlayerAnchorXZ();
+            if (_host?.SimHost != null) ClearCollectionField(_host.SimHost, "_zombies", BindingFlags.Instance | BindingFlags.NonPublic);
             _host?.SimHost?.Step(new GameSimStepRequest { Ticks = 2, Outbreak = 0.0f, FocusMode = "player", FocusX = anchor.X, FocusZ = anchor.Y });
             if (_host?.LastFrame != null) { _host.LastFrame.Zombies?.Clear(); _host.LastFrame.Outbreak = 0.0f; _host.LastFrame.OutbreakPhase = "incipient"; }
             ClearAllCorpsesAndBloodPools();
@@ -263,6 +265,38 @@ namespace Zombera.GodotSpike
             if (_host?.LastFrame?.Player != null) _host.LastFrame.Player.Yaw = -faceYaw;
             SyncPlaytestDirectPose(_host?.Subsystems?.GameplaySystem as GodotPlaytestController, anchor, faceYaw);
             req.CompleteJson(200, JsonSerializer.Serialize(new { ok = true, x = R2(tx), z = R2(tz), targetId, aimYaw = R2(faceYaw), aimYawDeg = R2(NormalizeYawDeg(Mathf.RadToDeg(faceYaw))), distM = R2(MathF.Sqrt((tx - anchor.X) * (tx - anchor.X) + (tz - anchor.Y) * (tz - anchor.Y))) }));
+        }
+        private void HandleQaSpawnHordeLane(PendingRequest req)
+        {
+            using var doc = JsonDocument.Parse(string.IsNullOrWhiteSpace(req.Body) ? "{}" : req.Body); var r = doc.RootElement;
+            var sim = _host?.SimHost; if (sim == null) { req.CompleteJson(503, "{\"ok\":false,\"error\":\"sim host unavailable\"}"); return; }
+            var anchor = ResolvePlayerAnchorXZ();
+            float cx = ReadFloat(r, "x", anchor.X), cz = ReadFloat(r, "z", anchor.Y);
+            float lx = ReadFloat(r, "lureX", cx + 14f), lz = ReadFloat(r, "lureZ", cz);
+            var fwd = new Vector2(ReadFloat(r, "fwdX", lx - cx), ReadFloat(r, "fwdZ", lz - cz));
+            fwd = fwd.LengthSquared() > 1e-4f ? fwd.Normalized() : Vector2.Down;
+            var right = new Vector2(-fwd.Y, fwd.X); var count = Math.Clamp((int)MathF.Round(ReadFloat(r, "count", 10f)), 4, 14);
+            const BindingFlags bf = BindingFlags.Instance | BindingFlags.NonPublic;
+            ClearCollectionField(sim, "_zombies", bf);
+            _host.SetAtmosphereControl(ReadFloat(r, "hour", 14.5f), ParseWeather(ReadString(r, "weather")) ?? WeatherPreset.Overcast, 0.85f);
+            _host.SetHordeCount(0);
+            if (!_spawnTargetZombieProbed) { _spawnTargetZombieProbed = true; _spawnTargetZombieMethod = sim.GetType().GetMethod("SpawnTargetZombieAt", bf); }
+            var buildings = _host?.WorldScene?.Buildings; var spawned = 0;
+            for (var i = 0; i < count && _spawnTargetZombieMethod != null; i++)
+            {
+                var pt = ComputeStaggeredLanePoint(new Vector2(cx, cz), fwd, right, i, count, buildings);
+                _spawnTargetZombieMethod.Invoke(sim, new object[] { pt.X, pt.Y }); spawned++;
+            }
+            var frame = sim.Step(new GameSimStepRequest { Ticks = 1, Outbreak = 0.85f, FocusMode = "player", FocusX = lx, FocusZ = lz });
+            req.CompleteJson(200, JsonSerializer.Serialize(new { ok = spawned > 0, spawned, zombies = frame?.Zombies?.Count ?? spawned }));
+        }
+        private static Vector2 ComputeStaggeredLanePoint(Vector2 center, Vector2 fwd, Vector2 right, int idx, int count, List<WorldSimBuildingMeta> buildings)
+        {
+            int cols = Math.Max(3, (count + 2) / 3), row = idx % 3, col = idx / 3;
+            float along = -5.4f + (cols > 1 ? col * (9.0f / (cols - 1)) : 0f) + (row - 1) * 0.85f + ((idx * 37) % 5 - 2) * 0.22f;
+            float across = (row - 1) * 1.95f + ((col & 1) == 0 ? -0.35f : 0.35f);
+            var cand = center + fwd * along + right * across;
+            return MinBuildingFootprintClearance(buildings, cand) >= 2.0f ? cand : center + fwd * along;
         }
         private void HandleQaUiScreen(PendingRequest req)
         {
