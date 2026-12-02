@@ -65,13 +65,13 @@ namespace Zombera.GodotSpike
                 lift0 + 0.008f, lift1 + 0.008f, runnerMat);
             AddPlazaExpansionJoints(u0, u1, vPorch, vWalkOut, lift0, lift1, linkU0, linkU1, linkV0, linkV1, hasLink, uCenter, jointMat);
             AddPlazaStreetFurniture(u0, u1, vPorch, vWalkOut, lift0, lift1, uCenter, kerbMat);
-            RenderCornerShopEntranceWalkway(nb, nbU, plazaMat, runnerMat, jointMat, kerbMat);
+            RenderCornerShopEntranceWalkway(nb, nbU, plazaMat, runnerMat, kerbMat);
         }
 
         // Pave one unified flush weathered-concrete forecourt plaza for the adjacent corner storefront so its
         // entrance connects cleanly to the public street sidewalk with a straight unbroken kerb (zero stepped edge).
         private void RenderCornerShopEntranceWalkway(
-            WorldSimBuildingMeta blueShop, float blueU, Material plazaMat, Material runnerMat, Material jointMat, Material kerbMat)
+            WorldSimBuildingMeta blueShop, float blueU, Material plazaMat, Material runnerMat, Material kerbMat)
         {
             var corner = FindAdjacentCornerShop(blueShop, blueU);
             if (corner == null) return;
@@ -102,27 +102,39 @@ namespace Zombera.GodotSpike
             float rU0 = Math.Clamp(canopyU - 1.45f, uMin + 0.60f, uMax - 3.50f);
             float rU1 = rU0 + 2.90f;
             AddRampedWalkwayQuad("CornerShopWalkRunner", rU0, rU1, vRampStart + 0.06f, vWalkOut - 0.08f, lift0 + 0.008f, lift1 + 0.008f, runnerMat);
-            AddCornerWalkwayJoints(uMin, uMax, rU0, rU1, vRampStart, vWalkOut, lift0, lift1, jointMat);
+            AddCornerWalkwayJoints(uMin, uMax, rU0, rU1, vLandStart, vRampStart, vWalkOut, lift0, lift1);
         }
 
+        // R39 Defect #7: joint the full storefront apron — BOTH the flat under-canopy landing (vLand..vRamp at lift0,
+        // toward the wall) and the sloped forecourt ramp (vRamp..vEnd) — in crisp medium-warm-slate so the paving
+        // grid stays legible from the street curb all the way to the storefront wall instead of fading out.
         private void AddCornerWalkwayJoints(
-            float uMin, float uMax, float rU0, float rU1, float vStart, float vEnd, float lift0, float lift1, Material jointMat)
+            float uMin, float uMax, float rU0, float rU1, float vLand, float vRamp, float vEnd, float lift0, float lift1)
         {
-            var joints = new List<Transform3D>(28);
+            var jointMat = new StandardMaterial3D { AlbedoColor = new Color(0.44f, 0.43f, 0.41f), Roughness = 0.96f };
+            var joints = new List<Transform3D>(56);
             float rotU = Mathf.Atan2(_carparkAxisU.X, _carparkAxisU.Y);
             float rotV = rotU + Mathf.Pi * 0.5f;
+            EmitApronJointBand(joints, uMin, uMax, rU0, rU1, vLand, vRamp, lift0, lift0, rotU, rotV);
+            EmitApronJointBand(joints, uMin, uMax, rU0, rU1, vRamp, vEnd, lift0, lift1, rotU, rotV);
+            AddBoxMultiMesh("CornerShopWalkJoints", joints, jointMat, false);
+        }
+
+        private void EmitApronJointBand(
+            List<Transform3D> joints, float uMin, float uMax, float rU0, float rU1,
+            float vStart, float vEnd, float lift0, float lift1, float rotU, float rotV)
+        {
             float spanV = MathF.Max(0.5f, vEnd - vStart);
             for (float u = uMin + 2.2f; u < uMax - 1.2f; u += 2.4f)
-                AppendSlopedJointLine(joints, u, vStart + 0.15f, vEnd - 0.20f, lift0, lift1, vStart, spanV, rotV);
-            AppendSlopedJointLine(joints, rU0, vStart + 0.10f, vEnd - 0.15f, lift0, lift1, vStart, spanV, rotV);
-            AppendSlopedJointLine(joints, rU1, vStart + 0.10f, vEnd - 0.15f, lift0, lift1, vStart, spanV, rotV);
-            for (float v = vStart + 2.0f; v < vEnd - 0.7f; v += 2.4f)
+                AppendSlopedJointLine(joints, u, vStart + 0.15f, vEnd - 0.20f, lift0, lift1, vStart, spanV, rotV, 0.014f);
+            AppendSlopedJointLine(joints, rU0, vStart + 0.10f, vEnd - 0.15f, lift0, lift1, vStart, spanV, rotV, 0.014f);
+            AppendSlopedJointLine(joints, rU1, vStart + 0.10f, vEnd - 0.15f, lift0, lift1, vStart, spanV, rotV, 0.014f);
+            for (float v = vStart + 1.0f; v < vEnd - 0.5f; v += 2.0f)
             {
                 float tv = Math.Clamp((v - vStart) / spanV, 0f, 1f);
                 float lift = Mathf.Lerp(lift0, lift1, tv * tv) + 0.014f;
                 AppendTransverseJointLine(joints, uMin + 0.1f, uMax - 0.1f, v, lift, rotU);
             }
-            AddBoxMultiMesh("CornerShopWalkJoints", joints, jointMat, false);
         }
 
         private WorldSimBuildingMeta FindAdjacentCornerShop(WorldSimBuildingMeta blueShop, float blueU)
@@ -192,16 +204,16 @@ namespace Zombera.GodotSpike
         }
 
         private void AppendSlopedJointLine(
-            List<Transform3D> dst, float u, float vStart, float vEnd, float lift0, float lift1, float vOrigin, float spanV, float rotV)
+            List<Transform3D> dst, float u, float vStart, float vEnd, float lift0, float lift1, float vOrigin, float spanV, float rotV, float extraLift = 0.012f)
         {
-            // ~0.35 m segments so flat joint boxes hug the terrain-conformed slab edge-to-edge (no mid-slab clip/break).
-            int segs = Math.Max(3, (int)MathF.Ceiling((vEnd - vStart) / 0.35f));
+            // >=4 terrain-following ~0.35 m segments so flat joint boxes hug the conformed slab edge-to-edge (no mid-slab clip/break).
+            int segs = Math.Max(4, (int)MathF.Ceiling((vEnd - vStart) / 0.35f));
             float segLen = (vEnd - vStart) / segs;
             for (var s = 0; s < segs; s++)
             {
                 float vA = vStart + s * segLen, vB = vStart + (s + 1) * segLen, vm = (vA + vB) * 0.5f;
                 float tv = Math.Clamp((vm - vOrigin) / spanV, 0f, 1f);
-                float lift = Mathf.Lerp(lift0, lift1, tv * tv) + 0.012f;
+                float lift = Mathf.Lerp(lift0, lift1, tv * tv) + extraLift;
                 var pa = _carparkOrigin + _carparkAxisU * u + _carparkAxisV * vA;
                 var pb = _carparkOrigin + _carparkAxisU * u + _carparkAxisV * vB;
                 var pm = _carparkOrigin + _carparkAxisU * u + _carparkAxisV * vm;
