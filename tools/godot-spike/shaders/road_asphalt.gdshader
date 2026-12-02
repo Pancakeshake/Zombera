@@ -169,21 +169,25 @@ void fragment() {
 			float wheelTrack = smoothstep(0.45, 0.72, pfbm(w * vec2(0.5, 0.05) + vec2(5.0, 2.0), 128.0));
 			float wetBand = clamp(gutter + wheelTrack, 0.0, 1.0);
 			float field = pfbm(w * 0.09 + vec2(11.0, 7.0), 64.0) * (0.72 + 0.40 * gutter);
-			float puddle = rain_wetness * smoothstep(0.36, 0.56, field); // broader shallow sheets stay readable at low pitch
+			// S1-PASS14: continuous puddle-depth falloff — a damp shallow film grades smoothly up to mirror-slick
+			// pooled cores, so storm streets alternate matte-damp patches with bright reflective pools, not uniform glass.
+			float depth = smoothstep(0.30, 0.60, field) * (0.55 + 0.45 * gutter);
+			float puddle = rain_wetness * depth; // damp film: readable at low pitch, stays rougher at the rim
+			float mirror = rain_wetness * smoothstep(0.55, 0.98, depth); // only the deepest cores flatten to a true mirror
 			// Gutters & wheel-track bands soak darkest; broken shallow sheets mirror the overcast sky even at low pitch.
 			vec3 wetBase = asph * mix(0.46, 0.36, wetBand);
 			vec3 skyRefl = vec3(0.50, 0.55, 0.60); // muted cool-grey overcast-sky reflection
 			float dampSheen = rain_wetness * (0.04 + 0.10 * fres);
-			float blend = clamp(dampSheen + puddle * (0.46 + 0.36 * fres), 0.0, 0.46);
+			float blend = clamp(dampSheen + puddle * (0.40 + 0.30 * fres) + mirror * 0.12, 0.0, 0.50);
 			asph = mix(wetBase, skyRefl, blend);
-			// Lift sky glints into EMISSION inside puddles so overcast reflections break naturally across the soaked lane.
-			emit = skyRefl * puddle * (0.10 + 0.18 * fres) * (0.75 + 0.25 * medAgg);
+			// Lift sky glints into EMISSION inside the deep pooled cores so bright reflections break across the soaked lane.
+			emit = skyRefl * mirror * (0.12 + 0.20 * fres) * (0.75 + 0.25 * medAgg);
 			// Fine medAgg grain breaks the gloss (0.06..0.28) so soaked asphalt reads rain-wet, never flat milky; pooled sheets go near-mirror.
 			r = clamp(0.17 + (medAgg - 0.5) * 0.30, 0.06, 0.28);
-			r = mix(r, 0.06, puddle);
-			s = mix(0.62, 0.96, puddle);
-			metal = 0.26 * puddle;
-			nWorld = normalize(mix(nWorld, vec3(0.0, 1.0, 0.0), puddle * 0.9));
+			r = mix(r, 0.06, mirror);
+			s = mix(0.62, 0.96, mirror);
+			metal = 0.26 * mirror;
+			nWorld = normalize(mix(nWorld, vec3(0.0, 1.0, 0.0), mirror * 0.9));
 		}
 
 		col = mix(col, asph, isAsphalt);
