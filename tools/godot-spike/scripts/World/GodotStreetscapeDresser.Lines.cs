@@ -391,17 +391,14 @@ namespace Zombera.GodotSpike
             List<Transform3D> grateXf, List<Color> grateCol)
         {
             var colFog = new Color(0.90f, 0.90f, 0.87f); var colLoad = new Color(0.90f, 0.70f, 0.16f);
-            var colGutter = new Color(0.28f, 0.29f, 0.31f); var colCurbA = new Color(0.56f, 0.55f, 0.52f); var colCurbB = new Color(0.52f, 0.51f, 0.48f);
+            var colGutter = new Color(0.28f, 0.29f, 0.31f); var colCurbA = new Color(0.53f, 0.52f, 0.49f); var colCurbB = new Color(0.49f, 0.48f, 0.46f);
             bool isBoulevard = hw >= 7.5f, hasParkingBay = hw >= 4.0f;
             float bayW = isBoulevard ? 3.30f : 2.45f, travelHalf = hasParkingBay ? hw - bayW : hw;
             float dTown2 = (cx - townAnchor.X) * (cx - townAnchor.X) + (cz - townAnchor.Y) * (cz - townAnchor.Y);
             bool isTownCore = hw >= 3.2f && dTown2 <= 420f * 420f, isLoadingZone = isBoulevard && dTown2 <= 75f * 75f;
             bool inCrossMedian = hasCrossing && IsInsideCrossingZone(cx, cz, in crossing, 4.4f, 4.0f);
             bool inCrossBulb = hasCrossing && IsInsideCrossingZone(cx, cz, in crossing, 4.2f, 12.0f);
-
-            if (isBoulevard && !inCrossMedian)
-                EmitBoulevardMedianAndLaneLines(cx, cz, deckY, rx, rz, rightVec, upVec, fwdVec, len3D, travelHalf, k, fogXf, fogCol);
-
+            if (isBoulevard && !inCrossMedian) EmitBoulevardMedianAndLaneLines(cx, cz, deckY, rx, rz, rightVec, upVec, fwdVec, len3D, travelHalf, k, fogXf, fogCol);
             int drainSlot = (int)MathF.Floor(accumDist / 18f), prevDrain = (int)MathF.Floor((accumDist - stepLen) / 18f);
             float tickStep = isLoadingZone ? 5.4f : isBoulevard ? 6.4f : 6.2f;
             int bayTickSlot = (int)MathF.Floor(accumDist / tickStep), prevBayTick = (int)MathF.Floor((accumDist - stepLen) / tickStep);
@@ -409,21 +406,17 @@ namespace Zombera.GodotSpike
             {
                 float edgeX = cx + rx * (side * hw), edgeZ = cz + rz * (side * hw);
                 if (_hasCarpark && IsInCarparkDrivewayMouth(edgeX, edgeZ, carparkDriveU, stepLen * 0.52f + 0.08f, 3.5f)) continue;
-
                 float fogOff = hw - 0.36f, fx = cx + rx * (side * fogOff), fz = cz + rz * (side * fogOff);
                 if (IsInsideIntersectingRoad(selfRoad, fx, fz)) continue;
-                fogXf.Add(RoadStrip(fx, RoadPaintY(fx, fz, deckY, fogOff, hw), fz, rightVec, upVec, fwdVec, 0.14f, 0.016f, len3D + 0.06f)); fogCol.Add(colFog);
-
+                fogXf.Add(RoadStrip(fx, RoadPaintY(fx, fz, deckY, fogOff, hw), fz, rightVec, upVec, fwdVec, 0.14f, 0.012f, len3D + 0.06f)); fogCol.Add(colFog);
                 if (hasParkingBay && !inCrossBulb)
                 {
                     if (isBoulevard) EmitContinuousBoulevardBay(x0, z0, y0, x1, z1, y1, r0, r1, side, hw, bayW, isLoadingZone, k, bayTickSlot != prevBayTick, colFog, colLoad, fogXf, fogCol);
                     else EmitCurbsideBayMarkings(cx, cz, deckY, rx, rz, side, hw, bayW, false, false, k, bayTickSlot != prevBayTick, rightVec, upVec, fwdVec, len3D, colFog, colLoad, fogXf, fogCol);
                 }
-
                 float gx = cx + rx * (side * (hw - 0.14f)), gz = cz + rz * (side * (hw - 0.14f)), gRaw = _ground.Sample(gx, gz);
                 float gTop = Mathf.Max(gRaw + 0.22f, deckY + 0.032f), gBot = gRaw - 0.08f;
                 curbXf.Add(RoadStrip(gx, (gTop + gBot) * 0.5f, gz, rightVec, upVec, fwdVec, 0.42f, gTop - gBot, len3D + 0.06f)); curbCol.Add(colGutter);
-
                 float kx = cx + rx * (side * (hw + 0.16f)), kz = cz + rz * (side * (hw + 0.16f));
                 if (!InDriveway(kx, kz) && (_fields == null || !_fields.InsideBuilding(kx, kz, 0.15f)))
                 {
@@ -432,64 +425,70 @@ namespace Zombera.GodotSpike
                     curbCol.Add(((k + (side > 0 ? 1 : 0)) & 1) == 0 ? colCurbA : colCurbB);
                     if (isTownCore) EmitUrbanSidewalkApron(cx, cz, rx, rz, side, hw, curbTop, k, rightVec, upVec, fwdVec, len3D, curbXf, curbCol);
                 }
-
                 if (drainSlot != prevDrain && (drainSlot & 1) == (side > 0 ? 1 : 0))
                 {
                     EmitStormDrainGrate(gx, gTop + 0.012f, gz, rightVec, upVec, fwdVec, grateXf, grateCol);
                     EmitCurbStreetFixture(cx + rx * (side * (hw + 0.58f)), cz + rz * (side * (hw + 0.58f)), deckY, drainSlot, rightVec, upVec, fwdVec, grateXf, grateCol);
                 }
             }
-
             int mhSlot = (int)MathF.Floor(accumDist / 34f), prevMh = (int)MathF.Floor((accumDist - stepLen) / 34f);
             if (mhSlot != prevMh && hw >= 3.2f)
             {
-                float mx2 = cx + rx * (travelHalf * 0.42f), mz2 = cz + rz * (travelHalf * 0.42f);
-                float my2 = Mathf.Max(_ground.Sample(mx2, mz2) + 0.20f, deckY) + 0.024f;
+                float mx2 = cx + rx * (travelHalf * 0.42f), mz2 = cz + rz * (travelHalf * 0.42f), my2 = Mathf.Max(_ground.Sample(mx2, mz2) + 0.20f, deckY) + 0.024f;
                 grateXf.Add(RoadStrip(mx2, my2, mz2, rightVec, upVec, fwdVec, 0.76f, 0.024f, 0.76f)); grateCol.Add(new Color(0.16f, 0.17f, 0.19f));
                 grateXf.Add(RoadStrip(mx2, my2 + 0.010f, mz2, rightVec, upVec, fwdVec, 0.58f, 0.018f, 0.58f)); grateCol.Add(new Color(0.28f, 0.30f, 0.33f));
             }
         }
 
-        // R41-A2 (02 #3 MAJOR): Mitered 3-substep endpoint-to-endpoint boulevard bay stripe (+0.028m top, 0.032m grounded
-        // thickness) — eliminates convex hill-crest submersion & polyline-bend offset breaks along the yellow loading bay!
+        // R42-A2 (02 #5 MINOR): Ultra-thin 10mm flush mitered boulevard bay stripe + non-overlapping cross-slope-matched ticks
+        // terminating cleanly at the inner edge of the longitudinal stripe (zero stacked lip or thick plank side wall!).
         private void EmitContinuousBoulevardBay(
             float x0, float z0, float y0, float x1, float z1, float y1, Vector2 r0, Vector2 r1, int side, float hw, float bayW,
             bool isLoadingZone, int k, bool emitTick, Color colFog, Color colLoad, List<Transform3D> fogXf, List<Color> fogCol)
         {
-            float bayOff = hw - bayW;
+            float bayOff = hw - bayW, stripeW = isLoadingZone ? 0.15f : 0.12f, midDeckY = (y0 + y1) * 0.5f + 0.215f;
             var bayCol = isLoadingZone ? colLoad : colFog;
-            float stripeW = isLoadingZone ? 0.15f : 0.12f;
-            Vector3 prev = default, midPt = default, midR = Vector3.Right, midU = Vector3.Up, midF = Vector3.Forward;
+            Vector3 prev = default, midPt = default, midR = Vector3.Right, midF = Vector3.Forward;
             for (var j = 0; j <= 3; j++)
             {
                 float u = j / 3f, sx = Mathf.Lerp(x0, x1, u), sz = Mathf.Lerp(z0, z1, u), dY = Mathf.Lerp(y0, y1, u) + 0.215f;
                 var sr = r0.Lerp(r1, u);
                 float bx = sx + sr.X * (side * bayOff), bz = sz + sr.Y * (side * bayOff);
-                float by = Mathf.Max(_ground.Sample(bx, bz) + 0.215f, dY) + 0.028f;
-                var cur = new Vector3(bx, by, bz);
+                var cur = new Vector3(bx, Mathf.Max(_ground.Sample(bx, bz) + 0.215f, dY) + 0.014f, bz);
                 if (j > 0)
                 {
                     var seg = cur - prev; float segL = MathF.Max(0.05f, seg.Length()); var fVec = seg / segL;
                     var rVec = new Vector3(fVec.Z, 0f, -fVec.X).Normalized(); var uVec = fVec.Cross(rVec).Normalized();
-                    var m = (prev + cur) * 0.5f - uVec * 0.012f;
-                    fogXf.Add(RoadStrip(m.X, m.Y, m.Z, rVec, uVec, fVec, stripeW, 0.032f, segL + 0.04f)); fogCol.Add(bayCol);
-                    if (j == 2) { midPt = (prev + cur) * 0.5f; midR = rVec; midU = uVec; midF = fVec; }
+                    var m = (prev + cur) * 0.5f - uVec * 0.005f;
+                    fogXf.Add(RoadStrip(m.X, m.Y, m.Z, rVec, uVec, fVec, stripeW, 0.010f, segL + 0.03f)); fogCol.Add(bayCol);
+                    if (j == 2) { midPt = (prev + cur) * 0.5f; midR = rVec; midF = fVec; }
                 }
                 prev = cur;
             }
             if (emitTick)
             {
                 float tickLen = isLoadingZone ? 1.18f : 0.96f;
-                var tp = midPt + midR * (side * (tickLen * 0.5f));
-                float ty = Mathf.Max(_ground.Sample(tp.X, tp.Z) + 0.215f, midPt.Y - 0.028f) + 0.016f;
-                fogXf.Add(RoadStrip(tp.X, ty, tp.Z, midR, midU, midF, tickLen, 0.026f, stripeW)); fogCol.Add(bayCol);
+                var p0 = midPt + midR * (side * (stripeW * 0.48f)); p0.Y = midPt.Y;
+                var p1 = midPt + midR * (side * (stripeW * 0.50f + tickLen));
+                p1.Y = Mathf.Max(_ground.Sample(p1.X, p1.Z) + 0.215f, midDeckY) + 0.014f;
+                EmitFlushCrossStripe(p0, p1, side, midF, stripeW, bayCol, fogXf, fogCol);
             }
-            if (isLoadingZone && (k & 1) == 0)
+            else if (isLoadingZone && (k & 1) == 0)
             {
-                var hp = midPt + midR * (side * 1.48f);
-                float hy = Mathf.Max(_ground.Sample(hp.X, hp.Z) + 0.215f, midPt.Y - 0.028f) + 0.016f;
-                fogXf.Add(RoadStrip(hp.X, hy, hp.Z, midR, midU, midF, 1.55f, 0.026f, 0.14f)); fogCol.Add(colLoad);
+                var p0 = midPt + midR * (side * 0.80f); p0.Y = Mathf.Max(_ground.Sample(p0.X, p0.Z) + 0.215f, midDeckY) + 0.014f;
+                var p1 = midPt + midR * (side * 2.25f); p1.Y = Mathf.Max(_ground.Sample(p1.X, p1.Z) + 0.215f, midDeckY) + 0.014f;
+                EmitFlushCrossStripe(p0, p1, side, midF, 0.14f, colLoad, fogXf, fogCol);
             }
+        }
+
+        private static void EmitFlushCrossStripe(Vector3 p0, Vector3 p1, int side, Vector3 roadF, float barW, Color col, List<Transform3D> xf, List<Color> cols)
+        {
+            var span = p1 - p0; float len = MathF.Max(0.05f, span.Length());
+            var rAxis = (span * side) / len;
+            var uAxis = roadF.Cross(rAxis).Normalized();
+            var fAxis = rAxis.Cross(uAxis).Normalized();
+            var m = (p0 + p1) * 0.5f - uAxis * 0.005f;
+            xf.Add(RoadStrip(m.X, m.Y, m.Z, rAxis, uAxis, fAxis, len, 0.010f, barW)); cols.Add(col);
         }
     }
 }
