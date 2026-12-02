@@ -399,7 +399,7 @@ namespace Zombera.GodotSpike
 
             // Full crown volume (+~22 mm above bare male skull crown) + fuller frontal fringe (zero pale crown poke-through).
             // +~10 mm higher front fringe (−0.010 m drop) so forehead + brows are exposed, not helmeted.
-            var bottomY = 6.2f + sideAmt * 4.0f + SmoothStep(frontAmt) * 6.8f;
+            var bottomY = 6.2f + sideAmt * 4.0f + SmoothStep(frontAmt) * 7.3f;
             var theta = v * (MathF.PI * 0.56f);
             // +~18 mm cap lift (0.018 m / 8.33 mm-per-unit) off the forehead.
             var domeY = 17.56f + MathF.Cos(theta) * (13.2f + MathF.Max(0f, -cosP) * 1.05f);

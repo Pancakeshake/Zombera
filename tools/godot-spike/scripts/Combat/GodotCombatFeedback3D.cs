@@ -44,7 +44,7 @@ namespace Zombera.GodotSpike
         public const int MaxPoolSize = 24;
 
         private const float DefaultDurationSec = 2.6f;
-        private const float DefaultRiseM = 1.45f;
+        private const float DefaultRiseM = 0.55f;
         private const float BasePixelSize = 0.00072f;
 
         private static readonly Color ColorDamage = new(1.00f, 0.30f, 0.28f, 1f);
@@ -180,7 +180,7 @@ namespace Zombera.GodotSpike
             slot.BaseScale = scale;
             slot.RiseM = kind == CombatFeedbackKind.Crit ? DefaultRiseM * 1.18f : DefaultRiseM;
             slot.Elapsed = 0f;
-            slot.Duration = Math.Clamp(durationSec, 0.5f, 1.2f);
+            slot.Duration = Math.Clamp(durationSec, 0.5f, 0.70f);
             slot.Active = true;
 
             slot.Label.Text = text;

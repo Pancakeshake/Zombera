@@ -378,7 +378,7 @@ void fragment() {
         {
             keepBase = false;
             if (surfName.Contains("Top", StringComparison.OrdinalIgnoreCase))
-            { var u = hideMask & UmaHideZone.AllUpperBody; if (u == UmaHideZone.None) { keepBase = true; return 0; } return u == UmaHideZone.AllUpperBody ? -1 : skinMask; }
+            { var u = hideMask & UmaHideZone.AllUpperBody; if (u == UmaHideZone.None) { keepBase = true; return 0; } return skinMask; }
             if (surfName.Contains("Bottom", StringComparison.OrdinalIgnoreCase))
             { var l = hideMask & UmaHideZone.AllLowerBody; if (l == UmaHideZone.None) { keepBase = true; return 0; } return l == UmaHideZone.AllLowerBody ? -1 : skinMask; }
             if (surfName.Contains("Shoes", StringComparison.OrdinalIgnoreCase))
