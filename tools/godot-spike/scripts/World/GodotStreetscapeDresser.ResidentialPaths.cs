@@ -14,20 +14,19 @@ namespace Zombera.GodotSpike
         private static readonly Color HedgeDark = new(0.11f, 0.23f, 0.10f), HedgeMid = new(0.15f, 0.28f, 0.13f);
         private static readonly Color WallCedar = new(0.44f, 0.33f, 0.23f), WallOliveStone = new(0.44f, 0.39f, 0.32f);
         private static readonly Color PathConcrete = new(0.56f, 0.55f, 0.51f), DriveConcreteA = new(0.52f, 0.51f, 0.48f), DriveConcreteB = new(0.47f, 0.46f, 0.43f);
-        private static readonly Color GravelA = new(0.57f, 0.52f, 0.43f), GravelB = new(0.51f, 0.46f, 0.38f);
+        private static readonly Color GravelA = new(0.57f, 0.52f, 0.43f), GravelB = new(0.51f, 0.46f, 0.38f), EarthTrack = new(0.45f, 0.38f, 0.29f);
         private static readonly Color CedarDeck = new(0.50f, 0.27f, 0.15f), TerracottaPatio = new(0.62f, 0.43f, 0.31f), Flagstone = new(0.58f, 0.54f, 0.46f);
         private static readonly Color GardenSoil = new(0.14f, 0.09f, 0.06f), GardenCrop = new(0.16f, 0.49f, 0.14f), GardenBorder = new(0.42f, 0.29f, 0.18f);
+        private static readonly Color ScrubOlive = new(0.28f, 0.31f, 0.17f), ScrubMulch = new(0.32f, 0.26f, 0.17f);
 
         private readonly record struct FenceSeg(float Ax, float Az, float Bx, float Bz);
 
-        private void EmitResidentialPathsAndDriveways(
-            Vector2 townAnchor, List<Transform3D> curbXf, List<Color> curbCol)
+        private void EmitResidentialPathsAndDriveways(Vector2 townAnchor, List<Transform3D> curbXf, List<Color> curbCol)
         {
             if (_scene?.Buildings == null || _ground == null) return;
-            const float resMaxDist2 = 1200f * 1200f; // covers outer residential bend (01 #3) & hillside suburbs!
-            const float commMaxDist2 = 780f * 780f;
+            const float resMaxDist2 = 1200f * 1200f, commMaxDist2 = 780f * 780f;
             var fenceGrid = BuildFencePanelGrid(townAnchor, 1320f * 1320f);
-            int lots = 0, courts = 0;
+            int lots = 0, courts = 0, deepLots = 0;
 
             for (var bi = 0; bi < _scene.Buildings.Count; bi++)
             {
@@ -49,11 +48,16 @@ namespace Zombera.GodotSpike
                 var wRight = new Vector3(w.nz, 0f, -w.nx);
                 uint h = BuildingKitMatcher.SpatialHash(b.X, b.Z);
                 int lotKind = (int)(h % 3u);
-                bool openLawnLot = ((h >> 4) & 3u) == 3u; // ~25% organic open-lawn lots with modest patio!
+                bool openLawnLot = ((h >> 4) & 3u) == 3u; // ~25% organic open-lawn lots
                 float sideSign = ((h >> 8) & 1u) == 0u ? 1f : -1f;
                 float bx = b.X - wOut.X * w.half, bz = b.Z - wOut.Z * w.half;
-                float fenceDepth = FindRearFenceDepthM(fenceGrid, bx, bz, wRight, -wOut, MathF.Min(w.wide * 0.5f + 1.8f, 8.2f), 16f);
-                float yardRearMax = fenceDepth > 0f ? MathF.Min(fenceDepth - 0.90f, 8.20f) : 4.20f;
+                float dtx = b.X - townAnchor.X, dtz = b.Z - townAnchor.Y;
+                bool isOuterLot = dtx * dtx + dtz * dtz > 190f * 190f;
+                float fenceDepth = FindRearFenceDepthM(fenceGrid, bx, bz, wRight, -wOut, MathF.Min(w.wide * 0.5f + 2.2f, 9.2f), isOuterLot ? 44f : 16f);
+                float yardRearMax = isOuterLot && fenceDepth > 10.0f
+                    ? MathF.Min(fenceDepth - 1.20f, 18.0f)
+                    : (fenceDepth > 0f ? MathF.Min(fenceDepth - 0.90f, 8.20f) : 4.20f);
+                if (yardRearMax >= 10.5f) deepLots++;
 
                 EmitVariedFrontDrivewayAndPath(lotKind, cx, cz, wRight, wOut, w.wide, w.half, wallToRoadEdge, sideSign, yardRearMax, curbXf, curbCol);
                 EmitPerimeterYardHedges(lotKind, cx, cz, wRight, wOut, w.wide, w.half, wallToRoadEdge, sideSign, yardRearMax, curbXf, curbCol);
@@ -61,20 +65,14 @@ namespace Zombera.GodotSpike
                 lots++;
             }
 
-            if (lots > 0 || courts > 0) GD.Print($"[RES_YARDS] lots={lots} commercialCourts={courts} fenceBuckets={fenceGrid.Count}");
+            if (lots > 0 || courts > 0) GD.Print($"[RES_YARDS] lots={lots} deepOuterLots={deepLots} commercialCourts={courts} fenceBuckets={fenceGrid.Count}");
         }
 
-        // Three unmistakably distinct 320m-legible residential driveway/entry layouts matching lotKind 0/1/2.
-        private void EmitVariedFrontDrivewayAndPath(
-            int lotKind, float cx, float cz, Vector3 wRight, Vector3 wOut, float wide, float halfD,
-            float wallToRoad, float sideSign, float yardRearMax, List<Transform3D> curbXf, List<Color> curbCol)
+        private void EmitVariedFrontDrivewayAndPath(int lotKind, float cx, float cz, Vector3 wRight, Vector3 wOut, float wide, float halfD, float wallToRoad, float sideSign, float yardRearMax, List<Transform3D> curbXf, List<Color> curbCol)
         {
-            float pathEnd = MathF.Max(1.2f, wallToRoad - 1.30f);
-            float driveEnd = MathF.Max(1.5f, wallToRoad - 0.16f);
-            float driveLat = sideSign * MathF.Min(wide * 0.5f + 0.55f, 7.25f);
-            float pathLat = -sideSign * MathF.Min(1.65f, wide * 0.20f);
+            float pathEnd = MathF.Max(1.2f, wallToRoad - 1.30f), driveEnd = MathF.Max(1.5f, wallToRoad - 0.16f);
+            float driveLat = sideSign * MathF.Min(wide * 0.5f + 0.55f, 7.25f), pathLat = -sideSign * MathF.Min(1.65f, wide * 0.20f);
             float rearSafeBack = -(halfD * 2f + MathF.Max(0f, MathF.Min(1.6f, yardRearMax - 1.2f)));
-
             if (lotKind == 2)
             {
                 EmitSlopedConcreteStrip(cx, cz, wRight, wOut, driveLat, MathF.Max(-7.6f, rearSafeBack), driveEnd, 4.10f, DriveConcreteA, DriveConcreteB, curbXf, curbCol);
@@ -97,21 +95,13 @@ namespace Zombera.GodotSpike
             }
         }
 
-        // Clipped dark-green hedges & muted olive-cedar boundary enclosures clamped strictly inside yardRearMax.
-        private void EmitPerimeterYardHedges(
-            int lotKind, float cx, float cz, Vector3 wRight, Vector3 wOut,
-            float wide, float halfD, float wallToRoad, float sideSign, float yardRearMax,
-            List<Transform3D> curbXf, List<Color> curbCol)
+        private void EmitPerimeterYardHedges(int lotKind, float cx, float cz, Vector3 wRight, Vector3 wOut, float wide, float halfD, float wallToRoad, float sideSign, float yardRearMax, List<Transform3D> curbXf, List<Color> curbCol)
         {
-            float lotHalfW = MathF.Min(wide * 0.5f + 2.3f, 9.10f);
-            float frontHedgeOut = MathF.Min(wallToRoad - 1.95f, 6.2f);
-            float rearOut = -halfD * 2f - MathF.Min(2.20f, MathF.Max(0.25f, yardRearMax - 0.65f));
-            float sA = sideSign * lotHalfW, sB = -sideSign * lotHalfW;
-
+            float lotHalfW = MathF.Min(wide * 0.5f + 2.3f, 9.10f), frontHedgeOut = MathF.Min(wallToRoad - 1.95f, 6.2f);
+            float rearOut = -halfD * 2f - MathF.Min(2.20f, MathF.Max(0.25f, yardRearMax - 0.65f)), sA = sideSign * lotHalfW, sB = -sideSign * lotHalfW;
             if (lotKind == 0)
             {
-                if (frontHedgeOut >= 1.8f)
-                    EmitClippedHedgeRun(cx, cz, wRight, wOut, MathF.Min(-sideSign * 0.6f, sB), MathF.Max(-sideSign * 0.6f, sB), frontHedgeOut, frontHedgeOut, 1.15f, 1.32f, HedgeDark, HedgeMid, curbXf, curbCol);
+                if (frontHedgeOut >= 1.8f) EmitClippedHedgeRun(cx, cz, wRight, wOut, MathF.Min(-sideSign * 0.6f, sB), MathF.Max(-sideSign * 0.6f, sB), frontHedgeOut, frontHedgeOut, 1.15f, 1.32f, HedgeDark, HedgeMid, curbXf, curbCol);
                 EmitClippedHedgeRun(cx, cz, wRight, wOut, sB, sB, rearOut, MathF.Max(0.8f, frontHedgeOut - 0.4f), 1.10f, 1.34f, HedgeDark, HedgeMid, curbXf, curbCol);
             }
             else if (lotKind == 1)
@@ -127,68 +117,96 @@ namespace Zombera.GodotSpike
             }
         }
 
-        // Fence-bounded backyard layouts (ALL strictly inside real lot fence perimeter & <= 4.2m if unfenced; det=+1!).
-        private void EmitBackyardDeckOrPatio(
-            int lotKind, bool openLawnLot, Dictionary<long, List<FenceSeg>> fences, WorldSimBuildingMeta b,
-            float bx, float bz, Vector3 wRight, Vector3 backOut, float wide, float sideSign, float yardRearMax,
-            List<Transform3D> curbXf, List<Color> curbCol)
+        // Fence-bounded backyard layouts: inner lots <= 8.2m; deep outer fenced lots (>= 10.5m) get bold rural-suburban yards!
+        private void EmitBackyardDeckOrPatio(int lotKind, bool openLawnLot, Dictionary<long, List<FenceSeg>> fences, WorldSimBuildingMeta b, float bx, float bz, Vector3 wRight, Vector3 backOut, float wide, float sideSign, float yardRearMax, List<Transform3D> curbXf, List<Color> curbCol)
         {
             if (yardRearMax < 1.6f) return;
             bool rearOpen = IsYardSpotClear(fences, bx, bz, wRight, backOut, 0f, MathF.Min(1.7f, yardRearMax * 0.5f), 1.3f, 1.0f);
             if (openLawnLot)
             {
-                if (rearOpen)
-                    EmitSlopedConcreteStrip(bx, bz, wRight, backOut, 0f, -0.35f, MathF.Min(2.15f, yardRearMax), MathF.Min(wide * 0.40f, 3.60f), Flagstone, GravelA, curbXf, curbCol);
+                if (rearOpen) EmitSlopedConcreteStrip(bx, bz, wRight, backOut, 0f, -0.35f, MathF.Min(2.15f, yardRearMax), MathF.Min(wide * 0.40f, 3.60f), Flagstone, GravelA, curbXf, curbCol);
+                if (yardRearMax >= 10.5f && IsYardSpotClear(fences, bx, bz, wRight, backOut, sideSign * 2.2f, 8.2f, 2.2f, 1.8f))
+                    EmitSlopedConcreteStrip(bx, bz, wRight, backOut, sideSign * 2.2f, 6.4f, 10.0f, 4.4f, ScrubOlive, ScrubMulch, curbXf, curbCol);
+                return;
+            }
+            if (yardRearMax >= 10.5f && rearOpen)
+            {
+                EmitDeepOuterYard(lotKind, fences, bx, bz, wRight, backOut, wide, sideSign, yardRearMax, curbXf, curbCol);
                 return;
             }
             float sideLat = -sideSign * MathF.Min(wide * 0.5f + 2.35f, 7.40f);
             bool sideOpen = IsYardSpotClear(fences, b.X, b.Z, wRight, backOut, sideLat, 0f, 1.4f, 1.4f);
-
-            if (lotKind == 1)
-                EmitKitchenGardenYard(fences, b, bx, bz, wRight, backOut, wide, sideSign, sideLat, rearOpen, sideOpen, yardRearMax, curbXf, curbCol);
-            else if (lotKind == 2)
-                EmitDeckAndWorkshopYard(fences, b, bx, bz, wRight, backOut, wide, sideSign, sideLat, rearOpen, sideOpen, yardRearMax, curbXf, curbCol);
-            else
-                EmitFlagstoneAndShedYard(fences, bx, bz, wRight, backOut, wide, sideSign, rearOpen, yardRearMax, curbXf, curbCol);
+            if (lotKind == 1) EmitKitchenGardenYard(fences, b, bx, bz, wRight, backOut, wide, sideSign, sideLat, rearOpen, sideOpen, yardRearMax, curbXf, curbCol);
+            else if (lotKind == 2) EmitDeckAndWorkshopYard(fences, b, bx, bz, wRight, backOut, wide, sideSign, sideLat, rearOpen, sideOpen, yardRearMax, curbXf, curbCol);
+            else EmitFlagstoneAndShedYard(fences, bx, bz, wRight, backOut, wide, sideSign, rearOpen, yardRearMax, curbXf, curbCol);
         }
 
-        private void EmitFlagstoneAndShedYard(
-            Dictionary<long, List<FenceSeg>> fences, float bx, float bz, Vector3 wRight, Vector3 backOut,
-            float wide, float sideSign, bool rearOpen, float yardRearMax, List<Transform3D> curbXf, List<Color> curbCol)
+        // Bold 320m-legible deep outer suburban layouts (yardRearMax 10.5..18m, strictly inside confirmed real rear fence!).
+        private void EmitDeepOuterYard(int lotKind, Dictionary<long, List<FenceSeg>> fences, float bx, float bz, Vector3 wRight, Vector3 backOut, float wide, float sideSign, float yardRearMax, List<Transform3D> curbXf, List<Color> curbCol)
+        {
+            if (lotKind == 0) // Homestead yard: long earth/gravel track -> gravel utility courtyard (6.5x5m) + barn/workshop shed (4.8x3.4m)
+            {
+                float shedLat = -sideSign * MathF.Min(wide * 0.20f, 2.60f), maxOut = yardRearMax - 2.0f;
+                float shedOut = PickClearDepth(fences, bx, bz, wRight, backOut, shedLat, 2.55f, 1.85f, MathF.Min(14.5f, maxOut), MathF.Min(10.8f, maxOut));
+                float padOut = shedOut > 0f ? shedOut - 4.4f : MathF.Min(8.5f, yardRearMax - 3.0f);
+                EmitMeanderingYardPath(bx, bz, wRight, backOut, sideSign * 1.4f, shedLat, -0.35f, MathF.Max(4.2f, padOut - 2.2f), 2.15f, EarthTrack, GravelB, curbXf, curbCol);
+                if (IsYardSpotClear(fences, bx, bz, wRight, backOut, -shedLat * 0.4f, padOut, 3.3f, 2.6f))
+                    EmitSlopedConcreteStrip(bx, bz, wRight, backOut, -shedLat * 0.4f, padOut - 2.5f, padOut + 2.5f, 6.50f, GravelA, EarthTrack, curbXf, curbCol);
+                if (shedOut > 0f) EmitBackyardShed(bx, bz, wRight, backOut, shedLat, shedOut, 4.80f, 3.40f, new Color(0.38f, 0.30f, 0.22f), new Color(0.21f, 0.24f, 0.28f), curbXf, curbCol, 2.30f);
+            }
+            else if (lotKind == 1) // Market garden / orchard lot: 8.5x6.5m 4-bed dark-loam allotment + gravel paths + timber potting shed
+            {
+                EmitSlopedConcreteStrip(bx, bz, wRight, backOut, sideSign * 1.2f, -0.35f, 3.00f, MathF.Min(wide * 0.56f, 4.80f), TerracottaPatio, Flagstone, curbXf, curbCol);
+                float plotOut = PickClearDepth(fences, bx, bz, wRight, backOut, 0f, 4.35f, 3.35f, MathF.Min(8.8f, yardRearMax - 3.6f), MathF.Min(6.2f, yardRearMax - 3.4f));
+                if (plotOut > 0f)
+                {
+                    EmitSlopedConcreteStrip(bx, bz, wRight, backOut, sideSign * 1.2f, 2.85f, plotOut - 3.1f, 1.55f, GravelA, GravelB, curbXf, curbCol);
+                    EmitMultiBedKitchenGarden(bx, bz, wRight, backOut, 0f, plotOut, 8.50f, 6.50f, 4, curbXf, curbCol);
+                }
+                float shedLat = sideSign * MathF.Min(wide * 0.28f, 3.40f);
+                float shedOut = PickClearDepth(fences, bx, bz, wRight, backOut, shedLat, 1.85f, 1.45f, MathF.Min(15.2f, yardRearMax - 1.7f), MathF.Min(4.6f, yardRearMax - 1.7f));
+                if (shedOut > 0f) EmitBackyardShed(bx, bz, wRight, backOut, shedLat, shedOut, 3.40f, 2.60f, new Color(0.42f, 0.29f, 0.18f), new Color(0.54f, 0.24f, 0.16f), curbXf, curbCol, 2.15f);
+            }
+            else // Overgrown scrub / courtyard lot: concrete turning apron + cedar pergola deck + dark olive-brown scrub/mulch patches!
+            {
+                EmitSlopedConcreteStrip(bx, bz, wRight, backOut, -sideSign * 1.4f, -0.35f, 3.80f, MathF.Min(wide * 0.64f, 5.80f), CedarDeck, CedarDeck.Darkened(0.08f), curbXf, curbCol);
+                EmitSlopedConcreteStrip(bx, bz, wRight, backOut, sideSign * 2.4f, -0.35f, 4.60f, 5.60f, DriveConcreteA, DriveConcreteB, curbXf, curbCol);
+                float p1 = MathF.Min(8.4f, yardRearMax - 2.6f), p2 = MathF.Min(13.4f, yardRearMax - 2.6f);
+                if (IsYardSpotClear(fences, bx, bz, wRight, backOut, -sideSign * 2.2f, p1, 3.2f, 2.4f))
+                    EmitSlopedConcreteStrip(bx, bz, wRight, backOut, -sideSign * 2.2f, p1 - 2.4f, p1 + 2.4f, 6.40f, ScrubOlive, ScrubMulch, curbXf, curbCol);
+                if (p2 > p1 + 2.4f && IsYardSpotClear(fences, bx, bz, wRight, backOut, sideSign * 1.8f, p2, 3.4f, 2.5f))
+                    EmitSlopedConcreteStrip(bx, bz, wRight, backOut, sideSign * 1.8f, p2 - 2.5f, p2 + 2.5f, 6.80f, ScrubMulch, EarthTrack, curbXf, curbCol);
+                EmitClippedHedgeRun(bx, bz, wRight, backOut, -sideSign * 4.2f, sideSign * 1.2f, p1 + 2.6f, p1 + 2.6f, 1.35f, 1.25f, HedgeDark, HedgeMid, curbXf, curbCol);
+            }
+        }
+
+        private void EmitFlagstoneAndShedYard(Dictionary<long, List<FenceSeg>> fences, float bx, float bz, Vector3 wRight, Vector3 backOut, float wide, float sideSign, bool rearOpen, float yardRearMax, List<Transform3D> curbXf, List<Color> curbCol)
         {
             if (!rearOpen) return;
-            float patioEnd = MathF.Min(3.40f, yardRearMax);
-            float patioW = MathF.Min(wide * 0.62f, 4.80f), patioLat = sideSign * MathF.Min(wide * 0.14f, 1.2f);
+            float patioEnd = MathF.Min(3.40f, yardRearMax), patioW = MathF.Min(wide * 0.62f, 4.80f), patioLat = sideSign * MathF.Min(wide * 0.14f, 1.2f);
             EmitSlopedConcreteStrip(bx, bz, wRight, backOut, patioLat, -0.35f, patioEnd, patioW, Flagstone, PathConcrete, curbXf, curbCol);
-            float shedLat = -sideSign * MathF.Min(wide * 0.24f, 2.50f);
-            float maxShedCenter = yardRearMax - 1.45f;
+            float shedLat = -sideSign * MathF.Min(wide * 0.24f, 2.50f), maxShedCenter = yardRearMax - 1.45f;
             float shedOut = PickClearDepth(fences, bx, bz, wRight, backOut, shedLat, 1.65f, 1.35f, MathF.Min(5.8f, maxShedCenter), MathF.Min(2.40f, maxShedCenter));
             if (shedOut >= 1.55f)
             {
-                if (shedOut > patioEnd + 0.6f)
-                    EmitMeanderingYardPath(bx, bz, wRight, backOut, patioLat, shedLat, patioEnd - 0.15f, shedOut - 1.15f, 1.35f, Flagstone, GravelA, curbXf, curbCol);
+                if (shedOut > patioEnd + 0.6f) EmitMeanderingYardPath(bx, bz, wRight, backOut, patioLat, shedLat, patioEnd - 0.15f, shedOut - 1.15f, 1.35f, Flagstone, GravelA, curbXf, curbCol);
                 EmitBackyardShed(bx, bz, wRight, backOut, shedLat, shedOut, 2.90f, 2.30f, new Color(0.36f, 0.28f, 0.20f), new Color(0.20f, 0.23f, 0.27f), curbXf, curbCol);
             }
         }
 
-        private void EmitKitchenGardenYard(
-            Dictionary<long, List<FenceSeg>> fences, WorldSimBuildingMeta b, float bx, float bz, Vector3 wRight, Vector3 backOut,
-            float wide, float sideSign, float sideLat, bool rearOpen, bool sideOpen, float yardRearMax,
-            List<Transform3D> curbXf, List<Color> curbCol)
+        private void EmitKitchenGardenYard(Dictionary<long, List<FenceSeg>> fences, WorldSimBuildingMeta b, float bx, float bz, Vector3 wRight, Vector3 backOut, float wide, float sideSign, float sideLat, bool rearOpen, bool sideOpen, float yardRearMax, List<Transform3D> curbXf, List<Color> curbCol)
         {
             bool bedPlaced = false;
             if (rearOpen)
             {
-                float patioEnd = MathF.Min(2.60f, yardRearMax * 0.55f);
-                float patioW = MathF.Min(wide * 0.56f, 4.60f), patioLat = sideSign * MathF.Min(wide * 0.15f, 1.3f);
+                float patioEnd = MathF.Min(2.60f, yardRearMax * 0.55f), patioW = MathF.Min(wide * 0.56f, 4.60f), patioLat = sideSign * MathF.Min(wide * 0.15f, 1.3f);
                 EmitSlopedConcreteStrip(bx, bz, wRight, backOut, patioLat, -0.35f, patioEnd, patioW, TerracottaPatio, Flagstone, curbXf, curbCol);
-                float gardenLat = -sideSign * 0.45f;
-                float fullPlotOut = MathF.Min(5.10f, yardRearMax - 2.05f);
+                float gardenLat = -sideSign * 0.45f, fullPlotOut = MathF.Min(5.10f, yardRearMax - 2.05f);
                 float gardenOut = fullPlotOut >= 3.20f ? PickClearDepth(fences, bx, bz, wRight, backOut, gardenLat, 2.85f, 2.05f, fullPlotOut, 0f) : -1f;
                 if (gardenOut > 0f)
                 {
                     EmitSlopedConcreteStrip(bx, bz, wRight, backOut, patioLat, patioEnd - 0.10f, gardenOut - 1.85f, 1.40f, GravelA, GravelB, curbXf, curbCol);
-                    bedPlaced = EmitTripleBedKitchenGarden(bx, bz, wRight, backOut, gardenLat, gardenOut, MathF.Min(wide * 0.74f, 5.40f), 3.80f, curbXf, curbCol);
+                    bedPlaced = EmitMultiBedKitchenGarden(bx, bz, wRight, backOut, gardenLat, gardenOut, MathF.Min(wide * 0.74f, 5.40f), 3.80f, 3, curbXf, curbCol);
                 }
                 else if (yardRearMax >= 3.25f)
                 {
@@ -196,48 +214,35 @@ namespace Zombera.GodotSpike
                     if (compactOut >= 1.50f && IsYardSpotClear(fences, bx, bz, wRight, backOut, gardenLat, compactOut, 2.15f, 1.40f))
                         bedPlaced = EmitRaisedGardenBed(bx, bz, wRight, backOut, gardenLat, compactOut, MathF.Min(wide * 0.64f, 4.00f), 2.60f, curbXf, curbCol);
                 }
-                float shedLat = sideSign * MathF.Min(wide * 0.30f, 3.00f);
-                float maxShedCenter = yardRearMax - 1.40f;
+                float shedLat = sideSign * MathF.Min(wide * 0.30f, 3.00f), maxShedCenter = yardRearMax - 1.40f;
                 float shedOut = PickClearDepth(fences, bx, bz, wRight, backOut, shedLat, 1.60f, 1.30f, MathF.Min(6.1f, maxShedCenter), MathF.Min(2.35f, maxShedCenter));
-                if (shedOut >= 1.55f)
-                    EmitBackyardShed(bx, bz, wRight, backOut, shedLat, shedOut, 2.80f, 2.20f, new Color(0.42f, 0.29f, 0.18f), new Color(0.54f, 0.24f, 0.16f), curbXf, curbCol);
+                if (shedOut >= 1.55f) EmitBackyardShed(bx, bz, wRight, backOut, shedLat, shedOut, 2.80f, 2.20f, new Color(0.42f, 0.29f, 0.18f), new Color(0.54f, 0.24f, 0.16f), curbXf, curbCol);
             }
             if (sideOpen)
             {
-                if (!bedPlaced && IsYardSpotClear(fences, b.X, b.Z, wRight, backOut, sideLat, 0.30f, 2.1f, 1.4f))
-                    EmitRaisedGardenBed(b.X, b.Z, wRight, backOut, sideLat, 0.30f, 4.00f, 2.60f, curbXf, curbCol);
-                else if (bedPlaced)
-                    EmitSlopedConcreteStrip(b.X, b.Z, wRight, backOut, sideLat, -1.40f, 2.20f, 2.90f, TerracottaPatio, Flagstone, curbXf, curbCol);
+                if (!bedPlaced && IsYardSpotClear(fences, b.X, b.Z, wRight, backOut, sideLat, 0.30f, 2.1f, 1.4f)) EmitRaisedGardenBed(b.X, b.Z, wRight, backOut, sideLat, 0.30f, 4.00f, 2.60f, curbXf, curbCol);
+                else if (bedPlaced) EmitSlopedConcreteStrip(b.X, b.Z, wRight, backOut, sideLat, -1.40f, 2.20f, 2.90f, TerracottaPatio, Flagstone, curbXf, curbCol);
             }
         }
 
-        private void EmitDeckAndWorkshopYard(
-            Dictionary<long, List<FenceSeg>> fences, WorldSimBuildingMeta b, float bx, float bz, Vector3 wRight, Vector3 backOut,
-            float wide, float sideSign, float sideLat, bool rearOpen, bool sideOpen, float yardRearMax,
-            List<Transform3D> curbXf, List<Color> curbCol)
+        private void EmitDeckAndWorkshopYard(Dictionary<long, List<FenceSeg>> fences, WorldSimBuildingMeta b, float bx, float bz, Vector3 wRight, Vector3 backOut, float wide, float sideSign, float sideLat, bool rearOpen, bool sideOpen, float yardRearMax, List<Transform3D> curbXf, List<Color> curbCol)
         {
             if (rearOpen)
             {
-                float deckEnd = MathF.Min(3.40f, yardRearMax);
-                float deckLat = -sideSign * MathF.Min(wide * 0.10f, 1.20f);
+                float deckEnd = MathF.Min(3.40f, yardRearMax), deckLat = -sideSign * MathF.Min(wide * 0.10f, 1.20f);
                 EmitSlopedConcreteStrip(bx, bz, wRight, backOut, deckLat, -0.35f, deckEnd, MathF.Min(wide * 0.68f, 5.60f), CedarDeck, CedarDeck.Darkened(0.08f), curbXf, curbCol);
                 float courtLat = sideSign * MathF.Min(wide * 0.26f, 2.90f);
                 float courtEnd = MathF.Min(IsYardSpotClear(fences, bx, bz, wRight, backOut, courtLat, 4.2f, 2.2f, 1.6f) ? 5.60f : 3.40f, yardRearMax);
                 EmitSlopedConcreteStrip(bx, bz, wRight, backOut, courtLat, -0.35f, courtEnd, 4.20f, DriveConcreteA, DriveConcreteB, curbXf, curbCol);
-                float shopLat = -sideSign * MathF.Min(wide * 0.24f, 2.60f);
-                float maxShopCenter = yardRearMax - 1.50f;
+                float shopLat = -sideSign * MathF.Min(wide * 0.24f, 2.60f), maxShopCenter = yardRearMax - 1.50f;
                 float shopOut = PickClearDepth(fences, bx, bz, wRight, backOut, shopLat, 1.70f, 1.40f, MathF.Min(6.0f, maxShopCenter), MathF.Min(2.40f, maxShopCenter));
                 if (shopOut >= 1.60f)
                 {
-                    if (shopOut > deckEnd + 0.6f)
-                        EmitMeanderingYardPath(bx, bz, wRight, backOut, courtLat * 0.5f, shopLat, deckEnd - 0.15f, shopOut - 1.25f, 1.40f, GravelA, PathConcrete, curbXf, curbCol);
+                    if (shopOut > deckEnd + 0.6f) EmitMeanderingYardPath(bx, bz, wRight, backOut, courtLat * 0.5f, shopLat, deckEnd - 0.15f, shopOut - 1.25f, 1.40f, GravelA, PathConcrete, curbXf, curbCol);
                     EmitBackyardShed(bx, bz, wRight, backOut, shopLat, shopOut, 3.00f, 2.40f, new Color(0.38f, 0.36f, 0.30f), new Color(0.22f, 0.30f, 0.38f), curbXf, curbCol);
                 }
             }
-            else if (sideOpen)
-            {
-                EmitSlopedConcreteStrip(b.X, b.Z, wRight, backOut, sideLat, -1.60f, 2.40f, 3.30f, CedarDeck, CedarDeck.Darkened(0.08f), curbXf, curbCol);
-            }
+            else if (sideOpen) EmitSlopedConcreteStrip(b.X, b.Z, wRight, backOut, sideLat, -1.60f, 2.40f, 3.30f, CedarDeck, CedarDeck.Darkened(0.08f), curbXf, curbCol);
         }
 
         private Dictionary<long, List<FenceSeg>> BuildFencePanelGrid(Vector2 anchor, float maxDist2)
@@ -345,31 +350,32 @@ namespace Zombera.GodotSpike
                 EmitSlopedConcreteStrip(ox, oz, wRight, wOut, (minLat + maxLat) * 0.5f, midOut - 0.55f, midOut + 0.85f, maxLat - minLat + widthM * 0.7f, colA, colB, curbXf, curbCol);
         }
 
-        // Rich tilled dark-loam kitchen garden (5.4x3.8m) containing 3 distinct lush raised vegetable beds (all det=+1, dual-axis tilted!).
-        private bool EmitTripleBedKitchenGarden(float ox, float oz, Vector3 wRight, Vector3 wOut, float lat, float outDist, float plotW, float plotD, List<Transform3D> curbXf, List<Color> curbCol)
+        // Rich tilled dark-loam kitchen garden / allotment with 3 or 4 lush raised vegetable beds (all det=+1, dual-axis tilted!).
+        private bool EmitMultiBedKitchenGarden(float ox, float oz, Vector3 wRight, Vector3 wOut, float lat, float outDist, float plotW, float plotD, int bedCount, List<Transform3D> curbXf, List<Color> curbCol)
         {
             float mx = ox + wRight.X * lat + wOut.X * outDist, mz = oz + wRight.Z * lat + wOut.Z * outDist;
             if (!BuildTiltedYardFrame(mx, mz, wRight, wOut, plotW, plotD, out var r3, out var u3, out var f3, out float topBase)) return false;
             curbXf.Add(RoadStrip(mx, topBase - 0.32f, mz, r3, u3, f3, plotW + 0.40f, 0.90f, plotD + 0.40f)); curbCol.Add(GardenBorder);
             curbXf.Add(RoadStrip(mx, topBase + 0.14f, mz, r3, u3, f3, plotW, 0.22f, plotD)); curbCol.Add(GardenSoil);
-            float bedW = (plotW - 0.95f) / 3f, bedD = plotD - 0.65f, stepX = bedW + 0.34f;
-            for (int bIdx = -1; bIdx <= 1; bIdx++)
+            float aisle = 0.38f, bedW = (plotW - (bedCount + 1) * aisle) / bedCount, bedD = plotD - 0.70f, stepX = bedW + aisle;
+            float firstOff = -0.5f * (bedCount - 1) * stepX;
+            for (int bIdx = 0; bIdx < bedCount; bIdx++)
             {
-                var bc = new Vector3(mx, topBase + 0.28f, mz) + r3 * (bIdx * stepX);
+                var bc = new Vector3(mx, topBase + 0.28f, mz) + r3 * (firstOff + bIdx * stepX);
                 curbXf.Add(RoadStrip(bc.X, bc.Y, bc.Z, r3, u3, f3, bedW, 0.22f, bedD)); curbCol.Add(GardenBorder);
-                curbXf.Add(RoadStrip(bc.X, bc.Y + 0.14f, bc.Z, r3, u3, f3, bedW * 0.76f, 0.26f, bedD * 0.88f)); curbCol.Add(GardenCrop);
+                curbXf.Add(RoadStrip(bc.X, bc.Y + 0.14f, bc.Z, r3, u3, f3, bedW * 0.78f, 0.26f, bedD * 0.88f)); curbCol.Add(GardenCrop);
             }
             return true;
         }
 
-        // Cozy plumb-vertical residential garden shed (2.05m wall + pitched roof crest, <= 3.0x2.4m, det=+1, deep hillside plinth!).
-        private void EmitBackyardShed(float ox, float oz, Vector3 wRight, Vector3 wOut, float lat, float outDist, float sw, float sd, Color wallCol, Color roofCol, List<Transform3D> curbXf, List<Color> curbCol)
+        // Plumb-vertical residential garden/workshop shed (det=+1, deep hillside plinth, pitched roof crest!).
+        private void EmitBackyardShed(float ox, float oz, Vector3 wRight, Vector3 wOut, float lat, float outDist, float sw, float sd, Color wallCol, Color roofCol, List<Transform3D> curbXf, List<Color> curbCol, float sh = 2.05f)
         {
             float mx = ox + wRight.X * lat + wOut.X * outDist, mz = oz + wRight.Z * lat + wOut.Z * outDist, hw = sw * 0.48f, hd = sd * 0.48f;
             float gMax = MathF.Max(_ground.Sample(mx, mz), MathF.Max(MathF.Max(_ground.Sample(mx - wRight.X * hw, mz - wRight.Z * hw), _ground.Sample(mx + wRight.X * hw, mz + wRight.Z * hw)), MathF.Max(_ground.Sample(mx - wOut.X * hd, mz - wOut.Z * hd), _ground.Sample(mx + wOut.X * hd, mz + wOut.Z * hd))));
             var fFlat = new Vector3(wOut.X, 0f, wOut.Z).Normalized();
             var rFlat = Vector3.Up.Cross(fFlat).Normalized();
-            const float sh = 2.05f, bury = 1.20f;
+            const float bury = 1.20f;
             curbXf.Add(RoadStrip(mx, gMax + (sh - bury) * 0.5f, mz, rFlat, Vector3.Up, fFlat, sw, sh + bury, sd)); curbCol.Add(wallCol);
             curbXf.Add(RoadStrip(mx, gMax + sh + 0.18f, mz, rFlat, Vector3.Up, fFlat, sw + 0.42f, 0.40f, sd + 0.42f)); curbCol.Add(roofCol);
             curbXf.Add(RoadStrip(mx, gMax + sh + 0.50f, mz, rFlat, Vector3.Up, fFlat, sw * 0.52f, 0.34f, sd + 0.38f)); curbCol.Add(roofCol.Lightened(0.06f));
