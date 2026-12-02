@@ -97,9 +97,12 @@ namespace Zombera.GodotSpike
             if (_scene?.Buildings == null || buildingIdx >= _scene.Buildings.Count) return;
             var reqFloor = Math.Max(0, floor); var cut = FindCutawayMeshNodeForBuilding(buildingIdx);
             _pinnedExternalBuildingIdx = buildingIdx; _cutawaySuppressed = false;
-            if (ActiveCutawayBuildingIndex == buildingIdx && _forcedMaxFloor == reqFloor && _realPropsMatched + _fallbackBoxProps > 0
-                && (cut == null || _lastExternalCutId == 0UL || cut.GetInstanceId() == _lastExternalCutId))
-            { _externalCutawayActive = true; if (cut != null) _lastExternalCutId = cut.GetInstanceId(); if (_interiorsRoot != null) _interiorsRoot.Visible = true; return; }
+            if (ActiveCutawayBuildingIndex == buildingIdx && _forcedMaxFloor == reqFloor && _realPropsMatched + _fallbackBoxProps > 0)
+            {
+                if (cut != null && _cutCache.TryGetValue(buildingIdx, out var cc) && cc.LoweredMesh != null && GodotObject.IsInstanceValid(cc.LoweredMesh) && !ReferenceEquals(cut.Mesh, cc.LoweredMesh))
+                    cut.Mesh = cc.LoweredMesh;
+                _externalCutawayActive = true; if (cut != null) _lastExternalCutId = cut.GetInstanceId(); if (_interiorsRoot != null) _interiorsRoot.Visible = true; return;
+            }
             _forcedMaxFloor = reqFloor; ApplyPinnedExternalCutaway(buildingIdx, cut);
         }
 
@@ -270,7 +273,7 @@ namespace Zombera.GodotSpike
             var xf = cut.GlobalTransform;
             if (cache.LoweredMesh != null && GodotObject.IsInstanceValid(cache.LoweredMesh)
                 && cache.LoweredXform.Origin.DistanceSquaredTo(xf.Origin) <= 0.01f && cache.LoweredXform.Basis.IsEqualApprox(xf.Basis))
-            { cut.Mesh = cache.LoweredMesh; return; }
+            { if (!ReferenceEquals(cut.Mesh, cache.LoweredMesh)) cut.Mesh = cache.LoweredMesh; return; }
             LowerResidentialCutawayWalls(cut, groundOrigin, _activeFloorDeckRelY);
             if (cut.Mesh is ArrayMesh am) { cache.LoweredMesh = am; cache.LoweredXform = xf; }
         }

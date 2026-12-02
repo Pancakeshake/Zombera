@@ -86,7 +86,10 @@ function Invoke-VideoQaProbeStepExt {
             $driveYaw = ([double]$Spec.Anchor.yaw + 180.0) % 360.0
             if ($StepIndex -eq 0) { [void](Invoke-GodotBridgeJson -Port $Port -Route '/playtest/action' -Method Post -Body @{ action = 'vehicle_toggle'; args = @{} } -Retries 1) }
             elseif ($StepIndex -lt ($TotalSteps - 1)) { [void](Invoke-GodotBridgeJson -Port $Port -Route '/playtest/action' -Method Post -Body @{ action = 'drive_vehicle_step'; throttle = 0.85; steer = 0.0; seconds = 0.55 } -Retries 1) }
-            else { [void](Invoke-GodotBridgeJson -Port $Port -Route '/playtest/action' -Method Post -Body @{ action = 'vehicle_toggle'; args = @{} } -Retries 1) }
+            else {
+                # Keep sedan smoothly pulling toward curb with headlights STILL ON illuminating the night asphalt in #9 (exit runs in Cleanup)!
+                [void](Invoke-GodotBridgeJson -Port $Port -Route '/playtest/action' -Method Post -Body @{ action = 'drive_vehicle_step'; throttle = 0.18; steer = 0.08; seconds = 0.35 } -Retries 1)
+            }
             [void](Invoke-GodotQaDriveChase -Port $Port -Dist 8.2 -Pitch 16.0 -PivotY 1.65 -FallbackYawDeg $driveYaw)
         }
         'civilian_traffic_and_walkers' {
@@ -169,6 +172,10 @@ function Invoke-VideoQaProbeCleanup {
         [void](Invoke-GodotQaResetOutbreak -Port $Port -Hour 11.5 -Weather 'clear' -WaitMs 300)
     } elseif ($ProbeId -in @('day_dusk_night_rain_cycle', 'night_headlights_driving', 'house_exterior_windows_night')) {
         [void](Invoke-GodotBridgeJson -Port $Port -Route '/atmosphere' -Method Post -Body @{ hour = 11.5; weather = 'clear'; horde = 0; outbreak = 0.0; hud = $true } -Retries 1)
+    }
+    if ($ProbeId -eq 'night_headlights_driving') {
+        $wv = Invoke-GodotBridgeJson -Port $Port -Route '/playtest/world-visuals' -Method Get -TimeoutSec 3 -Retries 1
+        if ($null -ne $wv -and [bool]$wv.driveActive) { [void](Invoke-GodotBridgeJson -Port $Port -Route '/playtest/action' -Method Post -Body @{ action = 'vehicle_toggle'; args = @{} } -Retries 1) }
     }
     if ($ProbeId -in @('vehicle_enter_drive_exit', 'night_headlights_driving')) { Invoke-GodotSetThirdPersonFollow -Port $Port -Dist 8.5 -Pitch 20.0 }
     if ($ProbeId -eq 'house_enter_cutaway_interiors') {
