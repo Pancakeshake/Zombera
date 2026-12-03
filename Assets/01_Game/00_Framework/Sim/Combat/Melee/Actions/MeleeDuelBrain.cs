@@ -27,7 +27,7 @@ namespace Zombera.Combat.Melee.Actions
             if (!self.IsAlive || self.IsIncapacitated) return;
             if (self.Phase == MeleePhase.Dodge)
             {
-                self.Vel = new SimVec3(self.DodgeDirXZ.x * 4.4f, 0f, self.DodgeDirXZ.y * 4.4f);
+                self.Vel = new SimVec3(self.DodgeDirXZ.x, 0f, self.DodgeDirXZ.y) * MeleeActionRules.DodgeSpeed;
                 return;
             }
 
@@ -69,11 +69,7 @@ namespace Zombera.Combat.Melee.Actions
 
             var eased = SkillProgressionCurve.Eased(self.SkillLevel);
             var late = MeleeActionRules.LateMastery01(self.SkillLevel);
-            var toTarget = target.Pos.XZ - self.Pos.XZ;
-            if (toTarget.SqrMagnitude > 1e-4f && self.Phase != MeleePhase.Release)
-            {
-                self.YawDeg = SimMath.YawDegFromXZ(toTarget.x, toTarget.y);
-            }
+            FaceMeleeTarget(self, target);
 
             if (self.Phase == MeleePhase.Windup)
             {
@@ -82,17 +78,21 @@ namespace Zombera.Combat.Melee.Actions
                 return;
             }
 
-            var incomingAttack = target.Phase == MeleePhase.Windup || target.Phase == MeleePhase.Release;
-            if (self.Phase == MeleePhase.Release || self.Phase == MeleePhase.Recovery || self.Phase == MeleePhase.Parry)
+            var incomingAttack = target.Phase is MeleePhase.Windup or MeleePhase.Release;
+            if (self.Phase is MeleePhase.Release or MeleePhase.Recovery or MeleePhase.Parry)
             {
-                var holdVsPolearm = self.Phase == MeleePhase.Recovery && incomingAttack && target.Weapon == CombatWeaponKind.Polearm;
-                self.Vel = (self.Phase == MeleePhase.Recovery && !holdVsPolearm)
+                var holdVsPolearm = incomingAttack && target.Weapon == CombatWeaponKind.Polearm;
+                self.Vel = self.Phase == MeleePhase.Recovery && !holdVsPolearm
                     ? ComputeHumanMoveVel(self, target, in spec, traces, fighters, nearbyThreats, packCenterXZ, eased, late, walls) * 0.45f
                     : SimVec3.Zero;
                 return;
             }
 
-            if (TryDefendAgainstIncoming(self, in spec, fighters, nearbyThreats, eased, late, nowSec, tick, rng, events))
+            var spacingDuel = UsesDuelSpacing(self, target, nearbyThreats);
+            var defended = spacingDuel
+                ? TrySpacingResponse(self, target, dist, in spec, walls, traces, eased, late, nowSec, tick, rng, events)
+                : TryDefendAgainstIncoming(self, in spec, fighters, nearbyThreats, eased, late, nowSec, tick, rng, events);
+            if (defended)
             {
                 if (self.Phase == MeleePhase.Guard) self.Vel = SimVec3.Zero;
                 return;
@@ -109,7 +109,20 @@ namespace Zombera.Combat.Melee.Actions
 
             self.Vel = ComputeHumanMoveVel(self, target, in spec, traces, fighters, nearbyThreats, packCenterXZ, eased, late, walls);
             if (nowSec < self.NextDecisionTime) return;
+            ChooseHumanAttack(self, target, dist, in spec, fighters, nearbyThreats, spacingDuel, eased, late, traces, nowSec, tick, rng, events);
+        }
 
+        private static void FaceMeleeTarget(ArenaFighterState self, ArenaFighterState target)
+        {
+            var delta = target.Pos.XZ - self.Pos.XZ;
+            if (delta.SqrMagnitude > 1e-4f && self.Phase != MeleePhase.Release)
+                self.YawDeg = SimMath.YawDegFromXZ(delta.x, delta.y);
+        }
+
+        private static void ChooseHumanAttack(ArenaFighterState self, ArenaFighterState target, float dist,
+            in WeaponCombatSpec spec, IReadOnlyList<ArenaFighterState> fighters, int nearbyThreats, bool spacingDuel,
+            float eased, float late, SwingTraceSet traces, float nowSec, long tick, DeterministicRng rng, List<CombatTraceEvent> events)
+        {
             var reactionDelay = 0.36f - 0.19f * eased - 0.08f * late;
             var crowdPenalty = SimMath.Max(0, nearbyThreats - 1) * (0.08f * (1f - 0.88f * late));
             if (self.HasFormationSlot && HasSupportingFormationAlly(self, fighters))
@@ -119,6 +132,12 @@ namespace Zombera.Combat.Melee.Actions
             }
             self.NextDecisionTime = nowSec + SimMath.Max(0.08f, reactionDelay + crowdPenalty);
 
+            if (spacingDuel && spec.HasShield)
+            {
+                TryShieldLight(self, target, dist, fighters, traces, nowSec, tick, rng, events);
+                return;
+            }
+            if (spacingDuel && ShouldWaitForKick(self, target, dist, nowSec)) return;
             if (TryShoveCrowd(self, fighters, eased, late, traces, nowSec, tick, rng, events))
             {
                 return;
@@ -380,6 +399,8 @@ namespace Zombera.Combat.Melee.Actions
             {
                 return ComputeFormationFootworkVel(self, target, in spec, traces, fighters, eased, late, walls);
             }
+            if (UsesDuelSpacing(self, target, nearbyThreats))
+                return ComputeDuelSpacingVel(self, target, in spec, traces, eased, late, walls);
             return ComputeFootworkVel(self, target, in spec, traces, nearbyThreats, packCenterXZ, eased, late, walls);
         }
 

@@ -83,6 +83,8 @@ namespace Zombera.GodotSpike
         public WeatherPreset CurrentWeather => _weather;
         public bool HideHud => _options?.HideHud == true;
         public bool RedPenMode => _options?.RedPenMode == true;
+        internal bool IsSimulationPaused => _paused;
+        internal bool StainTimersPaused => IsSimulationPaused || (_subsystems?.GameplaySystem is GodotPlaytestController player && player.IsMenuActive);
         public void SetPausedFromOverlay(bool paused) => _paused = paused;
         public bool IsHudVisible => _hudVisible;
         public bool IsQaHudHidden => _options != null && (_options.HideHud || !string.IsNullOrWhiteSpace(_options.ShotsDir) || _options.BenchmarkFrames > 0);
@@ -183,6 +185,7 @@ namespace Zombera.GodotSpike
         public override void _UnhandledInput(InputEvent @event)
         {
             var ptCtrl = _subsystems?.GameplaySystem as GodotPlaytestController;
+            if (ptCtrl?.HandleDirectoryInput(@event) == true) { GetViewport().SetInputAsHandled(); return; }
             if (ptCtrl?.RedPen?.IsOpen == true) { ptCtrl.HandleInput(@event); return; }
             var isPlaying = ptCtrl?.IsMenuActive != true;
             if (isPlaying && @event is InputEventKey key && key.Pressed && !key.Echo && key.Keycode == Key.X)
@@ -207,7 +210,7 @@ namespace Zombera.GodotSpike
             if (delta > 0.0001 && delta < 0.25)
                 _smoothedFps = _smoothedFps * 0.90 + (1.0 / delta) * 0.10;
             _elapsedSec += dt;
-            _camera.Update(dt);
+            if ((_subsystems.GameplaySystem as GodotPlaytestController)?.IsBuildingDirectoryOpen != true) _camera.Update(dt);
             _subsystems.ControlBridge.PollMainThread();
 
             if (!_paused && _simHost != null)
@@ -239,6 +242,9 @@ namespace Zombera.GodotSpike
                 _lastFrame?.SimHours ?? _simHourOverride, _weather, new Vector3(_camera.TargetXZ.X, focusY, _camera.TargetXZ.Y));
             _landscaping.SetRainWetness(_weather == WeatherPreset.Storm ? 0.92f : _weather == WeatherPreset.Overcast ? 0.28f : 0f);
             _landscaping.Update(_camera.TargetXZ, _camera.Distance);
+            var playingController = _subsystems.GameplaySystem as GodotPlaytestController;
+            _landscaping.TickSoilEffects(_paused || playingController?.IsTacticalPaused == true ? 0f : dt,
+                playingController?.IsMenuActive == true);
             _tacticalMinimap?.Tick(dt);
             _compassBar?.Tick(dt);
 
@@ -358,6 +364,21 @@ namespace Zombera.GodotSpike
             Polylines = new(), RoadGrid = new(), Buildings = new(), Cities = new()
         };
 
+        public void RestoreWorldClock(int day, float? simHour)
+        {
+            if (_simHost == null) return;
+            _simHost.RestoreClock(day, simHour);
+            _hourDirty = false;
+            StepSimulation(0);
+            _simHourOverride = _lastFrame.SimHours;
+        }
+
+        internal void ResetNewWorldState()
+        {
+            RestoreWorldClock(1, _options?.HourOverride ?? 10.5f);
+            EnterableBuildings.RestoreWindowChanges(null);
+        }
+
         private void StepSimulation(int ticks)
         {
             if (_simHost == null) return;
@@ -378,8 +399,20 @@ namespace Zombera.GodotSpike
             _hourDirty = false;
             _pendingTargetX = null;
             _pendingTargetZ = null;
+            var previousDay = _lastFrame?.DayNumber;
             _lastFrame = _simHost.Step(req);
+            if (_lastFrame.DayNumber != previousDay)
+            {
+                SetSurfaceExposureDay(_lastFrame.DayNumber);
+                (_subsystems.WorldBuilder as ZomberaSceneBuilder)?.BuildingKits?.SetWorldDecayExposure(SurfaceExposureForDay(_lastFrame.DayNumber));
+                EnterableBuildings.RefreshWindowWeathering();
+            }
         }
+
+        // Three months of exposure consumes half the remaining clean surface.
+        internal static float SurfaceExposureForDay(int day) => 1f - MathF.Pow(0.5f, Math.Max(0, day - 1) / 90f);
+        internal static void SetSurfaceExposureDay(int day) =>
+            RenderingServer.GlobalShaderParameterSet("world_surface_exposure", SurfaceExposureForDay(day));
 
         private void WireHudEvents()
         {
@@ -401,6 +434,7 @@ namespace Zombera.GodotSpike
         public ResolvedGameStart ApplyNewWorldGameStart(GodotNewWorldConfig cfg)
         {
             var resolved = GodotGameStartContract.Resolve(cfg, _worldScene);
+            ResetNewWorldState();
             return _gameStartApplier.Apply(resolved, this, _subsystems?.GameplaySystem as GodotPlaytestController);
         }
 

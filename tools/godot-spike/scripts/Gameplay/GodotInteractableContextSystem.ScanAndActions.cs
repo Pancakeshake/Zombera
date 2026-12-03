@@ -99,18 +99,16 @@ namespace Zombera.GodotSpike
 
         private void StartWindowClimb(in InteractableTarget target)
         {
-            if (target.BuildingProxy == null || target.WindowRecord == null) return;
+            if (target.WindowRecord == null || _owner.HostMain?.EnterableBuildings?.CanUseOpening(target.BuildingProxy) != true) return;
             var proxy = target.BuildingProxy;
             var win = target.WindowRecord;
+            if (!win.Operable) { _owner.SetInteractToast("Fixed glazing"); return; }
+            if (!win.HasExteriorLanding) { _owner.SetInteractToast("No landing outside this window"); return; }
             if (!win.CanClimbThrough) { _owner.SetInteractToast("Open or break window first"); return; }
 
             var axz = _owner.GetInteractAnchorXZ();
             var isInside = proxy.ContainsXZ(axz, marginM: 0.05f);
-            var rx = MathF.Abs(win.LocalPos.X) / MathF.Max(0.5f, proxy.WidthM * 0.5f);
-            var rz = MathF.Abs(win.LocalPos.Z) / MathF.Max(0.5f, proxy.DepthM * 0.5f);
-            var outNormal = rx >= rz
-                ? new Vector3(win.LocalPos.X >= 0f ? 1f : -1f, 0f, 0f)
-                : new Vector3(0f, 0f, win.LocalPos.Z >= 0f ? 1f : -1f);
+            var outNormal = new Basis(Vector3.Up, win.LocalYawRad) * Vector3.Forward;
             var destWorld = proxy.LocalToWorld(win.LocalPos + outNormal * (isInside ? 1.15f : -1.15f));
 
             _climbStartXZ = axz;
@@ -231,8 +229,10 @@ namespace Zombera.GodotSpike
             if (proxies == null) return;
             for (var p = 0; p < proxies.Count; p++)
             {
-                ScanProxyDoors(proxies[p], ref scan);
-                ScanProxyWindows(proxies[p], ref scan);
+                var proxy = _owner.HostMain.EnterableBuildings.InteractionProxy(proxies[p]);
+                if (proxy == null) continue;
+                ScanProxyDoors(proxy, ref scan);
+                ScanProxyWindows(proxy, ref scan);
             }
         }
 

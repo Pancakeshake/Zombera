@@ -18,7 +18,7 @@ namespace Zombera.GodotSpike
 
         private readonly record struct HiddenSlot(MultiMesh Mm, int Slot, Transform3D Orig);
 
-        private readonly Dictionary<int, ArrayMesh> _cutMeshes = new();
+        private readonly Dictionary<int, Mesh> _cutMeshes = new();
         private readonly Dictionary<int, int> _sceneToRec = new(64);
         private readonly List<HiddenSlot> _hiddenSlots = new(16);
 
@@ -42,6 +42,7 @@ namespace Zombera.GodotSpike
                 ClearCutawayNode();
                 _cutIndex = -1;
                 _cutMaxFloor = int.MaxValue;
+                if (_lightsOn) _entryLights.Update(_entryLightFocus, _cutIndex, true);
                 if (!TryRestoreHiddenO1() && _lastFocus.X < 1e30f) Update(_lastFocus, force: true);
                 return;
             }
@@ -60,6 +61,7 @@ namespace Zombera.GodotSpike
             var prevHadCut = _cutIndex >= 0;
             var prevRestoredO1 = !prevHadCut || TryRestoreHiddenO1();
             _cutIndex = targetIdx;
+            if (_lightsOn) _entryLights.Update(_entryLightFocus, _cutIndex, true);
             _cutMaxFloor = maxVisibleFloor;
 
             if (!prevRestoredO1 && _lastFocus.X < 1e30f) Update(_lastFocus, force: true);
@@ -76,9 +78,18 @@ namespace Zombera.GodotSpike
             if (_lastFocus.X < 1e30f) Update(_lastFocus, force: true);
         }
 
+        internal MeshInstance3D CutawayForBuilding(int building)
+        {
+            return _cutIndex >= 0 && FindRecordCached(_scene, building) == _cutIndex ? _cutNode : null;
+        }
+
         private void ClearCutawayNode()
         {
-            _cutNode?.QueueFree();
+            if (_cutNode != null) SetDecayCutaway(_cutIndex, 100000f, false);
+            if (_cutNode == null) return;
+            SetWindowCutaway(_cutIndex, 100000f, false);
+            _root.RemoveChild(_cutNode);
+            _cutNode.QueueFree();
             _cutNode = null;
         }
 
@@ -108,17 +119,12 @@ namespace Zombera.GodotSpike
         {
             mm = null; list = null; slot = -1; plinthSlot = -1;
             var kit = _assign[recIdx].Kit;
-            if (kit >= 0 && kit < _perKit.Length && _pools[kit]?.Multimesh is { } kmm)
+            if ((uint)kit < (uint)_perKit.Length && TryLocateKitTier(recIdx, out mm, out list, out slot))
             {
-                var klist = _perKit[kit];
-                var idx = klist.IndexOf(recIdx);
-                if (idx >= 0 && idx < kmm.InstanceCount)
-                {
-                    var offset = 0;
-                    for (var k = 0; k < kit; k++) offset += _perKit[k].Count;
-                    mm = kmm; list = klist; slot = idx; plinthSlot = offset + idx;
-                    return true;
-                }
+                int offset = 0;
+                for (int k = 0; k < kit; k++) offset += _perKit[k].Count;
+                plinthSlot = offset + _perKit[kit].IndexOf(recIdx);
+                return true;
             }
             if (_shellPool?.Multimesh is { } smm)
             {
@@ -147,7 +153,7 @@ namespace Zombera.GodotSpike
         }
 
         private void HideRoofPoolMatches(
-            MultiMeshInstance3D pool, List<RoofBox> boxes, int recIdx,
+            MultiMeshInstance3D pool, List<BuildingPartInstance> boxes, int recIdx,
             float cx, float cz, float hw, float hd, float cos, float sin, float floorY, float reach2)
         {
             if (pool?.Multimesh is not { } mm || boxes == null || boxes.Count == 0) return;
@@ -225,21 +231,25 @@ namespace Zombera.GodotSpike
             var kitIdx = _assign[i].Kit;
             var fullMesh = _lib.Full(kitIdx);
             if (fullMesh == null) return;
-            var floors = Math.Max(1, _recs[i].Floors);
-            var visibleFloor = Math.Clamp(maxVisibleFloor, 0, floors - 1);
+            _lib.GroundFloors.TryGetValue(_lib.Entries[kitIdx].Name, out var floorPlan);
+            var upper = floorPlan?.GetUpperFloor(maxVisibleFloor);
             var xform = KitTransform(i);
             var sy = MathF.Max(0.20f, xform.Basis.Scale.Y);
-            var storey = MathF.Max(2.6f, MathF.Min(FloorHeightM * sy, _recs[i].H / floors));
-            var cutMesh = visibleFloor == 0 ? GetGroundFloorCutawayMesh(kitIdx, fullMesh) : fullMesh;
+            var legacyLevel = floorPlan == null ? Math.Clamp(maxVisibleFloor, 0, Math.Max(1, _recs[i].Floors) - 1) : 0;
+            var cutMesh = upper == null && legacyLevel == 0 ? GetGroundFloorCutawayMesh(kitIdx, fullMesh) : fullMesh;
 
             _cutNode = new MeshInstance3D { Name = "Cutaway", Mesh = cutMesh, MaterialOverride = _mat, Transform = xform };
             _root.AddChild(_cutNode);
             var tint = BuildingKitMatcher.ResolveWallTint(_assign[i].Tint);
             _cutNode.SetInstanceShaderParameter("tint_override", new Vector3(tint.R, tint.G, tint.B));
+            _cutNode.SetInstanceShaderParameter("lot_condition_override", ConditionBand(_scene.Seed, i) / 31f);
             // Clamp clip_y strictly below any low 2.50..3.00 m street-side awning overhang even on small-sy kits.
             var cutH = MathF.Max(0.76f, MathF.Min(CutawayWaistHeightM, sy * 2.40f));
-            var clip = _assign[i].FloorY + visibleFloor * storey + cutH;
+            var legacyStorey = Math.Clamp(_recs[i].H / Math.Max(1, _recs[i].Floors), 2.6f, MathF.Max(2.6f, FloorHeightM * sy));
+            var clip = xform.Origin.Y + (upper?.BaseY * sy ?? legacyLevel * legacyStorey) + cutH;
             _cutNode.SetInstanceShaderParameter("clip_y", clip);
+            SetWindowCutaway(i, clip, true);
+            SetDecayCutaway(i, clip, true);
         }
 
         // Strip all triangles starting >= 2.60 m model space (3.00..3.50 m street-side canopy roofs & upper floor slabs)
@@ -247,6 +257,11 @@ namespace Zombera.GodotSpike
         private Mesh GetGroundFloorCutawayMesh(int kitIdx, Mesh src)
         {
             if (_cutMeshes.TryGetValue(kitIdx, out var cached)) return cached;
+            return _cutMeshes[kitIdx] = BuildGroundFloorCutawayMesh(src);
+        }
+
+        internal static Mesh BuildGroundFloorCutawayMesh(Mesh src)
+        {
             if (src.GetSurfaceCount() <= 0) return src;
             var arrays = src.SurfaceGetArrays(0);
             if (arrays == null || arrays.Count <= (int)Mesh.ArrayType.Index) return src;
@@ -264,16 +279,10 @@ namespace Zombera.GodotSpike
             }
             if (kept.Count == 0 || kept.Count == idx.Length) return src;
 
-            var filtered = new Godot.Collections.Array();
-            filtered.Resize((int)Mesh.ArrayType.Max);
-            filtered[(int)Mesh.ArrayType.Vertex] = verts;
-            filtered[(int)Mesh.ArrayType.Normal] = arrays[(int)Mesh.ArrayType.Normal];
-            filtered[(int)Mesh.ArrayType.Color] = arrays[(int)Mesh.ArrayType.Color];
-            filtered[(int)Mesh.ArrayType.TexUV] = arrays[(int)Mesh.ArrayType.TexUV];
-            filtered[(int)Mesh.ArrayType.Index] = kept.ToArray();
+            arrays[(int)Mesh.ArrayType.Index] = kept.ToArray();
             var dst = new ArrayMesh();
-            dst.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, filtered);
-            _cutMeshes[kitIdx] = dst;
+            dst.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
+            if (KitGroundFloor.ByMesh.TryGetValue(src, out var floor)) KitGroundFloor.ByMesh.Add(dst, floor);
             return dst;
         }
 

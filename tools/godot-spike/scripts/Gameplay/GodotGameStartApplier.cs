@@ -29,7 +29,7 @@ namespace Zombera.GodotSpike
 
             if (parent is ZomberaMain host)
             {
-                GodotGameStartWorldResolver.ConfigureSceneJsonPath(host.AssetPaths?.SceneJsonPath);
+                GodotGameStartWorldResolver.ConfigureSceneJsonPath(host.AssetPaths?.SceneJsonPath,host.WorldScene?.Buildings);
                 _spawnBanner = new GodotSpawnBannerToast();
                 _spawnBanner.Initialize(host);
             }
@@ -61,7 +61,7 @@ namespace Zombera.GodotSpike
         {
             if (start == null) return null;
             _activeStart = start;
-            GodotGameStartWorldResolver.ConfigureSceneJsonPath(host?.AssetPaths?.SceneJsonPath);
+            GodotGameStartWorldResolver.ConfigureSceneJsonPath(host?.AssetPaths?.SceneJsonPath,host?.WorldScene?.Buildings);
 
             if (start.OwnsHome && start.OwnedBuildingIndex >= 0)
                 ResolveOwnedHomeInteriorSpawn(start, host);
@@ -103,7 +103,7 @@ namespace Zombera.GodotSpike
         {
             if (savedStart == null) return;
             _activeStart = savedStart;
-            GodotGameStartWorldResolver.ConfigureSceneJsonPath(host?.AssetPaths?.SceneJsonPath);
+            GodotGameStartWorldResolver.ConfigureSceneJsonPath(host?.AssetPaths?.SceneJsonPath,host?.WorldScene?.Buildings);
             host?.TacticalMinimap?.SetOwnedHomeMarker(
                 savedStart.OwnsHome ? new Vector2(savedStart.OwnedBuildingX, savedStart.OwnedBuildingZ) : null);
             RebuildStartVisuals(savedStart, host, playtestCtrl);

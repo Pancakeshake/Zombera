@@ -7,6 +7,22 @@ namespace OrchMutation.Combat.Tests
     [TestFixture]
     public sealed class CombatArenaSimCombatTests
     {
+        [TestCase(0.10f, false)]
+        [TestCase(0.40f, true)]
+        public void ShieldFighterHoldsGroundDuringInitialKnockback(float staggerTime, bool shouldApproach)
+        {
+            var duel = new CombatArenaSim("1v1_human_duel", 42);
+            var shield = duel.Fighters[0];
+            var pole = duel.Fighters[1];
+            shield.Pos = SimVec3.Zero;
+            pole.Pos = new SimVec3(0f, 0f, 1.4f);
+            pole.Phase = MeleePhase.StaggerLight;
+            pole.PhaseDuration = 0.65f;
+            pole.PhaseTimer = staggerTime;
+            duel.Step();
+            Assert.That(shield.Pos.z > 0.01f, Is.EqualTo(shouldApproach));
+        }
+
         private static SwingTraceSet MakeFixedBladeTraces(string clipName, SimVec3 baseLocal, SimVec3 tipLocal, float rx1 = 0f, float rz1 = 0f)
         {
             var set = new SwingTraceSet();

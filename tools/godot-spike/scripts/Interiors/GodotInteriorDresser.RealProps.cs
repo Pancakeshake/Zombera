@@ -38,7 +38,11 @@ namespace Zombera.GodotSpike
             RegisterAllWarmupPropIds();
         }
 
-        private void ClearRealPropsVisible() => _propLibrary.ClearVisible();
+        private void ClearRealPropsVisible()
+        {
+            _propLibrary.ClearVisible();
+            _movingDoors?.Show(0);
+        }
 
         private void LogCatalogRealPropStatus()
         {
@@ -164,7 +168,7 @@ namespace Zombera.GodotSpike
 
         private bool IsFootprintInsideKitFloor(float cx, float cz, float extX, float extZ)
         {
-            var wallPad = _activeBuildingIsResidential ? 0.30f : 0.03f;
+            var wallPad = _authoredKitId.Length > 0 ? 0.10f : _activeBuildingIsResidential ? 0.30f : 0.03f;
             var px = extX + wallPad; var pz = extZ + wallPad;
             return IsPointInKitFloor(cx, cz)
                 && IsPointInKitFloor(cx - px, cz - pz) && IsPointInKitFloor(cx + px, cz - pz)
@@ -222,13 +226,13 @@ namespace Zombera.GodotSpike
 
         private static bool IsTallGridBookcaseId(string propKeyOrId)
         {
-            if (string.IsNullOrWhiteSpace(propKeyOrId)) return false;
+            if (string.IsNullOrWhiteSpace(propKeyOrId) || propKeyOrId == "home-play-shelf") return false;
             var n = propKeyOrId.ToLowerInvariant();
             // Any tall dark multi-cubby grid shelf variant — residential swaps these for the low warm oak bookcase.
             return n.Contains("bookcase") || n.Contains("tallopenbookcase") || n.Contains("gridshelf")
                 || n.Contains("shelfgrid") || n.Contains("cubby") || n.Contains("cubeshelf")
                 || n.Contains("openshelf") || n.Contains("etagere")
-                || n.Contains("shelf") || n.Contains("shelv") || n.Contains("rack") || n.Contains("storage");
+                || n.Contains("shelf") || n.Contains("shelv") || n.Contains("racking") || n.Contains("racks-") || n.StartsWith("rack_", StringComparison.Ordinal);
         }
 
         private int UploadActiveRealAndFallbackProps(
@@ -237,9 +241,10 @@ namespace Zombera.GodotSpike
         {
             _placedFootprintCount = 0; _occupiedBoxes.Clear(); _realPropsMatched = 0; _fallbackBoxProps = 0;
             _lastHouseRetailPropsEmitted = 0; _lastHouseTallGridPropsEmitted = 0; _lastWallClipViolations = 0;
-            _activeBuildingIsResidential = IsResidentialBuilding(archetype, ResolveActiveBuildingUse());
+            _activeBuildingIsResidential = IsResidentialBuilding(archetype, ResolveActiveBuildingUse(), ReferenceEquals(rects, _kitRoomRects) ? _authoredKitId : "");
             BuildWalkwayAndDoorClearanceZones(groundOrigin, invRot, w, d);
             _propLibrary.BeginBatch();
+            PlaceEssentialFixtures(bRot, groundOrigin, maxX, maxZ);
 
             var pCount = 0;
             var isShop = !_activeBuildingIsResidential && IsRetailArchetype(archetype);
@@ -255,7 +260,7 @@ namespace Zombera.GodotSpike
                 if (_activeBuildingIsResidential && isRetailFixture) continue;
                 var isTallGrid = _activeBuildingIsResidential && (IsTallGridBookcaseId(p.PropKey) || IsTallGridBookcaseId(p.PropId));
                 // House #78 left wall: drop tall dark open-cubby bookcases in homes; warm dwarf-wall furniture already dresses the wall.
-                if (isTallGrid) { _lastHouseTallGridPropsEmitted++; continue; }
+                if (isTallGrid) continue;
                 var local = invRot * (p.WorldPosition - groundOrigin);
                 var maxH = _activeBuildingIsResidential ? (p.Role == "shelf" ? 0.86f : 1.04f) : (p.Role == "shelf" ? 1.56f : 1.85f);
                 var targetSize = new Vector3(p.EffectiveSize.X, MathF.Min(p.EffectiveSize.Y, maxH), p.EffectiveSize.Z);
@@ -280,7 +285,7 @@ namespace Zombera.GodotSpike
                 if (relAboveFloor < 0.35f && OverlapsAnyOccupied(lx, lz, extX, extZ, 0.14f)) continue;
                 if (lx - extX < bMinX - 0.02f || lx + extX > bMaxX + 0.02f || lz - extZ < bMinZ - 0.02f || lz + extZ > bMaxZ + 0.02f) _lastWallClipViolations++;
                 var propId = !isShop && isRetailFixture ? (_loader?.ResolvePropId("bookcase") ?? "bookcase") : p.PropId;
-                if (_activeBuildingIsResidential && IsRetailShelfOrFixtureId(propId)) { _lastHouseRetailPropsEmitted++; continue; }
+                if (_activeBuildingIsResidential && IsRetailShelfOrFixtureId(propId)) continue;
                 if (!IsLocalPointInVisibleRoom(lx, lz))
                 {
                     RecordPlacedFootprint(lx, lz);
@@ -298,7 +303,7 @@ namespace Zombera.GodotSpike
                     if (isShop)
                     {
                         var keyLower = $"{p.PropKey} {p.Role}".ToLowerInvariant();
-                        if (keyLower.Contains("shelf") || keyLower.Contains("gondola")) EmitRealShelfStockDressings(ref pCount, propBasis, worldPos, targetSize, clampedLocal, _shelfCategorySeq++);
+                        if (!GodotInteriorPropLibrary.IsCrafted(propId) && (keyLower.Contains("shelf") || keyLower.Contains("gondola"))) EmitRealShelfStockDressings(ref pCount, propBasis, worldPos, targetSize, clampedLocal, _shelfCategorySeq++);
                         else if (keyLower.Contains("counter") || keyLower.Contains("checkout")) EmitCheckoutPosDetailOverlay(ref pCount, propBasis, worldPos, targetSize, clampedLocal);
                     }
                     _realPropsMatched++; continue;
@@ -311,7 +316,7 @@ namespace Zombera.GodotSpike
             }
 
             EmitSupplementalRoomFurnishing(ref pCount, bRot, groundOrigin, w, d, maxX, maxZ, rects, centerXZ, archetype);
-            if (_placedFootprintCount == 0 && _kitFloorTris.Count > 0)
+            if (_placedFootprintCount == 0 && _kitFloorTris.Count > 0 && !ReferenceEquals(rects, _kitRoomRects))
             {
                 _kitFloorTris.Clear();
                 EmitSupplementalRoomFurnishing(ref pCount, bRot, groundOrigin, w, d, maxX, maxZ, rects, centerXZ, archetype);
@@ -339,7 +344,7 @@ namespace Zombera.GodotSpike
         private bool TryEmitRealPropInRoom(
             string propKey, Basis bRot, Vector3 origin, float lx, float baseY, float lz,
             float localYawDeg, Vector3 maxSize, float rCx, float rCz, float rw, float rd, float maxX, float maxZ,
-            bool allowCenterCorridor = false)
+            bool allowCenterCorridor = false, bool exactPosition = false)
         {
             if (_propLibrary.AvailableGlbCount == 0 || _loader == null) return false;
             var def = _loader.TryGetPropDef(propKey);
@@ -347,7 +352,7 @@ namespace Zombera.GodotSpike
             if (_activeBuildingIsResidential && (IsRetailShelfOrFixtureId(propKey) || IsRetailShelfOrFixtureId(propId) || IsTallGridBookcaseId(propKey) || IsTallGridBookcaseId(propId))) return false;
             if (!_propLibrary.HasPropGlb(propId)) return false;
 
-            var capH = _activeBuildingIsResidential ? MathF.Min(maxSize.Y, 1.04f) : maxSize.Y;
+            var capH = _activeBuildingIsResidential && _authoredKitId.Length == 0 ? MathF.Min(maxSize.Y, 1.04f) : maxSize.Y;
             var tgt = def != null ? new Vector3(MathF.Min(maxSize.X, def.EffectiveSize.X), MathF.Min(capH, def.EffectiveSize.Y), MathF.Min(maxSize.Z, def.EffectiveSize.Z)) : new Vector3(maxSize.X, capH, maxSize.Z);
             var yawOff = _activeBuildingIsResidential ? MathF.Round((def?.YawOffsetDeg ?? 0f) / 90f) * 90f : (def?.YawOffsetDeg ?? 0f);
             var cleanLocalYaw = _activeBuildingIsResidential ? MathF.Round(localYawDeg / 90f) * 90f : localYawDeg;
@@ -357,17 +362,21 @@ namespace Zombera.GodotSpike
             float rMinZ = MathF.Max(rCz - rd * 0.5f + 0.14f, bMinZ), rMaxZ = MathF.Min(rCz + rd * 0.5f - 0.14f, bMaxZ);
             float x = lx, z = lz;
             if (!TryFitPropInsideFloor(ref x, ref z, extX, extZ, rCx, rCz, rMinX, rMaxX, rMinZ, rMaxZ, 0.55f)) return false;
+            if (exactPosition && (MathF.Abs(x - lx) > 0.01f || MathF.Abs(z - lz) > 0.01f)) return false;
             var checksFootprint = baseY < 0.30f || propKey == "washbasin";
             if (checksFootprint && (ViolatesDoorOrWalkway(x, z, extX, extZ, allowCenterCorridor) || OverlapsAnyOccupied(x, z, extX, extZ, 0.16f))) return false;
             if (x - extX < bMinX - 0.02f || x + extX > bMaxX + 0.02f || z - extZ < bMinZ - 0.02f || z + extZ > bMaxZ + 0.02f) _lastWallClipViolations++;
 
+            if (!ReserveFixtureApproach(propKey, x, z, cleanLocalYaw + yawOff, tgt, rMinX, rMaxX, rMinZ, rMaxZ)) return false;
             RecordPlacedFootprint(x, z);
             if (checksFootprint) RecordOccupiedBox(x, z, extX, extZ);
             if (!IsLocalPointInVisibleRoom(x, z)) return true;
 
             var worldPos = origin + bRot * new Vector3(x, GetPropFloorBaseY() + baseY, z);
             var basis = MathF.Abs(cleanLocalYaw) > 0.01f ? bRot * Basis.FromEuler(new Vector3(0f, Mathf.DegToRad(cleanLocalYaw), 0f)) : bRot;
-            return _propLibrary.TryEnqueueProp(propId, worldPos, basis, tgt, yawOff);
+            var roomVariant = GodotInteriorPropLibrary.HasFabricVariants(propId)
+                ? FindRoomContainingLocalXZ(rCx, rCz) + Math.Max(ActiveCutawayBuildingIndex, 0) : -1;
+            return _propLibrary.TryEnqueueProp(propId, worldPos, basis, tgt, yawOff, roomVariant);
         }
 
         private bool TryFurnishRetailHallReal(
@@ -375,6 +384,8 @@ namespace Zombera.GodotSpike
             float cx, float cz, float rw, float rd, float maxX, float maxZ)
         {
             if (_propLibrary.AvailableGlbCount == 0) return false;
+            if (TradeDisplay != null)
+                return FurnishSpecialtySalesRoom(bRot, origin, cx, cz, rw, rd, maxX, maxZ);
             var leftX = cx - rw * 0.27f; var rightX = cx + rw * 0.27f;
             var shelfW = MathF.Min(2.05f, rw * 0.34f);
             var rowZ1 = cz - rd * 0.20f; var rowZ2 = cz + rd * 0.04f;
@@ -395,7 +406,7 @@ namespace Zombera.GodotSpike
                     var placedLocal = _placedFootprintCount > 0 ? _placedPropLocalXZ[_placedFootprintCount - 1] : new Vector2(slots[i].Item1, slots[i].Item2);
                     var wPos = origin + bRot * new Vector3(placedLocal.X, GetPropFloorBaseY(), placedLocal.Y);
                     var b = yaw > 1f ? bRot * Basis.FromEuler(new Vector3(0f, Mathf.Pi, 0f)) : bRot;
-                    EmitRealShelfStockDressings(ref pCount, b, wPos, sz, new Vector3(placedLocal.X, 0f, placedLocal.Y), _shelfCategorySeq++);
+                    if (!GodotInteriorPropLibrary.IsCrafted(_loader.ResolvePropId(RetailShelfKeys[slots[i].Item3]))) EmitRealShelfStockDressings(ref pCount, b, wPos, sz, new Vector3(placedLocal.X, 0f, placedLocal.Y), _shelfCategorySeq++);
                     placed++;
                 }
             }
@@ -417,7 +428,7 @@ namespace Zombera.GodotSpike
                 placed++;
 
             var counterSz = new Vector3(MathF.Min(1.85f, rw * 0.34f), 1.04f, 0.80f);
-            if (!HasPropNear(canonicalCount, rightX, frontZ, 1.25f)
+            if (!_kitRoomRoles.ContainsValue("Checkout") && !HasPropNear(canonicalCount, rightX, frontZ, 1.25f)
                 && TryEmitRealPropInRoom("shop_counter", bRot, origin, rightX, 0f, frontZ, 180f,
                     counterSz, cx, cz, rw, rd, maxX, maxZ))
             {

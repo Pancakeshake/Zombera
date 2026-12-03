@@ -13,6 +13,8 @@ namespace Zombera.Combat.Melee.Actions
         public const float GrabBiteDelaySeconds = 1.55f;
         public const float GrabBiteDamage = 18f;
         public const float FriendlyFireScale = 0.50f;
+        internal const float DodgeDuration = 0.34f;
+        internal const float DodgeSpeed = 4.4f;
 
         public static float LateMastery01(float skillLevel)
         {
@@ -108,9 +110,6 @@ namespace Zombera.Combat.Melee.Actions
             SwingTraceClip clip = null;
             var hasClip = traces != null && traces.TryGet(clipName, out clip);
 
-            var clipRelStart = hasClip
-                ? (f.Weapon == CombatWeaponKind.Polearm ? SimMath.Min(clip.ReleaseStart, 0.232f) : clip.ReleaseStart)
-                : 0.32f;
             var baseWindup = hasClip ? clip.Duration * clip.ReleaseStart : spec.WindupSec;
             var baseRel = hasClip ? clip.Duration * (clip.ReleaseEnd - clip.ReleaseStart) : spec.ReleaseSec;
             var speedScale = f.Faction == CombatFaction.Zombie ? 0.96f : (1.64f - 0.46f * eased - 0.58f * late);
@@ -138,19 +137,13 @@ namespace Zombera.Combat.Melee.Actions
             f.PhaseDuration = windupSec;
             f.ActiveClip = string.IsNullOrEmpty(clipName) ? spec.AttackClips[0] : clipName;
             f.ClipDuration = windupSec + relSec;
-            // Always preserve the real clip's forward-strike release window so slower skill levels
-            // never skip past the blade apex into the backswing follow-through.
-            f.ReleaseStartNorm = hasClip ? SimMath.Clamp(clipRelStart, 0.10f, 0.68f) : 0.32f;
-            f.ReleaseEndNorm = !hasClip
-                ? 0.84f
-                : ((spec.IsHeavy || f.Weapon == CombatWeaponKind.Polearm)
-                    ? clip.ResolveActiveReleaseEndNorm(f.ReleaseStartNorm)
-                    : SimMath.Clamp(clip.ReleaseEnd, f.ReleaseStartNorm + 0.18f, 0.94f));
+            SetReleaseWindow(f, clip, in spec, isShove);
             f.ClipNormTime = 0f;
             f.SwingDir = dir != SwingDirection.None ? dir : (hasClip ? clip.Direction : SwingDirection.Right);
             f.IsHeavySwing = isHeavy || spec.IsHeavy;
             f.IsShove = isShove;
             f.WasDeflected = false;
+            f.RecoveryEndNorm = 1f;
             f.SwingSerial++;
             f.SwingsStarted++;
             if (isShove) f.ShovesCount++;
@@ -160,6 +153,17 @@ namespace Zombera.Combat.Melee.Actions
             events.Add(new CombatTraceEvent(
                 tick, nowSec, CombatEventKind.WindupStart, f.Id, -1,
                 BodyZone.None, f.SwingDir, 0f, f.Pos, 0f, f.ActiveClip, 0f));
+        }
+
+        private static void SetReleaseWindow(ArenaFighterState f, SwingTraceClip clip, in WeaponCombatSpec spec, bool isShove)
+        {
+            if (clip == null) { f.ReleaseStartNorm = 0.32f; f.ReleaseEndNorm = 0.84f; return; }
+            var poleSwing = f.Weapon == CombatWeaponKind.Polearm && !isShove;
+            var start = poleSwing ? SimMath.Min(clip.ReleaseStart, 0.232f) : clip.ReleaseStart;
+            f.ReleaseStartNorm = SimMath.Clamp(start, 0.10f, 0.68f);
+            f.ReleaseEndNorm = poleSwing || (spec.IsHeavy && !isShove)
+                ? clip.ResolveActiveReleaseEndNorm(f.ReleaseStartNorm)
+                : SimMath.Clamp(clip.ReleaseEnd, f.ReleaseStartNorm + 0.18f, 0.94f);
         }
 
         public static void StartGuard(ArenaFighterState f, SwingDirection dir, float nowSec, float holdSec = 0.42f)
@@ -189,7 +193,7 @@ namespace Zombera.Combat.Melee.Actions
             f.Stamina = SimMath.Max(0f, f.Stamina - cost);
             f.Phase = MeleePhase.Dodge;
             f.PhaseTimer = 0f;
-            f.PhaseDuration = 0.34f;
+            f.PhaseDuration = DodgeDuration;
             f.DodgeDirXZ = dirXZ.SqrMagnitude > 1e-4f ? dirXZ.Normalized : -SimMath.ForwardXZFromYawDeg(f.YawDeg);
             f.DodgeCooldownUntil = nowSec + 1.05f;
             f.DodgesCount++;
@@ -303,7 +307,11 @@ namespace Zombera.Combat.Melee.Actions
                 f.RecoveryStartNorm = bounced ? 0.18f : 0.0f;
                 f.ClipNormTime = f.RecoveryStartNorm;
             }
-            else if (prevClip.StartsWith("KI_", System.StringComparison.Ordinal) || prevClip.StartsWith("ZF_", System.StringComparison.Ordinal))
+            else if (bounced && f.RecoveryEndNorm == 0f)
+            {
+                f.ClipNormTime = f.RecoveryStartNorm;
+            }
+            else if (prevClip.StartsWith("KI_", System.StringComparison.Ordinal) || prevClip.StartsWith("ZF_", System.StringComparison.Ordinal) || prevClip == "UAL_Kick")
             {
                 // Keep the swing clip's own natural follow-through instead of snapping to an unrelated UAL clip!
                 f.RecoveryStartNorm = SimMath.Clamp(f.ClipNormTime, 0.35f, 0.88f);
@@ -404,7 +412,7 @@ namespace Zombera.Combat.Melee.Actions
 
             if (f.Phase == MeleePhase.Recovery)
             {
-                f.ClipNormTime = SimMath.Lerp(f.RecoveryStartNorm, 1.0f, p);
+                f.ClipNormTime = SimMath.Lerp(f.RecoveryStartNorm, f.RecoveryEndNorm, p);
                 return;
             }
 

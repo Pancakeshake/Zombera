@@ -11,7 +11,7 @@ using ZomberaOrchHub.WorldSim;
 
 namespace Zombera.GodotSpike
 {
-    public sealed class GodotRealActorSystem : IGodotActorSystem
+    public sealed partial class GodotRealActorSystem : IGodotActorSystem
     {
         private readonly GodotVehiclePool _vehicles = new();
         private readonly GodotCharacterRigPool _characters = new();
@@ -40,27 +40,19 @@ namespace Zombera.GodotSpike
         private float _oneShotRemainingSec, _lastPlayerSpeedMps;
         private bool _oneShotIsReload;
 
-        private static readonly string[][] MeleeComboClips =
-        {
-            new[] { "combat/UAL_Sword_Light_A", "combat/KI_2H_Swing_1", "combat/KI_1H_Slash_R1", "Sword", "Attack" },
-            new[] { "combat/UAL_Sword_Regular_A", "combat/KI_2H_Swing_2", "combat/KI_1H_Slash_R2", "Sword", "Attack" },
-            new[] { "combat/UAL_Sword_Heavy_A", "combat/KI_2H_Swing_3", "combat/KI_1H_Slash_R3", "Sword", "Attack" },
-            new[] { "combat/UAL_Sword_Light_B", "combat/KI_2H_Swing_4", "combat/KI_1H_Slash_R4", "Sword", "Attack" }
-        };
         private static readonly string[] PistolShootClips = { "combat/KI_Gun_Aim", "combat/KI_AR_Aim", "combat/KI_Rifle_Aim", "combat/KI_Gun_Shoot", "combat/KI_AR_Shoot", "Shoot" };
         private static readonly string[] RifleShootClips = { "combat/KI_Rifle_Aim", "combat/KI_AR_Aim", "combat/KI_Gun_Aim", "combat/KI_Rifle_Shoot", "combat/KI_AR_Shoot", "combat/KI_Gun_Shoot", "Shoot" };
         private static readonly string[] BowShootClips = { "combat/KI_Bow_Release", "combat/KI_Gun_Shoot" };
         private static readonly string[] PistolReloadClips = { "combat/KI_Gun_Reload", "combat/KI_Rifle_Reload", "Reload" };
         private static readonly string[] RifleReloadClips = { "combat/KI_Rifle_Reload", "combat/KI_AR_Reload", "combat/KI_Gun_Reload", "Reload" };
         private static readonly string[] DodgeClips = { "combat/KI_Dodge", "combat/UAL_Dodge_R", "combat/UAL_Dodge_L", "Dodge" };
-        private static readonly string[] BlockClips = { "combat/UAL_Sword_Block", "combat/KI_2H_Parry_Loop", "combat/KI_1H_Parry_Loop", "Block" };
 
         public bool PlayerGlbLoaded => _characters.PlayerGlbLoaded;
         public int ExtraStressZombies { get; set; }
         public int LoadedVehicleGlbCount => _vehicles.LoadedVehicleGlbCount;
         public Node3D PlayerRoot => _characters.PlayerRoot;
         public string ActiveEquippedWeaponKey => _activeWeaponKey;
-        public bool IsOneShotActionActive => _oneShotRemainingSec > 0f && !(_oneShotIsReload && _lastPlayerSpeedMps > 0.35f);
+        public bool IsOneShotActionActive => IsMeleeMotionActive || (_oneShotRemainingSec > 0f && !(_oneShotIsReload && _lastPlayerSpeedMps > 0.35f));
 
         public GodotVehiclePool Vehicles => _vehicles;
         public GodotCharacterRigPool Characters => _characters;
@@ -115,9 +107,12 @@ namespace Zombera.GodotSpike
             {
                 _lastPlayerSpeedMps = frame.Player?.Speed ?? 0f;
                 if (_oneShotIsReload && _lastPlayerSpeedMps > 0.35f) ClearOneShotAction();
-                _characters.SyncAll(frame, terrain, _walkableSurface, _host?.WorldScene?.Buildings, timeSec, ExtraStressZombies, dt, playerCrouched, IsOneShotActionActive);
+                var gameplayOwnsPose = _host?.Subsystems?.GameplaySystem is GodotPlaytestController { OwnsPlayerPose: true };
+                _characters.SyncAll(frame, terrain, _walkableSurface, _host?.WorldScene?.Buildings, timeSec, ExtraStressZombies,
+                    dt, playerCrouched, IsOneShotActionActive, gameplayOwnsPose);
                 _crowdPerfGuard.ApplyPostSync(_host?.CameraController?.Camera, frame.FocusX, frame.FocusZ, ExtraStressZombies);
                 TickOneShotActionProtection(dt);
+                RefreshMeleeGuard();
                 _vehicles.SyncCars(frame.Cars, terrain, _walkableSurface);
             }
             finally
@@ -309,6 +304,7 @@ namespace Zombera.GodotSpike
                 return;
 
             DetachEquippedWeaponNode();
+            if (_activeWeaponKey != key) _meleeClip = null;
             _activeWeaponKey = key;
             var skel = PlayerRoot != null ? GodotGlbMeshExtractor.FindFirst<Skeleton3D>(PlayerRoot) : null;
             if (string.IsNullOrEmpty(key) || skel == null) { UpdatePlayerGripModifier(skel, ""); return; }
@@ -330,11 +326,11 @@ namespace Zombera.GodotSpike
             var isBow = key is "crossbow" or "bow";
             switch (kind)
             {
-                case "melee": TriggerOneShotActionClip(MeleeComboClips[Math.Abs(comboIndex) % MeleeComboClips.Length], 0.58f); break;
+                case "melee": PlayMeleeAttack(weaponIdOrName, comboIndex); break;
                 case "fire": TriggerOneShotActionClip(isBow ? BowShootClips : (isRifle ? RifleShootClips : PistolShootClips), 0.9f); break;
                 case "reload": var rDur = _host?.Ballistics?.LastReloadDurationSec ?? 0f; TriggerOneShotActionClip(isRifle ? RifleReloadClips : PistolReloadClips, rDur > 0.3f ? rDur : 1.10f); break;
                 case "dodge": TriggerOneShotActionClip(DodgeClips, 0.52f); break;
-                case "block": TriggerOneShotActionClip(BlockClips, 0.48f); break;
+                case "block": PlayGuardContact(key); break;
             }
         }
 
@@ -355,7 +351,7 @@ namespace Zombera.GodotSpike
         public void TriggerOneShotActionClip(string[] preferredClipNames, float durationSec = 0.55f)
         {
             if (preferredClipNames == null || preferredClipNames.Length == 0 || PlayerRoot == null) return;
-            if (_oneShotAnim == null || !GodotObject.IsInstanceValid(_oneShotAnim)) _oneShotAnim = GodotGlbMeshExtractor.FindFirst<AnimationPlayer>(PlayerRoot);
+            _oneShotAnim = _characters.PlayerLocomotion.Animator;
             if (_oneShotAnim == null) return;
             var matched = ResolveBestClipName(_oneShotAnim, preferredClipNames);
             if (string.IsNullOrEmpty(matched)) return;

@@ -18,14 +18,23 @@ namespace ZomberaOrchHub.WorldSim
 
         public static byte[] BuildBinary(
             LoadedWorldSimScene scene, float focusX, float focusZ, float radiusMeters,
-            out int triCount, out int junctionCount, out int roadCount)
+            out int triCount, out int junctionCount, out int roadCount) =>
+            BuildBinary(scene, focusX, focusZ, radiusMeters, out triCount, out junctionCount, out roadCount, null);
+
+        public static byte[] BuildBinary(
+            LoadedWorldSimScene scene, float focusX, float focusZ, float radiusMeters,
+            out int triCount, out int junctionCount, out int roadCount, ShoulderSurface contact) =>
+            BuildBinary(scene, focusX, focusZ, radiusMeters, out triCount, out junctionCount, out roadCount, contact, null);
+
+        public static byte[] BuildBinary(LoadedWorldSimScene scene, float focusX, float focusZ, float radiusMeters,
+            out int triCount, out int junctionCount, out int roadCount, ShoulderSurface contact, DrivewayFrontages frontages)
         {
             var radius = Math.Clamp(radiusMeters <= 10f ? 850f : radiusMeters, 150f, 2200f);
             var emitR2 = (radius + 6f) * (radius + 6f);
             var localRoads = scene.QueryPolylinesNear(focusX, focusZ, radius);
             roadCount = localRoads.Count;
 
-            var verts = new List<float>(localRoads.Count * 160);
+            var verts = new RoadVertexBuffer(localRoads.Count * 160, contact, frontages);
             PlanRoadNetwork(localRoads, scene.Terrain, out var junctions, out var geoms, out var roadGrid);
             PlanJunctionCornerLandings(junctions, geoms, roadGrid, scene.Terrain);
             var epCounts = CountEndpointValence(scene.Polylines ?? localRoads);

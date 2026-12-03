@@ -55,6 +55,7 @@ namespace Zombera.GodotSpike
             var fzBucket = (int)MathF.Round(focus.Y / 100f);
             var radInt = (int)MathF.Round(radius);
             using var sha = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+            GodotWorldSceneData.AppendCoastalGrade(sha, scene);
             AppendUtf8(sha, $"ZRD1-v{FormatVersion}|seed={scene?.Seed ?? 0}|r={scene?.Polylines?.Count ?? 0}|b={scene?.Buildings?.Count ?? 0}|c={scene?.Cities?.Count ?? 0}|fx={fxBucket}|fz={fzBucket}|rad={radInt}\n");
             var srcCount = AppendRoadSourceHashes(sha);
             var hex = Convert.ToHexString(sha.GetHashAndReset()).ToLowerInvariant();

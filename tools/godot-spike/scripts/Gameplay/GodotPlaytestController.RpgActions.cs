@@ -19,6 +19,7 @@ namespace Zombera.GodotSpike
         public GodotUnitHealthBars3D UnitBars => _unitBars;
 
         public bool IsAnyUiOverlayOpen =>
+            IsBuildingDirectoryOpen ||
             _bootFlow.IsMenuActive || _buildModeActive || _crimsonUi.ActivePanelIndex >= 0
             || _coopLobby.IsOpen || _diagHelp.IsControlsOpen || _redPen.IsOpen || _lootPanel.IsOpen
             || _main?.NpcDialogueOverlay?.IsOpen == true || _main?.NpcSocialOverlay?.IsOpen == true;

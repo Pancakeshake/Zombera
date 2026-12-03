@@ -86,8 +86,20 @@ namespace Zombera.GodotSpike
         // Height of the nearest building under maxH within radius (cells cover radius <= BuildingCellM), or -1.
         public float NearestLowBuildingH(float x, float z, float radius, float maxH)
         {
+            int i = NearestBuildingIndex(x,z,radius,maxH);
+            return i >= 0 ? _b[i].H : -1f;
+        }
+
+        internal int NearestDistrict(float x,float z)
+        {
+            int i = NearestBuildingIndex(x,z,32f,float.PositiveInfinity);
+            return i >= 0 ? _b[i].District : -1;
+        }
+
+        private int NearestBuildingIndex(float x,float z,float radius,float maxH)
+        {
             var best = radius * radius;
-            var h = -1f;
+            var found = -1;
             for (var ox = -1; ox <= 1; ox++)
             for (var oz = -1; oz <= 1; oz++)
             {
@@ -99,10 +111,10 @@ namespace Zombera.GodotSpike
                     var d = dx * dx + dz * dz;
                     if (d >= best) continue;
                     best = d;
-                    h = _b[i].H;
+                    found = i;
                 }
             }
-            return h;
+            return found;
         }
 
         private static void ScaledHalfExtents(in SceneBuildingRec b, out float hw, out float hd)

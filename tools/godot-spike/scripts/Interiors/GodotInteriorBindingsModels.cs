@@ -33,12 +33,14 @@ namespace Zombera.GodotSpike
         public float CenterX => XMin + Width * 0.5f;
         public float CenterZ => ZMin + Depth * 0.5f;
 
-        public InteriorRectXZ(float xMin, float zMin, float width, float depth)
+        public InteriorRectXZ(float xMin, float zMin, float width, float depth) : this(xMin, zMin, width, depth, 0.5f) { }
+
+        internal InteriorRectXZ(float xMin, float zMin, float width, float depth, float minimumSize)
         {
             XMin = xMin;
             ZMin = zMin;
-            Width = MathF.Max(0.5f, width);
-            Depth = MathF.Max(0.5f, depth);
+            Width = MathF.Max(minimumSize, width);
+            Depth = MathF.Max(minimumSize, depth);
         }
     }
 

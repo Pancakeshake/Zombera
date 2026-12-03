@@ -3,6 +3,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Text.Json;
 using Godot;
@@ -24,7 +25,7 @@ namespace Zombera.GodotSpike
 
     public sealed partial class GodotPauseAndLoadView : Control
     {
-        private const string SaveFolderVirtual = "user://zombera_saves/";
+        internal string SaveDirectory { get; set; } = ProjectSettings.GlobalizePath("user://zombera_saves/");
         private static readonly string[] FormTags = { "DEF", "SPR", "WDG", "CIR", "SPW" };
 
         private static readonly (string SeedId, string Label, string Desc)[] BuiltInSeeds =
@@ -40,6 +41,9 @@ namespace Zombera.GodotSpike
         {
             public string SeedId { get; set; } = "seed-1"; public string ScenarioTitle { get; set; } = "Lone Survivor";
             public int DayNumber { get; set; } = 1; public string ClockText { get; set; } = "08:30";
+            public WorldWindowSave WindowChanges { get; set; }
+            [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+            public ShopWindowRepairSave ShopWindowRepair { get; set; }
             public float FocusX { get; set; } public float FocusZ { get; set; } public string SavedUtc { get; set; } = "";
             public float CameraFocusX { get; set; } public float CameraFocusZ { get; set; } public bool HasCameraFocus { get; set; }
             public int FormationPreset { get; set; } = 2; public int FormationSpacing { get; set; } = 1;
@@ -63,7 +67,7 @@ namespace Zombera.GodotSpike
         private Label _loadingTitleLabel, _loadingStageLabel, _loadingPctLabel;
         private ProgressBar _loadingBar;
         private int _selectedIndex = -1;
-        private bool _loadReturnToPause, _artLoaded;
+        private bool _loadReturnToPause;
 
         public event Action ResumeRequested;
         public event Action SaveRequested;
@@ -87,14 +91,15 @@ namespace Zombera.GodotSpike
             SetAnchorsPreset(LayoutPreset.FullRect);
             MouseFilter = MouseFilterEnum.Ignore;
 
-            BuildPauseView(null);
-            BuildLoadView(null);
+            BuildPauseView();
+            BuildLoadView();
             BuildLoadingView(null);
             HideAll();
         }
 
         public void ShowPause(string worldSeed, string clockText, int dayNum, string toast = null)
         {
+            _pauseArt.Texture ??= GodotCrimsonTheme.LoadArt(_repoRoot, "Pause/pause_01_safehouse.jpg");
             SetActiveSubView(_pauseView);
             var seed = string.IsNullOrWhiteSpace(worldSeed) ? "seed-1" : worldSeed.ToUpperInvariant();
             _pauseMetaLabel.Text = $"WORLD: {seed}  ·  DAY {Math.Max(1, dayNum)}  ·  {(string.IsNullOrWhiteSpace(clockText) ? "08:30" : clockText)}";
@@ -104,6 +109,7 @@ namespace Zombera.GodotSpike
         public void ShowLoadWorld(bool returnToPause)
         {
             _loadReturnToPause = returnToPause;
+            _loadArt.Texture ??= GodotCrimsonTheme.LoadArt(_repoRoot, "Pause/load_archive.jpg");
             SetActiveSubView(_loadView);
             RebuildBrowserEntries();
         }
@@ -136,7 +142,7 @@ namespace Zombera.GodotSpike
         public bool HasAnySavedWorld()
         {
             if (_archive != null && _archive.ListSlots().Count > 0) return true;
-            var dir = ProjectSettings.GlobalizePath(SaveFolderVirtual);
+            var dir = SaveDirectory;
             return Directory.Exists(dir) && Directory.GetFiles(dir, "*.json", SearchOption.TopDirectoryOnly).Length > 0;
         }
 
@@ -147,7 +153,7 @@ namespace Zombera.GodotSpike
             savedName = "";
             try
             {
-                var dir = ProjectSettings.GlobalizePath(SaveFolderVirtual);
+                var dir = SaveDirectory;
                 Directory.CreateDirectory(dir);
                 var seed = string.IsNullOrWhiteSpace(seedId) ? "seed-1" : seedId;
                 savedName = $"save_{SanitizeFileToken(seed)}_day{Math.Max(1, dayNum)}_{DateTime.UtcNow:yyyyMMdd_HHmmss}.json";
@@ -157,6 +163,7 @@ namespace Zombera.GodotSpike
                 {
                     SeedId = seed, ScenarioTitle = string.IsNullOrWhiteSpace(scenarioTitle) ? "Lone Survivor" : scenarioTitle,
                     DayNumber = Math.Max(1, dayNum), ClockText = string.IsNullOrWhiteSpace(clockText) ? "08:30" : clockText,
+                    WindowChanges = _archive?.CaptureWindowChanges(),
                     FocusX = camX, FocusZ = camZ, CameraFocusX = camX, CameraFocusZ = camZ, HasCameraFocus = true,
                     FormationPreset = tactical?.FormationPreset ?? 2, FormationSpacing = tactical?.FormationSpacing ?? 1,
                     FormationFacing = tactical?.FormationFacing ?? 1, FormationDoctrine = tactical?.FormationDoctrine ?? 1,
@@ -172,7 +179,7 @@ namespace Zombera.GodotSpike
 
         public string GetLatestSaveFilePath()
         {
-            var dir = ProjectSettings.GlobalizePath(SaveFolderVirtual);
+            var dir = SaveDirectory;
             if (!Directory.Exists(dir)) return "";
             var files = Directory.GetFiles(dir, "*.json", SearchOption.TopDirectoryOnly);
             if (files.Length == 0) return "";
@@ -181,13 +188,26 @@ namespace Zombera.GodotSpike
         }
 
         public bool TryLoadSaveState(string saveFilePath, out GodotTacticalSaveState state, out string seedId, out string scenarioTitle)
+            => TryLoadSaveState(saveFilePath, out state, out seedId, out scenarioTitle, out _);
+
+        internal bool TryRestoreSaveState(string path, out GodotTacticalSaveState state, out string seed, out string scenario)
+        {
+            if (!TryLoadSaveState(path, out state, out seed, out scenario, out var saved)) return false;
+            _archive?.RestoreCalendarAndWindows(saved.Day, saved.Hour, saved.Windows, saved.OldShop);
+            return true;
+        }
+
+        private bool TryLoadSaveState(string saveFilePath, out GodotTacticalSaveState state, out string seedId,
+            out string scenarioTitle, out (int Day, float? Hour, WorldWindowSave Windows, ShopWindowRepairSave OldShop) savedWorld)
         {
             state = null; seedId = "seed-1"; scenarioTitle = "Lone Survivor";
+            savedWorld = default;
             if (string.IsNullOrWhiteSpace(saveFilePath) || !File.Exists(saveFilePath)) return false;
             try
             {
                 var rec = JsonSerializer.Deserialize<SaveSlotRecord>(File.ReadAllText(saveFilePath));
                 if (rec == null) return false;
+                savedWorld = (rec.DayNumber, ParseSaveHour(rec.ClockText), rec.WindowChanges, rec.ShopWindowRepair);
                 seedId = string.IsNullOrWhiteSpace(rec.SeedId) ? "seed-1" : rec.SeedId;
                 scenarioTitle = string.IsNullOrWhiteSpace(rec.ScenarioTitle) ? "Lone Survivor" : rec.ScenarioTitle;
                 var hasCam = rec.HasCameraFocus || MathF.Abs(rec.FocusX) > 0.01f || MathF.Abs(rec.FocusZ) > 0.01f;
@@ -207,6 +227,14 @@ namespace Zombera.GodotSpike
             catch { return false; }
         }
 
+        private static float? ParseSaveHour(string text)
+        {
+            if (!TimeOnly.TryParseExact(text, "HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out var time))
+                return null;
+            // Stay inside the saved minute when the simulation wraps and floors the floating-point hour.
+            return (float)((time.ToTimeSpan().TotalSeconds + 0.5) / 3600.0);
+        }
+
         public void SetSaveStatus(string message, bool isError)
         {
             if (_saveToastLabel == null) return;
@@ -214,27 +242,17 @@ namespace Zombera.GodotSpike
             _saveToastLabel.AddThemeColorOverride("font_color", isError ? GodotCrimsonTheme.CrimsonBright : GodotCrimsonTheme.HpGood);
         }
 
-        private void EnsureArtLoaded()
-        {
-            if (_artLoaded) return;
-            _artLoaded = true;
-            var safehouseTex = GodotCrimsonTheme.LoadArt(_repoRoot, "Pause/pause_01_safehouse.jpg");
-            if (_pauseArt != null) _pauseArt.Texture = safehouseTex;
-            if (_loadArt != null) _loadArt.Texture = safehouseTex;
-        }
-
         private void SetActiveSubView(Control target)
         {
-            EnsureArtLoaded();
             Visible = true;
             _pauseView.Visible = target == _pauseView;
             _loadView.Visible = target == _loadView;
             _loadingView.Visible = target == _loadingView;
         }
 
-        private void BuildPauseView(Texture2D safehouseTex)
+        private void BuildPauseView()
         {
-            _pauseView = CreateSubRoot("PauseView", safehouseTex, 0.84f, 0.38f, out _pauseArt);
+            _pauseView = CreateSubRoot("PauseView", null, 0.84f, 0.38f, out _pauseArt);
             var card = AddGlassCard(_pauseView, "PauseCard", 0.5f, 0.5f, 64f, 444f, -255f, 255f, GodotCrimsonTheme.Crimson);
             var box = CreateVBox(card, 10);
             box.AddChild(GodotCrimsonTheme.MakeLabel("PAUSED", 30, GodotCrimsonTheme.Bone));
@@ -257,9 +275,9 @@ namespace Zombera.GodotSpike
             box.AddChild(_saveToastLabel);
         }
 
-        private void BuildLoadView(Texture2D safehouseTex)
+        private void BuildLoadView()
         {
-            _loadView = CreateSubRoot("LoadWorldView", safehouseTex, 0.88f, 0.44f, out _loadArt);
+            _loadView = CreateSubRoot("LoadWorldView", null, 0.88f, 0.44f, out _loadArt);
             var panel = AddGlassCard(_loadView, "LoadBrowserCard", 0f, 1f, 64f, 804f, 48f, -48f, GodotCrimsonTheme.Hairline);
             var root = CreateVBox(panel, 10);
 
@@ -369,7 +387,7 @@ namespace Zombera.GodotSpike
                     added++;
                 }
             }
-            var dir = ProjectSettings.GlobalizePath(SaveFolderVirtual);
+            var dir = SaveDirectory;
             if (!Directory.Exists(dir)) return added;
 
             var files = Directory.GetFiles(dir, "*.json", SearchOption.TopDirectoryOnly);

@@ -420,7 +420,9 @@ namespace ZomberaOrchHub.WorldSim
             List<float> verts, RoadGeom g, float distAlong, bool fromStart, JunctionPatch recvJunc)
         {
             var remArrow = fromStart ? g.TotalLen - distAlong : distAlong;
-            if (g.TotalLen < 16f || remArrow < 11.5f) return;
+            // Local two-lane streets have a shared approach lane, without a dedicated turn lane.
+            bool signedApproach = g.Road.roadClass != RoadClass.Local || g.UseDoubleYellow || g.Road.widthMeters >= 9.6f;
+            if (!signedApproach || g.TotalLen < 16f || remArrow < 11.5f) return;
             SampleRoadStation(g, StepInward(distAlong, fromStart, 6.55f), fromStart, out var alN, out var acN, out var arN, out _, out _, out var asN, out var hwN, out var aDir);
             ClassifyApproachTurns(recvJunc, g.RoadIdx, !fromStart, -aDir, out var hasStraight, out var hasLeft, out var hasRight);
             if (!hasStraight && !hasLeft && !hasRight) return;

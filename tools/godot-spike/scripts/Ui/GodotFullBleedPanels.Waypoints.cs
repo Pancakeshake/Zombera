@@ -17,7 +17,8 @@ namespace Zombera.GodotSpike
             ("NEAREST PORT", "port"),
             ("RAIL STATION", "rail"),
             ("BRIDGE/TUNNEL", "bridge"),
-            ("SAFEHOUSE", "safehouse")
+            ("SAFEHOUSE", "safehouse"),
+            ("CORNER SHOP", GodotWaypointSystem.CornerShopLabel)
         };
 
         private Button _wpRallyBtn, _wpClearBtn;
@@ -106,6 +107,9 @@ namespace Zombera.GodotSpike
             {
                 _pinInfo = $"{chosen.Label} ({chosen.Category})";
                 StatusToastRequested?.Invoke($"GPS plotted -> {chosen.Label} ({GodotWaypointSystem.FormatDistance(wp.ComputeDistanceMetersXZ(fromXZ))})");
+                if (presetKey == GodotWaypointSystem.CornerShopLabel && _seedMap != null)
+                    _seedMap.FocusOnNormalizedPoint(chosen.WorldPos.X / _seedMap.WorldWidthM,
+                        chosen.WorldPos.Z / _seedMap.WorldHeightM, 3.0f, chosen.Label);
                 _seedMap?.QueueRedraw();
             }
             else StatusToastRequested?.Invoke($"No {label.ToLowerInvariant()} available in current world");

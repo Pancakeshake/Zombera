@@ -23,7 +23,7 @@ namespace ZomberaOrchHub.WorldSim
             public Vector2 Centre;
             public float Y, BoundRadius;
             public float PlaneC0, PlaneGx, PlaneGz, PlaneNx, PlaneNy, PlaneNz;
-            public bool IsMerged;
+            public bool IsMerged, DirtOnly;
             public List<JunctionArmInfo> Arms = new();
             public List<CornerFillet> Fillets = new();
             public List<Vector2> Polygon = new();
@@ -122,9 +122,9 @@ namespace ZomberaOrchHub.WorldSim
             for (var i = 0; i < roads.Count; i++)
             {
                 var rd = roads[i];
-                var hasSw = rd.roadClass != RoadClass.Highway;
-                var hw = MathF.Max(2.4f, rd.widthMeters * 0.5f);
-                var sw = rd.roadClass == RoadClass.Local ? (SidewalkWidthM + VergeWidthM * 0.65f) : (hasSw ? SidewalkWidthM : ShoulderWidthM);
+                var hasSw = !rd.isDirtTrack && rd.roadClass != RoadClass.Highway;
+                var hw = MathF.Max(rd.isDirtTrack ? 1f : 2.4f, rd.widthMeters * 0.5f);
+                var sw = hasSw && rd.roadClass == RoadClass.Local ? (SidewalkWidthM + VergeWidthM * 0.65f) : (hasSw ? SidewalkWidthM : ShoulderWidthM);
                 geoms[i] = new RoadGeom { RoadIdx = i, Road = rd, BaseHalfW = hw, BaseSwSpan = sw, HasSidewalk = hasSw };
             }
             return geoms;
@@ -373,7 +373,7 @@ namespace ZomberaOrchHub.WorldSim
             if (arms.Count < RoadJunctionGeometry.MinimumArms) return null;
 
             arms.Sort((a, b) => a.Angle.CompareTo(b.Angle));
-            var patch = new JunctionPatch { Centre = spec.Centre, Y = sumY / arms.Count, IsMerged = spec.IsMerged, Arms = arms };
+            var patch = new JunctionPatch { Centre = spec.Centre, Y = sumY / arms.Count, IsMerged = spec.IsMerged, Arms = arms, DirtOnly = arms.TrueForAll(a => geoms[a.RoadIdx].Road.isDirtTrack) };
             var boundR = 0f;
             for (var k = 0; k < arms.Count; k++)
             {

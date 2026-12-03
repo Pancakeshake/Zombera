@@ -1,0 +1,19 @@
+[
+  {"kit":"butcher","id":"retail-chilled-counter","rooms":["l0_sales"],"size":[2.12,1.105,0.83],"layout":"counter"},
+  {"kit":"bottle-shop","id":"retail-cellar-rack","rooms":["l0_sales_floor"],"size":[1.52,1.59,0.5],"layout":"shelves"},
+  {"kit":"newsagent","id":"retail-periodicals","rooms":["l0_sales_floor"],"size":[1.32,1.46,0.62],"layout":"shelves"},
+  {"kit":"garden-centre","id":"retail-plant-bench","rooms":["l0_indoor_plants"],"size":[1.78,1.17,0.87],"layout":"shelves"},
+  {"kit":"hardware-store","id":"retail-paint-mixer","rooms":["l0_sales_floor"],"size":[2.04,1.58,0.7],"layout":"counter"},
+  {"kit":"clothing-shop","id":"retail-garment-rail","rooms":["l0_sales_floor"],"size":[1.82,1.59,0.68],"layout":"shelves"},
+  {"kit":"post-office","id":"retail-post-counter","rooms":["l0_counters"],"size":[2,1.4,0.77],"layout":"counter"},
+  {"kit":"supermarket","id":"retail-checkout-lane","rooms":["l0_checkouts"],"size":[2.64,1.39,0.79],"layout":"lanes"},
+  {"kit":"gas-station","id":"retail-coffee-island","rooms":["l0_cafe"],"size":[1.86,1.66,0.76],"layout":"counter"},
+  {"kit":"diner","id":"retail-diner-booth","rooms":["l0_dining"],"size":[1.35,1.03,2.145],"layout":"booths"},
+  {"kit":"bakery","id":"retail-deck-oven","rooms":["l0_bakehouse"],"size":[1.67,1.64,1],"layout":"counter"},
+  {"kit":"butcher","id":"retail-wrapping-counter","rooms":["l0_wrap"],"size":[1.25,1.24,0.60],"layout":"counter"},
+  {"kit":"pub","id":"retail-draught-bar","rooms":["l0_public_bar"],"size":[2.24,1.64,0.92],"layout":"counter"},
+  {"kit":"clothing-shop","id":"retail-alterations","rooms":["l0_alterations"],"size":[1.69,1.18,0.7],"layout":"counter"},
+  {"kit":"restaurant","id":"retail-service-pass","rooms":["l0_commercial_kitchen"],"size":[2.13,1.59,0.74],"layout":"counter"},
+  {"kit":"drive-through-food","id":"retail-packing-line","rooms":["l0_packing"],"size":[1.98,1.65,0.72],"layout":"counter"},
+  {"kit":"supermarket","id":"retail-produce-island","rooms":["l0_sales"],"size":[2.04,0.85,0.78],"layout":"islands"}
+]

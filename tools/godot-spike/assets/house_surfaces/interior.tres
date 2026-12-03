@@ -1,0 +1,12 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://shaders/interior_room_surfaces.gdshader" id="1"]
+[ext_resource type="CompressedTexture2DArray" path="res://assets/house_surfaces/albedo.ctexarray" id="2"]
+[ext_resource type="CompressedTexture2DArray" path="res://assets/house_surfaces/normal.ctexarray" id="3"]
+[ext_resource type="CompressedTexture2DArray" path="res://assets/house_surfaces/mask.ctexarray" id="4"]
+
+[resource]
+shader = ExtResource("1")
+shader_parameter/house_albedo = ExtResource("2")
+shader_parameter/house_normal = ExtResource("3")
+shader_parameter/house_mask = ExtResource("4")

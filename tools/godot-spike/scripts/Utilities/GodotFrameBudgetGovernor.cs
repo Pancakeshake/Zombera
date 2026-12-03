@@ -1,7 +1,7 @@
 // GodotFrameBudgetGovernor.cs — Lane L12 + W2-L8 + W4-A1 zero-allocation adaptive 60 FPS governor.
 // Tracks rolling 30-frame avg/p95 frame time via fixed ring buffer, applies draw-call hysteresis (>520 downshift,
 // <380 upshift, >=2.5s shadow-mode cooldown) with zero Parallel2Splits<->Parallel4Splits thrashing, smoothly slews
-// SunLight shadow distance (55-75m dense city) & Camera.Far (600->380m), runs same-frame post-atmosphere clamps
+// SunLight shadow distance (55-75m dense city) & the landscape clipping distance, runs same-frame post-atmosphere clamps
 // and residential cutaway lawn-apron suppression, and provides stack-only 70m + frustum VFX culling.
 
 using System;
@@ -64,20 +64,21 @@ namespace Zombera.GodotSpike
         public const int WindowFrames = 30;
         public const float TargetFrameMs = 16.667f, SteadyVfxBudgetMs = 1.5f, SpikeVfxBudgetMs = 2.5f, MaxVfxCullDistanceM = 70.0f;
         public const float DenseLoadEnterMs = 28.0f, DenseLoadExitMs = 22.0f, DenseShadowHighM = 120.0f, DenseShadowLowM = 55.0f;
-        public const float DenseCameraFarHighM = 600.0f, DenseCameraFarLowM = 380.0f, DrawCallShadowClampM = 68.0f;
+        public const float DenseCameraFarHighM = 6500f, DenseCameraFarLowM = 4200f, DrawCallShadowClampM = 68.0f;
         public const ulong DrawCallEnterCount = 520, DrawCallExitCount = 380;
         public const float ShadowModeCooldownSec = 2.5f;
         private const float SignLabelRefreshIntervalSec = 0.25f;
         private const int MaxManagedPools = 128;
 
-        private struct ManagedPoolEntry { public MultiMeshInstance3D Node; public float BaseRangeEndM; public bool IsVfxPool; }
+        internal static readonly StringName CullBoundsRadius = "cull_bounds_radius";
+        private struct ManagedPoolEntry { public MultiMeshInstance3D Node; public float BaseRangeEndM, BoundsRadiusM; public bool IsVfxPool; }
 
         private static readonly float[] TierShadowScale = { 1.00f, 0.72f, 0.45f, 0.25f };
         private static readonly float[] TierShadowMaxM = { 160f, 110f, 75f, 55f };
         private static readonly float[] TierVfxScale = { 1.00f, 0.78f, 0.55f, 0.35f };
         private static readonly float[] TierWeatherScale = { 1.00f, 0.75f, 0.50f, 0.25f };
         private static readonly float[] TierFarCullM = { 520f, 400f, 300f, 210f };
-        private static readonly float[] TierCameraFarM = { 600f, 540f, 460f, 380f };
+        private static readonly float[] TierCameraFarM = { DenseCameraFarHighM, 5900f, 5000f, DenseCameraFarLowM };
         private static readonly float[] TierVfxCullM = { 70f, 62f, 54f, 45f };
         private static readonly float[] DownAvgMs = { 16.3f, 19.0f, 23.0f };
         private static readonly float[] DownP95Ms = { 18.8f, 22.5f, 28.0f };
@@ -240,8 +241,9 @@ namespace Zombera.GodotSpike
                 _managedPools[_managedPoolCount++] = new ManagedPoolEntry { Node = mmi, BaseRangeEndM = VfxCullDistanceM, IsVfxPool = true };
                 return;
             }
-            if (mmi.VisibilityRangeEnd > 1f)
-                _managedPools[_managedPoolCount++] = new ManagedPoolEntry { Node = mmi, BaseRangeEndM = mmi.VisibilityRangeEnd, IsVfxPool = false };
+            if (mmi.VisibilityRangeEnd <= 1f) return;
+            float radius = mmi.GetMeta(CullBoundsRadius, 0f).AsSingle();
+            _managedPools[_managedPoolCount++] = new ManagedPoolEntry { Node = mmi, BaseRangeEndM = mmi.VisibilityRangeEnd - radius, BoundsRadiusM = radius };
         }
 
         private void ComputeRollingStats()
@@ -312,7 +314,7 @@ namespace Zombera.GodotSpike
             ActiveShadowDistanceM = MoveSmooth(ActiveShadowDistanceM, targetShadowM, dt, 10f);
 
             var targetCamFarM = DenseReliefActive ? MathF.Min(TierCameraFarM[idx], Mathf.Lerp(DenseCameraFarHighM, DenseCameraFarLowM, denseT)) : TierCameraFarM[idx];
-            ActiveCameraFarM = MoveSmooth(ActiveCameraFarM, targetCamFarM, dt, 18f);
+            ActiveCameraFarM = MoveSmooth(ActiveCameraFarM, targetCamFarM, dt, 180f);
         }
 
         private static float MoveSmooth(float current, float target, float dt, float maxStep)
@@ -353,7 +355,7 @@ namespace Zombera.GodotSpike
                 ref readonly var entry = ref _managedPools[i];
                 if (entry.Node == null || !GodotObject.IsInstanceValid(entry.Node)) continue;
                 if (entry.IsVfxPool && vfxDirty) entry.Node.VisibilityRangeEnd = VfxCullDistanceM;
-                else if (!entry.IsVfxPool && farDirty) entry.Node.VisibilityRangeEnd = MathF.Max(32f, entry.BaseRangeEndM * farScale);
+                else if (!entry.IsVfxPool && farDirty) entry.Node.VisibilityRangeEnd = entry.BoundsRadiusM + MathF.Max(32f, entry.BaseRangeEndM * farScale);
             }
         }
 
@@ -374,7 +376,7 @@ namespace Zombera.GodotSpike
             }
             var cam = _host?.CameraController?.Camera;
             if (cam == null || !GodotObject.IsInstanceValid(cam)) return;
-            var wantCamFar = (DenseReliefActive || CurrentTier >= FrameBudgetTier.Balanced) ? Math.Clamp(ActiveCameraFarM, DenseCameraFarLowM, DenseCameraFarHighM) : _baseCameraFar;
+            var wantCamFar = (DenseReliefActive || CurrentTier >= FrameBudgetTier.Balanced) ? MathF.Min(ActiveCameraFarM, _baseCameraFar) : _baseCameraFar;
             if (MathF.Abs(wantCamFar - _lastAppliedCamFar) >= 4.0f) { cam.Far = wantCamFar; _lastAppliedCamFar = wantCamFar; }
         }
 
@@ -417,12 +419,12 @@ namespace Zombera.GodotSpike
             }
             spikeP95 = gov.P95FrameMs;
             var degradedOk = gov.CurrentTier >= FrameBudgetTier.Performance && gov.DenseReliefActive && maxJump <= 0.085f
-                             && gov.ActiveShadowDistanceM <= 70f && gov.ActiveCameraFarM <= 420f
+                             && gov.ActiveShadowDistanceM <= 70f && gov.ActiveCameraFarM >= DenseCameraFarLowM && gov.ActiveCameraFarM < 4500f
                              && gov.VfxParticleScale < 0.78f && gov.WeatherDensityScale < 0.75f && gov.FarCullDistanceM < 450f;
 
             for (var i = 0; i < 240; i++) gov.SampleFrame(0.012f);
             var recoveredOk = gov.CurrentTier == FrameBudgetTier.Nominal && !gov.DenseReliefActive
-                              && gov.ShadowDistanceScale > 0.85f && gov.ActiveShadowDistanceM > 130f && gov.ActiveCameraFarM > 560f;
+                              && gov.ShadowDistanceScale > 0.85f && gov.ActiveShadowDistanceM > 130f && gov.ActiveCameraFarM > 6200f;
 
             // Verify draw-call hysteresis: >520 enters clamp, 450 deadband holds steady (no thrashing), <380 clears.
             for (var i = 0; i < 5; i++) gov.UpdateDrawCallHysteresis(560, 0.016f);

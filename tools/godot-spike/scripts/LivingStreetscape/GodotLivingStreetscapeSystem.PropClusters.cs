@@ -157,7 +157,8 @@ namespace Zombera.GodotSpike
             var idx = 0;
             EmitFireHydrants(mm, ref idx, maxParts);
             EmitMailboxes(mm, ref idx, maxParts);
-            EmitBusStopShelters(mm, ref idx, maxParts);
+            if (!GodotWorldSceneData.TryGetLiveData(_host?.WorldScene,out var world) || world.TransitStops.Count == 0)
+                EmitBusStopShelters(mm, ref idx, maxParts);
             EmitPorchAndParkBenches(mm, ref idx, maxParts);
             GodotPackGlbCache.FinalizeGroundedBatch(mm, inst, new Aabb(new Vector3(-0.5f, -0.5f, -0.5f), Vector3.One), idx, furnitureCullM);
             if (inst != null && GodotObject.IsInstanceValid(inst))

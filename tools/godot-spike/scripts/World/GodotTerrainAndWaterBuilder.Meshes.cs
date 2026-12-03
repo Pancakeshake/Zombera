@@ -9,216 +9,106 @@ namespace Zombera.GodotSpike
 {
     public sealed partial class GodotTerrainAndWaterBuilder
     {
-        private static readonly Dictionary<int, int[]> GridIndexCache = new();
+        internal static ArrayMesh BuildFarTerrainMesh(WorldTerrainSampler terrain, float x0, float z0, int cellsX, int cellsZ)
+            => BuildFarCoastalTerrainMesh(terrain,x0,z0,cellsX,cellsZ,null);
 
-        // Square grid of n x n vertices; normals from central differences that read past the tile edge so seams match.
+        private static ArrayMesh BuildFarCoastalTerrainMesh(WorldTerrainSampler terrain, float x0, float z0, int cellsX, int cellsZ, GodotCoastalBluffs bluffs)
+        {
+            if (bluffs != null && !bluffs.Touches(x0-FarStepM,z0-FarStepM,x0+(cellsX+1)*FarStepM,z0+(cellsZ+1)*FarStepM)) bluffs=null;
+            var tile = GodotTerrainFastBuild.BuildFarPatch(terrain, x0, z0, cellsX + 1, cellsZ + 1, FarStepM, bluffs);
+            var coast = GodotFarTerrainCoast.Build(terrain, tile, cellsX, cellsZ, FarStepM, bluffs);
+            var builder = new GodotFarTerrainLod(tile, cellsX, cellsZ, coast);
+            using var lods = new Godot.Collections.Dictionary();
+            var baseIndices = coast?.RefineIndices(tile.Indices) ?? tile.Indices;
+            var previousCount = baseIndices.Length;
+            foreach (var errorM in GodotFarTerrainLod.ErrorLimitsM)
+            {
+                var indices = builder.BuildIndices(errorM);
+                if (coast != null) indices = coast.RefineIndices(indices);
+                if (indices.Length >= previousCount * 0.9f) continue;
+                // Twice the certified error keeps each switch within one pixel at the game's 2 px threshold.
+                lods[2f * errorM] = indices;
+                previousCount = indices.Length;
+            }
+            return MakeMesh(coast?.Vertices ?? tile.Verts, coast?.Normals ?? tile.Normals, baseIndices, lods, bluffs);
+        }
+
         public static ArrayMesh BuildTerrainGrid(WorldTerrainSampler t, float x0, float z0, float size, float step, float yOffset = 0f, GodotLotGrader grader = null)
         {
-            var n = (int)MathF.Round(size / step) + 1;
-            var verts = new Vector3[n * n];
-            var normals = new Vector3[n * n];
-            static float H(WorldTerrainSampler tt, GodotLotGrader g, float sx, float sz) {
-                var y = tt.Sample(sx, sz);
-                return g == null ? y : g.Grade(sx, sz, y);
-            }
-            // EXP-024: sample H() once per vertex into an (n+2)x(n+2) padded grid (1-ring border gives
-            // seam-exact edge normals) instead of 5x per vertex -> ~5x fewer Grade()/road scans per build.
-            var m = n + 2;
-            var pad = new float[m * m];
-            for (var pz = 0; pz < m; pz++)
-            for (var px = 0; px < m; px++)
-                pad[pz * m + px] = H(t, grader, x0 + (px - 1) * step, z0 + (pz - 1) * step);
-            for (var gz = 0; gz < n; gz++)
-            for (var gx = 0; gx < n; gx++)
-            {
-                int pc = (gz + 1) * m + (gx + 1);
-                verts[gz * n + gx] = new Vector3(x0 + gx * step, pad[pc] + yOffset, z0 + gz * step);
-                var dx = pad[pc + 1] - pad[pc - 1];
-                var dz = pad[pc + m] - pad[pc - m];
-                normals[gz * n + gx] = new Vector3(-dx, 2f * step, -dz).Normalized();
-            }
-            // gate3-r10 #2: soften abrupt rectangular bank shelves. Blur interior heights only; the
-            // outer two rings stay at raw sampled height so adjacent chunk edges remain identical.
-            // Never allow shelf blur to lift road-corridor vertices upward through sloped asphalt lanes.
-            var roadLock = grader != null ? new sbyte[verts.Length] : null;
-            for (var bpass = 0; bpass < 3; bpass++)
-            {
-                var src = new float[verts.Length];
-                for (var k = 0; k < verts.Length; k++) src[k] = verts[k].Y;
-                for (var gz = 2; gz < n - 2; gz++)
-                for (var gx = 2; gx < n - 2; gx++)
-                {
-                    int c = gz * n + gx;
-                    float lo = src[c], hi = src[c];
-                    for (var dz = -1; dz <= 1; dz++)
-                    for (var dx = -1; dx <= 1; dx++)
-                    {
-                        float v = src[(gz + dz) * n + gx + dx];
-                        if (v < lo) lo = v;
-                        if (v > hi) hi = v;
-                    }
-                    if (hi - lo < 1.2f) continue; // only real shelves, leave gentle slopes untouched
-                    float sum = 0f; int cnt = 0;
-                    for (var dz = -2; dz <= 2; dz++)
-                    for (var dx = -2; dx <= 2; dx++) { sum += src[(gz + dz) * n + gx + dx]; cnt++; }
-                    var blurred = sum / cnt;
-                    if (roadLock != null && blurred > src[c])
-                    {
-                        if (roadLock[c] == 0)
-                            roadLock[c] = grader.IsNearRoad(verts[c].X, verts[c].Z, 1.8f) ? (sbyte)1 : (sbyte)-1;
-                        if (roadLock[c] == 1) continue;
-                    }
-                    verts[c].Y = blurred;
-                }
-            }
-            // R25-C1: far-ground tiles are smooth parabolic domes that read as flat paper cutouts; carve real
-            // ridged-multifractal alpine crests into high (>155 m) interior verts so distant peaks get 3D aretes.
-            // Done after the shelf blur so the sharp crests survive, before the normal recompute so they get lit.
-            if (grader == null && step >= 16f)
-            {
-                for (var cz = 1; cz < n - 1; cz++)
-                for (var cx = 1; cx < n - 1; cx++)
-                {
-                    int ci = cz * n + cx;
-                    float h = verts[ci].Y - yOffset;
-                    if (h <= 155f) continue;
-                    verts[ci].Y = AlpineCarve(verts[ci].X, verts[ci].Z, h) + yOffset;
-                }
-            }
-            for (var gz = 1; gz < n - 1; gz++)
-            for (var gx = 1; gx < n - 1; gx++)
-            {
-                int c = gz * n + gx;
-                float hdx = verts[c + 1].Y - verts[c - 1].Y;
-                float hdz = verts[c + n].Y - verts[c - n].Y;
-                normals[c] = new Vector3(-hdx, 2f * step, -hdz).Normalized();
-            }
-            // 8m downward perimeter skirts on all 4 tile borders close LOD horizon gaps (07 P0) and hillside steps (01).
-            var vList = new List<Vector3>(verts);
-            var nList = new List<Vector3>(normals);
-            var iList = new List<int>(GridIndices(n));
-            var down = new Vector3(0f, 24f, 0f);
-            void Skirt(int a, int b) // top edge a->b; double-sided wall down to -8m, reusing border normals for seamless shading
-            {
-                int aa = vList.Count; vList.Add(verts[a] - down); nList.Add(normals[a]);
-                int bb = vList.Count; vList.Add(verts[b] - down); nList.Add(normals[b]);
-                iList.Add(a); iList.Add(b); iList.Add(bb); iList.Add(a); iList.Add(bb); iList.Add(aa);
-                iList.Add(a); iList.Add(bb); iList.Add(b); iList.Add(a); iList.Add(aa); iList.Add(bb);
-            }
-            for (var gx = 0; gx < n - 1; gx++) { Skirt(gx, gx + 1); Skirt((n - 1) * n + gx + 1, (n - 1) * n + gx); }
-            for (var gz = 0; gz < n - 1; gz++) { Skirt((gz + 1) * n, gz * n); Skirt(gz * n + (n - 1), (gz + 1) * n + (n - 1)); }
-            return MakeMesh(vList.ToArray(), nList.ToArray(), iList.ToArray());
+            var tile = GodotTerrainFastBuild.BuildTerrainTileCpu(t, x0, z0, size, step, yOffset,
+                grader == null ? null : grader.Grade, grader == null ? null : grader.ProtectGroundShelf);
+            return MakeMesh(tile.Verts, tile.Normals, tile.Indices, bluffs: grader?.Bluffs);
         }
 
-        // Ridged-multifractal alpine relief for distant far-ground peaks: compresses bulbous >300 m domes and
-        // carves serrated crests/saddles along angled world-space ridge axes, blended in smoothly over 155..240 m.
-        private static float AlpineCarve(float x, float z, float h)
+        private static ArrayMesh MakeMesh(Vector3[] verts, Vector3[] normals, int[] indices,
+            Godot.Collections.Dictionary lods = null, GodotCoastalBluffs bluffs = null)
         {
-            float t = Math.Clamp((h - 155f) / 85f, 0f, 1f);
-            t = t * t * (3f - 2f * t);
-            float baseH = h > 300f ? 300f + (h - 300f) * 0.62f : h;
-            // R26-C1: two BROAD diagonal ridge axes only (720 m + 360 m wavelengths) — zero vertex-to-vertex
-            // zig-zag, so distant faces read as smooth monumental slopes, not bright TV-static stippling.
-            float ax = x * 0.80f + z * 0.60f, az = -x * 0.60f + z * 0.80f;
-            float r0 = 1f - MathF.Abs(Noise2(ax * (1f / 720f), az * (1f / 720f)) * 2f - 1f);
-            float r1 = 1f - MathF.Abs(Noise2(ax * (1f / 360f), az * (1f / 360f)) * 2f - 1f);
-            float ridge = r0 * r0 * 0.70f + r1 * r1 * 0.30f;
-            // R36-C1: one BOLD diagonal buttress spur + an adjacent incised shadow gully per far face,
-            // ~750 m period at high amplitude so they read through golden-hour haze (720/360 m ridges washed out).
-            float spur = MathF.Sin(az * (1f / 120f));
-            float bold = spur >= 0f ? spur * spur : -(spur * spur) * 1.5f; // gully carved deeper than the spur rises
-            // R37-C1: taller spur + deeper gully so the sunlit buttress and shadowed valley normals diverge sharply pre-fog.
-            return baseH + (ridge - 0.5f) * 70f * t + bold * 58f * t;
-        }
-
-        private static float Noise2(float x, float z)
-        {
-            float ix = MathF.Floor(x), iz = MathF.Floor(z);
-            float fx = x - ix, fz = z - iz;
-            fx = fx * fx * (3f - 2f * fx); fz = fz * fz * (3f - 2f * fz);
-            float a = Hash(ix, iz), b = Hash(ix + 1f, iz);
-            float c = Hash(ix, iz + 1f), d = Hash(ix + 1f, iz + 1f);
-            return (a * (1f - fx) + b * fx) * (1f - fz) + (c * (1f - fx) + d * fx) * fz;
-        }
-
-        private static float Hash(float x, float z)
-        {
-            float p = MathF.Sin(x * 127.1f + z * 311.7f) * 43758.5453f;
-            return p - MathF.Floor(p);
-        }
-
-        private static int[] GridIndices(int n)
-        {
-            if (GridIndexCache.TryGetValue(n, out var cached)) return cached;
-            var idx = new int[(n - 1) * (n - 1) * 6];
-            var p = 0;
-            for (var gz = 0; gz < n - 1; gz++)
-            for (var gx = 0; gx < n - 1; gx++)
-            {
-                var i0 = gz * n + gx;
-                idx[p++] = i0; idx[p++] = i0 + 1; idx[p++] = i0 + n;
-                idx[p++] = i0 + 1; idx[p++] = i0 + n + 1; idx[p++] = i0 + n;
-            }
-            return GridIndexCache[n] = idx;
-        }
-
-        private static ArrayMesh MakeMesh(Vector3[] verts, Vector3[] normals, int[] indices)
-        {
-            var arrays = new Godot.Collections.Array();
+            using var arrays = new Godot.Collections.Array();
             arrays.Resize((int)Mesh.ArrayType.Max);
             arrays[(int)Mesh.ArrayType.Vertex] = verts;
             arrays[(int)Mesh.ArrayType.Normal] = normals;
             arrays[(int)Mesh.ArrayType.Index] = indices;
+            if (bluffs?.RockCoordinates(verts) is { } coverage) arrays[(int)Mesh.ArrayType.TexUV2]=coverage;
             var mesh = new ArrayMesh();
-            mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
+            mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays, lods: lods);
             return mesh;
         }
 
-        // One quad per water cell plus a one-cell shore apron (terrain hides the part above ground).
+        // Refine the breaking zone while retaining the original apron and water-level queries.
         private ArrayMesh BuildWaterQuads(float x0, float z0, float size)
         {
             var d = _data;
             int gx0 = Math.Max(0, (int)MathF.Floor((x0 - d.OriginX) / d.Cell)), gz0 = Math.Max(0, (int)MathF.Floor((z0 - d.OriginZ) / d.Cell));
             int gx1 = Math.Min(d.GridW - 1, (int)MathF.Ceiling((x0 + size - d.OriginX) / d.Cell) - 1);
             int gz1 = Math.Min(d.GridH - 1, (int)MathF.Ceiling((z0 + size - d.OriginZ) / d.Cell) - 1);
-            var verts = new List<Vector3>();
+            _breakingCells ??= FindBreakingCells();
+            var surface = new SurfMesh();
             for (var gz = gz0; gz <= gz1; gz++)
             for (var gx = gx0; gx <= gx1; gx++)
             {
-                var y = WaterLevelAt(gx, gz);
-                if (float.IsNaN(y)) continue;
-                float ax = d.OriginX + gx * d.Cell, az = d.OriginZ + gz * d.Cell, bx = ax + d.Cell, bz = az + d.Cell;
-                if (y > 2.5f)
-                {
-                    // Skip isolated inland drainage speckles & steep hillside cells that fragment across dry meadows (01-day eastern field).
-                    if (CountWetNeighbors8(gx, gz) < 4) continue;
-                    float t00 = _scene.Terrain.Sample(ax, az), t10 = _scene.Terrain.Sample(bx, az);
-                    float t01 = _scene.Terrain.Sample(ax, bz), t11 = _scene.Terrain.Sample(bx, bz);
-                    float minC = MathF.Min(MathF.Min(t00, t10), MathF.Min(t01, t11));
-                    float maxC = MathF.Max(MathF.Max(t00, t10), MathF.Max(t01, t11));
-                    if (maxC - minC > 0.70f) continue;
-                    Vector3 aa = new(ax, MathF.Min(y, t00 + 0.10f), az), ba = new(bx, MathF.Min(y, t10 + 0.10f), az);
-                    Vector3 ab = new(ax, MathF.Min(y, t01 + 0.10f), bz), bb = new(bx, MathF.Min(y, t11 + 0.10f), bz);
-                    verts.Add(aa); verts.Add(ba); verts.Add(ab);
-                    verts.Add(ba); verts.Add(bb); verts.Add(ab);
-                }
-                else
-                {
-                    Vector3 aa = new(ax, y, az), ba = new(bx, y, az), ab = new(ax, y, bz), bb = new(bx, y, bz);
-                    verts.Add(aa); verts.Add(ba); verts.Add(ab);
-                    verts.Add(ba); verts.Add(bb); verts.Add(ab);
-                }
+                if (!TryGetWaterCell(gx, gz, out var heights)) continue;
+                var key = new Vector2I(gx, gz);
+                var origin = new Vector2(d.OriginX + gx * d.Cell, d.OriginZ + gz * d.Cell);
+                if (_breakingCells.Contains(key)) surface.AddBreakerCell(origin, d.Cell, key, _breakingCells);
+                else surface.AddQuad(origin, d.Cell, heights);
             }
-            if (verts.Count == 0) return null;
-            var arrays = new Godot.Collections.Array();
-            arrays.Resize((int)Mesh.ArrayType.Max);
-            arrays[(int)Mesh.ArrayType.Vertex] = verts.ToArray();
-            var normals = new Vector3[verts.Count];
-            Array.Fill(normals, Vector3.Up);
-            arrays[(int)Mesh.ArrayType.Normal] = normals;
-            var mesh = new ArrayMesh();
-            mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
-            return mesh;
+            return surface.Build();
+        }
+
+        internal bool TrySampleWaterSurface(float x, float z, out float y, out bool inlandWater)
+        {
+            inlandWater = _inlandWater.TrySample(new Vector2(x, z), out y);
+            if (inlandWater) return true;
+            y = 0f;
+            if (!_data.HasWater) return false;
+            var index = _data.CellIndex(x, z);
+            if (index < 0) return false;
+            int gx = index % _data.GridW, gz = index / _data.GridW;
+            if (!TryGetWaterCell(gx, gz, out var h)) return false;
+            var u = (x - (_data.OriginX + gx * _data.Cell)) / _data.Cell;
+            var v = (z - (_data.OriginZ + gz * _data.Cell)) / _data.Cell;
+            // Same diagonal as the two triangles emitted by BuildWaterQuads.
+            y = u + v <= 1f ? h.X + u * (h.Y - h.X) + v * (h.Z - h.X)
+                : h.W + (1f - u) * (h.Z - h.W) + (1f - v) * (h.Y - h.W);
+            return true;
+        }
+
+        private bool TryGetWaterCell(int gx, int gz, out Vector4 heights)
+        {
+            var y = WaterLevelAt(gx, gz);
+            heights = new Vector4(y, y, y, y);
+            if (!float.IsFinite(y)) return false;
+            if (y != 0f && _inlandWater.CoversRasterCell(gx, gz)) return false;
+            if (y <= 2.5f) return true;
+            // Omit isolated drainage pixels and steep highland runoff, as in the near water mesh.
+            if (CountWetNeighbors8(gx, gz) < 4) return false;
+            var d = _data;
+            float x = d.OriginX + gx * d.Cell, z = d.OriginZ + gz * d.Cell;
+            var t = _scene.Terrain;
+            float a = t.Sample(x, z), b = t.Sample(x+d.Cell, z), c = t.Sample(x, z+d.Cell), e = t.Sample(x+d.Cell, z+d.Cell);
+            if (MathF.Max(MathF.Max(a,b), MathF.Max(c,e)) - MathF.Min(MathF.Min(a,b), MathF.Min(c,e)) > 0.70f) return false;
+            heights = new Vector4(MathF.Min(y, a+0.10f), MathF.Min(y, b+0.10f), MathF.Min(y, c+0.10f), MathF.Min(y, e+0.10f));
+            return true;
         }
 
         // Coarse water for beyond the streamed tiles: one quad per block x block cells holding any water.
@@ -231,9 +121,11 @@ namespace Zombera.GodotSpike
             {
                 var y = BlockWaterY(bx, bz, block);
                 if (float.IsNaN(y)) continue;
-                float ax = d.OriginX + bx * d.Cell, az = d.OriginZ + bz * d.Cell, s = block * d.Cell;
-                verts.Add(new Vector3(ax, y, az)); verts.Add(new Vector3(ax + s, y, az)); verts.Add(new Vector3(ax, y, az + s));
-                verts.Add(new Vector3(ax + s, y, az)); verts.Add(new Vector3(ax + s, y, az + s)); verts.Add(new Vector3(ax, y, az + s));
+                float ax = d.OriginX + bx * d.Cell, az = d.OriginZ + bz * d.Cell;
+                float ex = d.OriginX + Math.Min(bx + block, d.GridW) * d.Cell;
+                float ez = d.OriginZ + Math.Min(bz + block, d.GridH) * d.Cell;
+                verts.Add(new Vector3(ax, y, az)); verts.Add(new Vector3(ex, y, az)); verts.Add(new Vector3(ax, y, ez));
+                verts.Add(new Vector3(ex, y, az)); verts.Add(new Vector3(ex, y, ez)); verts.Add(new Vector3(ax, y, ez));
             }
             if (verts.Count == 0) return null;
             var normals = new Vector3[verts.Count];
@@ -256,6 +148,7 @@ namespace Zombera.GodotSpike
             {
                 if (d.WaterMask[gz * d.GridW + gx] == 0) continue;
                 var y = SurfaceY(gx, gz);
+                if (y != 0f && _inlandWater.CoversRasterCell(gx, gz)) continue;
                 if (float.IsNaN(maxY) || y > maxY) maxY = y;
                 if (float.IsNaN(minY) || y < minY) minY = y;
             }

@@ -56,12 +56,13 @@ namespace Zombera.GodotSpike
         private static int FilletShortBridgeHairpins(LoadedWorldSimScene scene)
         {
             var roads = scene.Polylines;
+            var branches = FindBranchRoads(roads);
             var fixes = 0;
             for (var si = 0; si < roads.Count; si++)
             {
                 var s = roads[si];
                 var sp = s.pointsXZ;
-                if (sp == null || sp.Count < 2 || RawLength(s) > BridgeStubMaxLenM) continue;
+                if (sp == null || sp.Count < 2 || branches.Contains(si) || RawLength(s) > BridgeStubMaxLenM) continue;
                 var s0 = new Vector2(sp[0].x, sp[0].y);
                 var s1 = new Vector2(sp[^1].x, sp[^1].y);
                 if (!FindBridgeLeg(roads, si, s0, out var ai, out var aAtEnd)) continue;

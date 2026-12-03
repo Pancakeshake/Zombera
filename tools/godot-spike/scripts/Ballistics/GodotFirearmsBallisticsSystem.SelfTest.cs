@@ -28,7 +28,10 @@ namespace Zombera.GodotSpike
                 var skillReloadScalingOk = TestSkillReloadScaling();
                 var (shotgunPellets, tracersOk) = TestShotgunSpreadAndTracers(baseOrigin);
                 var visualConvergeOk = TestVisualTracerConvergenceAndJuice(baseOrigin, out var tracerHitDeltaM);
-                var penetrationOk = TestCoverPenetrationAndBuildingDamage(baseOrigin);
+                var liveSurfaceOk = GodotPlaytestController.TestShotSurfaceRouting(this);
+                var bareFloorOk = TestBareFloorImpact(baseOrigin);
+                var penetrationOk = TestCoverPenetrationAndBuildingDamage(baseOrigin) && liveSurfaceOk && bareFloorOk;
+                GD.Print($"[BallisticSurfaces] LiveRouting={liveSurfaceOk} BareFloor={bareFloorOk} PhysicalCover={penetrationOk}");
                 var noiseRatioOk = TestSuppressedVsRifleNoiseAggro(baseOrigin);
                 var civSightOk = TestGunfireCivilianReactionsAndSight(baseOrigin);
 
@@ -217,8 +220,10 @@ namespace Zombera.GodotSpike
             var hitExact = tracerHitDeltaM < 0.05f && LastTracerHitDeltaM < 0.05f;
             var juiceOk = TotalMuzzleBursts > burstsBefore && ActiveSmokePuffCount >= 3 && ActiveBrassCasingCount >= 1;
             var killGoreOk = VisualZombieKills > killsBefore && ActiveBloodPoolCount >= 1 && ActiveBloodSprayCount >= 1;
+            TickBloodPools(90f);
+            var driedStainsRemain = _bloodPoolMm.VisibleInstanceCount >= 1 && _bloodPools[0].Age == GodotBloodSplatter.DryAfterSeconds;
             _syntheticZombies.Clear();
-            return hitExact && juiceOk && killGoreOk;
+            return hitExact && juiceOk && killGoreOk && driedStainsRemain;
         }
 
         private (int Pellets, bool TracersOk) TestShotgunSpreadAndTracers(Vector3 origin)
@@ -229,7 +234,8 @@ namespace Zombera.GodotSpike
             // Fire above roofline so nearby downtown buildings do not prematurely stop pellets during spread check.
             var clearOrigin = origin + new Vector3(0f, 24f, 0f);
             var res = FireShot(clearOrigin, Vector3.Forward, forceNoJam: true, injectNoise: false);
-            StepProjectiles(0.015f);
+            StepProjectiles(0.008f);
+            StepProjectiles(0.008f);
             _vfx.Update(0.01f, CurrentConeHalfAngleDeg, CurrentProfile.ShortTag, CurrentMagazine.Rounds, CurrentMagazine.Capacity, CurrentMagazine.Reserve, false, 0f, false, false);
 
             var uniqueDirs = 0;
@@ -240,14 +246,52 @@ namespace Zombera.GodotSpike
                 if (firstVel == Vector3.Zero) { firstVel = _projectiles[i].Vel; uniqueDirs++; }
                 else if (_projectiles[i].Vel.DistanceSquaredTo(firstVel) > 1e-2f) uniqueDirs++;
             }
-            var tracersOk = _vfx.ActiveTracerCount >= 8 && _vfx.ActiveCasingCount >= 1 && uniqueDirs >= 7 && _vfx.ReticleReady;
+            var tracersOk = _vfx.ActiveTracerCount == res.PelletsSpawned && _vfx.ActiveCasingCount >= 1
+                && uniqueDirs >= 7 && _vfx.ReticleReady && TestFirstStepTracerStop(clearOrigin);
             return (res.PelletsSpawned, tracersOk);
+        }
+
+        private bool TestFirstStepTracerStop(Vector3 origin)
+        {
+            Array.Clear(_projectiles, 0, MaxProjectiles);
+            _vfx.ClearTransientPools();
+            _coverSlabs.Clear();
+            _coverSlabs.Add(new BallisticCoverSlab(origin + Vector3.Right * 1.25f,
+                new Vector3(0.25f, 1f, 1f), CoverMaterialKind.SheetMetal));
+            var index = _projCursor;
+            SpawnProjectile(origin, Vector3.Right, FirearmBallisticsCatalog.For(FirearmArchetypeId.Suppressed22));
+            StepProjectiles(0.016f);
+            PushReticleState(0.016f, _slots[_equippedIdx]);
+            _coverSlabs.Clear();
+            var stopped = _projectiles[index];
+            return !stopped.Active && stopped.PrevPos == origin &&
+                   MathF.Abs(stopped.Pos.X - (origin.X + 1f)) < 0.01f && _vfx.ActiveTracerCount == 1;
+        }
+
+        private bool TestBareFloorImpact(Vector3 origin)
+        {
+            origin += new Vector3(300f, 0f, 300f);
+            Array.Clear(_projectiles);
+            _vfx.ClearTransientPools();
+            _coverSlabs.Clear();
+            _coverSlabs.Add(new BallisticCoverSlab(origin + Vector3.Right * 80f, Vector3.One, CoverMaterialKind.WoodFence));
+            var bursts = _vfx.PenetrationVfx.TotalPenetrationBursts;
+            var floor = SampleGroundY(origin.X, origin.Z);
+            var index = _projCursor;
+            SpawnProjectile(new Vector3(origin.X, floor + 0.12f, origin.Z), Vector3.Down, CurrentProfile);
+            StepProjectiles(0.01f);
+            PushReticleState(0.01f, _slots[_equippedIdx]);
+            _coverSlabs.Clear();
+            var stopped = _projectiles[index];
+            return !stopped.Active && Mathf.Abs(stopped.Pos.Y - floor) < 0.01f && _vfx.ActiveSparkCount == 0 &&
+                _vfx.ActiveDecalCount == 0 && _vfx.PenetrationVfx.TotalPenetrationBursts == bursts;
         }
 
         private bool TestCoverPenetrationAndBuildingDamage(Vector3 origin)
         {
             _coverSlabs.Clear();
             var dir = Vector3.Right;
+            _vfx.ClearTransientPools();
 
             var burstsBefore = _vfx.PenetrationVfx.TotalPenetrationBursts;
             _coverSlabs.Add(new BallisticCoverSlab(origin + dir * 4f, new Vector3(0.20f, 2.0f, 3.0f), CoverMaterialKind.WoodFence));
@@ -265,8 +309,11 @@ namespace Zombera.GodotSpike
             var bldgHitsBefore = TotalBuildingWallHits;
             var pistolConcrete = FireSingleStraightAndMeasureDamageScale(origin, dir, FirearmArchetypeId.Glock9mm, 4);
             var rifleConcrete = FireSingleStraightAndMeasureDamageScale(origin, dir, FirearmArchetypeId.HuntingRifle308, 4);
-            _vfx.PenetrationVfx.Tick(0.05f);
-            var penVfxOk = _vfx.PenetrationVfx.TotalPenetrationBursts >= burstsBefore + 4
+            PushReticleState(0.016f, _slots[_equippedIdx]);
+            var penVfxOk = _vfx.PenetrationVfx.TotalPenetrationBursts == burstsBefore + 4
+                && _vfx.ActiveSparkCount == 0 && _vfx.ActiveDecalCount == 4
+                && _vfx.CoverDecalCount(CoverMaterialKind.WoodFence) == 1 && _vfx.CoverDecalCount(CoverMaterialKind.SheetMetal) == 1
+                && _vfx.CoverDecalCount(CoverMaterialKind.ConcreteWall) == 2
                 && _vfx.PenetrationVfx.ActiveDebrisCount > 0
                 && _vfx.PenetrationVfx.IsShadowless;
 

@@ -40,13 +40,21 @@ namespace Zombera.GodotSpike
         private static readonly List<FenceSeg2D> FenceSegs = new(2048);
         private static readonly Dictionary<long, List<int>> FenceGrid = new(512);
 
-        public static void ConfigureSceneJsonPath(string sceneJsonPath)
+        private static StreetFenceLayout _spawnFences;
+        public static void ConfigureSceneJsonPath(string sceneJsonPath, List<WorldSimBuildingMeta> buildings = null)
         {
             if (string.IsNullOrWhiteSpace(sceneJsonPath)) return;
             lock (FenceLock)
             {
-                if (string.Equals(_fenceScenePath, sceneJsonPath, StringComparison.OrdinalIgnoreCase)) return;
+                var layout=StreetFenceLayout.For(buildings);
+                if (string.Equals(_fenceScenePath,sceneJsonPath,StringComparison.OrdinalIgnoreCase) && (layout==null || ReferenceEquals(layout,_spawnFences))) return;
+                _spawnFences=layout;
                 _fenceScenePath = sceneJsonPath; FenceSegs.Clear(); FenceGrid.Clear();
+                if (layout != null)
+                {
+                    foreach (var s in layout.Spans) AddFenceSegmentLocked(s.A.X,s.A.Y,s.B.X,s.B.Y);
+                    return;
+                }
                 var fp = Path.Combine(Path.GetDirectoryName(sceneJsonPath) ?? "", "placements", "placements-fences.json");
                 if (!File.Exists(fp)) return;
                 try { LoadFenceJsonLocked(fp); } catch { /* optional fence placements */ }
@@ -89,7 +97,7 @@ namespace Zombera.GodotSpike
         public static ResolvedGameStart Resolve(
             GameStartContractSpec spec, LoadedWorldSimScene scene, GameStartDistrictIndex cached = null, string sceneJsonPath = null)
         {
-            if (!string.IsNullOrWhiteSpace(sceneJsonPath)) ConfigureSceneJsonPath(sceneJsonPath);
+            if (!string.IsNullOrWhiteSpace(sceneJsonPath)) ConfigureSceneJsonPath(sceneJsonPath,scene?.Buildings);
             var index = cached != null && ReferenceEquals(cached.Scene, scene) ? cached : new GameStartDistrictIndex(scene);
             var locIdx = Math.Clamp(spec.LivingLocationIndex, 0, 3);
             var result = new ResolvedGameStart

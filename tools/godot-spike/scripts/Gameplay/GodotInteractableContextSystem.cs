@@ -210,18 +210,20 @@ namespace Zombera.GodotSpike
             switch (target.WindowState)
             {
                 case EnterableWindowState.Intact:
-                    dest.Add(new InteractableActionOption(InteractableActionId.WindowToggleOpen, "Open Window"));
+                    if (target.WindowRecord?.Operable != false)
+                        dest.Add(new InteractableActionOption(InteractableActionId.WindowToggleOpen, "Open Window"));
                     dest.Add(new InteractableActionOption(InteractableActionId.WindowBreak, "Break Window", isDanger: true));
                     dest.Add(new InteractableActionOption(InteractableActionId.WindowBarricade, "Barricade Window"));
                     break;
                 case EnterableWindowState.Open:
                     dest.Add(new InteractableActionOption(InteractableActionId.WindowToggleOpen, "Close Window"));
-                    dest.Add(new InteractableActionOption(InteractableActionId.WindowClimbThrough, "Climb Through Window"));
+                    if (target.WindowRecord?.HasExteriorLanding != false) dest.Add(new InteractableActionOption(InteractableActionId.WindowClimbThrough, "Climb Through Window"));
                     dest.Add(new InteractableActionOption(InteractableActionId.WindowBarricade, "Barricade Window"));
                     dest.Add(new InteractableActionOption(InteractableActionId.WindowBreak, "Break Window", isDanger: true));
                     break;
                 case EnterableWindowState.Smashed:
-                    dest.Add(new InteractableActionOption(InteractableActionId.WindowClimbThrough, "Climb Through Window", isDanger: target.WindowGlassDanger));
+                    if (target.WindowRecord?.Operable != false)
+                        if (target.WindowRecord?.HasExteriorLanding != false) dest.Add(new InteractableActionOption(InteractableActionId.WindowClimbThrough, "Climb Through Window", isDanger: target.WindowGlassDanger));
                     dest.Add(new InteractableActionOption(InteractableActionId.WindowBarricade, "Barricade Window"));
                     break;
                 default:

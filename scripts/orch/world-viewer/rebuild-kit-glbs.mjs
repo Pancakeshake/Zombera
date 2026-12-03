@@ -1,14 +1,32 @@
 #!/usr/bin/env node
-// rebuild-kit-glbs.mjs - Lossless OBJ -> GLB building kit builder.
+// Assemble Godot building GLBs from source OBJs, fitted joinery and approved layouts.
 // Converts clean assembled building OBJs (artifacts/offline-world/building-library/models/*.obj)
 // into crisp, watertight, compact glTF 2.0 binary (.glb) models using:
 //   1. Exact Unity-OBJ -> glTF right-handed transform (x - cx, y - minY, -(z - cz)) + CCW winding flip
 //   2. Exact hidden internal seam cancellation (opposite-facing coincident opaque quads)
 //   3. Exact greedy coplanar rectangle merging (zero edge collapse, zero wall tearing)
-//   4. Authentic KitSlot materials with per-building palette hints from layouts/*.json
+//   4. Shared KitSlot finishes, fitted doors and windows, and local-space opening metadata
 
 import fs from 'fs';
 import path from 'path';
+import { residentialSashStyle, appendWindowSashes } from './residential-window-sashes.mjs';
+import { assembleDoor } from './residential-door-details.mjs';
+import { doorLookup, placedDoor } from './kit-door-profiles.mjs';
+import { kitArchitecture } from './kit-door-architecture.mjs';
+import { groundExteriorPassages } from './kit-open-passages.mjs';
+import { kitRooms } from './kit-room-layouts.mjs';
+import { addStoreys, hasUpperLevels, storeyGroup } from './kit-storeys.mjs';
+import { hospitalStairRepair, drawHospitalStairs, slabQuads } from './kit-hospital-stairs.mjs';
+import { guardJulietOpenings } from './kit-juliet-guards.mjs';
+import { fitStairHandrails } from './kit-stair-handrails.mjs';
+import { exteriorCarpentry } from './kit-exterior-carpentry.mjs';
+import { fitGarageGuides } from './kit-door-surrounds.mjs';
+import { fitRoomExtracts } from './kit-room-extracts.mjs';
+import { fittingContext } from './kit-fitting-supports.mjs';
+import { homeFittings } from './kit-home-fittings.mjs';
+import { serviceFittings } from './kit-service-fittings.mjs';
+import { architecturalPart, measurePart, architecturalFeatures } from './kit-architectural-features.mjs';
+import { ExteriorLod, unionCoplanar } from './kit-exterior-lod.mjs';
 
 const REPO_ROOT = 'A:\\Zombera';
 const OBJ_DIR = path.join(REPO_ROOT, 'artifacts', 'offline-world', 'building-library', 'models');
@@ -17,6 +35,8 @@ const OUT_DIR = process.argv[2] || 'A:\\ZomberaTemp\\wb-par\\viewer-current\\kit
 const FILTER = process.argv[3] ? new RegExp(process.argv[3], 'i') : null;
 
 const BASE_SRGB = {
+  KitSlot_door_frit_ext: [235/255, 232/255, 225/255],
+  KitSlot_door_frit_edge_ext: [60/255, 60/255, 62/255],
   KitSlot_wall:     [0.78, 0.74, 0.66],
   KitSlot_wall_int: [0.84, 0.82, 0.77],
   KitSlot_floor:    [0.54, 0.48, 0.41],
@@ -26,6 +46,35 @@ const BASE_SRGB = {
   KitSlot_frame:    [0.20, 0.22, 0.24],
   KitSlot_door:     [0.44, 0.28, 0.18],
   KitSlot_stair:    [0.58, 0.54, 0.49],
+  KitSlot_handrail_int: [0.43, 0.45, 0.46],
+  KitSlot_corner_board: [0.79,0.76,0.67],
+  KitSlot_verandah_beam: [0.68,0.65,0.57],
+  KitSlot_garage_channel: [0.52,0.55,0.55],
+  KitSlot_service_kickplate_ext: [0.69,0.71,0.70],
+  KitSlot_wall_extract: [0.67,0.69,0.67],
+  KitSlot_letterplate_ext: [190/255,180/255,165/255],
+  KitSlot_meter_cupboard: [150/255,150/255,150/255],
+  KitSlot_window_hood: [190/255,180/255,165/255],
+  KitSlot_boot_scraper: [60/255,60/255,62/255],
+  KitSlot_post_shoe: [150/255,150/255,150/255],
+  KitSlot_roof_flue: [150/255,150/255,150/255],
+  KitSlot_trolley_rail: [200/255,200/255,198/255],
+  KitSlot_dock_fender: [110/255,80/255,55/255],
+  KitSlot_bay_bollard: [220/255,190/255,90/255],
+  KitSlot_bollard_band: [60/255,60/255,62/255],
+  KitSlot_condenser: [200/255,200/255,198/255],
+  KitSlot_condenser_well: [60/255,60/255,62/255],
+  KitSlot_condenser_rotor: [150/255,150/255,150/255],
+  KitSlot_fire_inlet: [160/255,50/255,40/255],
+  KitSlot_plant_louvre: [150/255,150/255,150/255],
+  KitSlot_rainwater: [0.45, 0.49, 0.49],
+  KitSlot_shopfront: [0.23, 0.30, 0.31],
+  KitSlot_signboard: [0.32, 0.39, 0.40],
+  KitSlot_flashing: [78/255,90/255,93/255],
+  KitSlot_sill: [141/255,150/255,136/255],
+  KitSlot_attic_vent: [60/255,60/255,62/255],
+  KitSlot_entry_enamel: [60/255,60/255,62/255],
+  KitSlot_entry_diffuser: [235/255,232/255,225/255],
   KitSlot_ground:   [0.44, 0.46, 0.42]
 };
 
@@ -53,29 +102,50 @@ function paletteForBuilding(name, spec) {
   else if (/corrugated|tin|galvan|iron|metal|zinc/.test(s)) pal.KitSlot_roof = [0.46, 0.50, 0.53];
   else if (/green roof|green/.test(s)) pal.KitSlot_roof = [0.30, 0.42, 0.32];
   else if (/red roof|crimson/.test(s)) pal.KitSlot_roof = [0.54, 0.24, 0.20];
+  pal.KitSlot_canopy = [0.46, 0.50, 0.53];
   return pal;
 }
 
 const Q = 1000; // 1mm quantization for exact coplanar matching
 const qInt = v => Math.round(v * Q);
 
-function parseObj(objPath) {
+function parseObj(objPath, sashStyle, layout, kitName) {
   const txt = fs.readFileSync(objPath, 'utf8');
   const verts = [];
   let minX = 1e9, maxX = -1e9, minY = 1e9, maxY = -1e9, minZ = 1e9, maxZ = -1e9;
   const lines = txt.split(/\r?\n/);
 
+  const featureParts=[];
+  let currentFeature=null;
+  const storeyed=hasUpperLevels(layout), storeyParts=[];
+  let currentStorey=null;
+  let doorVertices = false;
   for (let i = 0; i < lines.length; i++) {
     const ln = lines[i];
+    if (ln.startsWith('o ')) {
+      doorVertices = /_Walls_(?:Exterior|Interior)_(?:Door|StorefrontDoor)_/.test(ln);
+      if(currentFeature) currentFeature.end=verts.length/3;
+      currentFeature=architecturalPart(ln,Boolean(sashStyle),verts.length/3);
+      if(currentFeature) featureParts.push(currentFeature);
+      if(currentStorey) currentStorey.end=verts.length/3;
+      currentStorey=storeyed ? storeyGroup(ln,verts.length/3) : null;
+      if(currentStorey && kitName==='hospital') currentStorey.group=ln;
+      if(currentStorey) storeyParts.push(currentStorey);
+    }
     if (ln.charCodeAt(0) === 118 && ln.charCodeAt(1) === 32) { // 'v '
       const p = ln.trim().split(/\s+/);
       const x = +p[1], y = +p[2], z = +p[3];
-      verts.push(x, y, z);
+      // Right-angle placement rotations occasionally leave 30-nanometre noise on a
+      // half-millimetre. Clean only door vertices before the rectangle pairing step.
+      if (doorVertices) verts.push(...[x,y,z].map(v=>Math.round(v*10000)/10000));
+      else verts.push(x, y, z);
       if (x < minX) minX = x; if (x > maxX) maxX = x;
       if (y < minY) minY = y; if (y > maxY) maxY = y;
       if (z < minZ) minZ = z; if (z > maxZ) maxZ = z;
     }
   }
+  if(currentFeature) currentFeature.end=verts.length/3;
+  if(currentStorey) currentStorey.end=verts.length/3;
   const cx = (minX + maxX) * 0.5;
   const cz = (minZ + maxZ) * 0.5;
   // Convert to glTF centered right-handed coordinates: (x - cx, y - minY, -(z - cz))
@@ -87,12 +157,46 @@ function parseObj(objPath) {
     gVerts[i * 3 + 2] = -(verts[i * 3 + 2] - cz);
   }
 
+  for(const part of featureParts) measurePart(part,gVerts);
+  for(const part of storeyParts) measurePart(part,gVerts);
+  const stairRepair=kitName==='hospital' ? hospitalStairRepair(layout,storeyParts,cx,cz) : null;
+  let slabPieces=null, rebuiltSlab=false;
   let curMat = 'KitSlot_wall';
   const rawQuads = []; // axis-aligned exact rectangles: { axis, plane, sign, u0, u1, v0, v1, mat }
   const freeTris = []; // non-axis-aligned or non-rectangular triangles: { mat, verts: [9 floats], norm: [3 floats] }
+  const lod = new ExteriorLod(layout,cx,cz,txt.includes('_Walls_Exterior_Arch_'),featureParts);
+  let lodGroup={kind:'structure'};
   let rawTriCount = 0;
+  let windowFaces = null;
+  let glazing = null;
+  const windowGlass = [];
+  let door = null;
+  const doors = [], openings = doorLookup(layout);
+  let canopySlab = false;
+  let signBand = false;
+  const windows = [];
+  const kitLimit = [Math.floor((maxX - minX) * Q / 2), 0, Math.floor((maxZ - minZ) * Q / 2)];
 
-  function emitTri(i0, i1, i2, mat) {
+  function recordRect(rect) {
+    if (canopySlab && rect.mat === 'KitSlot_trim' && rect.axis === 1 && rect.sign > 0)
+      rect.mat = 'KitSlot_canopy';
+    if(signBand && rect.mat === 'KitSlot_trim') rect.mat='KitSlot_signboard';
+    if (door && rect.mat === 'KitSlot_frame') rect.mat = door.casing;
+    if (door && rect.mat === 'KitSlot_door') {
+      rect.mat = door.leaf;
+      if (rect.axis !== 1 && rect.u1-rect.u0>500 && rect.v1-rect.v0>1400) {
+        door.faces.push(rect);
+        return;
+      }
+    }
+    rawQuads.push(rect);
+    lod.accept(rect,lodGroup);
+    if (windowFaces && rect.mat === 'KitSlot_glass' && rect.axis !== 1 &&
+        rect.u1 - rect.u0 > 250 && rect.v1 - rect.v0 > 250)
+      windowFaces.push(rect);
+  }
+
+  function emitTri(i0, i1, i2, mat, sourceGroup=lodGroup) {
     rawTriCount++;
     // Winding already swapped for z-mirror by caller
     const ax = gVerts[i0*3], ay = gVerts[i0*3+1], az = gVerts[i0*3+2];
@@ -103,7 +207,9 @@ function parseObj(objPath) {
     const gz = (bx - ax) * (cy0 - ay) - (by - ay) * (cx0 - ax);
     const len = Math.hypot(gx, gy, gz);
     if (len < 1e-8) return;
-    freeTris.push({ mat, v: [ax, ay, az, bx, by, bz, cx0, cy0, cz0], n: [gx / len, gy / len, gz / len] });
+    const tri={ mat, v: [ax, ay, az, bx, by, bz, cx0, cy0, cz0], n: [gx / len, gy / len, gz / len] };
+    freeTris.push(tri);
+    lod.sourceTriangle(tri,sourceGroup);
   }
 
   function tryAxisRect(pts, mat) {
@@ -146,7 +252,7 @@ function parseObj(objPath) {
     if (Math.abs(quadArea - rectArea) > rectArea * 0.01 + 1e-4) return false;
 
     rawTriCount += 2;
-    rawQuads.push({ axis, plane: p0, sign, u0, u1, v0, v1, mat });
+    recordRect({ axis, plane: p0, sign, u0, u1, v0, v1, mat });
     return true;
   }
 
@@ -154,16 +260,47 @@ function parseObj(objPath) {
   const pendingTri = new Map(); // key -> tri info
   for (let i = 0; i < lines.length; i++) {
     const ln = lines[i];
+    if (ln.startsWith('o ')) {
+      slabPieces=stairRepair?.replacements.get(ln) ?? null;
+      rebuiltSlab=false;
+      const glass = /Level(\d+)_Walls_Exterior_(Window|Storefront)_/.exec(ln);
+      glazing = glass ? {id:ln.replace(/^o p\d+_/,''),level:+glass[1],kind:glass[2].toLowerCase(),
+        min:[Infinity,Infinity,Infinity],max:[-Infinity,-Infinity,-Infinity]} : null;
+      if (glazing) windowGlass.push(glazing);
+      door = placedDoor(ln, openings, sashStyle);
+      lodGroup=lod.group(ln,door);
+      if (door) doors.push(door);
+      canopySlab = ln.includes('_Deck_CanopySlab_');
+      signBand = ln.includes('_SignBand_');
+      windowFaces = sashStyle && ln.includes('_Walls_Exterior_Window_') ? [] : null;
+      if (windowFaces) windows.push(windowFaces);
+      continue;
+    }
     if (ln.startsWith('usemtl ')) {
       curMat = ln.slice(7).trim() || 'KitSlot_wall';
       continue;
     }
     if (ln.charCodeAt(0) !== 102 || ln.charCodeAt(1) !== 32) continue; // 'f '
     const toks = ln.trim().split(/\s+/).slice(1);
+    if (slabPieces) {
+      rawTriCount+=toks.length-2;
+      if (!rebuiltSlab) {
+        for(const piece of slabPieces)for(const q of slabQuads(piece,curMat))recordRect(q);
+        rebuiltSlab=true;
+      }
+      continue;
+    }
     const ids = new Array(toks.length);
     for (let k = 0; k < toks.length; k++) {
       const idx = parseInt(toks[k].split('/')[0], 10);
       ids[k] = idx < 0 ? vCount + idx : idx - 1;
+      if (glazing && curMat === 'KitSlot_glass') {
+        const vi=ids[k]*3;
+        for (let axis=0;axis<3;axis++) {
+          glazing.min[axis]=Math.min(glazing.min[axis],gVerts[vi+axis]);
+          glazing.max[axis]=Math.max(glazing.max[axis],gVerts[vi+axis]);
+        }
+      }
     }
     if (ids.length < 3) continue;
     // Reverse order because z -> -z reflection reverses winding!
@@ -205,9 +342,9 @@ function parseObj(objPath) {
           if (prev) {
             pendingTri.delete(rk);
             rawTriCount += 2;
-            rawQuads.push({ axis, plane: p0, sign, u0, u1, v0, v1, mat: curMat });
+            recordRect({ axis, plane: p0, sign, u0, u1, v0, v1, mat: curMat });
           } else {
-            pendingTri.set(rk, { rev, mat: curMat });
+            pendingTri.set(rk, { rev, mat: curMat, lodGroup });
           }
           continue;
         }
@@ -217,11 +354,41 @@ function parseObj(objPath) {
       for (let k = 1; k + 1 < rev.length; k++) emitTri(rev[0], rev[k], rev[k + 1], curMat);
     }
   }
-  for (const rem of pendingTri.values()) emitTri(rem.rev[0], rem.rev[1], rem.rev[2], rem.mat);
+  for (const rem of pendingTri.values()) emitTri(rem.rev[0], rem.rev[1], rem.rev[2], rem.mat,rem.lodGroup);
+  const sashes = appendWindowSashes(rawQuads, windows, sashStyle);
+  const profiles = {};
+  for (const part of doors) {
+    const first=rawQuads.length;
+    if (!assembleDoor(rawQuads, freeTris, part, kitLimit)) throw Error('Missing door leaf in '+objPath+': '+part.id);
+    if(part.scope==='ext') lod.door(part,rawQuads.slice(first));
+    const key=part.scope+'/'+part.profile;
+    profiles[key]=(profiles[key]??0)+1;
+  }
+  const architecture = kitArchitecture(layout,cx,cz,doors,windowGlass.filter((w)=>w.level===0));
+  const archPassages=groundExteriorPassages(layout,cx,cz,featureParts,gVerts);
+  if(archPassages.length) architecture.exteriorPassages=archPassages;
+  architecture.rooms=kitRooms(layout,cx,cz);
+  architecture.storeyHeight=layout.storeyHeight ?? 3;
+  const envelope={lo:[minX-cx,0,cz-maxZ],hi:[maxX-cx,maxY-minY,cz-minZ]};
+  if (stairRepair) drawHospitalStairs({tris:freeTris,envelope},stairRepair.stairs);
+  const firstDetail=freeTris.length;
+  const features=architecturalFeatures({name:kitName,sashStyle,layout,cx,cz,architecture,parts:featureParts,positions:gVerts,envelope,quads:rawQuads,tris:freeTris,lod});
+  if (storeyed) addStoreys(architecture,layout,stairRepair?.surfaces ?? storeyParts,gVerts,doors,windowGlass,cx,cz);
+  if (stairRepair) architecture.stairs.push(...stairRepair.stairs);
+  features.julietGuards = guardJulietOpenings({layout,cx,cz,architecture,envelope,tris:freeTris});
+  Object.assign(features,fitStairHandrails({architecture,envelope,quads:rawQuads,tris:freeTris}));
+  const fittings={name:kitName,layout,cx,cz,sashStyle,architecture,parts:featureParts,envelope,quads:rawQuads,tris:freeTris,lod};
+  Object.assign(features,exteriorCarpentry(fittings));
+  features.garageGuideSets=fitGarageGuides(fittings);
+  features.wallExtracts=fitRoomExtracts(fittings);
+  const fitContext=fittingContext(fittings);
+  Object.assign(features,homeFittings(fitContext),serviceFittings(fitContext));
+  for(let i=firstDetail;i<freeTris.length;i++)lod.detail(freeTris[i]);
+  lod.tris=lod.tris.filter(t=>!t.gableCut);
 
   return {
-    rawQuads, freeTris, rawTriCount,
-    width: maxX - minX, height: maxY - minY, depth: maxZ - minZ
+    rawQuads, freeTris:freeTris.filter(t=>!t.gableCut), rawTriCount, sashes, profiles, architecture, features, lod,
+    width: maxX - minX, height: envelope.hi[1], placementHeight:maxY-minY, depth: maxZ - minZ
   };
 }
 
@@ -323,7 +490,7 @@ function buildGlbBuffer(name, quads, freeTris, palette) {
   const byMat = new Map();
   const getBucket = (m) => {
     let b = byMat.get(m);
-    if (!b) { b = { pos: [], norm: [], idx: [] }; byMat.set(m, b); }
+    if (!b) { b = { pos: [], norm: [], idx: [], uv:[] }; byMat.set(m, b); }
     return b;
   };
 
@@ -332,6 +499,8 @@ function buildGlbBuffer(name, quads, freeTris, palette) {
     const { c0, c1, c2, c3, n } = quadToVerts(q);
     const base = b.pos.length / 3;
     b.pos.push(...c0, ...c1, ...c2, ...c3);
+    if(q.mat==='KitSlot_lod_window') for(const p of [c0,c1,c2,c3])
+      b.uv.push((p[q.axis===0?2:0]*Q-q.u0)/(q.u1-q.u0), (p[1]*Q-q.v0)/(q.v1-q.v0));
     for (let k = 0; k < 4; k++) b.norm.push(...n);
     b.idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
   }
@@ -364,16 +533,20 @@ function buildGlbBuffer(name, quads, freeTris, palette) {
   let outTris = 0;
   for (const [matName, b] of byMat) {
     if (b.idx.length === 0) continue;
-    const srgb = palette[matName] || BASE_SRGB.KitSlot_wall;
+    const hardware=matName.startsWith('KitSlot_door_hardware_') || matName==='KitSlot_rainwater';
+    const isDoorGlass=matName.startsWith('KitSlot_door_glass_');
+    const srgb = (matName==='KitSlot_lod_window'?palette.KitSlot_glass:palette[matName]) ?? (hardware ? [0.62,0.64,0.63] : isDoorGlass ? [0.40,0.57,0.59] :
+      matName.startsWith('KitSlot_door_steel_') ? [0.52,0.56,0.56] : matName.startsWith('KitSlot_door_casing_') ?
+      [0.77,0.75,0.70] : matName==='KitSlot_door_int' ? BASE_SRGB.KitSlot_door : BASE_SRGB.KitSlot_wall);
     const matIdx = materials.length;
-    const isGlass = matName === 'KitSlot_glass';
+    const isGlass = matName === 'KitSlot_glass' || matName==='KitSlot_lod_window' || isDoorGlass;
     materials.push({
       name: matName,
       doubleSided: false,
       pbrMetallicRoughness: {
         baseColorFactor: [srgbToLinear(srgb[0]), srgbToLinear(srgb[1]), srgbToLinear(srgb[2]), 1.0],
-        metallicFactor: isGlass ? 0.25 : 0.04,
-        roughnessFactor: isGlass ? 0.22 : 0.85
+        metallicFactor: hardware ? 0.85 : isGlass ? 0.25 : 0.04,
+        roughnessFactor: hardware ? 0.32 : isGlass ? 0.22 : 0.85
       }
     });
 
@@ -403,7 +576,13 @@ function buildGlbBuffer(name, quads, freeTris, palette) {
     const idxAcc = accessors.length;
     accessors.push({ bufferView: idxBv, componentType: useU32 ? 5125 : 5123, count: idxArr.length, type: 'SCALAR' });
 
-    primitives.push({ attributes: { POSITION: posAcc, NORMAL: normAcc }, indices: idxAcc, material: matIdx });
+    const attributes={POSITION:posAcc,NORMAL:normAcc};
+    if(b.uv.length) {
+      const view=pushChunk(new Float32Array(b.uv),34962);
+      attributes.TEXCOORD_0=accessors.length;
+      accessors.push({bufferView:view,componentType:5126,count:vCount,type:'VEC2'});
+    }
+    primitives.push({ attributes, indices: idxAcc, material: matIdx });
   }
 
   const binBuf = Buffer.concat(binChunks);
@@ -440,56 +619,74 @@ function buildGlbBuffer(name, quads, freeTris, palette) {
   return { glb: Buffer.concat([header, jsonHdr, jsonBuf, binHdr, binBuf]), outTris };
 }
 
+function publishFile(target, bytes) {
+  const pending = target + '.' + process.pid + '.tmp';
+  try {
+    fs.writeFileSync(pending, bytes, {flag:'wx'});
+    fs.renameSync(pending, target);
+  } finally {
+    if (fs.existsSync(pending)) fs.unlinkSync(pending);
+  }
+}
+
 function main() {
   fs.mkdirSync(OUT_DIR, { recursive: true });
+  const lodDir=path.join(OUT_DIR,'lod');
+  fs.mkdirSync(lodDir,{recursive:true});
   const files = fs.readdirSync(OBJ_DIR).filter(f => f.endsWith('.obj')).sort();
+  const indexPath = path.join(OUT_DIR,'index.json');
+  const previousEntries = fs.existsSync(indexPath) ? JSON.parse(fs.readFileSync(indexPath,'utf8')) : [];
+  const existing = new Map(previousEntries.map(entry => [entry.name, entry]));
   const index = [];
+  const architecture = {version:1,kits:{}};
   let totRawTris = 0, totOutTris = 0, totBytes = 0;
   const t0 = Date.now();
 
   for (const f of files) {
     const name = f.slice(0, -4);
     if (FILTER && !FILTER.test(name)) continue;
-    let spec = '';
     const layPath = path.join(LAY_DIR, name + '.json');
-    if (fs.existsSync(layPath)) {
-      try {
-        const head = fs.readFileSync(layPath, 'utf8').slice(0, 600);
-        const m = head.match(/"spec"\s*:\s*"([^"]+)"/);
-        if (m) spec = m[1];
-      } catch {}
+    const layout = JSON.parse(fs.readFileSync(layPath,'utf8').replace(/^\uFEFF/,''));
+    const spec = layout.spec ?? '';
+    const parsed = parseObj(path.join(OBJ_DIR, f), residentialSashStyle(name, spec), layout, name);
+    // The exterior pool hides the interior group. Culling across that boundary would
+    // delete exterior wall faces wherever a stair or partition meets the shell.
+    const exterior = [], interior = [];
+    for (const q of parsed.rawQuads) {
+      (q.mat.endsWith('_int') || q.mat === 'KitSlot_stair' ? interior : exterior).push(q);
     }
-    const parsed = parseObj(path.join(OBJ_DIR, f));
-    const isTall = parsed.height >= 16.0;
-    const keptQuads = isTall
-      ? parsed.rawQuads.filter(q => q.mat !== 'KitSlot_wall_int' && q.mat !== 'KitSlot_stair')
-      : parsed.rawQuads;
-    const keptTris = isTall
-      ? parsed.freeTris.filter(t => t.mat !== 'KitSlot_wall_int' && t.mat !== 'KitSlot_stair')
-      : parsed.freeTris;
-    const optQuads = optimizeQuads(keptQuads);
+    const optQuads = optimizeQuads(exterior).concat(optimizeQuads(interior));
     const pal = paletteForBuilding(name, spec);
-    const { glb, outTris } = buildGlbBuffer(name, optQuads, keptTris, pal);
+    const { glb, outTris } = buildGlbBuffer(name, optQuads, parsed.freeTris, pal);
+    const lod=buildGlbBuffer(name, unionCoplanar(optimizeQuads(parsed.lod.quads)).concat(parsed.lod.panes()), parsed.lod.tris, pal);
+    architecture.kits[name] = parsed.architecture;
 
-    fs.writeFileSync(path.join(OUT_DIR, name + '.glb'), glb);
+    publishFile(path.join(OUT_DIR, name + '.glb'), glb);
+    publishFile(path.join(lodDir,name+'.glb'),lod.glb);
     index.push({
+      ...existing.get(name),
       name,
       width: +parsed.width.toFixed(3),
       depth: +parsed.depth.toFixed(3),
       height: +parsed.height.toFixed(3),
+      ...(parsed.height>parsed.placementHeight+.001?{placementHeight:+parsed.placementHeight.toFixed(3)}:{}),
       file: name + '.glb'
     });
     totRawTris += parsed.rawTriCount;
     totOutTris += outTris;
     totBytes += glb.length;
-    if (FILTER || outTris > 12000) {
-      console.log(`  ${name.padEnd(28)} raw=${String(parsed.rawTriCount).padStart(7)} -> clean=${String(outTris).padStart(6)} tris (${(glb.length/1024).toFixed(0)} KB)`);
-    }
+    console.log(`  ${name.padEnd(28)} raw=${parsed.rawTriCount} -> clean=${outTris} tris sashes=${parsed.sashes} entrances=${parsed.architecture.doors.length} profiles=${JSON.stringify(parsed.profiles)} features=${JSON.stringify(parsed.features)}`);
   }
   if (!FILTER) {
-    fs.writeFileSync(path.join(OUT_DIR, 'index.json'), JSON.stringify(index, null, 2));
+    publishFile(indexPath, JSON.stringify(index, null, 2));
+    publishFile(path.join(OUT_DIR, 'architecture.json'), JSON.stringify(architecture));
+  } else {
+    const archPath=path.join(OUT_DIR,'architecture.json');
+    const previous=fs.existsSync(archPath)?JSON.parse(fs.readFileSync(archPath,'utf8')):{version:1,kits:{}};
+    Object.assign(previous.kits,architecture.kits);
+    publishFile(archPath,JSON.stringify(previous));
   }
-  console.log(`DONE ${index.length} models in ${((Date.now()-t0)/1000).toFixed(1)}s: ${totRawTris} raw -> ${totOutTris} lossless tris (${(totBytes/1048576).toFixed(1)} MB)`);
+  console.log(`DONE ${index.length} models in ${((Date.now()-t0)/1000).toFixed(1)}s: ${totRawTris} raw -> ${totOutTris} output tris (${(totBytes/1048576).toFixed(1)} MB)`);
 }
 
 main();

@@ -1,0 +1,426 @@
+{
+  "ambulance-station": [
+    0,
+    3.256
+  ],
+  "apartment": [
+    1,
+    3
+  ],
+  "apartment-2": [
+    2,
+    3
+  ],
+  "apartment-court-seven": [
+    3,
+    3
+  ],
+  "apartment-l-block": [
+    4,
+    3
+  ],
+  "apartment-stepped": [
+    5,
+    3
+  ],
+  "apartment-t-block": [
+    6,
+    3
+  ],
+  "apartment-tower": [
+    7,
+    3
+  ],
+  "apartment-tower-24": [
+    8,
+    3
+  ],
+  "apartment-tower-twenty": [
+    9,
+    3
+  ],
+  "bakery": [
+    10,
+    7.907
+  ],
+  "bank": [
+    11,
+    4.419
+  ],
+  "bank-2": [
+    12,
+    5.581
+  ],
+  "barn": [
+    13,
+    3
+  ],
+  "bottle-shop": [
+    14,
+    9
+  ],
+  "bowling-alley": [
+    15,
+    5.581
+  ],
+  "brewery": [
+    16,
+    2.674
+  ],
+  "bus-depot-office": [
+    17,
+    4.419
+  ],
+  "butcher": [
+    18,
+    9
+  ],
+  "cafe": [
+    19,
+    5.581
+  ],
+  "carport-store": [
+    20,
+    3
+  ],
+  "church": [
+    21,
+    3
+  ],
+  "clinic": [
+    22,
+    4.419
+  ],
+  "clothing-shop": [
+    23,
+    9
+  ],
+  "cold-store": [
+    24,
+    3.837
+  ],
+  "community-hall": [
+    25,
+    9
+  ],
+  "corner-shop": [
+    26,
+    9
+  ],
+  "council-depot": [
+    27,
+    5.0
+  ],
+  "courthouse": [
+    28,
+    4.419
+  ],
+  "deli": [
+    29,
+    3
+  ],
+  "dental-surgery": [
+    30,
+    3.256
+  ],
+  "diner": [
+    31,
+    3.837
+  ],
+  "drive-through-food": [
+    32,
+    4.419
+  ],
+  "factory": [
+    33,
+    4.419
+  ],
+  "fire-station": [
+    34,
+    3.256
+  ],
+  "funeral-home": [
+    35,
+    4.419
+  ],
+  "garage-workshop": [
+    36,
+    3
+  ],
+  "garden-centre": [
+    37,
+    9
+  ],
+  "garden-shed": [
+    38,
+    3
+  ],
+  "gas-station": [
+    39,
+    6.744
+  ],
+  "grain-store": [
+    40,
+    3
+  ],
+  "gun-store": [
+    41,
+    5.581
+  ],
+  "gym": [
+    42,
+    7.907
+  ],
+  "hardware-store": [
+    43,
+    9
+  ],
+  "high-school": [
+    44,
+    5.581
+  ],
+  "hospital": [
+    45,
+    9
+  ],
+  "hotel": [
+    46,
+    6.744
+  ],
+  "house-2": [
+    47,
+    3
+  ],
+  "house-annex-flat": [
+    48,
+    3
+  ],
+  "house-artist": [
+    49,
+    3
+  ],
+  "house-bungalow": [
+    50,
+    3
+  ],
+  "house-corner-courts": [
+    51,
+    3
+  ],
+  "house-corner-townhouse": [
+    52,
+    3
+  ],
+  "house-cottage": [
+    53,
+    3
+  ],
+  "house-courtyard": [
+    54,
+    3
+  ],
+  "house-duplex": [
+    55,
+    3
+  ],
+  "house-farm-manager": [
+    56,
+    3
+  ],
+  "house-farmhouse": [
+    57,
+    3
+  ],
+  "house-fibro": [
+    58,
+    3
+  ],
+  "house-front-garden": [
+    59,
+    3
+  ],
+  "house-hillside": [
+    60,
+    3
+  ],
+  "house-home-office": [
+    61,
+    3
+  ],
+  "house-meeting-family": [
+    62,
+    3
+  ],
+  "house-r1e": [
+    63,
+    3
+  ],
+  "house-ranch": [
+    64,
+    3
+  ],
+  "house-tiny": [
+    65,
+    3
+  ],
+  "house-two-storey": [
+    66,
+    3
+  ],
+  "house-workers-cottage": [
+    67,
+    3
+  ],
+  "kindergarten": [
+    68,
+    3.256
+  ],
+  "library": [
+    69,
+    3.256
+  ],
+  "mechanic": [
+    70,
+    5.581
+  ],
+  "military-barracks": [
+    71,
+    3
+  ],
+  "motel": [
+    72,
+    5.581
+  ],
+  "multistorey-carpark": [
+    73,
+    3.256
+  ],
+  "neighbourhood-bar": [
+    74,
+    4.419
+  ],
+  "newsagent": [
+    75,
+    9
+  ],
+  "nightclub": [
+    76,
+    5.581
+  ],
+  "office": [
+    77,
+    3
+  ],
+  "office-tower": [
+    78,
+    4.419
+  ],
+  "packing-shed": [
+    79,
+    3
+  ],
+  "pharmacy": [
+    80,
+    2.093
+  ],
+  "police": [
+    81,
+    5.581
+  ],
+  "post-office": [
+    82,
+    3.256
+  ],
+  "print-works": [
+    83,
+    3.256
+  ],
+  "prison": [
+    84,
+    9
+  ],
+  "pub": [
+    85,
+    9
+  ],
+  "recycling-shed": [
+    86,
+    3.256
+  ],
+  "restaurant": [
+    87,
+    5.581
+  ],
+  "self-storage": [
+    88,
+    3.256
+  ],
+  "semi-detached-pair": [
+    89,
+    3
+  ],
+  "shed": [
+    90,
+    3
+  ],
+  "shopping-mall": [
+    91,
+    9
+  ],
+  "skyscraper": [
+    92,
+    3
+  ],
+  "substation-building": [
+    93,
+    3.837
+  ],
+  "supermarket": [
+    94,
+    9
+  ],
+  "takeaway": [
+    95,
+    9
+  ],
+  "terrace-row": [
+    96,
+    3
+  ],
+  "town-hall": [
+    97,
+    5.581
+  ],
+  "townhouse-row-five": [
+    98,
+    3
+  ],
+  "townhouse-row-six": [
+    99,
+    3
+  ],
+  "townhouse-row-three": [
+    100,
+    3
+  ],
+  "train-station": [
+    101,
+    9
+  ],
+  "twin-cinema": [
+    102,
+    9
+  ],
+  "vet-clinic": [
+    103,
+    3.256
+  ],
+  "warehouse": [
+    104,
+    4.419
+  ],
+  "water-treatment": [
+    105,
+    3.256
+  ]
+}

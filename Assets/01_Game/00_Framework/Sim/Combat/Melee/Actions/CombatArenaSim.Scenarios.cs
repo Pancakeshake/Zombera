@@ -26,7 +26,8 @@ namespace Zombera.Combat.Melee.Actions
             "car_window_melee_driveby",
             "passenger_bow_and_gun_driveby",
             "prone_marksman_firing",
-            "rooftop_downward_defense"
+            "rooftop_downward_defense",
+            ShowcaseMeleeTeams, ShowcaseRiflesVsMelee, ShowcaseMeleeVsZombies, ShowcaseMixedVsZombies
         };
 
         /// <summary>Creates a custom solo Survivor (Katana) vs N Zombies scenario for Kenshi matrix benchmarking.</summary>
@@ -109,6 +110,7 @@ namespace Zombera.Combat.Melee.Actions
 
         private void BuildScenario(string name)
         {
+            if (BuildShowcaseBattle(name)) return;
             switch (name)
             {
                 case "custom_empty":

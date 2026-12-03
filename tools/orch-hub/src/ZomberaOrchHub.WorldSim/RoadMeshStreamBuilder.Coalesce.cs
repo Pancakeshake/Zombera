@@ -41,7 +41,11 @@ namespace ZomberaOrchHub.WorldSim
             RoadSidePlan plan, RoadSidePlan[] allPlans, WorldTerrainSampler terrain,
             float focusX, float focusZ, float emitR2, BuildingGuardGrid bldgGrid = null)
         {
-            var count = g.Pts.Count;
+            if (g.Road.isDirtTrack)
+            {
+                EmitDirtTrack(verts, g, terrain, focusX, focusZ, emitR2);
+                return;
+            }
             var src = g.Road.pointsXZ;
             var startDead = g.StartJunc < 0 && (g.StartSeam == null || !g.StartSeam.Active) && IsDeadEndValence(src[0], epCounts);
             var endDead = g.EndJunc < 0 && (g.EndSeam == null || !g.EndSeam.Active) && IsDeadEndValence(src[^1], epCounts);
@@ -350,56 +354,22 @@ namespace ZomberaOrchHub.WorldSim
         {
             var ta = e > s + 1 ? 0f : clip.TA;
             var tb = e > s + 1 ? 1f : clip.TB;
-            var secA = LerpCrossSection(g.Sections[s], g.Sections[e], ta);
-            var secB = LerpCrossSection(g.Sections[s], g.Sections[e], tb);
-            var p0 = Vector2.Lerp(edges[s], edges[e], ta); var p1 = Vector2.Lerp(edges[s], edges[e], tb);
-            var c0 = Vector2.Lerp(curbs[s], curbs[e], ta); var c1 = Vector2.Lerp(curbs[s], curbs[e], tb);
-            var b0 = Vector2.Lerp(bars[s], bars[e], ta); var b1 = Vector2.Lerp(bars[s], bars[e], tb);
-            var n0 = Vector2.Lerp(g.Normals[s], g.Normals[e], ta); var n1 = Vector2.Lerp(g.Normals[s], g.Normals[e], tb);
-            var out0 = (isLeft ? -n0 : n0).normalized; var out1 = (isLeft ? -n1 : n1).normalized;
-            var yE0 = isLeft ? secA.YLeft : secA.YRight; var yE1 = isLeft ? secB.YLeft : secB.YRight;
-            var yS0 = isLeft ? secA.YSideL : secA.YSideR; var yS1 = isLeft ? secB.YSideL : secB.YSideR;
-
-            var (kr, kg, kb) = !g.HasSidewalk ? (0.32f, 0.31f, 0.28f)
-                : isNoParkZone ? (0.80f, 0.62f, 0.17f) : (0.45f, 0.44f, 0.42f);
-            EmitQuad(verts, p0, yE0, p0, yS0, p1, yS1, p1, yE1, kr * 0.76f, kg * 0.76f, kb * 0.76f);
-
-            var d0 = g.Cum[s] + (g.Cum[e] - g.Cum[s]) * ta;
-            var d1 = g.Cum[s] + (g.Cum[e] - g.Cum[s]) * tb;
-            var slabShade = (((int)(0.5f * (d0 + d1) / 6.4f)) & 1) == 0 ? 1.0f : 0.945f;
-            var (sr, sg, sb) = g.HasSidewalk ? (0.54f * slabShade, 0.53f * slabShade, 0.50f * slabShade) : (0.31f, 0.30f, 0.27f);
-            var hasRailBar = g.HasSidewalk && emitRail && (b0 - c0).sqrMagnitude > 1.0f;
-            var hasVerge = !suppressVerge && g.Road.roadClass == RoadClass.Local && (b0 - c0).sqrMagnitude >= 0.81f;
-            var cIn = new Vector3(kr, kg, kb); var cOut = new Vector3(sr, sg, sb);
-
-            if (!isNoParkZone && hasRailBar)
+            var access = (verts as RoadVertexBuffer)?.Frontages;
+            if (!emitRail && access != null && access.Split(g.Road.id, edges[s], edges[e], ta, tb))
             {
-                var w0 = b0 - out0 * GuardrailBarrierStripM; var w1 = b1 - out1 * GuardrailBarrierStripM;
-                EmitSmoothColoredOrientedQuad(verts, p0, yS0, Vector3.up, cIn, w0, yS0, Vector3.up, cOut,
-                    w1, yS1, Vector3.up, cOut, p1, yS1, Vector3.up, cIn, isLeft);
-                var yb0 = yS0 + GuardrailBarrierLipM; var yb1 = yS1 + GuardrailBarrierLipM;
-                EmitQuad(verts, w0, yS0, w0, yb0, w1, yb1, w1, yS1, 0.31f, 0.31f, 0.30f);
-                EmitOrientedStripQuad(verts, w0, w1, b0, b1, yb0, yb1, isLeft, 0.38f, 0.38f, 0.37f);
+                for (int i = 1; i < access.Cuts.Count; i++)
+                {
+                    var begin = access.Cuts[i - 1]; var end = access.Cuts[i];
+                    if (end - begin < 0.00001f) continue;
+                    var sub = clip;
+                    sub.CapAtA &= begin == ta; sub.CapAtB &= end == tb;
+                    var wa = access.Weight(Vector2.Lerp(edges[s], edges[e], begin));
+                    var wb = access.Weight(Vector2.Lerp(edges[s], edges[e], end));
+                    EmitSidePiece(verts,g,isLeft,s,e,sub,isNoParkZone,suppressVerge,false,edges,curbs,bars,begin,end,wa,wb);
+                }
+                return;
             }
-            else if (!isNoParkZone && !hasVerge)
-            {
-                EmitSmoothColoredOrientedQuad(verts, p0, yS0, Vector3.up, cIn, b0, yS0, Vector3.up, cOut,
-                    b1, yS1, Vector3.up, cOut, p1, yS1, Vector3.up, cIn, isLeft);
-            }
-            else
-            {
-                EmitOrientedStripQuad(verts, p0, p1, c0, c1, yS0, yS1, isLeft, kr, kg, kb);
-                var turfShade = (((int)(0.5f * (d0 + d1) / 8.0f)) & 1) == 0 ? 1.0f : 0.94f;
-                EmitSingleSidewalkOrBarrier(verts, g.Road.roadClass, g.HasSidewalk, isLeft, suppressVerge, emitRail,
-                    c0, c1, b0, b1, out0, out1, yS0, yS1, sr, sg, sb, 0.24f * turfShade, 0.36f * turfShade, 0.17f * turfShade);
-            }
-
-            if (e == s + 1 && !clip.AcuteFork && (clip.CapAtA || clip.CapAtB))
-            {
-                var segDir = (g.Pts[e] - g.Pts[s]).sqrMagnitude > 1e-4f ? (g.Pts[e] - g.Pts[s]).normalized : Vector2.right;
-                if (clip.CapAtA) EmitBullnoseCurbCap(verts, p0, b0, -segDir, yE0, yS0);
-                if (clip.CapAtB) EmitBullnoseCurbCap(verts, p1, b1, segDir, yE1, yS1);
-            }
+            EmitSidePiece(verts,g,isLeft,s,e,clip,isNoParkZone,suppressVerge,emitRail,edges,curbs,bars,ta,tb,0f,0f);
         }
 
         private static void EmitCoalescedSideRibbons(
@@ -425,19 +395,9 @@ namespace ZomberaOrchHub.WorldSim
 
                 var s = k - 1; var e = k;
                 var tier = Math.Max(GetRibTier(ribs[s]), GetRibTier(ribs[e]));
-                var minFootY = MathF.Min(ribs[s].YFootBot, ribs[e].YFootBot);
                 while (e + 1 < n && CanMergeRibSeg(g, isLeft, segs, berms, ribs, s, e + 1, tier))
-                {
                     e++;
-                    minFootY = MathF.Min(minFootY, ribs[e].YFootBot);
-                }
-                var stA = ribs[s]; var stB = ribs[e];
-                if (tier < 2 && e > s + 1)
-                {
-                    stA = stA with { YFootBot = MathF.Min(stA.YFootBot, minFootY) };
-                    stB = stB with { YFootBot = MathF.Min(stB.YFootBot, minFootY) };
-                }
-                EmitSideRibbonSpan(verts, stA, stB, isLeft);
+                EmitSideRibbonSpan(verts, ribs[s], ribs[e], isLeft);
                 k = e + 1;
             }
         }
@@ -467,6 +427,9 @@ namespace ZomberaOrchHub.WorldSim
                 var rm = ribs[m];
                 if (Vector2.Distance(rm.Edge, Vector2.Lerp(a.Edge, b.Edge, t)) > xzTol) return false;
                 if (MathF.Abs(rm.YTop - (a.YTop + (b.YTop - a.YTop) * t)) > yTol) return false;
+                if (Vector2.Distance(rm.FootToe, Vector2.Lerp(a.FootToe, b.FootToe, t)) > xzTol) return false;
+                if (MathF.Abs(rm.YFootBot - (a.YFootBot + (b.YFootBot - a.YFootBot) * t)) > yTol) return false;
+                if (tier == 0 && MathF.Abs(rm.YSkirtToe - (a.YSkirtToe + (b.YSkirtToe - a.YSkirtToe) * t)) > yTol) return false;
                 if (tier == 2 && (MathF.Abs(rm.WallW - (a.WallW + (b.WallW - a.WallW) * t)) > 0.08f
                     || MathF.Abs(rm.YBase - (a.YBase + (b.YBase - a.YBase) * t)) > yTol))
                     return false;

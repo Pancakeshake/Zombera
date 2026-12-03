@@ -386,7 +386,13 @@ namespace Zombera.GodotSpike
             var horiz = Mathf.Cos(pitchRad) * Distance;
             var vert = Mathf.Sin(pitchRad) * Distance;
             var offset = new Vector3(Mathf.Sin(YawRad) * horiz, vert, Mathf.Cos(YawRad) * horiz);
-            Camera.GlobalPosition = pivot + offset;
+            var eyePosition = pivot + offset;
+            if (ControlMode == GodotCameraControlMode.RtsTactical && _terrain != null)
+            {
+                // The orbit can swing uphill from its pivot and intersect the opposite side of a ridge.
+                eyePosition.Y = MathF.Max(eyePosition.Y, _terrain.Sample(eyePosition.X, eyePosition.Z) + 2f);
+            }
+            Camera.GlobalPosition = eyePosition;
             Camera.LookAt(pivot, Vector3.Up);
         }
 

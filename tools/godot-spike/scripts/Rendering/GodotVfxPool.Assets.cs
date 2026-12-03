@@ -8,6 +8,7 @@ namespace Zombera.GodotSpike
     public sealed partial class GodotVfxPool
     {
         private Texture2D _bloodTex;
+        private Texture2D _bloodNormal;
         private Texture2D _scorchTex;
         private Texture2D _soft;
 
@@ -88,7 +89,8 @@ namespace Zombera.GodotSpike
 
         private void BuildDecals()
         {
-            _bloodTex = Radial(new Color(0.32f, 0.01f, 0.01f, 0.92f), new Color(0.2f, 0f, 0f, 0f), 128);
+            _bloodTex = GD.Load<Texture2D>(GodotBloodSplatter.AlbedoPath);
+            _bloodNormal = GD.Load<Texture2D>(GodotBloodSplatter.NormalPath);
             _scorchTex = Radial(new Color(0.03f, 0.03f, 0.03f, 0.9f), new Color(0.1f, 0.08f, 0.06f, 0f), 128);
             for (var i = 0; i < _decals.Length; i++)
             {

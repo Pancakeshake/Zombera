@@ -129,6 +129,8 @@ namespace Zombera.GodotSpike
 
             if (nowActive && (!_active || !_initialized || anchorTeleported || _entryPreparedForMount))
             {
+                _bumperContact = default;
+                _contactRelease = 0f;
                 var useReg = inVeh && _hasRegisteredVehicle && (_entryPreparedForMount || IsWithinRegisteredVehicleRange(anchorXZ, 12f));
                 _entryPreparedForMount = false;
                 _posX = useReg ? _registeredVehiclePos.X : anchorXZ.X;
@@ -277,6 +279,7 @@ namespace Zombera.GodotSpike
             EnsureBuildingIndex(scene?.Buildings);
             var fwdX = MathF.Sin(_yawRad);
             var fwdZ = MathF.Cos(_yawRad);
+            _garageSampler = sampler;
             MoveWithObstacleCollision(fwdX, fwdZ, throttle, dt, audio);
             ApplyBoulevardLaneKeepAndMedianGuard(scene, steer, dt);
             fwdX = MathF.Sin(_yawRad);

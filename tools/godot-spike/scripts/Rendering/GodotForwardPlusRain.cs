@@ -23,12 +23,7 @@ namespace Zombera.GodotSpike
                 ScaleMax = 1.5f,
             };
             var streak = new BoxMesh { Size = new Vector3(0.03f, 0.9f, 0.03f) };
-            streak.Material = new StandardMaterial3D
-            {
-                AlbedoColor = new Color(0.45f, 0.52f, 0.60f, 0.27f),
-                Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
-                ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
-            };
+            streak.Material = new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/storm_streak.gdshader") };
             return Add(parent, new GpuParticles3D
             {
                 Name = "StormRain", Amount = 4800, Lifetime = 1.3f, ProcessMaterial = proc, DrawPass1 = streak,
@@ -36,8 +31,6 @@ namespace Zombera.GodotSpike
             });
         }
 
-        // shortcut: splashes spawn on a flat plane at the focus ground height, so on steep slopes some float or sink;
-        // swap for a GPUParticlesCollisionHeightField3D if close-up storm shots show it.
         public static GpuParticles3D BuildSplash(Node3D parent)
         {
             var proc = new ParticleProcessMaterial
@@ -53,17 +46,12 @@ namespace Zombera.GodotSpike
                 ScaleMax = 1.2f,
             };
             var drop = new QuadMesh { Size = new Vector2(0.07f, 0.07f) };
-            drop.Material = new StandardMaterial3D
-            {
-                AlbedoColor = new Color(0.85f, 0.9f, 1f, 0.55f),
-                Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
-                ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
-                BillboardMode = BaseMaterial3D.BillboardModeEnum.Particles,
-            };
+            drop.Material = new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/storm_splash.gdshader") };
             return Add(parent, new GpuParticles3D
             {
                 Name = "StormSplash", Amount = 900, Lifetime = 0.28f, ProcessMaterial = proc, DrawPass1 = drop,
-                VisibilityAabb = new Aabb(new Vector3(-20f, -1f, -20f), new Vector3(40f, 3f, 40f)),
+                // The material projects these particles onto slopes throughout the 36 m emission box.
+                VisibilityAabb = new Aabb(new Vector3(-20f, -24f, -20f), new Vector3(40f, 49f, 40f)),
             });
         }
 

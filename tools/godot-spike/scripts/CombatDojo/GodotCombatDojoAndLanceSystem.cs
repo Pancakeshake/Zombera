@@ -85,6 +85,7 @@ namespace Zombera.GodotSpike
 
         public void Dispose()
         {
+            StopNpcDuel();
             _couchedStanceActive = false;
             _hitStopTimerSec = 0f;
             DisposeDojoVisualsAndHud();
@@ -110,6 +111,7 @@ namespace Zombera.GodotSpike
         public void Tick(float dt, float liveMountSpeedMps, bool liveMounted, bool lanceEquipped = true, bool blockHeld = false)
         {
             var clampedDt = Mathf.Max(0f, dt);
+            TickNpcDuel(clampedDt);
             if (_hitStopTimerSec > 0f) _hitStopTimerSec = Mathf.Max(0f, _hitStopTimerSec - clampedDt);
             _lanceState.Tick(clampedDt);
             bool canCouch = liveMounted && LanceRules.CanBeginCouch(lanceEquipped, blockHeld, _lanceState.IsCouchReady, _horseTuning);

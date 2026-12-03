@@ -69,8 +69,9 @@ namespace Zombera.GodotSpike
         public bool IsBuildModeActive => _buildModeActive;
         public bool IsFollowCameraActive => _followPlayerCamera;
         public bool IsMenuActive => _bootFlow.IsMenuActive;
+        internal bool IsTacticalPaused => _crimsonUi.IsTacticalPaused;
         internal ZomberaMain HostMain => _main; internal ZomberaCameraController CameraCtrl => _camera; internal IGodotActorSystem ActorSys => _actors;
-        internal PlaytestStateSnapshot CachedPlaytest => _cachedPlaytest; internal float PlayerFacingYawRad => _directVisualYaw; internal bool IsPlayerInCombatSwing => _meleeSwingAnimTimer > 0f;
+        internal PlaytestStateSnapshot CachedPlaytest => _cachedPlaytest; internal float PlayerFacingYawRad => _directVisualYaw; internal bool IsPlayerInCombatSwing => (_actors as GodotRealActorSystem)?.IsMeleeMotionActive == true;
         internal Vector2 GetInteractAnchorXZ() => ResolveActionAnchorXZ(); internal float SampleGroundYForInteract(float x, float z) => SampleWalkableGroundY(x, z);
         internal void SetInteractToast(string msg) => _lastActionToast = msg; internal void RefreshAfterLootChange() => _cachedPlaytest = TryFetchPlaytestState();
 
@@ -105,6 +106,7 @@ namespace Zombera.GodotSpike
 
         public void HandleInput(InputEvent ev)
         {
+            if (ev is InputEventKey { Keycode: Key.Q, Pressed: false } && _keyGuard) { SetLocalGuard(false, _mouseGuard); return; }
             if (ev is InputEventKey rpKey && _redPen.HandleKeyInput(rpKey)) { CancelTransientDirectInputs(); return; }
             if (_redPen.IsOpen) { CancelTransientDirectInputs(); return; }
             if (ev is InputEventKey key && key.Pressed && !key.Echo)
@@ -113,7 +115,8 @@ namespace Zombera.GodotSpike
                 if (key.Keycode == Key.F9) { _coopLobby.Toggle(); CancelTransientDirectInputs(); return; }
                 if (_coopLobby.IsOpen) { if (key.Keycode == Key.Escape) _coopLobby.Close(); return; }
                 if (_bootFlow.IsMenuActive) { if (key.Keycode == Key.Escape) _bootFlow.HandleEscapeKey(); return; }
-                HandleKeyPress(key.Keycode, key.ShiftPressed); return;
+                if (!InspectAdjacentStorey(key.Keycode)) HandleKeyPress(key.Keycode, key.ShiftPressed);
+                return;
             }
             if (_bootFlow.IsMenuActive) return;
             if (!_buildModeActive) { if (_interactContext.HandleMouseInput(ev)) return; HandleDirectControlInput(ev); return; }
@@ -135,6 +138,7 @@ namespace Zombera.GodotSpike
         public void Update(GameSimFrame frame, float dt)
         {
             _bootFlow.Update(dt);
+            CheckDirectoryContext();
             _coopLobby.Tick(dt);
             _redPen.Tick(dt);
             _diagHelp.Update(dt, _main?.IsQaHudHidden == true);
@@ -142,6 +146,9 @@ namespace Zombera.GodotSpike
             _radioFeed.Refresh(dt, showRadio);
             if (_bootFlow.IsMenuActive)
             {
+                _blueprintBuild.ClearWorkEffects();
+                _worldRenderer.ClearUtilityPresentation();
+                ResetFootContacts();
                 CancelTransientDirectInputs();
                 ApplyPlayerRootVisibilityForMode(uiBlocked: true);
                 UpdateCrosshairOverlay(false);
@@ -163,7 +170,8 @@ namespace Zombera.GodotSpike
             var anchorXZ = ResolveActionAnchorXZ();
             _main?.WorldEvents?.UpdateProximityPrompts(anchorXZ, showRadio);
             var anchorY = SampleWalkableGroundY(anchorXZ.X, anchorXZ.Y);
-            _blueprintBuild.Tick(dt, new Vector3(anchorXZ.X, anchorY, anchorXZ.Y), _bootFlow.WorldConfig);
+            if (_main?.IsSimulationPaused != true && !IsTacticalPaused)
+                _blueprintBuild.Tick(dt, new Vector3(anchorXZ.X, anchorY, anchorXZ.Y), _bootFlow.WorldConfig);
             _lootPanel.UpdateProximity(new Vector3(anchorXZ.X, anchorY, anchorXZ.Y), showRadio && !_buildModeActive && !_driveCtrl.IsActive);
             _interactContext.Update(dt, showRadio && !_buildModeActive && !_driveCtrl.IsActive && !_lootPanel.IsOpen && !_redPen.IsOpen);
             var anchorYaw = _actors?.PlayerRoot != null ? _actors.PlayerRoot.Rotation.Y : (_camera != null ? _camera.YawRad + Mathf.Pi : 0f);
@@ -172,8 +180,9 @@ namespace Zombera.GodotSpike
             var allowDriveInput = !_buildModeActive && _crimsonUi.ActivePanelIndex < 0;
             _driveCtrl.UpdateInteractive(dt, allowDriveInput, _simHost, _scene?.Terrain, (_actors as GodotRealActorSystem)?.WalkableSurface, _camera, _audio);
             ApplyPlayerRootVisibilityForMode(IsDirectInputBlockedByUi());
+            UpdateFootContacts(dt);
             _worldRenderer.ApplyDrivenPose(_driveCtrl);
-            _worldRenderer.Update(dt);
+            _worldRenderer.Update(dt, frame?.SimHours ?? 12f, _main?.IsSimulationPaused == true || IsTacticalPaused);
             _rtsOverlay.Update(dt);
             var hideOverlay = _main?.HideHud == true || _main?.IsQaHudHidden == true || _main?.IsHudVisible == false;
             _combatFeedback.SetHidden(hideOverlay);
@@ -236,7 +245,7 @@ namespace Zombera.GodotSpike
                     if (_main?.WorldEvents?.TryClaimNearestSupplyDrop(ResolveActionAnchorXZ(), _audio, out var dropToast) == true)
                     { _lastActionToast = dropToast; _cachedPlaytest = TryFetchPlaytestState(); }
                     else ExecuteSimplePlaytestAction("inventory.loot"); break;
-                case Key.Q: if (!_buildModeActive) ExecuteSimplePlaytestAction("combat.block"); break;
+                case Key.Q: if (!IsDirectInputBlockedByUi() && OnFootForMelee) SetLocalGuard(true, _mouseGuard); break;
                 case Key.G: if (!_buildModeActive) ExecuteSimplePlaytestAction("combat.dodge"); break;
                 case Key.E: if (!_buildModeActive) HandleInteractOrVehicleKey(); break;
                 case Key.M: if (!_buildModeActive) ExecuteSimplePlaytestAction("riding.mount"); break;
@@ -336,8 +345,24 @@ namespace Zombera.GodotSpike
         private void HandleInteractOrVehicleKey()
         {
             if (_driveCtrl.IsActive) { ExecuteSimplePlaytestAction("vehicle.enter"); ApplyPlayerRootVisibilityForMode(IsDirectInputBlockedByUi()); return; }
+            if (TryCutPointedGrass()) return;
             if (_interactContext.TryOpenMenuAtInteractKey()) return;
             TryEnterNearestVehicleAndSync();
+        }
+
+        private bool TryCutPointedGrass()
+        {
+            var view = _main.GetViewport();
+            var camera = view.GetCamera3D();
+            var clump = _main.GetTree().GetFirstNodeInGroup("cuttable_grass");
+            if (camera == null) return false;
+            var anchor = ResolveActionAnchorXZ();
+            var actor = new Vector3(anchor.X, SampleWalkableGroundY(anchor.X, anchor.Y), anchor.Y);
+            var screen = view.GetMousePosition();
+            if (!(clump?.Call("cut_at_pointer", camera, screen, actor).AsBool() ?? false) &&
+                _main.TerrainGrass?.TryCutWaysideGrass(camera, screen, actor) != true) return false;
+            SetInteractToast("Grass cut");
+            return true;
         }
 
         private void TryEnterNearestVehicleAndSync()

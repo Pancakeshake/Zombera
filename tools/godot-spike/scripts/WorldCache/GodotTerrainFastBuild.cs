@@ -82,87 +82,162 @@ namespace Zombera.GodotSpike
 
     public static class GodotTerrainFastBuild
     {
-        public static TerrainTileCpu BuildTerrainTileCpu(
-            WorldTerrainSampler t, float x0, float z0, float size, float step, float yOffset,
-            Func<float, float, float, float> gradeFn)
+        public static TerrainTileCpu BuildTerrainTileCpu(WorldTerrainSampler t, float x0, float z0,
+            float size, float step, float yOffset, Func<float, float, float, float> gradeFn) =>
+            BuildTerrainTileCpu(t, x0, z0, size, step, yOffset, gradeFn, null);
+
+        internal static TerrainTileCpu BuildTerrainTileCpu(WorldTerrainSampler terrain, float x0, float z0,
+            float size, float step, float yOffset, Func<float, float, float, float> grade,
+            Func<float, float, bool> protectRoad)
         {
-            var n = (int)MathF.Round(size / step) + 1;
-            var verts = new Vector3[n * n];
-            var normals = new Vector3[n * n];
-            var m = n + 2;
-            var pad = ArrayPool<float>.Shared.Rent(m * m);
-            var src = ArrayPool<float>.Shared.Rent(verts.Length);
+            var side = (int)MathF.Round(size / step) + 1;
+            var (vertices, normals) = SampleNearSurface(terrain, x0, z0, side, step, yOffset, grade, protectRoad);
+            UpdateInteriorNormals(vertices, normals, side, step);
+            return AppendPerimeterSkirts(vertices, normals, side, side, 24f);
+        }
+
+        internal static (Vector3[] Vertices, Vector3[] Normals) SampleNearSurface(WorldTerrainSampler terrain,
+            float x0, float z0, int side, float step, float yOffset, Func<float, float, float, float> grade,
+            Func<float, float, bool> protectRoad)
+        {
+            var surface = SampleTerrainSurface(terrain, x0, z0, side, side, step, yOffset, grade);
+            SmoothShelves(surface.Item1, side, protectRoad);
+            return surface;
+        }
+
+        internal static TerrainTileCpu BuildFarPatch(WorldTerrainSampler terrain, float x0, float z0,
+            int width, int depth, float step, GodotCoastalBluffs bluffs = null)
+        {
+            float CliffHorizon(float x,float z,float y) => HorizonGrade(x,z,bluffs.Horizon(x,z,y));
+            var (vertices, normals) = SampleTerrainSurface(terrain, x0, z0, width, depth, step, 0f, bluffs == null ? HorizonGrade : CliffHorizon);
+            return AppendPerimeterSkirts(vertices, normals, width, depth, 24f);
+        }
+
+        // Keep the distant mesh below the near mesh in their overlap without moving the intertidal contour.
+        internal static float HorizonGrade(float x, float z, float height)
+        {
+            float distance = MathF.Abs(height);
+            float contactOffset = MathF.Min(0.008f, distance*0.04f);
+            return height - Mathf.Lerp(contactOffset, 0.35f, Mathf.SmoothStep(1.5f, 4f, distance));
+        }
+
+        private static (Vector3[], Vector3[]) SampleTerrainSurface(WorldTerrainSampler terrain, float x0, float z0,
+            int width, int depth, float step, float yOffset, Func<float, float, float, float> grade)
+        {
+            var vertices = new Vector3[width * depth];
+            var normals = new Vector3[vertices.Length];
+            var stride = width + 2;
+            var heights = ArrayPool<float>.Shared.Rent(stride * (depth + 2));
             try
             {
-                for (var pz = 0; pz < m; pz++)
-                for (var px = 0; px < m; px++)
+                // The outside ring gives adjoining patches identical base normals along shared edges.
+                for (var z = 0; z < depth + 2; z++)
+                for (var x = 0; x < stride; x++)
                 {
-                    float sx = x0 + (px - 1) * step, sz = z0 + (pz - 1) * step;
-                    var y = t.Sample(sx, sz);
-                    pad[pz * m + px] = gradeFn == null ? y : gradeFn(sx, sz, y);
+                    float wx = x0 + (x - 1) * step, wz = z0 + (z - 1) * step;
+                    var h = terrain.Sample(wx, wz);
+                    heights[z * stride + x] = grade == null ? h : grade(wx, wz, h);
                 }
-                for (var gz = 0; gz < n; gz++)
-                for (var gx = 0; gx < n; gx++)
+                for (var z = 0; z < depth; z++)
+                for (var x = 0; x < width; x++)
                 {
-                    var pc = (gz + 1) * m + (gx + 1);
-                    verts[gz * n + gx] = new Vector3(x0 + gx * step, pad[pc] + yOffset, z0 + gz * step);
-                    normals[gz * n + gx] = new Vector3(-(pad[pc + 1] - pad[pc - 1]), 2f * step, -(pad[pc + m] - pad[pc - m])).Normalized();
-                }
-                for (var bpass = 0; bpass < 3; bpass++)
-                {
-                    for (var k = 0; k < verts.Length; k++) src[k] = verts[k].Y;
-                    for (var gz = 2; gz < n - 2; gz++)
-                    for (var gx = 2; gx < n - 2; gx++)
-                    {
-                        var c = gz * n + gx;
-                        float lo = src[c], hi = src[c];
-                        for (var dz = -1; dz <= 1; dz++)
-                        for (var dx = -1; dx <= 1; dx++)
-                        {
-                            var v = src[(gz + dz) * n + gx + dx];
-                            if (v < lo) lo = v;
-                            if (v > hi) hi = v;
-                        }
-                        if (hi - lo < 1.2f) continue;
-                        float sum = 0f;
-                        for (var dz = -2; dz <= 2; dz++)
-                        for (var dx = -2; dx <= 2; dx++) sum += src[(gz + dz) * n + gx + dx];
-                        verts[c].Y = sum / 25f;
-                    }
+                    var i = z * width + x;
+                    var p = (z + 1) * stride + x + 1;
+                    vertices[i] = new Vector3(x0 + x * step, heights[p] + yOffset, z0 + z * step);
+                    normals[i] = SurfaceNormal(heights[p + 1] - heights[p - 1], heights[p + stride] - heights[p - stride], step);
                 }
             }
-            finally
+            finally { ArrayPool<float>.Shared.Return(heights); }
+            return (vertices, normals);
+        }
+
+        private static Vector3 SurfaceNormal(float dx, float dz, float step) =>
+            new Vector3(-dx, 2f * step, -dz).Normalized();
+
+        private static void UpdateInteriorNormals(Vector3[] vertices, Vector3[] normals, int side, float step)
+        {
+            for (var z = 1; z < side - 1; z++)
+            for (var x = 1; x < side - 1; x++)
             {
-                ArrayPool<float>.Shared.Return(pad);
-                ArrayPool<float>.Shared.Return(src);
+                var i = z * side + x;
+                normals[i] = SurfaceNormal(vertices[i + 1].Y - vertices[i - 1].Y,
+                    vertices[i + side].Y - vertices[i - side].Y, step);
             }
-            for (var gz = 1; gz < n - 1; gz++)
-            for (var gx = 1; gx < n - 1; gx++)
+        }
+
+        private static void SmoothShelves(Vector3[] vertices, int side, Func<float, float, bool> protectRoad)
+        {
+            var roadLock = protectRoad == null ? null : new sbyte[vertices.Length];
+            var source = ArrayPool<float>.Shared.Rent(vertices.Length);
+            try
             {
-                var c = gz * n + gx;
-                normals[c] = new Vector3(-(verts[c + 1].Y - verts[c - 1].Y), 2f * step, -(verts[c + n].Y - verts[c - n].Y)).Normalized();
+                for (var pass = 0; pass < 3; pass++)
+                {
+                    for (var i = 0; i < vertices.Length; i++) source[i] = vertices[i].Y;
+                    // Both border rings retain their base heights so adjacent chunks line up.
+                    for (var z = 2; z < side - 2; z++)
+                        SmoothShelfRow(vertices, source, roadLock, side, z, protectRoad);
+                }
             }
-            return AppendPerimeterSkirts(verts, normals, n, 24f);
+            finally { ArrayPool<float>.Shared.Return(source); }
+        }
+
+        private static void SmoothShelfRow(Vector3[] vertices, float[] source, sbyte[] roadLock,
+            int side, int z, Func<float, float, bool> protectRoad)
+        {
+            for (var x = 2; x < side - 2; x++)
+            {
+                var i = z * side + x;
+                var blurred = ShelfHeight(source, side, i);
+                if (roadLock != null && blurred > source[i])
+                {
+                    if (roadLock[i] == 0)
+                        roadLock[i] = protectRoad(vertices[i].X, vertices[i].Z) ? (sbyte)1 : (sbyte)-1;
+                    if (roadLock[i] == 1) continue;
+                }
+                vertices[i].Y = blurred;
+            }
+        }
+
+        private static float ShelfHeight(float[] source, int side, int center)
+        {
+            float lo = source[center], hi = lo;
+            for (var dz = -1; dz <= 1; dz++)
+            for (var dx = -1; dx <= 1; dx++)
+            {
+                var sample = source[center + dz * side + dx];
+                lo = MathF.Min(lo, sample);
+                hi = MathF.Max(hi, sample);
+            }
+            if (hi - lo < 1.2f || (lo < 0f && hi > 0f)) return source[center];
+            float sum = 0f;
+            for (var dz = -2; dz <= 2; dz++)
+            for (var dx = -2; dx <= 2; dx++)
+                sum += source[center + dz * side + dx];
+            float blurred = sum / 25f;
+            // A narrow grounded islet or tidal cut can sit wholly inside this five-sample kernel.
+            return (source[center] < 0f && blurred >= 0f) || (source[center] > 0f && blurred <= 0f)
+                ? source[center] : blurred;
         }
 
         // EXP-053: Mirror Track A's 24m double-sided downward perimeter skirts so prebaked Gate 3 near tiles
         // never bypass skirt seam closure against FarGround (fixes 07-storm-rain dark horizon slits).
-        private static TerrainTileCpu AppendPerimeterSkirts(Vector3[] verts, Vector3[] normals, int n, float dropM)
+        private static TerrainTileCpu AppendPerimeterSkirts(Vector3[] verts, Vector3[] normals, int width, int depth, float dropM)
         {
-            var edgeSegs = (n - 1) * 4;
-            var gridIdxCount = (n - 1) * (n - 1) * 6;
+            var edgeSegs = 2 * (width + depth - 2);
+            var gridIdxCount = (width - 1) * (depth - 1) * 6;
             var outVerts = new Vector3[verts.Length + edgeSegs * 2];
             var outNorms = new Vector3[normals.Length + edgeSegs * 2];
             var outIdx = new int[gridIdxCount + edgeSegs * 12];
             Array.Copy(verts, outVerts, verts.Length);
             Array.Copy(normals, outNorms, normals.Length);
             var ip = 0;
-            for (var gz = 0; gz < n - 1; gz++)
-            for (var gx = 0; gx < n - 1; gx++)
+            for (var gz = 0; gz < depth - 1; gz++)
+            for (var gx = 0; gx < width - 1; gx++)
             {
-                var i0 = gz * n + gx;
-                outIdx[ip++] = i0; outIdx[ip++] = i0 + 1; outIdx[ip++] = i0 + n;
-                outIdx[ip++] = i0 + 1; outIdx[ip++] = i0 + n + 1; outIdx[ip++] = i0 + n;
+                var i0 = gz * width + gx;
+                outIdx[ip++] = i0; outIdx[ip++] = i0 + 1; outIdx[ip++] = i0 + width;
+                outIdx[ip++] = i0 + 1; outIdx[ip++] = i0 + width + 1; outIdx[ip++] = i0 + width;
             }
             var vp = verts.Length;
             var down = new Vector3(0f, dropM, 0f);
@@ -173,20 +248,25 @@ namespace Zombera.GodotSpike
                 outIdx[ip++] = a; outIdx[ip++] = b; outIdx[ip++] = bb; outIdx[ip++] = a; outIdx[ip++] = bb; outIdx[ip++] = aa;
                 outIdx[ip++] = a; outIdx[ip++] = bb; outIdx[ip++] = b; outIdx[ip++] = a; outIdx[ip++] = aa; outIdx[ip++] = bb;
             }
-            for (var gx = 0; gx < n - 1; gx++) { AddSkirt(gx, gx + 1); AddSkirt((n - 1) * n + gx + 1, (n - 1) * n + gx); }
-            for (var gz = 0; gz < n - 1; gz++) { AddSkirt((gz + 1) * n, gz * n); AddSkirt(gz * n + (n - 1), (gz + 1) * n + (n - 1)); }
+            for (var gx = 0; gx < width - 1; gx++) { AddSkirt(gx, gx + 1); AddSkirt((depth - 1) * width + gx + 1, (depth - 1) * width + gx); }
+            for (var gz = 0; gz < depth - 1; gz++) { AddSkirt((gz + 1) * width, gz * width); AddSkirt(gz * width + (width - 1), (gz + 1) * width + (width - 1)); }
             return new TerrainTileCpu(outVerts, outNorms, outIdx);
         }
 
         public static Dictionary<long, TerrainTileCpu> BuildTerrainBatchParallel(
             IReadOnlyList<(int Gx, int Gz)> coords, WorldTerrainSampler terrain, float tileM, float stepM,
-            Func<float, float, float, float> gradeFn)
+            Func<float, float, float, float> gradeFn) =>
+            BuildTerrainBatchParallel(coords, terrain, tileM, stepM, gradeFn, null);
+
+        internal static Dictionary<long, TerrainTileCpu> BuildTerrainBatchParallel(
+            IReadOnlyList<(int Gx, int Gz)> coords, WorldTerrainSampler terrain, float tileM, float stepM,
+            Func<float, float, float, float> gradeFn, Func<float, float, bool> protectRoad)
         {
             var results = new TerrainTileCpu[coords.Count];
             Parallel.For(0, coords.Count, i =>
             {
                 var (gx, gz) = coords[i];
-                results[i] = BuildTerrainTileCpu(terrain, gx * tileM, gz * tileM, tileM, stepM, 0f, gradeFn);
+                results[i] = BuildTerrainTileCpu(terrain, gx * tileM, gz * tileM, tileM, stepM, 0f, gradeFn, protectRoad);
             });
             var map = new Dictionary<long, TerrainTileCpu>(coords.Count);
             for (var i = 0; i < coords.Count; i++)

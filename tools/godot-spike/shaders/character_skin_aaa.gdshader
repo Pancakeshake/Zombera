@@ -37,21 +37,15 @@ uniform float head_eye_x = 0.031;
 uniform float head_eye_y = 0.104;
 uniform float head_lip_y = 0.036;
 
-varying vec3 v_world_pos;
 varying vec3 v_local_pos;
 varying vec3 v_actor_normal;
 varying vec3 v_head_pos;
 varying vec3 v_head_normal;
 varying vec2 v_uv;
 
-float hash31(vec3 p) {
-	p = fract(p * vec3(0.1031, 0.1030, 0.0973));
-	p += dot(p, p.yxz + 33.33);
-	return fract((p.x + p.y) * p.z);
-}
+#include "res://shaders/character_skin_detail.gdshaderinc"
 
 void vertex() {
-	v_world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	v_local_pos = (mesh_to_actor * vec4(VERTEX, 1.0)).xyz;
 	vec3 n_actor = (mesh_to_actor * vec4(NORMAL, 0.0)).xyz;
 	float n_len = length(n_actor);
@@ -64,6 +58,7 @@ void vertex() {
 }
 
 void fragment() {
+	vec2 detail = filtered_skin_detail(v_local_pos);
 	if (body_hide_mask < 0) {
 		discard;
 	}
@@ -90,15 +85,12 @@ void fragment() {
 		}
 	}
 
-	// Wrap world coords to keep float32 procedural noise stable far from origin.
-	vec3 wp = mod(v_world_pos, 256.0);
-	float micro = hash31(wp * 420.0);
-	float macro = hash31(wp * 46.0);
+
 	vec3 tex_albedo = has_albedo_tex ? texture(albedo_tex, v_uv).rgb : vec3(1.0);
 	// Warm skin saturation & subtle melanin variation so faces never wash out to flat pale cream.
 	float skin_luma = dot(skin_color.rgb, vec3(0.299, 0.587, 0.114));
 	vec3 rich_skin = mix(vec3(skin_luma), skin_color.rgb, 1.16) * vec3(0.95, 0.91, 0.88);
-	vec3 albedo = rich_skin * (0.94 + macro * 0.09) * tex_albedo;
+	vec3 albedo = rich_skin * (0.94 + detail.y * 0.09) * tex_albedo;
 
 	// Unified frontal face coordinates: fx=1.0 at eye center, fy=0.0 at lip line, fy=1.0 at eye center.
 	vec3 an = normalize(v_actor_normal);
@@ -158,7 +150,7 @@ void fragment() {
 	col = mix(col, vec3(0.11, 0.082, 0.062), iris_mask * 0.90);
 	col = mix(col, vec3(0.022, 0.020, 0.020), pupil_mask * 0.92);
 
-	float down_ao = (has_albedo_tex ? 0.05 : 0.13) * clamp(-NORMAL.y, 0.0, 1.0) + 0.11 * proc_face * clamp(-fn.y, 0.0, 1.0);
+	float down_ao = (has_albedo_tex ? 0.05 : 0.13) * clamp(-an.y, 0.0, 1.0) + 0.11 * proc_face * clamp(-fn.y, 0.0, 1.0);
 	float landmark_ao = 0.20 * orbit_ao + 0.56 * lash_mask + 0.10 * nose_side + 0.22 * under_nose + 0.26 * nostril + 0.32 * mouth_line + 0.16 * chin_hollow + 0.12 * jaw_contour;
 	float total_ao = clamp(down_ao + landmark_ao, 0.0, 0.62);
 	ALBEDO = col * (1.0 - total_ao * (1.0 - iris_mask * 0.65));
@@ -166,7 +158,7 @@ void fragment() {
 	METALLIC = 0.0;
 	SPECULAR = mix(0.24, 0.52, iris_mask);
 	float face_sheen = face_mask * smoothstep(0.15, 0.65, fn.y) * 0.06 + nose_bridge * 0.08;
-	float base_rough = clamp(roughness_base - face_sheen - lip_mask * 0.12 + (micro - 0.5) * pore_detail * 0.20, 0.28, 0.92);
+	float base_rough = clamp(roughness_base - face_sheen - lip_mask * 0.12 + (detail.x - 0.5) * pore_detail * 0.20, 0.28, 0.92);
 	ROUGHNESS = mix(base_rough, 0.14, iris_mask);
 	RIM = rim_strength;
 	RIM_TINT = 0.35;

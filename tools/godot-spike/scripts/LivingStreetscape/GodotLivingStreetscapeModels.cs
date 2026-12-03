@@ -19,6 +19,8 @@ namespace Zombera.GodotSpike
         public Vector2 PosXZ;
         public float GroundY;
         public Vector2 MastPosXZ;
+        public Vector2 NsApproach;
+        public Vector2 EwApproach;
         public float MastGroundY;
         public StreetSignalPhase NsPhase;
         public StreetSignalPhase EwPhase;
@@ -34,6 +36,7 @@ namespace Zombera.GodotSpike
         public float YawRad;
         public byte DistrictIdx;
         public byte StreetNameIdx;
+        public byte SpeedKmh;
     }
 
     public struct GuardrailSegmentRecord

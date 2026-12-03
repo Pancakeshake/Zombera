@@ -71,6 +71,7 @@ namespace Zombera.GodotSpike
             _host = parent as ZomberaMain;
             _hud = hud;
             _audio = audio;
+            _settings.Fullscreen = parent.GetWindow().Mode is Window.ModeEnum.Fullscreen or Window.ModeEnum.ExclusiveFullscreen;
             _repoRoot = _host?.AssetPaths?.RepoRoot ?? @"A:\Zombera";
             _activeSeedId = !string.IsNullOrWhiteSpace(_host?.AssetPaths?.SeedLabel)
                 ? _host.AssetPaths.SeedLabel : "seed-1";
@@ -94,7 +95,7 @@ namespace Zombera.GodotSpike
                 case GodotGameScreen.Playing: OpenPauseMenu(); return true;
                 case GodotGameScreen.Paused: TransitionTo(GodotGameScreen.Playing); return true;
                 case GodotGameScreen.Settings: TransitionTo(_settingsReturn); return true;
-                case GodotGameScreen.LoadWorld: TransitionTo(_loadReturnToPause ? GodotGameScreen.Paused : GodotGameScreen.MainMenu); return true;
+                case GodotGameScreen.LoadWorld: CloseLoadSaveBrowser(); return true;
                 case GodotGameScreen.NewWorldScenario: TransitionTo(GodotGameScreen.MainMenu); return true;
                 case GodotGameScreen.NewWorldSeed: TransitionTo(GodotGameScreen.NewWorldScenario); return true;
                 case GodotGameScreen.CharacterCreator: TransitionTo(GodotGameScreen.NewWorldSeed); return true;
@@ -120,6 +121,12 @@ namespace Zombera.GodotSpike
             _loadReturnToPause = returnToPause;
             _pauseAndLoad.ShowLoadWorld(returnToPause);
             TransitionTo(GodotGameScreen.LoadWorld);
+        }
+
+        private void CloseLoadSaveBrowser()
+        {
+            if (_loadReturnToPause) OpenPauseMenu();
+            else TransitionTo(GodotGameScreen.MainMenu);
         }
 
         public void EnterPlayingImmediate()
@@ -235,7 +242,7 @@ namespace Zombera.GodotSpike
             _pauseAndLoad.OpenSettingsRequested += () => { _settingsReturn = GodotGameScreen.Paused; _settingsView.RefreshFromState(_settings); TransitionTo(GodotGameScreen.Settings); };
             _pauseAndLoad.MainMenuRequested += () => { _mainMenu.SetContinueEnabled(_pauseAndLoad.HasAnySavedWorld()); TransitionTo(GodotGameScreen.MainMenu); };
             _pauseAndLoad.QuitRequested += () => _host?.GetTree().Quit(0);
-            _pauseAndLoad.CloseLoadRequested += () => TransitionTo(_loadReturnToPause ? GodotGameScreen.Paused : GodotGameScreen.MainMenu);
+            _pauseAndLoad.CloseLoadRequested += CloseLoadSaveBrowser;
             _pauseAndLoad.LoadSlotRequested += (seedId, saveFile) => LoadFromSaveOrDefault(seedId, saveFile, $"Loading saved world ({seedId})...");
             _pauseAndLoad.LoadArchiveSlotRequested += slot =>
             {
@@ -395,7 +402,7 @@ namespace Zombera.GodotSpike
         private void LoadFromSaveOrDefault(string seedId, string saveFile, string subtitle)
         {
             _pendingLoadedFocusXZ = null; _pendingDeployedSpawnXZ = null; _pendingLoadedTactical = null;
-            if (!string.IsNullOrWhiteSpace(saveFile) && _pauseAndLoad.TryLoadSaveState(saveFile, out var loaded, out var savedSeed, out var savedScenario))
+            if (!string.IsNullOrWhiteSpace(saveFile) && _pauseAndLoad.TryRestoreSaveState(saveFile, out var loaded, out var savedSeed, out var savedScenario))
             {
                 _activeSeedId = savedSeed; _worldConfig.SeedId = savedSeed; _worldConfig.ScenarioTitle = savedScenario;
                 _pendingLoadedTactical = loaded;
@@ -406,6 +413,7 @@ namespace Zombera.GodotSpike
             }
             _activeSeedId = string.IsNullOrWhiteSpace(seedId) ? "seed-1" : seedId;
             _worldConfig.SeedId = _activeSeedId;
+            if (string.IsNullOrWhiteSpace(saveFile)) _host?.ResetNewWorldState();
             _hud?.ConfigureAssets(_repoRoot, _activeSeedId, _worldConfig);
             BeginDeployIntoWorld(subtitle);
         }

@@ -60,8 +60,8 @@ namespace Zombera.GodotSpike
 
         private Node3D _root, _templatesHost, _tier0Host, _playerRoot, _maleTemplate, _femaleTemplate;
         private Skeleton3D _playerSkeleton;
-        private AnimationPlayer _playerAnim;
-        private string _playerActiveClip = "", _playerLastDesiredClip = "";
+        internal GodotSurvivorLocomotion PlayerLocomotion { get; } = new();
+        internal Vector3 PlayerBaseScale => _playerScale;
         private MeshInstance3D _targetRing;
         private AnimationLibrary _combatLibrary, _zombieCombatLibrary;
         private Shader _modularShader;
@@ -79,6 +79,22 @@ namespace Zombera.GodotSpike
         public int ActiveTier1Count => _tier1.ActiveCount;
         public bool SuppressTier0ForShowcase { get; set; }
         public void CopyRenderedZombieXZ(List<Vector2> dest) => _tier1.CopyZombieXZ(dest);
+
+        internal bool TryGetRenderedZombieTorso(int zombieId, out Vector3 torso)
+        {
+            var key = PackKey(RoleZombie, zombieId);
+            foreach (var slot in _tier0Pool)
+            {
+                if (slot.AssignedKey != key || !slot.UsedThisFrame || !slot.Root.IsVisibleInTree()) continue;
+                var chest = slot.Skeleton?.FindBone("Spine1") ?? -1;
+                torso = chest >= 0
+                    ? slot.Skeleton.ToGlobal(slot.Skeleton.GetBoneGlobalPose(chest).Origin)
+                    : slot.Root.GlobalPosition + Vector3.Up * 1.2f;
+                return true;
+            }
+            torso = default;
+            return false;
+        }
 
         public void Initialize(Node3D parent, ZomberaAssetPaths paths)
         {
@@ -124,12 +140,12 @@ namespace Zombera.GodotSpike
         public void SyncAll(
             GameSimFrame frame, WorldTerrainSampler terrain, GodotWalkableSurfaceSampler surface,
             IReadOnlyList<WorldSimBuildingMeta> buildings, float timeSec, int extraStressZombies,
-            float dt = 0.016f, bool playerCrouched = false, bool oneShotActionActive = false)
+            float dt = 0.016f, bool playerCrouched = false, bool oneShotActionActive = false, bool gameplayOwnsPlayerPose = false)
         {
             if (frame == null) return;
             GodotTier1CrowdPool.CollectNearbyBuildings(buildings, frame.FocusX, frame.FocusZ, 52f, _nearbyBuildings);
             _tier1.BeginContactShadows();
-            SyncPlayer(frame.Player, terrain, surface, dt, playerCrouched, oneShotActionActive);
+            SyncPlayer(frame.Player, terrain, surface, dt, playerCrouched, oneShotActionActive, gameplayOwnsPlayerPose);
             var candCount = CollectNearestTier0Candidates(frame, extraStressZombies, timeSec);
             SyncTier0Slots(candCount, frame.FocusX, frame.FocusZ, terrain, surface, dt);
             _tier1.SyncAll(frame, _tier0ActiveKeys, RoleSquad, RolePed, RoleZombie, terrain, surface, buildings, timeSec, extraStressZombies);
@@ -194,6 +210,7 @@ namespace Zombera.GodotSpike
                 _garments.AttachOutfit(_playerSkeleton, draft.IsFemale, outfit, _playerGarments);
                 TintChestGarments(_playerGarments, jacketTint);
                 ApplyPlayerOutfitPolish(draft);
+                RefreshPlayerFooting();
                 return;
             }
             if (_playerRoot.GetNodeOrNull<MeshInstance3D>("FallbackPlayer")?.MaterialOverride is StandardMaterial3D fm) fm.AlbedoColor = jacketTint;
@@ -304,13 +321,15 @@ namespace Zombera.GodotSpike
 
         private void BindPlayerAnimation(Node3D model)
         {
-            _playerActiveClip = ""; _playerLastDesiredClip = ""; _playerAnim = GetCachedAnim(model);
-            if (_playerAnim == null) return;
-            _playerAnim.Active = true;
-            var combatLib = ResolveCombatLibraryForPlayer(_playerAnim, _playerIsFemale);
-            if (combatLib != null && !_playerAnim.HasAnimationLibrary("combat")) _playerAnim.AddAnimationLibrary("combat", combatLib);
-            ConfigureLocomotionLoops(_playerAnim);
-            PlayClipIfExists(_playerAnim, "Idle", ref _playerActiveClip, 0f);
+            var playerAnim = GetCachedAnim(model);
+            PlayerLocomotion.Bind(playerAnim, _playerIsFemale);
+            BindPlayerGuard(playerAnim);
+            if (playerAnim == null) return;
+            playerAnim.Active = true;
+            var combatLib = ResolveCombatLibraryForPlayer(playerAnim, _playerIsFemale);
+            if (combatLib != null && !playerAnim.HasAnimationLibrary("combat")) playerAnim.AddAnimationLibrary("combat", combatLib);
+            ConfigureLocomotionLoops(playerAnim);
+            PlayerLocomotion.Play(0f, false);
         }
 
         private void PrepareRigTemplates(Node3D rawMale, string femaleGlbPath)
@@ -368,23 +387,6 @@ namespace Zombera.GodotSpike
             }
             _tier0Pool.Add(slot);
             return slot;
-        }
-
-        private void SyncPlayer(GameSimPlayerDto p, WorldTerrainSampler terrain, GodotWalkableSurfaceSampler surface, float dt, bool playerCrouched, bool oneShotActionActive)
-        {
-            if (p == null || _playerRoot == null) return;
-            UpdatePlayerLocomotion(p, dt, playerCrouched, oneShotActionActive, out var procCrouch);
-            var y = SampleWalkableY(terrain, surface, p.X, p.Z, p.Y);
-            _playerRoot.GlobalPosition = new Vector3(p.X, y, p.Z);
-            _playerRoot.Rotation = new Vector3(procCrouch ? Mathf.DegToRad(15f) : 0f, -p.Yaw, 0f);
-            _playerRoot.Scale = procCrouch
-                ? new Vector3(_playerScale.X * 1.03f, _playerScale.Y * 0.78f, _playerScale.Z * 1.03f)
-                : _playerScale;
-            if (_targetRing == null) return;
-            var showRing = p.Moving && p.TargetX.HasValue && p.TargetZ.HasValue;
-            _targetRing.Visible = showRing;
-            if (showRing)
-                _targetRing.GlobalPosition = new Vector3(p.TargetX.Value, SampleWalkableY(terrain, surface, p.TargetX.Value, p.TargetZ.Value, y) + 0.12f, p.TargetZ.Value);
         }
 
         private void TryInsertCandidate(

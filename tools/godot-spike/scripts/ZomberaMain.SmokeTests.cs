@@ -11,6 +11,12 @@ namespace Zombera.GodotSpike
     {
         private void RunHeadlessSmokeTestAndQuit()
         {
+            var locomotionOk = GodotSurvivorLocomotionSmoke.Run(_subsystems.ActorSystem as GodotRealActorSystem);
+            var footingOk = GodotSurvivorFootingSmoke.Run(this, _paths);
+            var meleeOk = GodotSurvivorMeleeSmoke.Run(this, _subsystems.ActorSystem as GodotRealActorSystem);
+            var groundSpeedOk = GodotPlaytestController.RunGroundSpeedSelfTest();
+            var footContactsOk = GodotPlaytestController.RunFootContactSelfTest();
+            var constructionOk = GodotBlueprintBuildSystem.RunWorkEffectsSelfTest(this);
             for (var i = 0; i < 5; i++) StepSimulation(2);
             _landscaping.RunHeadlessSelfTest(_cityCenter);
             _fortifications.RunHeadlessSelfTest(_cityCenter);
@@ -52,6 +58,18 @@ namespace Zombera.GodotSpike
             GD.Print(kitCacheTest.FormatSmokeLine());
             var terrainFastTest = GodotTerrainFastBuild.RunHeadlessSelfTest();
             GD.Print(terrainFastTest.FormatSmokeLine());
+            var farTerrainTest = GodotTerrainAndWaterBuilder.RunFarTerrainSelfTest();
+            GD.Print($"[FarTerrain] SelfTest={(farTerrainTest.Ok ? "PASS" : "FAIL")} {farTerrainTest.Detail}");
+            var contact = GodotTerrainContactMap.RunContactSelfTest();
+            var water = GodotInlandWater.RunSelfTest();
+            GD.Print($"[InlandWater] SelfTest={(water.Ok ? "PASS" : "FAIL")} {water.Detail}");
+            var coast = GodotCoastField.RunSelfTest();
+            GD.Print($"[MarineCoast] SelfTest={(coast.Ok ? "PASS" : "FAIL")} {coast.Detail}");
+            GD.Print($"[TerrainContact] SelfTest={(contact.Ok ? "PASS" : "FAIL")} {contact.Detail}");
+            var terrainEdits = GodotWalkableTerrainEditSmoke.Run(this);
+            GD.Print($"[WalkableTerrainEdits] SelfTest={(terrainEdits.Ok ? "PASS" : "FAIL")} {terrainEdits.Detail}");
+            var shoulders = RoadHairpinFilletPass.RunRoadShoulderSelfTest();
+            GD.Print($"[RoadShoulders] SelfTest={(shoulders.Ok ? "PASS" : "FAIL")} {shoulders.Detail}");
             var roadCacheTest = GodotRoadMeshDiskCache.RunHeadlessSelfTest();
             GD.Print(roadCacheTest.FormatSmokeLine());
             var eventsTest = _worldEvents.RunHeadlessSelfTest();
@@ -73,8 +91,8 @@ namespace Zombera.GodotSpike
             var wpTest = _waypoints.RunHeadlessSelfTest(); GD.Print(wpTest.FormatSmokeLine());
             var menuFxTest = GodotMainMenuView.RunHeadlessSelfTest(); GD.Print(menuFxTest.FormatSmokeLine());
 
-            var allOk = coop.Ok && saveTest.Ok && minimapTest.Ok && compassTest.Ok && combatFbOk && unitBarsOk
-                && pathsTest.Ok && streetCacheTest.Ok && kitCacheTest.Ok && terrainFastTest.Ok && roadCacheTest.Ok
+            var allOk = footingOk && locomotionOk && meleeOk && groundSpeedOk && footContactsOk && constructionOk && coop.Ok && saveTest.Ok && minimapTest.Ok && compassTest.Ok && combatFbOk && unitBarsOk
+                && pathsTest.Ok && streetCacheTest.Ok && kitCacheTest.Ok && terrainFastTest.Ok && farTerrainTest.Ok && water.Ok && coast.Ok && contact.Ok && terrainEdits.Ok && shoulders.Ok && roadCacheTest.Ok
                 && eventsTest.Ok && destructTest.Ok && lootTest.Ok && routeTest.Ok && mapRoutesTest.Ok
                 && wpTest.Ok && menuFxTest.Ok && (diagTest?.Ok != false) && startsTest.Ok && redPenTest.Ok;
             RunParitySmokeTests(ref allOk);

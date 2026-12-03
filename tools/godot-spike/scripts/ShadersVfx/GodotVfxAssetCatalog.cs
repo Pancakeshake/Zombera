@@ -13,18 +13,22 @@ namespace Zombera.GodotSpike.ShadersVfx
 
     public sealed class GodotVfxAssetCatalog : IDisposable
     {
+        internal const string FireTextureName = "WFX_T_FlamesSmall 4frm.tga";
+        internal const string SmokeTextureName = "T_VFX_Smoke_01.tga";
+        internal const string MuzzleTextureName = "WFX_T_MF FrontRear RIFLE1 A8.png";
+
         public static FlipbookPreset ResolveFlipbookPreset(string effectKind) =>
             (effectKind ?? "fire").Trim().ToLowerInvariant() switch
             {
                 "explosion" or "blast" => new(4, 4, 28f, new Color(1.0f, 0.58f, 0.22f, 1.0f), 3.6f, 0.85f, "explosion"),
-                "smoke" or "dust" => new(4, 4, 16f, new Color(0.55f, 0.54f, 0.52f, 0.88f), 0.15f, 1.15f, "smoke"),
+                "smoke" or "dust" => new(1, 1, 16f, new Color(0.55f, 0.54f, 0.52f, 0.88f), 0.15f, 1.15f, "smoke"),
                 "zap" or "lightning" => new(4, 4, 34f, new Color(0.52f, 0.86f, 1.0f, 1.0f), 4.8f, 0.45f, "zap"),
                 "water" or "splash" => new(4, 4, 24f, new Color(0.84f, 0.94f, 0.98f, 0.85f), 0.35f, 0.60f, "water"),
                 "blood" or "gore" => new(2, 2, 18f, new Color(0.58f, 0.05f, 0.05f, 0.95f), 0.10f, 0.35f, "blood"),
-                "muzzleflash" or "muzzle" => new(2, 2, 42f, new Color(1.0f, 0.82f, 0.42f, 1.0f), 5.2f, 0.25f, "muzzleflash"),
+                "muzzleflash" or "muzzle" => new(1, 1, 42f, new Color(1.0f, 0.82f, 0.42f, 1.0f), 5.2f, 0.25f, "muzzleflash"),
                 "debris" => new(2, 2, 14f, new Color(0.52f, 0.48f, 0.44f, 0.92f), 0.10f, 0.40f, "debris"),
                 "sparks" => new(2, 2, 36f, new Color(1.0f, 0.78f, 0.32f, 1.0f), 4.5f, 0.30f, "sparks"),
-                _ => new(4, 4, 24f, new Color(1.0f, 0.46f, 0.14f, 1.0f), 3.1f, 0.65f, "fire"),
+                _ => new(2, 2, 24f, new Color(1.0f, 0.46f, 0.14f, 1.0f), 3.1f, 0.65f, "fire"),
             };
         public static readonly string[] RequiredBulletHoleSurfaces = { "concrete", "metal", "wood", "generic" };
         public static readonly string[] CoreFlipbookCategories = { "fire", "explosion", "smoke", "muzzleflash", "blood", "water" };
@@ -90,12 +94,31 @@ namespace Zombera.GodotSpike.ShadersVfx
 
         private void CachePreferredFlipbooks()
         {
+            // Each fire/smoke shader expects its author's specific channel packing and frame layout.
+            _preferredFlipbookByCategory["fire"] = FindNamedTexture(_warFxTextures, FireTextureName);
+            _preferredFlipbookByCategory["smoke"] = FindNamedTexture(_vefectsTextures, SmokeTextureName);
+            // The front-facing rifle flash is a single grayscale coverage sprite.
+            _preferredFlipbookByCategory["muzzleflash"] = FindNamedTexture(_warFxTextures, MuzzleTextureName);
             foreach (var kv in _effectBuckets)
             {
-                if (kv.Value.Count == 0) continue;
-                var best = PickPreferredFlipbook(kv.Value, kv.Key);
+                if (kv.Value.Count == 0 || _preferredFlipbookByCategory.ContainsKey(kv.Key)) continue;
+                var best = PickPreferredFlipbook(kv.Value);
                 _preferredFlipbookByCategory[kv.Key] = !string.IsNullOrEmpty(best) ? best : kv.Value[0];
             }
+        }
+
+        private static string FindNamedTexture(List<string> textures, string name) =>
+            textures.Find(path => name.Equals(Path.GetFileName(path), StringComparison.OrdinalIgnoreCase)) ?? "";
+
+        internal static bool RejectsUnrelatedFireAndSmokeSources()
+        {
+            using var partialCatalog = new GodotVfxAssetCatalog();
+            partialCatalog._vefectsTextures.Add("Free Fire VFX URP/_ Extra/Vefects_Flipbook_VFX_Extra_01.tga");
+            partialCatalog._warFxTextures.Add("Smoke/WFX_T_SmokeLoopAlpha.tga");
+            partialCatalog.IndexTextures(partialCatalog._vefectsTextures);
+            partialCatalog.IndexTextures(partialCatalog._warFxTextures);
+            partialCatalog.CachePreferredFlipbooks();
+            return partialCatalog.PickEffectTexture("fire") == "" && partialCatalog.PickEffectTexture("smoke") == "";
         }
 
         private void VerifyDiscoveredAssets()
@@ -120,7 +143,7 @@ namespace Zombera.GodotSpike.ShadersVfx
             return _kriptoFxTextures.Count > 0 ? _kriptoFxTextures[0] : "";
         }
 
-        private static string PickPreferredFlipbook(List<string> candidates, string category)
+        private static string PickPreferredFlipbook(List<string> candidates)
         {
             var bestPath = "";
             var bestScore = int.MinValue;
@@ -131,9 +154,6 @@ namespace Zombera.GodotSpike.ShadersVfx
                 var score = 0;
                 if (l.Contains("flipbook") || l.Contains(@"\flips\") || l.Contains("/flips/")) score += 40;
                 if (l.Contains("loop") || l.Contains("4frm")) score += 25;
-                if (category == "muzzleflash" && l.Contains("frontrear")) score += 35;
-                if (category == "fire" && (l.Contains("vefects_flipbook") || l.Contains("flames"))) score += 20;
-                if (category == "smoke" && (l.Contains("smokeloop") || l.Contains("thinsmoke"))) score += 25;
                 if (l.Contains("noise") || l.Contains("lut") || l.Contains("normal") || l.Contains("metrics")) score -= 35;
                 if (score > bestScore) { bestScore = score; bestPath = p; }
             }
@@ -230,9 +250,7 @@ namespace Zombera.GodotSpike.ShadersVfx
             foreach (var path in files)
             {
                 var lower = path.ToLowerInvariant();
-                if (lower.Contains("fire") || lower.Contains("flame")) AddBucket("fire", path);
                 if (lower.Contains("explos") || lower.Contains("shockwave") || lower.Contains("nuke")) AddBucket("explosion", path);
-                if (lower.Contains("smoke") || lower.Contains("dust")) AddBucket("smoke", path);
                 if (lower.Contains("zap") || lower.Contains("lightning")) AddBucket("zap", path);
                 if (lower.Contains("water") || lower.Contains("splash") || lower.Contains("ring")) AddBucket("water", path);
                 if (lower.Contains("blood") || lower.Contains("decal")) AddBucket("blood", path);

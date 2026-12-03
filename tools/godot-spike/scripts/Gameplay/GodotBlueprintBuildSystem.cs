@@ -10,7 +10,7 @@ using Godot;
 
 namespace Zombera.GodotSpike
 {
-    public sealed class GodotBlueprintBuildSystem
+    public sealed partial class GodotBlueprintBuildSystem
     {
         private const int ConstructionSkillIdx = 9; // GodotSurvivorDraft.AllSkillNames[9] = "Construction"
         private const float HaulTripSec = 0.70f;
@@ -119,7 +119,7 @@ namespace Zombera.GodotSpike
 
         public void Tick(float dt, Vector3 playerPos, GodotNewWorldConfig cfg = null)
         {
-            if (dt <= 0f || _entries.Count == 0) return;
+            if (!float.IsFinite(dt) || dt <= 0f) return;
             var stepDt = Math.Min(dt, 0.25f);
             for (var i = _entries.Count - 1; i >= 0; i--)
             {
@@ -137,9 +137,10 @@ namespace Zombera.GodotSpike
                 m.AssignedWorkerSkill = skillLevel;
 
                 if (!m.AreMaterialsComplete()) StepHauling(entry, stepDt, nearPlayer);
-                else StepConstruction(entry, stepDt, nearPlayer, cfg, xpMult);
+                else StepConstruction(entry, stepDt, nearPlayer, cfg, xpMult, playerPos);
                 SyncVisual(entry);
             }
+            _workEffects?.Tick(dt);
         }
 
         public string FormatSelectedPieceIngredients(string pieceId)
@@ -277,16 +278,18 @@ namespace Zombera.GodotSpike
             return taken;
         }
 
-        private void StepConstruction(BlueprintEntry entry, float dt, bool nearPlayer, GodotNewWorldConfig cfg, float xpMult)
+        private void StepConstruction(BlueprintEntry entry, float dt, bool nearPlayer, GodotNewWorldConfig cfg, float xpMult, Vector3 playerPos)
         {
             var m = entry.Model;
             m.State = BlueprintState.Constructing;
             var skillSpeed = 0.75f + m.AssignedWorkerSkill * 0.14f + (nearPlayer ? 0.20f : 0f);
+            float previous = m.WorkProgress;
             m.WorkProgress = Math.Clamp(m.WorkProgress + (dt * skillSpeed) / MathF.Max(1.0f, m.Recipe.WorkSeconds), 0f, 1f);
-            if (m.WorkProgress >= 1f) ResolveConstructionOutcome(entry, cfg, xpMult);
+            if (m.WorkProgress >= 1f) ResolveConstructionOutcome(entry, cfg, xpMult, playerPos);
+            else ShowProgressStrike(m, previous, playerPos);
         }
 
-        private void ResolveConstructionOutcome(BlueprintEntry entry, GodotNewWorldConfig cfg, float xpMult)
+        private void ResolveConstructionOutcome(BlueprintEntry entry, GodotNewWorldConfig cfg, float xpMult, Vector3 playerPos)
         {
             var m = entry.Model;
             var failChance = BuildQualityInfo.ComputeFailureChance(m.AssignedWorkerSkill);
@@ -316,6 +319,7 @@ namespace Zombera.GodotSpike
             AwardConstructionXp(cfg, m.AssignedWorkerName, (18f + m.Recipe.WorkSeconds * 4f) * xpMult);
             var hpPct = (int)MathF.Round(BuildQualityInfo.HpMultiplier(m.ResultQuality) * 100f);
             _onBlueprintCompleted?.Invoke(m);
+            ShowWorkEffect(m, playerPos, 0);
             _onToast?.Invoke($"{m.AssignedWorkerName} built {m.Recipe.DisplayName} [{BuildQualityInfo.BadgeLabel(m.ResultQuality)} · {hpPct}% HP]!");
         }
 

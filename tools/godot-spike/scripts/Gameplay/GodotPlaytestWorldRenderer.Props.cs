@@ -418,6 +418,7 @@ namespace Zombera.GodotSpike
             if (_initialLootCount > 0 && lootCount < _initialLootCount) _containerOpened = true;
             if (_initialLootCount > 0 && lootCount >= _initialLootCount && _lastLootCount >= 0 && lootCount > _lastLootCount) _containerOpened = false;
             EnsureLootContainerNode(baseSnap, terrain);
+            RememberContainerContents(inv?.NearbyLoot);
             if (_lastLootCount == lootCount) return;
             _lastLootCount = lootCount;
             for (var i = 0; i < _containerItems.Count; i++) _containerItems[i].Visible = i < lootCount;
@@ -431,12 +432,11 @@ namespace Zombera.GodotSpike
             if (_containerRoot != null)
             { if (MathF.Abs(_containerRoot.Position.X - cx) > 10f || MathF.Abs(_containerRoot.Position.Z - cz) > 10f) _containerRoot.Position = new Vector3(cx, cy, cz); return; }
             _containerRoot = new Node3D { Name = "PtLootContainer", Position = new Vector3(cx, cy, cz) };
-            AddBox(_containerRoot, new Vector3(1.18f, 0.62f, 0.74f), new Vector3(0f, 0.31f, 0f), _crateBodyMat, shadow: true, visEndM: 55f);
-            AddBox(_containerRoot, new Vector3(1.22f, 0.08f, 0.78f), new Vector3(0f, 0.05f, 0f), _crateTrimMat, shadow: false, visEndM: 45f);
+            BuildFootlockerShell(_containerRoot);
             _containerClasp = new MeshInstance3D { Name = "LootClasp", Mesh = _unitBoxMesh, MaterialOverride = _crateClaspMat, Position = new Vector3(0f, 0.54f, 0.39f), Scale = new Vector3(0.22f, 0.14f, 0.06f), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, VisibilityRangeEnd = 45f };
             _containerRoot.AddChild(_containerClasp);
             _containerLidPivot = new Node3D { Name = "LootLidPivot", Position = new Vector3(0f, 0.62f, -0.37f) };
-            AddBox(_containerLidPivot, new Vector3(1.22f, 0.10f, 0.78f), new Vector3(0f, 0.05f, 0.37f), _crateTrimMat, shadow: false, visEndM: 45f);
+            BuildFootlockerLid(_containerLidPivot);
             _containerRoot.AddChild(_containerLidPivot);
             for (var i = 0; i < 6; i++)
             {
@@ -479,8 +479,10 @@ namespace Zombera.GodotSpike
 
         private void UpdateLootContainerLidPose()
         {
-            if (_containerLidPivot != null) _containerLidPivot.Rotation = new Vector3(_containerOpened ? Mathf.DegToRad(-72f) : 0f, 0f, 0f);
-            if (_containerClasp != null) _containerClasp.MaterialOverride = _containerOpened ? _crateOpenMat : _crateClaspMat;
+            if (_lidAge < 0f && _containerLidPivot != null) _containerLidPivot.Rotation = new Vector3(_containerOpened ? Mathf.DegToRad(-72f) : 0f, 0f, 0f);
+            if (_containerClasp == null) return;
+            _containerClasp.MaterialOverride = _containerOpened ? _crateOpenMat : _crateClaspMat;
+            if (_lidAge < 0f) _containerClasp.Rotation = new Vector3(_containerOpened ? Mathf.DegToRad(-62f) : 0f, 0f, 0f);
         }
 
         private int CountLitFires() { var lit = 0; for (var i = 0; i < _fireList.Count; i++) if (_fireList[i].Lit) lit++; return lit; }

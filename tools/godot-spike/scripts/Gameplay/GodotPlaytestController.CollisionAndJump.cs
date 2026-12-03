@@ -17,8 +17,10 @@ namespace Zombera.GodotSpike
     {
         public readonly float Ax, Az, Bx, Bz, HeightM, HalfThicknessM;
         public readonly bool IsFence, IsGuardRail;
-        public WorldCollisionSegment(float ax, float az, float bx, float bz, float heightM, bool isFence, float halfThick = 0.06f, bool isGuardRail = false)
-        { Ax = ax; Az = az; Bx = bx; Bz = bz; HeightM = heightM; IsFence = isFence; HalfThicknessM = halfThick; IsGuardRail = isGuardRail; }
+        public readonly CoverMaterialKind Material;
+        public readonly int ExteriorBuildingIndex;
+        public WorldCollisionSegment(float ax, float az, float bx, float bz, float heightM, bool isFence, float halfThick = 0.06f, bool isGuardRail = false, CoverMaterialKind? material = null, int exteriorBuildingIndex = -1)
+        { Ax = ax; Az = az; Bx = bx; Bz = bz; HeightM = heightM; IsFence = isFence; HalfThicknessM = halfThick; IsGuardRail = isGuardRail; Material = material ?? (isGuardRail ? CoverMaterialKind.SheetMetal : CoverMaterialKind.None); ExteriorBuildingIndex = exteriorBuildingIndex; }
     }
 
     public sealed partial class GodotPlaytestController
@@ -54,6 +56,7 @@ namespace Zombera.GodotSpike
         private Vector2 _vaultStartXZ, _vaultEndXZ;
 
         private bool _hasLiveShotResult, _liveShotHitEnemy;
+        private BallisticSurfaceContact? _liveShotSurface;
         private int _liveShotHitEnemyId = -1;
         private long _lastAlignedFxId, _lastZombieFixTick = -1;
         private float _collisionAnimClock;
@@ -78,6 +81,7 @@ namespace Zombera.GodotSpike
 
         private float ElevateWithActiveInteriorFloorY(float x, float z, float baseY)
         {
+            if (_storeyWalk.TryHeight(new(x, z), out var stairY)) return stairY;
             if (_main?.Subsystems?.InteriorSystem is GodotInteriorDresser dresser
                 && dresser.TryGetActiveInteriorFloorY(x, z, out var floorY) && floorY > baseY)
                 return floorY;
@@ -97,6 +101,19 @@ namespace Zombera.GodotSpike
 
         private void LoadFenceSegmentsFromPlacements()
         {
+            var live = StreetFenceLayout.For(_scene?.Buildings);
+            if (live != null)
+            {
+                foreach (var span in live.Spans)
+                {
+                    bool rail = IsGuardRailPrefab(span.Name);
+                    AddStaticSegment(new WorldCollisionSegment(span.A.X,span.A.Y,span.B.X,span.B.Y,span.Height,true,
+                        span.HalfWidth,rail,FenceImpactMaterial(span.Name)));
+                    _staticFenceSegmentCount++;
+                    if (rail) _guardRailSegCount++;
+                }
+                return;
+            }
             var scenePath = _main?.AssetPaths?.SceneJsonPath;
             if (string.IsNullOrWhiteSpace(scenePath)) return;
             var fencePath = Path.Combine(Path.GetDirectoryName(scenePath) ?? "", "placements", "placements-fences.json");
@@ -109,6 +126,7 @@ namespace Zombera.GodotSpike
                 {
                     if (!line.TryGetProperty("points", out var pts) || pts.ValueKind != JsonValueKind.Array) continue;
                     var prefab = line.TryGetProperty("prefab", out var pf) && pf.ValueKind == JsonValueKind.String ? pf.GetString() : "";
+                    var fenceMaterial = FenceImpactMaterial(prefab);
                     var h = ResolveFenceHeight(prefab); var isRail = IsGuardRailPrefab(prefab); bool hasPrev = false; float px = 0f, pz = 0f;
                     foreach (var pt in pts.EnumerateArray())
                     {
@@ -116,7 +134,7 @@ namespace Zombera.GodotSpike
                         float x = pt[0].GetSingle(), z = pt[2].GetSingle();
                         if (hasPrev && (x - px) * (x - px) + (z - pz) * (z - pz) > 0.01f)
                         {
-                            AddStaticSegment(new WorldCollisionSegment(px, pz, x, z, h, true, isRail ? 0.14f : 0.08f, isRail));
+                            AddStaticSegment(new WorldCollisionSegment(px, pz, x, z, h, true, isRail ? 0.14f : 0.08f, isRail, fenceMaterial));
                             _staticFenceSegmentCount++;
                             if (isRail) _guardRailSegCount++;
                         }
@@ -275,7 +293,7 @@ namespace Zombera.GodotSpike
                 var w = _enterableWallBuf[i];
                 if (w.IsDoorwayOpen) continue;
                 var halfT = MathF.Max(0.08f, w.HalfThickness);
-                _dynamicWallScratch.Add(new WorldCollisionSegment(w.Ax, w.Az, w.Bx, w.Bz, 3.4f, false, halfT));
+                _dynamicWallScratch.Add(new WorldCollisionSegment(w.Ax, w.Az, w.Bx, w.Bz, 3.4f, false, halfT, exteriorBuildingIndex: w.ExteriorBuildingIndex ?? -1));
             }
             ExternalWallSegmentsProvider?.Invoke(centerXZ, 16f + extraRadius, _dynamicWallScratch);
             CollectPlacedBaseWallSegments(centerXZ);
@@ -291,7 +309,7 @@ namespace Zombera.GodotSpike
                 var isFence = string.Equals(pc.PieceId, "barricade", StringComparison.OrdinalIgnoreCase);
                 var halfLen = isFence ? 1.3f : 1.6f; var rad = Mathf.DegToRad(pc.YawDeg);
                 float rx = MathF.Cos(rad) * halfLen, rz = -MathF.Sin(rad) * halfLen;
-                _dynamicWallScratch.Add(new WorldCollisionSegment(pc.X - rx, pc.Z - rz, pc.X + rx, pc.Z + rz, isFence ? 1.35f : 2.4f, isFence, isFence ? 0.14f : WallMinHalfThickM));
+                _dynamicWallScratch.Add(new WorldCollisionSegment(pc.X - rx, pc.Z - rz, pc.X + rx, pc.Z + rz, isFence ? 1.35f : 2.4f, isFence, isFence ? 0.14f : WallMinHalfThickM, material: BuildPieceImpactMaterial(pc.PieceId)));
             }
         }
 
@@ -378,48 +396,20 @@ namespace Zombera.GodotSpike
             var maxRange = isMelee ? 2.65f : 48.0f;
             var bestDist = maxRange;
             var impactPos = muzzlePos + aimDir * MathF.Min(maxRange, 28f);
-            if (_physicsNav.TryRaycastWorld(muzzlePos, muzzlePos + aimDir * maxRange, out var wHit, out _, out _))
-            { var wd = muzzlePos.DistanceTo(wHit); if (wd < bestDist) { bestDist = wd; impactPos = wHit; } }
-            if (TryRaycastStaticWalls3D(muzzlePos, aimDir, bestDist, out var segDist, out var segHit))
-            { bestDist = segDist; impactPos = segHit; }
+            _liveShotSurface = null;
+            if (TryShotSurface(muzzlePos, aimDir, maxRange, out var contact))
+            {
+                _liveShotSurface = contact;
+                impactPos = contact.Position;
+                bestDist = muzzlePos.DistanceTo(impactPos);
+            }
 
             var hitEnemy = TryHitscanLiveZombies(muzzlePos, aimDir, bestDist, isMelee ? 1.15f : 0.62f, out var enemyId, out var enemyImpact, out var enemyHead);
+            if (hitEnemy) _liveShotSurface = null;
             _hasLiveShotResult = true; _liveShotMuzzlePos = muzzlePos;
             _liveShotHitEnemy = hitEnemy; _liveShotHitEnemyId = hitEnemy ? enemyId : -1;
             _liveShotImpactPos = hitEnemy ? enemyImpact : impactPos; _liveShotHitEnemyHeadPos = enemyHead;
             if (!hitEnemy) { var gy = SampleWalkableGroundY(_liveShotImpactPos.X, _liveShotImpactPos.Z); if (_liveShotImpactPos.Y < gy + 0.05f) _liveShotImpactPos.Y = gy + 0.05f; }
-        }
-
-        private bool TryRaycastStaticWalls3D(Vector3 origin, Vector3 dir, float maxDist, out float hitDist, out Vector3 hitPos)
-        {
-            hitDist = maxDist; hitPos = Vector3.Zero;
-            var horiz = new Vector2(dir.X, dir.Z); var hLen = horiz.Length();
-            if (hLen < 1e-4f) return false;
-            var dir2 = horiz / hLen; var max2D = maxDist * hLen;
-            var qCenter = new Vector2(origin.X, origin.Z) + dir2 * MathF.Min(max2D * 0.5f, 18f);
-            QueryNearbyStaticSegments(qCenter, MathF.Min(max2D * 0.5f + 4f, 28f));
-            CollectDynamicWallSegments(qCenter);
-            var hitAny = false;
-            for (var i = 0; i < _colQueryScratch.Count; i++)
-            {
-                var seg = _colSegs[_colQueryScratch[i]];
-                if (_hasEnterableWallsNear && !seg.IsFence) continue;
-                hitAny |= TestRayAgainstWallSeg(origin, dir, dir2, hLen, max2D, in seg, ref hitDist, ref hitPos);
-            }
-            for (var i = 0; i < _dynamicWallScratch.Count; i++)
-                hitAny |= TestRayAgainstWallSeg(origin, dir, dir2, hLen, max2D, _dynamicWallScratch[i], ref hitDist, ref hitPos);
-            return hitAny;
-        }
-
-        private bool TestRayAgainstWallSeg(Vector3 origin, Vector3 dir, Vector2 dir2, float hLen, float max2D, in WorldCollisionSegment seg, ref float hitDist, ref Vector3 hitPos)
-        {
-            if (!TryIntersectRay2DSegment(new Vector2(origin.X, origin.Z), dir2, max2D, in seg, out var t2D)) return false;
-            var t3D = t2D / hLen;
-            if (t3D >= hitDist) return false;
-            var pt = origin + dir * t3D; var gy = SampleWalkableGroundY(pt.X, pt.Z);
-            if (pt.Y < gy - 0.2f || pt.Y > gy + seg.HeightM) return false;
-            hitDist = t3D; hitPos = pt;
-            return true;
         }
 
         private bool TryHitscanLiveZombies(Vector3 origin, Vector3 dir, float maxDist, float radiusM, out int hitId, out Vector3 hitPos, out Vector3 headPos)
@@ -454,22 +444,6 @@ namespace Zombera.GodotSpike
             if (t < 0.05f || t > maxT || u < 0f || u > 1f) return false;
             hitT = t;
             return true;
-        }
-
-        private void AlignCombatRecentFxToLiveShot(List<PlaytestFxEventDto> recentFx)
-        {
-            if (recentFx == null || recentFx.Count == 0) return;
-            // Snap the recentFx tracer onto the live Glock barrel tip, not the eye-height hitscan origin that drew a beam above/behind the gun.
-            if (_main?.Ballistics is { } bal && bal.LastTracerStart != Vector3.Zero) { _liveShotMuzzlePos = bal.LastTracerStart; _liveShotImpactPos = bal.LastTracerEnd; }
-            for (var i = 0; i < recentFx.Count; i++)
-            {
-                var ev = recentFx[i];
-                if (ev.Id <= _lastAlignedFxId) continue;
-                _lastAlignedFxId = ev.Id;
-                if (!_hasLiveShotResult) continue;
-                ev.X1 = _liveShotMuzzlePos.X; ev.Y1 = _liveShotMuzzlePos.Y; ev.Z1 = _liveShotMuzzlePos.Z;
-                ev.X2 = _liveShotImpactPos.X; ev.Y2 = _liveShotImpactPos.Y; ev.Z2 = _liveShotImpactPos.Z;
-            }
         }
 
         private bool HasRealVehicleWithinRange(Vector2 posXZ, float maxDistM)

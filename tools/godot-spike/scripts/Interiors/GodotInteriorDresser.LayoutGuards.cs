@@ -12,6 +12,21 @@ namespace Zombera.GodotSpike
 {
     public sealed partial class GodotInteriorDresser
     {
+        private static Vector2 DirectionalTestSurfaceKey(Vector3 point) =>
+            MathF.Abs(point.Z) < 2f ? new(1, 2) : new(2, 1.125f);
+
+        private static bool HasDirectionalTestSurfaceKeys(Mesh cut)
+        {
+            if (cut.GetSurfaceCount() == 0) return false;
+            var arrays = cut.SurfaceGetArrays(0);
+            var vertices = arrays[(int)Mesh.ArrayType.Vertex].AsVector3Array();
+            var keys = arrays[(int)Mesh.ArrayType.TexUV2].AsVector2Array();
+            if (keys.Length == 0 || keys.Length != vertices.Length) return false;
+            for (int i = 0; i < keys.Length; i++)
+                if (keys[i] != DirectionalTestSurfaceKey(vertices[i])) return false;
+            return true;
+        }
+
         private const float DoorClearanceHalfM = 0.725f;          // 1.45 m x 1.45 m centered on every door
         private const float WalkwayCorridorHalfWidthM = 0.55f;    // 1.10 m wide walkway spine
         private const float CenterPropMinPerimeterMarginM = 0.95f;
@@ -33,7 +48,7 @@ namespace Zombera.GodotSpike
             float minZ = _hasKitBounds ? _kitMinZ : -d * 0.5f, maxZ = _hasKitBounds ? _kitMaxZ : d * 0.5f;
             float midX = 0.5f * (minX + maxX);
 
-            if (_host?.EnterableBuildings != null && ActiveCutawayBuildingIndex >= 0
+            if (_selectedUpper == null && _host?.EnterableBuildings != null && ActiveCutawayBuildingIndex >= 0
                 && _host.EnterableBuildings.TryGetActiveProxy(ActiveCutawayBuildingIndex, out var proxy))
             {
                 for (var i = 0; i < proxy.Doors.Count; i++)
@@ -42,14 +57,23 @@ namespace Zombera.GodotSpike
                     AddUniqueDoorClearance(loc.X, loc.Z);
                 }
             }
-            AddUniqueDoorClearance(midX, minZ);
-            if (d >= 7.5f) AddUniqueDoorClearance(midX, maxZ);
+            if (_authoredKitId.Length > 0)
+            {
+                foreach (var anchor in _authoredEntrances) AddUniqueDoorClearance(anchor.X, anchor.Y);
+                foreach (var link in _authoredPassages) AddUniqueDoorClearance(link.Anchor.X, link.Anchor.Y);
+            }
+            else
+            {
+                AddUniqueDoorClearance(midX, minZ);
+                if (d >= 7.5f) AddUniqueDoorClearance(midX, maxZ);
+            }
 
             for (var i = 0; i < _activeInteriorDoors.Count; i++)
                 AddUniqueDoorClearance(_activeInteriorDoors[i].LocalX, _activeInteriorDoors[i].LocalZ);
             for (var i = 0; i < _detectedDoors.Count; i++)
                 AddUniqueDoorClearance(_detectedDoors[i].CenterX, _detectedDoors[i].CenterZ);
 
+            foreach (var rect in _stairClearances) _doorClearanceBoxes.Add((rect.Position.X, rect.End.X, rect.Position.Y, rect.End.Y));
             BuildRoomWalkwayCorridors();
         }
 
@@ -66,6 +90,7 @@ namespace Zombera.GodotSpike
 
         private void BuildRoomWalkwayCorridors()
         {
+            if (_hasAuthoredPassages) { BuildAuthoredRoomWalkways(); return; }
             for (var r = 0; r < _activeRooms.Count; r++)
             {
                 var rm = _activeRooms[r];

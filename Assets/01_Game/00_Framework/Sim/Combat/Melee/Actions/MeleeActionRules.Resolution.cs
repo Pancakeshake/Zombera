@@ -37,6 +37,8 @@ namespace Zombera.Combat.Melee.Actions
             }
 
             ApplyUnblockedHit(atk, def, in spec, in contact, rawDmg, isGraze, nowSec, tick, events);
+            if (atk.Weapon == CombatWeaponKind.Polearm && atk.ActiveClip == "UAL_Kick" && def.IsIncapacitated && def.IsAlive)
+                atk.RetreatAfterKickUntil = nowSec + 1.05f;
         }
 
         public static bool TryStartGrab(
@@ -323,6 +325,12 @@ namespace Zombera.Combat.Melee.Actions
                 // while freeing the defender after a crisp 2-tick post-block brace to launch a counter-attack.
                 atk.PhaseDuration = atk.PhaseTimer;
                 atk.WasDeflected = true;
+                if (atk.Weapon == CombatWeaponKind.ZombieLunge)
+                {
+                    // Retain the struck pose before the truncated release timer completes on the next tick.
+                    atk.RecoveryStartNorm = atk.ClipNormTime;
+                    atk.RecoveryEndNorm = 0f;
+                }
                 def.PhaseDuration = SimMath.Min(def.PhaseDuration, def.PhaseTimer + 0.07f);
             }
             if (def.Hp <= 0f) MarkDead(def, atk, nowSec, tick, events);

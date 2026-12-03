@@ -60,7 +60,10 @@ namespace Zombera.GodotSpike
         {
             public readonly Vector2[] Points;
             public readonly float WidthM;
-            public UrbanRoadPath(Vector2[] points, float widthM) { Points = points; WidthM = widthM; }
+            public readonly int Id;
+            public readonly Zombera.World.Roads.RoadClass Class;
+            public UrbanRoadPath(Vector2[] points, float widthM, int id, Zombera.World.Roads.RoadClass roadClass)
+            { Points = points; WidthM = widthM > 1f ? widthM : 6f; Id = id; Class = roadClass; }
         }
 
         public void Initialize(ZomberaMain host, Node3D parent)
@@ -68,6 +71,7 @@ namespace Zombera.GodotSpike
             _host = host;
             ClearAll();
             _gridPowered = host?.UtilitiesSystem?.Grid?.PowerGridActive ?? true;
+            host?.RouteLandmarks.SetTunnelPower(_gridPowered);
             _powerWireEnergized = _gridPowered;
             _outageState = StreetscapeSignalTiming.EvaluateOutageState(_gridPowered, 0f);
             SubscribeUtilities();
@@ -84,7 +88,7 @@ namespace Zombera.GodotSpike
             BuildDistrictPalette(scene);
             CollectUrbanRoads(scene, center);
 
-            DetectTrafficSignals(center);
+            DetectTrafficSignals(scene, center);
             BuildSignsAndGuardrails();
             BuildStreetLamps();
             BuildParksAndWildernessPois(scene, center);
@@ -100,7 +104,7 @@ namespace Zombera.GodotSpike
 
         public void Tick(float dt)
         {
-            if (dt <= 0f || _signals.Count == 0) return;
+            if (dt <= 0f) return;
             var clampedDt = Math.Clamp(dt, 0.001f, 0.25f);
 
             var livePower = _host?.UtilitiesSystem?.Grid?.PowerGridActive ?? _gridPowered;
@@ -135,6 +139,7 @@ namespace Zombera.GodotSpike
         {
             var wasPowered = _gridPowered;
             _gridPowered = powered;
+            _host?.RouteLandmarks.SetTunnelPower(powered);
             if (powered)
             {
                 _outageElapsedSec = 0f;

@@ -79,6 +79,9 @@ namespace Zombera.GodotSpike
         public SavedOutbreakStateDto Outbreak { get; set; } = new();
         public ResolvedGameStart GameStart { get; set; }
         public List<BuildingDestructionState> DamagedBuildings { get; set; } = new();
+        public WorldWindowSave WindowChanges { get; set; }
+        [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+        public ShopWindowRepairSave ShopWindowRepair { get; set; }
         public List<Zombera.Inventory.LootContainerSaveDataV1> LootContainers { get; set; } = new();
     }
 
@@ -110,9 +113,11 @@ namespace Zombera.GodotSpike
         bool Ok, string Slot, long Bytes,
         bool TerrainRestored, bool BaseRestored, bool FortificationsRestored, bool OutbreakRestored)
     {
+        public bool ClockRestored { get; init; }
+
         public string FormatSmokeLine() =>
             $"[WorldSave] SelfTest={(Ok ? "PASS" : "FAIL")} Slot={Slot} Bytes={Bytes} " +
             $"TerrainRestored={TerrainRestored} BaseRestored={BaseRestored} " +
-            $"FortificationsRestored={FortificationsRestored} OutbreakRestored={OutbreakRestored}";
+            $"FortificationsRestored={FortificationsRestored} OutbreakRestored={OutbreakRestored} ClockRestored={ClockRestored}";
     }
 }

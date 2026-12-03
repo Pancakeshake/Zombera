@@ -97,6 +97,8 @@ namespace Zombera.GodotSpike
         public static FirearmBallisticsProfile For(FirearmArchetypeId id) => All[(int)id % All.Length];
     }
 
+    public readonly record struct BallisticSurfaceContact(Vector3 Position, Vector3 Normal, CoverMaterialKind Material, int BuildingIndex = -1);
+
     public readonly struct BallisticCoverSlab
     {
         public readonly Vector3 Center, HalfExtents;

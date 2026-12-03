@@ -21,6 +21,7 @@ namespace Zombera.GodotSpike
             public readonly Aabb Bounds;
             public readonly MultiMesh MultiMesh;
             public readonly MultiMeshInstance3D Instance;
+            public readonly List<float> FabricVariants = new();
             public readonly List<Transform3D> Pending = new(16);
 
             public PropBatch(string propId, ArrayMesh mesh, MultiMesh mm, MultiMeshInstance3D inst)
@@ -54,13 +55,58 @@ namespace Zombera.GodotSpike
             _warmupQueue.Clear();
             _warmupCursor = 0;
 
-            if (string.IsNullOrWhiteSpace(interiorPropsDir) || !Directory.Exists(interiorPropsDir)) return;
-            foreach (var file in Directory.EnumerateFiles(interiorPropsDir, "*.glb", SearchOption.TopDirectoryOnly))
+            if (!string.IsNullOrWhiteSpace(interiorPropsDir) && Directory.Exists(interiorPropsDir))
+                foreach (var file in Directory.EnumerateFiles(interiorPropsDir, "*.glb", SearchOption.TopDirectoryOnly))
+                    _glbPaths[Path.GetFileNameWithoutExtension(file)] = file;
+            foreach (var id in CraftedPieces)
+                _glbPaths[id] = $"res://assets/furniture_craft/{id}.res";
+        }
+
+        private static readonly HashSet<string> CraftedPieces = new(StringComparer.OrdinalIgnoreCase)
+        {
+            "shop-bread-display", "shop-dispensary-display", "shop-otc-gondola",
+            "retail-chilled-counter", "retail-cellar-rack", "retail-periodicals", "retail-plant-bench", "retail-paint-mixer",
+            "retail-garment-rail", "retail-post-counter", "retail-checkout-lane", "retail-coffee-island", "retail-diner-booth",
+            "retail-deck-oven", "retail-wrapping-counter", "retail-draught-bar", "retail-alterations",
+            "retail-service-pass", "retail-packing-line", "retail-produce-island",
+            "home-pram-bay", "home-tenant-lockers", "home-mop-sink", "home-hot-water", "home-potting", "home-walk-in-robe",
+            "home-yoga", "home-change-booth", "home-concierge", "home-scullery", "home-game-table", "home-drying-airer", "home-luggage-rack",
+            "home-boot-bench", "home-mailboxes", "home-cycle-rack", "home-recycling", "home-pantry", "home-linen",
+            "home-repair-bench", "home-easel", "home-upright-piano", "home-treadmill", "home-transfer-shower", "home-play-shelf",
+            "home-hob", "home-shower", "home-washer", "home-worktop", "home-sink-cabinet",
+            "furniture-storage-oakwardrobe",
+            "furniture-storage-darkwoodwardrobe-008",
+            "furniture-beds-bed04",
+            "furniture-beds-bed05",
+            "furniture-seating-trackarmsofa",
+            "furniture-seating-greyfabricsofa-011",
+            "furniture-seating-armchairwoodarm",
+            "furniture-tables-cornerofficedesk",
+            "shopfittings-storage-grocerygondolashelf",
+            "supermarket-storage-baggedgoodsshelf",
+            "supermarket-storage-beveragejarshelf",
+            "supermarket-storage-assortedgoodsshelf",
+            "supermarket-doors-singledoordisplaycooler",
+            "shopfittings-appliances-multideckcanfridge",
+            "civic-book-stack", "civic-reading-carrel", "civic-exam-couch", "civic-instrument-cart",
+            "civic-cafe-pair", "civic-cinema-row", "civic-cinema-screen", "civic-activity-table",
+        };
+        static GodotInteriorPropLibrary()
+        {
+            foreach (var program in CivicProgram.All)
             {
-                var id = Path.GetFileNameWithoutExtension(file);
-                if (!string.IsNullOrWhiteSpace(id)) _glbPaths[id] = file;
+                CraftedPieces.Add(program.Primary);
+                if (program.Companion != null) CraftedPieces.Add(program.Companion);
+                if (program.Seating != null) CraftedPieces.Add(program.Seating);
             }
         }
+
+        private ShaderMaterial _craftMaterial;
+
+        internal static bool IsCrafted(string id) => id != null && CraftedPieces.Contains(id);
+
+        internal static bool HasFabricVariants(string id) => IsCrafted(id) &&
+            (id.StartsWith("furniture-beds-", StringComparison.Ordinal) || id.StartsWith("furniture-seating-", StringComparison.Ordinal));
 
         public void RegisterWarmupPropIds(IEnumerable<string> propIds)
         {
@@ -100,21 +146,17 @@ namespace Zombera.GodotSpike
 
         public void BeginBatch()
         {
-            foreach (var kv in _batches) kv.Value.Pending.Clear();
+            foreach (var batch in _batches.Values) { batch.Pending.Clear(); batch.FabricVariants.Clear(); }
         }
 
-        public bool TryEnqueueProp(
-            string propId, Vector3 floorWorldPos, Basis worldBasis, Vector3 targetSize, float propYawOffsetDeg = 0f)
+        internal Vector3 FittedSize(string id, Vector3 targetSize)
         {
-            if (string.IsNullOrWhiteSpace(propId)) return false;
-            var batch = GetOrLoadBatch(propId);
-            if (batch == null) return false;
+            var batch = GetOrLoadBatch(id);
+            return batch == null ? targetSize : batch.Bounds.Size * FittedScale(batch.Bounds, targetSize);
+        }
 
-            var rot = MathF.Abs(propYawOffsetDeg) > 0.01f
-                ? worldBasis * Basis.FromEuler(new Vector3(0f, Mathf.DegToRad(propYawOffsetDeg), 0f))
-                : worldBasis;
-
-            var aabb = batch.Bounds;
+        private static Vector3 FittedScale(Aabb aabb, Vector3 targetSize)
+        {
             var mW = MathF.Max(0.04f, aabb.Size.X);
             var mH = MathF.Max(0.04f, aabb.Size.Y);
             var mD = MathF.Max(0.04f, aabb.Size.Z);
@@ -127,14 +169,30 @@ namespace Zombera.GodotSpike
             var ry = tgtY / mH;
             var rz = tgtZ / mD;
             var uniform = Math.Clamp(MathF.Min(rx, MathF.Min(ry, rz)), 0.38f, 1.65f);
-            var scale = new Vector3(
+            return new Vector3(
                 Math.Clamp(rx, uniform * 0.88f, uniform * 1.18f),
                 Math.Clamp(ry, uniform * 0.88f, uniform * 1.18f),
                 Math.Clamp(rz, uniform * 0.88f, uniform * 1.18f));
 
+        }
+
+        public bool TryEnqueueProp(
+            string propId, Vector3 floorWorldPos, Basis worldBasis, Vector3 targetSize, float propYawOffsetDeg = 0f, int roomVariant = -1)
+        {
+            if (string.IsNullOrWhiteSpace(propId)) return false;
+            var batch = GetOrLoadBatch(propId);
+            if (batch == null) return false;
+
+            var rot = MathF.Abs(propYawOffsetDeg) > 0.01f
+                ? worldBasis * Basis.FromEuler(new Vector3(0f, Mathf.DegToRad(propYawOffsetDeg), 0f))
+                : worldBasis;
+
+            var aabb = batch.Bounds;
+            var scale = FittedScale(aabb, targetSize);
             var cx = aabb.Position.X + aabb.Size.X * 0.5f;
             var cz = aabb.Position.Z + aabb.Size.Z * 0.5f;
             var localShift = new Vector3(-cx * scale.X, -aabb.Position.Y * scale.Y, -cz * scale.Z);
+            if (batch.MultiMesh.UseCustomData) batch.FabricVariants.Add(roomVariant < 0 ? 0f : 1f + roomVariant % 5);
             batch.Pending.Add(new Transform3D(rot * Basis.FromScale(scale), floorWorldPos + rot * localShift));
             return true;
         }
@@ -159,7 +217,11 @@ namespace Zombera.GodotSpike
                     b.MultiMesh.InstanceCount = Math.Max(count, b.MultiMesh.InstanceCount * 2);
                     RenderingServer.MultimeshSetCustomAabb(b.MultiMesh.GetRid(), WorldBoundsAabb);
                 }
-                for (var i = 0; i < count; i++) b.MultiMesh.SetInstanceTransform(i, b.Pending[i]);
+                for (var i = 0; i < count; i++)
+                {
+                    b.MultiMesh.SetInstanceTransform(i, b.Pending[i]);
+                    if (b.MultiMesh.UseCustomData) b.MultiMesh.SetInstanceCustomData(i, new Color(b.FabricVariants[i], 0f, 0f, 0f));
+                }
                 b.MultiMesh.VisibleInstanceCount = count;
                 b.Instance.CastShadow = allowPropShadows && b.Bounds.Size.Y >= 0.75f
                     ? GeometryInstance3D.ShadowCastingSetting.On
@@ -188,18 +250,25 @@ namespace Zombera.GodotSpike
             if (_batches.TryGetValue(propId, out var existing)) return existing;
             if (_failedIds.Contains(propId) || _root == null || !_glbPaths.TryGetValue(propId, out var path)) return null;
 
-            var mesh = GodotGlbMeshExtractor.ExtractMergedMesh(path, out _, out _, out _);
+            var crafted = IsCrafted(propId);
+            var mesh = crafted ? ResourceLoader.Load<ArrayMesh>(path) : GodotGlbMeshExtractor.ExtractMergedMesh(path, out _, out _, out _);
             if (mesh == null || mesh.GetSurfaceCount() == 0)
             {
                 _failedIds.Add(propId);
                 return null;
             }
-            SanitizeMeshMaterialsForGodot(mesh);
+            if (crafted)
+            {
+                _craftMaterial ??= ResourceLoader.Load<ShaderMaterial>("res://assets/furniture_craft/furniture.tres");
+                mesh.SurfaceSetMaterial(0, _craftMaterial);
+            }
+            else SanitizeMeshMaterialsForGodot(mesh);
 
             var mm = new MultiMesh
             {
                 TransformFormat = MultiMesh.TransformFormatEnum.Transform3D,
                 UseColors = false,
+                UseCustomData = HasFabricVariants(propId),
                 InstanceCount = 16,
                 VisibleInstanceCount = 0,
                 Mesh = mesh

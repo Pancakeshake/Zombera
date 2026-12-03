@@ -1,8 +1,7 @@
 // RoadMeshStreamBuilder.StreetCraft.cs — High-craft urban & highway street details:
 // dark rain-gutter edge channels, suburban grassy boulevard verges on local streets,
 // ADA yellow tactile crosswalk warning pads, cast-iron storm drains & manhole covers,
-// painted lane turn/straight arrows, galvanized W-beam guardrails, and continuous
-// vertex-shared battered hillside retaining wall & shoulder ribbons.
+// painted lane arrows, W-beam guardrails, and continuous hillside retaining walls and shoulders.
 
 using System;
 using System.Collections.Generic;
@@ -14,6 +13,7 @@ namespace ZomberaOrchHub.WorldSim
     public static partial class RoadMeshStreamBuilder
     {
         private const float VergeWidthM = 0.88f;
+        private const float FootingEmbedM = 1.35f;
 
         private static void EmitSingleSidewalkOrBarrier(
             List<float> verts, RoadClass cls, bool hasSidewalk, bool isLeft, bool suppressVerge, bool emitRail,
@@ -71,7 +71,10 @@ namespace ZomberaOrchHub.WorldSim
         private readonly record struct SideRibStation(
             Vector2 Edge, Vector2 Cop, Vector2 CopBot, Vector2 Mid, Vector2 Base, Vector2 FootToe,
             float YTop, float YCop, float YMid, float YBase, float YFootBot, float WallW,
-            Vector3 NUp, Vector3 NCop, Vector3 NWall, Vector3 NPlinth);
+            Vector3 NUp, Vector3 NCop, Vector3 NWall, Vector3 NPlinth)
+        {
+            internal float YSkirtToe { get; init; }
+        }
 
         private static SideRibStation[] BuildRoadSideStations(
             RoadGeom g, bool[] berm, bool isLeft, WorldTerrainSampler terrain) =>
@@ -112,7 +115,7 @@ namespace ZomberaOrchHub.WorldSim
             ComputeStationProfile(edge, outDir, yEdge, wallW, terrain,
                 out var cop, out var copBot, out var mid, out var basePt, out var footToe,
                 out var yTop, out var yCop, out var yBase, out var yFootBot);
-            return PackSideStation(edge, outDir, cop, copBot, mid, basePt, footToe, yTop, yCop, yBase, yFootBot, wallW);
+            return PackSideStation(edge, outDir, cop, copBot, mid, basePt, footToe, yTop, yCop, yBase, yFootBot, wallW, terrain);
         }
 
         private static float SampleStationSeverity(Vector2 edge, Vector2 outDir, float yEdge, WorldTerrainSampler terrain)
@@ -174,7 +177,7 @@ namespace ZomberaOrchHub.WorldSim
             var res = new SideRibStation[n];
             for (var i = 0; i < n; i++)
                 res[i] = PackSideStation(edges[i], outDirs[i], cop[i], copBot[i], mid[i], basePt[i], footToe[i],
-                    yTop[i], yCop[i], Math.Clamp(yBase[i], yFoot[i] + 0.30f, yCop[i] - 0.12f), yFoot[i], wallW[i]);
+                    yTop[i], yCop[i], Math.Clamp(yBase[i], yFoot[i] + 0.30f, yCop[i] - 0.12f), yFoot[i], wallW[i], terrain);
             return res;
         }
 
@@ -215,14 +218,14 @@ namespace ZomberaOrchHub.WorldSim
             var pOut = footToe + outDir * 0.65f;
             var gOut = terrain.Sample(pOut.x, pOut.y);
             var gMin = MathF.Min(MathF.Min(gEdge, gBase), MathF.Min(gFoot, gOut));
-            yFootBot = MathF.Min(gMin - 1.35f, yCop - 0.75f);
+            yFootBot = MathF.Min(gMin - FootingEmbedM, yCop - 0.75f);
             var gContact = MathF.Min(MathF.Min(gEdge, gBase), gFoot);
             yBase = Math.Clamp(gContact - 0.10f, yFootBot + 0.35f, yCop - 0.14f);
         }
 
         private static SideRibStation PackSideStation(
             Vector2 edge, Vector2 outDir, Vector2 cop, Vector2 copBot, Vector2 mid, Vector2 basePt, Vector2 footToe,
-            float yTop, float yCop, float yBase, float yFootBot, float wallW)
+            float yTop, float yCop, float yBase, float yFootBot, float wallW, WorldTerrainSampler terrain)
         {
             var yMid = 0.5f * (yCop + yBase);
             var batter = Vector2.Distance(copBot, basePt);
@@ -232,8 +235,19 @@ namespace ZomberaOrchHub.WorldSim
             var nCop = BatterNormal(outDir, 0.08f, 0.16f);
             var nWall = BatterNormal(outDir, MathF.Max(0.14f, batter), wallH);
             var nPlinth = BatterNormal(outDir, MathF.Max(0.14f, Vector2.Distance(basePt, footToe)), footH);
-            return new SideRibStation(edge, cop, copBot, mid, basePt, footToe,
-                yTop, yCop, yMid, yBase, yFootBot, wallW, nUp, nCop, nWall, nPlinth);
+            var station = new SideRibStation(edge, cop, copBot, mid, basePt, footToe,
+                yTop, yCop, yMid, yBase, yFootBot, wallW, nUp, nCop, nWall, nPlinth) { YSkirtToe = yFootBot };
+            if (GetRibTier(station) != 0) return station;
+
+            // Shallow fills grade into the verge. Stay within the 1.15 m strip reserved by the junction planner.
+            const float maxRun = 1.15f;
+            var probe = edge + outDir * maxRun;
+            var run = Math.Clamp(0.45f + 2f * (yTop - terrain.Sample(probe.x, probe.y)), 0.45f, maxRun);
+            var toe = edge + outDir * run;
+            var toeGround = terrain.Sample(toe.x, toe.y);
+            var toeY = MathF.Min(yBase - 0.04f, toeGround - 0.24f);
+            return station with { FootToe = toe, YSkirtToe = toeY, YFootBot = MathF.Min(yFootBot, toeGround - FootingEmbedM),
+                NPlinth = BatterNormal(outDir, run, yTop - toeY) };
         }
 
         private static SideRibStation LerpSideRibStation(SideRibStation a, SideRibStation b, float t)
@@ -247,7 +261,8 @@ namespace ZomberaOrchHub.WorldSim
                 a.YBase + (b.YBase - a.YBase) * t, a.YFootBot + (b.YFootBot - a.YFootBot) * t,
                 a.WallW + (b.WallW - a.WallW) * t,
                 Vector3.Lerp(a.NUp, b.NUp, t).normalized, Vector3.Lerp(a.NCop, b.NCop, t).normalized,
-                Vector3.Lerp(a.NWall, b.NWall, t).normalized, Vector3.Lerp(a.NPlinth, b.NPlinth, t).normalized);
+                Vector3.Lerp(a.NWall, b.NWall, t).normalized, Vector3.Lerp(a.NPlinth, b.NPlinth, t).normalized)
+                { YSkirtToe = a.YSkirtToe + (b.YSkirtToe - a.YSkirtToe) * t };
         }
 
         private static void EmitSideRibbonSpan(List<float> verts, SideRibStation a, SideRibStation b, bool isLeft)
@@ -257,14 +272,20 @@ namespace ZomberaOrchHub.WorldSim
             var cFtA = LerpCol(0.24f, 0.24f, 0.22f, 0.18f, 0.18f, 0.17f, ra);
             var cFtB = LerpCol(0.24f, 0.24f, 0.22f, 0.18f, 0.18f, 0.17f, rb);
 
+            if (verts is RoadVertexBuffer buffer && buffer.Surface != null)
+                buffer.Surface.ExtendFoot(verts, a.FootToe, a.YFootBot, b.FootToe, b.YFootBot, a.FootToe - a.Edge, cFtA, cFtB);
+
+            if (a.YSkirtToe > a.YFootBot || b.YSkirtToe > b.YFootBot)
+                EmitBuriedToe(verts, a, b, cFtA, cFtB, isLeft);
+
             var tier = Math.Max(GetRibTier(a), GetRibTier(b));
-            // Tier 0 (<= 0.35m drop & WallW < 0.25): compact 2-tri shaded shoulder skirt
+            // A shallow fill keeps its graded slope and continues vertically below ground at the toe.
             if (tier == 0)
             {
-                var cSkA = LerpCol(0.36f, 0.35f, 0.33f, 0.31f, 0.30f, 0.28f, ra);
-                var cSkB = LerpCol(0.36f, 0.35f, 0.33f, 0.31f, 0.30f, 0.28f, rb);
-                EmitSmoothColoredOrientedQuad(verts, a.Edge, a.YTop, a.NWall, cSkA, a.FootToe, a.YFootBot, a.NPlinth, cFtA,
-                    b.FootToe, b.YFootBot, b.NPlinth, cFtB, b.Edge, b.YTop, b.NWall, cSkB, isLeft);
+                var cSkA = LerpCol(0.40f, 0.35f, 0.28f, 0.34f, 0.31f, 0.25f, ra);
+                var cSkB = LerpCol(0.40f, 0.35f, 0.28f, 0.34f, 0.31f, 0.25f, rb);
+                EmitSmoothColoredOrientedQuad(verts, a.Edge, a.YTop, a.NPlinth, cSkA, a.FootToe, a.YSkirtToe, a.NPlinth, cFtA,
+                    b.FootToe, b.YSkirtToe, b.NPlinth, cFtB, b.Edge, b.YTop, b.NPlinth, cSkB, isLeft);
                 return;
             }
 
@@ -280,8 +301,8 @@ namespace ZomberaOrchHub.WorldSim
             {
                 EmitSmoothColoredOrientedQuad(verts, a.Edge, a.YTop, a.NCop, cTopA, a.CopBot, a.YCop, a.NCop, cCopA,
                     b.CopBot, b.YCop, b.NCop, cCopB, b.Edge, b.YTop, b.NCop, cTopB, isLeft);
-                EmitSmoothColoredOrientedQuad(verts, a.CopBot, a.YCop, a.NWall, cUpA, a.FootToe, a.YFootBot, a.NPlinth, cFtA,
-                    b.FootToe, b.YFootBot, b.NPlinth, cFtB, b.CopBot, b.YCop, b.NWall, cUpB, isLeft);
+                EmitSmoothColoredOrientedQuad(verts, a.CopBot, a.YCop, a.NWall, cUpA, a.FootToe, a.YSkirtToe, a.NPlinth, cFtA,
+                    b.FootToe, b.YSkirtToe, b.NPlinth, cFtB, b.CopBot, b.YCop, b.NWall, cUpB, isLeft);
                 return;
             }
 
@@ -291,7 +312,21 @@ namespace ZomberaOrchHub.WorldSim
             EmitSmoothColoredOrientedQuad(verts, a.Edge, a.YTop, a.NUp, cTopA, a.Cop, a.YTop, a.NUp, cTopA, b.Cop, b.YTop, b.NUp, cTopB, b.Edge, b.YTop, b.NUp, cTopB, isLeft);
             EmitSmoothColoredOrientedQuad(verts, a.Cop, a.YTop, a.NCop, cCopA, a.CopBot, a.YCop, a.NCop, cCopA, b.CopBot, b.YCop, b.NCop, cCopB, b.Cop, b.YTop, b.NCop, cCopB, isLeft);
             EmitSmoothColoredOrientedQuad(verts, a.CopBot, a.YCop, a.NWall, cUpA, a.Base, a.YBase, a.NWall, cLoA, b.Base, b.YBase, b.NWall, cLoB, b.CopBot, b.YCop, b.NWall, cUpB, isLeft);
-            EmitSmoothColoredOrientedQuad(verts, a.Base, a.YBase, a.NPlinth, cFtA, a.FootToe, a.YFootBot, a.NPlinth, cFtA, b.FootToe, b.YFootBot, b.NPlinth, cFtB, b.Base, b.YBase, b.NPlinth, cFtB, isLeft);
+            EmitSmoothColoredOrientedQuad(verts, a.Base, a.YBase, a.NPlinth, cFtA, a.FootToe, a.YSkirtToe, a.NPlinth, cFtA, b.FootToe, b.YSkirtToe, b.NPlinth, cFtB, b.Base, b.YBase, b.NPlinth, cFtB, isLeft);
+        }
+
+        private static void EmitBuriedToe(List<float> verts, SideRibStation a, SideRibStation b, Vector3 ca, Vector3 cb, bool isLeft)
+        {
+            var faceA = FootingNormal(a);
+            var faceB = FootingNormal(b);
+            EmitSmoothColoredOrientedQuad(verts, a.FootToe, a.YSkirtToe, faceA, ca, a.FootToe, a.YFootBot, faceA, ca,
+                b.FootToe, b.YFootBot, faceB, cb, b.FootToe, b.YSkirtToe, faceB, cb, isLeft);
+        }
+
+        private static Vector3 FootingNormal(SideRibStation station)
+        {
+            var outDir = (station.FootToe - station.Edge).normalized;
+            return new Vector3(outDir.x, 0f, outDir.y);
         }
 
         private static Vector3 LerpCol(float r0, float g0, float b0, float r1, float g1, float b1, float t) =>

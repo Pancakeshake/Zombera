@@ -42,6 +42,7 @@ namespace Zombera.GodotSpike
 
         public bool Busy => _pending.Count > 0;
         public int LiveCount => _live.Count;
+        internal bool IsCellLive(long key) => _live.ContainsKey(key);
         public float CellSize => _cell;
 
         public void Update(Vector2 focus, bool buildAll = false)

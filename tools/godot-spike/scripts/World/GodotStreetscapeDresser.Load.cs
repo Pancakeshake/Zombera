@@ -131,16 +131,6 @@ namespace Zombera.GodotSpike
         }
         private static string Str(JsonElement e, string key) => e.TryGetProperty(key, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
         private static float F(JsonElement e, string key, float fallback) => e.TryGetProperty(key, out var v) && v.ValueKind == JsonValueKind.Number ? v.GetSingle() : fallback;
-        private void AddPlain(List<RawItem> items)
-        {
-            foreach (var it in items)
-            {
-                var proto = Resolve(it.Prefab); if (proto < 0) { Skip(it.Prefab); continue; }
-                AddProp(proto, it.X, it.Y, it.Z, it.Yaw * Deg, it.Sx, it.Sy, it.Sz);
-                if (_protos[proto].Name.Contains("StreetLamp", StringComparison.Ordinal))
-                    LampHeads.Add(new Vector3(it.X, it.Y + _protos[proto].BaseH * it.Sy * 0.95f, it.Z));
-            }
-        }
         public List<Vector3> LampHeads { get; } = new();
 
         private void AddVegetation(List<RawItem> items, bool residential)

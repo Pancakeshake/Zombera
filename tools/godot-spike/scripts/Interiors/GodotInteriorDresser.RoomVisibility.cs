@@ -40,6 +40,9 @@ namespace Zombera.GodotSpike
             public int Index, RoomA, RoomB;
             public float LocalX, LocalZ, WidthM;
             public bool AlongX, IsOpen;
+            public HouseDoorLeafAsset AuthoredLeaf;
+            public float? LocalYaw, AuthoredBaseY;
+            public float HeightM;
             public Vector3 WorldPos;
             public string Label;
         }
@@ -47,10 +50,11 @@ namespace Zombera.GodotSpike
         private readonly List<CutawayRoomInfo> _activeRooms = new(16);
         private readonly List<CutawayInteriorWall> _activeInteriorWalls = new(24);
         private readonly List<CutawayInteriorDoor> _activeInteriorDoors = new(24);
-        private readonly Dictionary<int, bool[]> _persistedInteriorDoors = new(32);
+        private readonly Dictionary<(int Building, int Storey), bool[]> _persistedInteriorDoors = new(32);
         private readonly List<GodotResolvedNpcSocket> _visibleSocketsBuf = new(16);
         private readonly List<SightBlockerSegment> _dresserSightBuf = new(96);
-        private readonly int[] _bfsQueue = new int[32];
+        private int[] _bfsQueue = Array.Empty<int>();
+        private bool[] _lastRoomVisibility = Array.Empty<bool>();
 
         private MultiMesh _roomShroudMesh;
         private Vector3 _activeGroundOrigin;
@@ -58,7 +62,7 @@ namespace Zombera.GodotSpike
         private string _activeArchetype = "";
         private Vector2 _activeCenterXZ;
         private MeshInstance3D _activeCutNode;
-        private uint _visibleRoomMask = uint.MaxValue;
+
         private uint _lastDoorStateMask;
         private int _lastObserverRoomIdx = -2;
         private bool _roomVisibilityDirty, _ignoreRoomVisibilityForAudit, _activeIsKitBuilding, _activeUsingKitDoors;
@@ -104,7 +108,7 @@ namespace Zombera.GodotSpike
         private void ClearRoomVisibilityState()
         {
             _activeRooms.Clear(); _activeInteriorWalls.Clear(); _activeInteriorDoors.Clear();
-            _activeCutNode = null; _visibleRoomMask = uint.MaxValue; _lastObserverRoomIdx = -2;
+            _activeCutNode = null; _authoredKitId = ""; _hasAuthoredPassages = false; _openRoomLinks.Clear(); Array.Clear(_lastRoomVisibility); _lastObserverRoomIdx = -2;
             _lastCutawayCamYawRad = float.NaN; _roomVisibilityDirty = false;
             _activeIsKitBuilding = false; _activeUsingKitDoors = false;
             if (_roomShroudMesh != null) _roomShroudMesh.VisibleInstanceCount = 0;
@@ -122,14 +126,21 @@ namespace Zombera.GodotSpike
             ResolveEffectiveOrchRooms(w, d, archetype, rects, centerXZ, out var effRects, out var effCenter, out var roleMap, out _);
             float bMinX = _hasKitBounds ? _kitMinX : -w * 0.5f, bMaxX = _hasKitBounds ? _kitMaxX : w * 0.5f;
             float bMinZ = _hasKitBounds ? _kitMinZ : -d * 0.5f, bMaxZ = _hasKitBounds ? _kitMaxZ : d * 0.5f;
+            var authored = ReferenceEquals(rects, _kitRoomRects);
+            var minCellSize = authored ? 0.10f : 0.85f;
+            var minClippedSize = MathF.Max(0.04f, minCellSize - 0.10f);
             foreach (var kv in effRects)
             {
-                if (IsUpperFloorRoom(kv.Key) || kv.Value.Length == 0 || _activeRooms.Count >= 24) continue;
+                if (IsUpperFloorRoom(kv.Key) || kv.Value.Length == 0) continue;
                 var r = kv.Value[0];
-                if (r.Width < 0.85f || r.Depth < 0.85f) continue;
-                float x0 = Math.Clamp(r.XMin - effCenter.X, bMinX, bMaxX), x1 = Math.Clamp(r.XMax - effCenter.X, bMinX, bMaxX);
-                float z0 = Math.Clamp(-(r.ZMax - effCenter.Y), bMinZ, bMaxZ), z1 = Math.Clamp(-(r.ZMin - effCenter.Y), bMinZ, bMaxZ);
-                if (x1 - x0 < 0.75f || z1 - z0 < 0.75f) continue;
+                if (r.Width < minCellSize || r.Depth < minCellSize) continue;
+                float x0 = r.XMin - effCenter.X, x1 = r.XMax - effCenter.X, z0 = effCenter.Y - r.ZMax, z1 = effCenter.Y - r.ZMin;
+                if (!authored)
+                {
+                    x0 = Math.Clamp(x0, bMinX, bMaxX); x1 = Math.Clamp(x1, bMinX, bMaxX);
+                    z0 = Math.Clamp(z0, bMinZ, bMaxZ); z1 = Math.Clamp(z1, bMinZ, bMaxZ);
+                }
+                if (x1 - x0 < minClippedSize || z1 - z0 < minClippedSize) continue;
                 _activeRooms.Add(new CutawayRoomInfo
                 {
                     Index = _activeRooms.Count, RoomId = kv.Key, Role = ResolveRoomRole(kv.Key, roleMap),
@@ -137,6 +148,9 @@ namespace Zombera.GodotSpike
                 });
             }
 
+            if (_bfsQueue.Length < _activeRooms.Count) Array.Resize(ref _bfsQueue, _activeRooms.Count);
+            if (_lastRoomVisibility.Length < _activeRooms.Count) Array.Resize(ref _lastRoomVisibility, _activeRooms.Count);
+            BuildPassageGraph();
             var bRot = Basis.FromEuler(new Vector3(0f, yawRad, 0f));
             if (cut != null)
             {
@@ -157,7 +171,7 @@ namespace Zombera.GodotSpike
         {
             var doorW = GodotResidentialLayoutScaler.ResolveInteriorDoorwayWidth(_activeBuildingIsResidential);
             var floorY = GetRoomFloorSurfaceY();
-            _persistedInteriorDoors.TryGetValue(buildingIdx, out var savedOpen);
+            _persistedInteriorDoors.TryGetValue((buildingIdx, ActiveStoreyIndex), out var savedOpen);
             for (var i = 0; i < _activeRooms.Count; i++)
                 for (var j = i + 1; j < _activeRooms.Count; j++)
                     TryRegisterSharedRoomPartition(_activeRooms[i], _activeRooms[j], bMinX, bMaxX, bMinZ, bMaxZ, doorW, floorY, groundOrigin, bRot, savedOpen);
@@ -222,11 +236,13 @@ namespace Zombera.GodotSpike
         private bool RecomputeActiveRoomVisibility(GameSimFrame frame)
         {
             if (_activeRooms.Count == 0) return false;
+            if (IsInspectingOtherStorey) return RevealInspectedStorey();
             var invRot = Basis.FromEuler(new Vector3(0f, -_activeYawRad, 0f));
             var obsWorld = GodotEnterableBuildingSystem.ResolveActiveObserverPos(_host, frame);
             var obsLoc = invRot * (obsWorld - _activeGroundOrigin);
             EnterableBuildingProxy proxy = null;
             _host?.EnterableBuildings?.TryGetActiveProxy(ActiveCutawayBuildingIndex, out proxy);
+            proxy = _selectedUpperProxy ?? proxy;
             return RecomputeRoomVisibilityFromObserverLocal(new Vector2(obsLoc.X, obsLoc.Z), obsWorld, proxy);
         }
 
@@ -253,6 +269,8 @@ namespace Zombera.GodotSpike
             while (head < tail)
             {
                 var cur = _bfsQueue[head++];
+                if (_openRoomLinks.TryGetValue(cur, out var linked))
+                    foreach (var next in linked) MarkRoomVisible(next, ref tail);
                 for (var i = 0; i < _activeInteriorDoors.Count; i++)
                 {
                     var d = _activeInteriorDoors[i];
@@ -263,12 +281,14 @@ namespace Zombera.GodotSpike
                 }
             }
 
-            if (_activeIsKitBuilding && tail > 0) FloodOpenPlanKitRooms(ref tail);
+            if (!_hasAuthoredPassages && _activeIsKitBuilding && tail > 0) FloodOpenPlanKitRooms(ref tail);
 
-            uint mask = 0;
-            for (var i = 0; i < _activeRooms.Count && i < 32; i++) if (_activeRooms[i].IsVisible) mask |= (1u << i);
-            var changed = mask != _visibleRoomMask;
-            _visibleRoomMask = mask;
+            bool changed = false;
+            for (var i = 0; i < _activeRooms.Count; i++)
+            {
+                changed |= _lastRoomVisibility[i] != _activeRooms[i].IsVisible;
+                _lastRoomVisibility[i] = _activeRooms[i].IsVisible;
+            }
             _lastObserverRoomIdx = insideRoom;
             return changed;
         }
@@ -364,9 +384,10 @@ namespace Zombera.GodotSpike
             if (_ignoreRoomVisibilityForAudit || _activeRooms.Count == 0) { _roomShroudMesh.VisibleInstanceCount = 0; return; }
             var bRot = Basis.FromEuler(new Vector3(0f, _activeYawRad, 0f));
             var floorY = GetRoomFloorSurfaceY();
+            if (_roomShroudMesh.InstanceCount < _activeRooms.Count * 2) _roomShroudMesh.InstanceCount = _activeRooms.Count * 2;
             const float veilH = 0.24f;
             var cur = 0;
-            for (var i = 0; i < _activeRooms.Count && cur < MaxShroudBoxes - 2; i++)
+            for (var i = 0; i < _activeRooms.Count && cur + 1 < _roomShroudMesh.InstanceCount; i++)
             {
                 var r = _activeRooms[i];
                 if (r.IsVisible) continue;
@@ -394,20 +415,6 @@ namespace Zombera.GodotSpike
                 var loc = invRot * (slot.GlobalPosition - _activeGroundOrigin);
                 if (!IsLocalPointInVisibleRoom(loc.X, loc.Z) && slot.Visible) slot.Visible = false;
             }
-        }
-
-        private List<GodotResolvedNpcSocket> FilterVisibleSockets()
-        {
-            _visibleSocketsBuf.Clear();
-            var invRot = Basis.FromEuler(new Vector3(0f, -_activeYawRad, 0f));
-            for (var i = 0; i < _activeSockets.Count; i++)
-            {
-                var s = _activeSockets[i];
-                if (s == null) continue;
-                var loc = invRot * (s.WorldPosition - _activeGroundOrigin);
-                if (IsLocalPointInVisibleRoom(loc.X, loc.Z)) _visibleSocketsBuf.Add(s);
-            }
-            return _visibleSocketsBuf;
         }
 
         private void StepActiveCutawayVisibilityAndCamera(GameSimFrame frame)
@@ -458,14 +465,14 @@ namespace Zombera.GodotSpike
                 && _cutCache.TryGetValue(ActiveCutawayBuildingIndex, out var cache))
                 ApplyDirectionalKitCutawayMesh(cache, _activeCutNode, _activeGroundOrigin, _activeYawRad, _activeW, _activeD, _activeStoreyH);
             else
-                BuildCutawayArchitecture(_activeGroundOrigin, _activeYawRad, _activeW, _activeD, _roomRectBuffer, _activeCenterXZ, _activeArchetype);
+                BuildCutawayArchitecture(_activeGroundOrigin, _activeYawRad, _activeW, _activeD, _authoredKitId.Length > 0 ? _kitRoomRects : _roomRectBuffer, _activeCenterXZ, _activeArchetype);
             if (_activeInteriorDoors.Count > 0) RefreshVisiblePropsAndOccupantsOnly();
         }
 
         private void RefreshVisiblePropsAndOccupantsOnly()
         {
             if (!HasActiveCutawayFrame) return;
-            UploadActivePropsSocketsAndOccupants(_activeGroundOrigin, _activeYawRad, _activeW, _activeD, _roomRectBuffer, _activeCenterXZ, _activeArchetype, _activeCutNode);
+            UploadActivePropsSocketsAndOccupants(_activeGroundOrigin, _activeYawRad, _activeW, _activeD, _authoredKitId.Length > 0 ? _kitRoomRects : _roomRectBuffer, _activeCenterXZ, _activeArchetype, _activeCutNode);
             SyncIndoorNpcRoomVisibility();
         }
 

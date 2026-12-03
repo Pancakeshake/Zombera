@@ -21,8 +21,8 @@ namespace Zombera.GodotSpike.Fire
         private static readonly Color FlameCoreYellow = new(1.00f, 0.88f, 0.34f, 0.92f);
         private static readonly Color FlameMidOrange = new(0.98f, 0.44f, 0.10f, 0.86f);
         private static readonly Color FlameOuterCrimson = new(0.84f, 0.14f, 0.06f, 0.72f);
-        private static readonly Color SmokeDarkSoot = new(0.11f, 0.10f, 0.10f, 0.54f);
-        private static readonly Color SmokeLightGray = new(0.24f, 0.22f, 0.21f, 0.14f);
+        private static readonly Color SmokeDarkSoot = new(0.25f, 0.22f, 0.20f, 0.54f);
+        private static readonly Color SmokeLightGray = new(0.46f, 0.45f, 0.44f, 0.14f);
         private static readonly Color SmokeRainSteam = new(0.72f, 0.77f, 0.82f, 0.36f);
         private static readonly Color EmberWhiteHot = new(1.00f, 0.94f, 0.60f, 0.98f);
         private static readonly Color EmberBright = new(1.00f, 0.62f, 0.14f, 0.96f);
@@ -41,6 +41,10 @@ namespace Zombera.GodotSpike.Fire
         private readonly float[] _topLightScore = new float[MaxFireLights];
         private readonly GodotFireThrowAndFoamVfx _throwFoamVfx = new();
         private float _lastSyncClockSec;
+        private float _flamePivotHeight;
+        private GodotFireContactVfx _contactEvents;
+        internal GodotFireContactVfx ContactEvents => _root?.IsInsideTree() == true
+            ? _contactEvents ??= new GodotFireContactVfx(_root, _flamesNode.MaterialOverride as ShaderMaterial) : null;
 
         public int ActiveFlameInstances => _flamesMm?.VisibleInstanceCount ?? 0;
         public int ActiveSmokeInstances => _smokeMm?.VisibleInstanceCount ?? 0;
@@ -66,18 +70,20 @@ namespace Zombera.GodotSpike.Fire
 
         public void Initialize(Node3D parent)
         {
+            VefectsFlipbookBound = false;
+            _flamePivotHeight = 0.54f;
             _root = new Node3D { Name = "FireVfxBatchRoot" };
             parent?.AddChild(_root);
 
             var flameMat = new StandardMaterial3D { VertexColorUseAsAlbedo = true, ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, Transparency = BaseMaterial3D.TransparencyEnum.Alpha, BlendMode = BaseMaterial3D.BlendModeEnum.Add, DepthDrawMode = BaseMaterial3D.DepthDrawModeEnum.Disabled, CullMode = BaseMaterial3D.CullModeEnum.Disabled };
             var smokeMat = new StandardMaterial3D { VertexColorUseAsAlbedo = true, Transparency = BaseMaterial3D.TransparencyEnum.Alpha, DepthDrawMode = BaseMaterial3D.DepthDrawModeEnum.Disabled, Roughness = 0.96f };
             var emberMat = new StandardMaterial3D { VertexColorUseAsAlbedo = true, ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, Transparency = BaseMaterial3D.TransparencyEnum.Alpha, BlendMode = BaseMaterial3D.BlendModeEnum.Add, DepthDrawMode = BaseMaterial3D.DepthDrawModeEnum.Disabled };
-            var charMat = new StandardMaterial3D { VertexColorUseAsAlbedo = true, Transparency = BaseMaterial3D.TransparencyEnum.Alpha, Roughness = 0.98f, Metallic = 0f };
+            var charMat = new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/fire_scorch.gdshader") };
 
-            (_flamesNode, _flamesMm) = CreateBatch("FireFlamesBatch", MaxFlames, new CylinderMesh { TopRadius = 0.04f, BottomRadius = 0.36f, Height = 1.25f, RadialSegments = 6, Rings = 1 }, flameMat);
-            (_smokeNode, _smokeMm) = CreateBatch("FireSmokeBatch", MaxSmoke, new SphereMesh { Radius = 0.45f, Height = 0.90f, RadialSegments = 8, Rings = 5 }, smokeMat);
+            (_flamesNode, _flamesMm) = CreateBatch("FireFlamesBatch", MaxFlames, new CylinderMesh { TopRadius = 0.04f, BottomRadius = 0.36f, Height = 1.25f, RadialSegments = 6, Rings = 1 }, flameMat, customData: true);
+            (_smokeNode, _smokeMm) = CreateBatch("FireSmokeBatch", MaxSmoke, new SphereMesh { Radius = 0.45f, Height = 0.90f, RadialSegments = 8, Rings = 5 }, smokeMat, customData: true);
             (_embersNode, _embersMm) = CreateBatch("FireEmbersBatch", MaxEmbers, new BoxMesh { Size = new Vector3(0.06f, 0.09f, 0.06f) }, emberMat);
-            (_charNode, _charMm) = CreateBatch("FireCharDecalsBatch", MaxCharDecals, new CylinderMesh { TopRadius = 0.50f, BottomRadius = 0.50f, Height = 0.03f, RadialSegments = 10, Rings = 1 }, charMat);
+            (_charNode, _charMm) = CreateBatch("FireCharDecalsBatch", MaxCharDecals, new PlaneMesh { Size = Vector2.One }, charMat);
 
             InitLightsAndProps();
             _throwFoamVfx.Initialize(_root);
@@ -91,19 +97,20 @@ namespace Zombera.GodotSpike.Fire
             var boundAny = false;
             if (fireMat?.Shader != null)
             {
-                fireMat.SetShaderParameter("tint_color", new Color(1.0f, 0.66f, 0.24f, 1.0f));
-                fireMat.SetShaderParameter("emission_boost", 2.65f);
-                fireMat.SetShaderParameter("soft_fade_dist", 0.55f);
-                _flamesMm.Mesh = new QuadMesh { Size = new Vector2(1.15f, 1.45f) };
+                fireMat.SetShaderParameter("tint_color", Colors.White);
+                fireMat.SetShaderParameter("emission_boost", 1.85f);
+                fireMat.SetShaderParameter("fps", 6.5f);
+                fireMat.SetShaderParameter("soft_fade_dist", 0.22f);
+                _flamesMm.Mesh = new QuadMesh { Size = new Vector2(1.95f, 2.10f), CenterOffset = new Vector3(0f, 1.05f, 0f) };
                 _flamesNode.MaterialOverride = fireMat;
+                _flamePivotHeight = 0f;
                 boundAny = true;
             }
             if (smokeMat?.Shader != null)
             {
-                smokeMat.SetShaderParameter("tint_color", new Color(0.46f, 0.44f, 0.42f, 0.62f));
-                smokeMat.SetShaderParameter("emission_boost", 0.58f);
-                smokeMat.SetShaderParameter("soft_fade_dist", 1.05f);
-                _smokeMm.Mesh = new QuadMesh { Size = new Vector2(1.40f, 1.40f) };
+                smokeMat.SetShaderParameter("tint_color", Colors.White);
+                smokeMat.SetShaderParameter("soft_fade_dist", 0.65f);
+                _smokeMm.Mesh = new QuadMesh { Size = new Vector2(2.50f, 2.50f) };
                 _smokeNode.MaterialOverride = smokeMat;
                 boundAny = true;
             }
@@ -123,6 +130,7 @@ namespace Zombera.GodotSpike.Fire
             SyncPooledLights(clockSec, cells, cameraXZ, rain01);
             SyncMolotovsAndSuppression(clockSec, molotovs, in suppression);
             _throwFoamVfx.Sync(dt, clockSec, molotovs, in suppression);
+            _contactEvents?.Tick(dt, clockSec);
         }
 
         public void Clear()
@@ -135,6 +143,7 @@ namespace Zombera.GodotSpike.Fire
             for (var i = 0; i < MaxBottleVisuals; i++) if (_bottleNodes[i] != null) _bottleNodes[i].Visible = false;
             if (_foamConeNode != null) _foamConeNode.Visible = false;
             _throwFoamVfx.Clear();
+            _contactEvents?.Clear();
             _lastSyncClockSec = 0f;
             LastWindSmokeDriftMeters = 0f;
             LastEmberFlickerSpan = 0f;
@@ -142,11 +151,11 @@ namespace Zombera.GodotSpike.Fire
             MaxScorchAlphaSeen = 0f;
         }
 
-        public void Dispose() { _throwFoamVfx.Dispose(); if (_root != null && GodotObject.IsInstanceValid(_root)) _root.QueueFree(); _root = null; }
+        public void Dispose() { _contactEvents = null; _throwFoamVfx.Dispose(); if (_root != null && GodotObject.IsInstanceValid(_root)) _root.QueueFree(); _root = null; }
 
-        private (MultiMeshInstance3D, MultiMesh) CreateBatch(string name, int maxCount, Mesh mesh, Material mat)
+        private (MultiMeshInstance3D, MultiMesh) CreateBatch(string name, int maxCount, Mesh mesh, Material mat, bool customData = false)
         {
-            var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseColors = true, InstanceCount = maxCount, VisibleInstanceCount = 0, Mesh = mesh };
+            var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseColors = true, UseCustomData = customData, InstanceCount = maxCount, VisibleInstanceCount = 0, Mesh = mesh };
             var mmi = new MultiMeshInstance3D { Name = name, Multimesh = mm, MaterialOverride = mat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
             _root.AddChild(mmi);
             return (mmi, mm);
@@ -200,13 +209,14 @@ namespace Zombera.GodotSpike.Fire
             ref int flameIdx, ref int smokeIdx, ref int emberIdx, ref int steamCount,
             ref float maxDrift, ref float emberMin, ref float emberMax)
         {
-            var inten = cell.EffectiveIntensity;
+            float growth = cell.VisibleGrowth(clockSec);
+            var inten = cell.EffectiveIntensity * growth;
             if (inten < 0.03f) return;
 
             var cellRainDamp = cell.Tuning.Sheltered ? 0f : Math.Clamp(MathF.Max(rain01, cell.State.RainExposure01), 0f, 1f);
             var tongueCount = inten > 0.65f ? 3 : 2;
             for (var t = 0; t < tongueCount && flameIdx < MaxFlames; t++)
-                WriteFlameInstance(flameIdx++, cell, t, inten, clockSec, windDir, cellRainDamp, wStr);
+                WriteFlameInstance(flameIdx++, cell, t, inten, clockSec, windDir, cellRainDamp, wStr, growth);
 
             var smokeCount = (inten > 0.50f || cellRainDamp > 0.35f) ? 3 : 2;
             for (var s = 0; s < smokeCount && smokeIdx < MaxSmoke; s++)
@@ -225,20 +235,22 @@ namespace Zombera.GodotSpike.Fire
         }
 
         private void WriteFlameInstance(
-            int idx, FireCell cell, int sub, float inten, float clockSec, Vector2 windDir, float rainDamp, float windStrength)
+            int idx, FireCell cell, int sub, float inten, float clockSec, Vector2 windDir, float rainDamp, float windStrength, float growth)
         {
             var p = cell.SeedPhase + sub * 2.13f;
-            var flicker = 0.72f + 0.24f * MathF.Sin(clockSec * 12.8f + p * 3.1f) + 0.14f * MathF.Sin(clockSec * 23.4f + p * 1.7f);
+            var flicker = 0.89f + 0.09f * MathF.Sin(clockSec * 6.8f + p * 3.1f) + 0.05f * MathF.Sin(clockSec * 12.4f + p * 1.7f);
             var crouch = 1f - 0.50f * rainDamp;
-            var hScale = (0.55f + 1.35f * inten) * flicker * crouch * (sub == 0 ? 1.15f : 0.85f);
-            var wScale = (0.65f + 0.60f * inten) * (sub == 0 ? 1.0f : 0.78f);
-            var ox = sub == 0 ? 0f : MathF.Cos(p) * 0.55f;
-            var oz = sub == 0 ? 0f : MathF.Sin(p) * 0.55f;
-            var sway = MathF.Sin(clockSec * 8.4f + p) * 0.14f * windStrength;
-
-            var basis = Basis.Identity.Rotated(Vector3.Up, p).Rotated(Vector3.Right, sway + windDir.Y * 0.18f * windStrength).Scaled(new Vector3(wScale, hScale, wScale));
-            var pos = new Vector3(cell.WorldX + ox + windDir.X * 0.16f * windStrength, cell.WorldY + 0.54f * hScale, cell.WorldZ + oz + windDir.Y * 0.16f * windStrength);
+            var tongueShape = MathF.Sin(p * 3.71f);
+            var hScale = (0.55f + 1.35f * inten) * flicker * crouch * (sub == 0 ? 0.93f : 0.67f) * (1f + 0.32f * tongueShape);
+            var wScale = (0.76f + 0.71f * inten) * (1f - 0.18f * tongueShape);
+            hScale *= growth; wScale *= MathF.Sqrt(growth);
+            var ox = MathF.Cos(p) * (sub == 0 ? 0.32f : 0.79f) * growth;
+            var oz = MathF.Sin(p) * (sub == 0 ? 0.32f : 0.79f) * growth;
+            var lean = (0.22f + 0.09f * MathF.Sin(clockSec * 4.4f + p)) * windStrength;
+            var basis = new Basis(Vector3.Right * wScale, new Vector3(windDir.X * lean, 1f, windDir.Y * lean) * hScale, Vector3.Back * wScale);
+            var pos = new Vector3(cell.WorldX + ox, cell.WorldY + 0.025f + _flamePivotHeight * hScale, cell.WorldZ + oz);
             _flamesMm.SetInstanceTransform(idx, new Transform3D(basis, pos));
+            _flamesMm.SetInstanceCustomData(idx, new Color(Mathf.PosMod(p / Mathf.Tau, 1f), 0f, 0f));
 
             var grad = sub == 0 ? FlameCoreYellow.Lerp(FlameMidOrange, 0.32f + 0.35f * rainDamp) : FlameMidOrange.Lerp(FlameOuterCrimson, 0.52f + 0.25f * rainDamp);
             grad.A = Math.Clamp(grad.A * (0.45f + 0.55f * inten) * (1f - 0.30f * rainDamp), 0.12f, 0.96f);
@@ -250,19 +262,20 @@ namespace Zombera.GodotSpike.Fire
             float rainDamp, float windStrength, ref int steamCount)
         {
             var cycle = (clockSec * 0.26f + cell.SeedPhase * 0.17f + sub * 0.333f) % 1f;
-            var rise = 1.05f + cycle * (6.9f - 1.6f * rainDamp);
+            var rise = 0.90f + cycle * (5.8f - 1.2f * rainDamp);
             var drift = cycle * (2.6f + 3.2f * windStrength) * (0.45f + 0.55f * cycle);
             var curl = MathF.Sin(clockSec * 1.9f + cell.SeedPhase + sub * 2.1f) * (0.28f + 0.65f * cycle);
             var crossX = -windDir.Y * curl;
             var crossZ = windDir.X * curl;
-            var sc = (0.62f + cycle * 2.25f) * (0.65f + 0.55f * MathF.Max(inten, rainDamp * 0.7f));
+            var sc = (0.85f + cycle * 1.75f) * (0.75f + 0.55f * MathF.Max(inten, rainDamp * 0.7f));
             var pos = new Vector3(cell.WorldX + windDir.X * drift + crossX, cell.WorldY + rise, cell.WorldZ + windDir.Y * drift + crossZ);
             _smokeMm.SetInstanceTransform(idx, new Transform3D(Basis.Identity.Scaled(new Vector3(sc, sc * 0.86f, sc)), pos));
+            _smokeMm.SetInstanceCustomData(idx, new Color(Mathf.PosMod(cell.SeedPhase / Mathf.Tau + sub * 0.382f, 1f), cycle, 0f));
 
             var sootCol = SmokeDarkSoot.Lerp(SmokeLightGray, cycle);
             var col = rainDamp > 0.20f ? sootCol.Lerp(SmokeRainSteam, Math.Clamp(rainDamp * 0.92f, 0f, 0.92f)) : sootCol;
             if (rainDamp > 0.35f) steamCount++;
-            col.A = Math.Clamp((1f - cycle) * (0.50f * inten + 0.24f * rainDamp), 0.05f, 0.58f);
+            col.A = Mathf.SmoothStep(0f, 0.12f, cycle) * (1f - Mathf.SmoothStep(0.48f, 1f, cycle)) * (0.78f * inten + 0.34f * rainDamp);
             _smokeMm.SetInstanceColor(idx, col.SrgbToLinear());
             return drift;
         }
@@ -283,9 +296,10 @@ namespace Zombera.GodotSpike.Fire
                 var pos = new Vector3(d.X + windDir.X * drift, d.Y + 0.35f + cycle * 3.1f, d.Z + windDir.Y * drift);
                 var sc = (0.42f + cycle * 1.35f) * (0.65f + 0.35f * smolderAlpha);
                 _smokeMm.SetInstanceTransform(smokeIdx, new Transform3D(Basis.FromScale(new Vector3(sc, sc * 0.80f, sc)), pos));
+                _smokeMm.SetInstanceCustomData(smokeIdx, new Color(d.YawRad / Mathf.Tau, cycle, 0f));
                 var col = rain01 > 0.30f ? SmokeRainSteam : SmokeLightGray;
                 if (rain01 > 0.30f) steamCount++;
-                col.A = Math.Clamp((1f - cycle) * smolderAlpha * 0.36f, 0.04f, 0.42f);
+                col.A = Mathf.SmoothStep(0f, 0.14f, cycle) * (1f - cycle) * smolderAlpha * 0.46f;
                 _smokeMm.SetInstanceColor(smokeIdx, col.SrgbToLinear());
                 smokeIdx++;
             }
@@ -353,7 +367,7 @@ namespace Zombera.GodotSpike.Fire
             for (var i = 0; i < cells.Count; i++)
             {
                 var c = cells[i];
-                var inten = c.EffectiveIntensity;
+                var inten = c.EffectiveIntensity * c.VisibleGrowth(clockSec);
                 if (inten < 0.08f) continue;
                 var dx = c.WorldX - cameraXZ.X; var dz = c.WorldZ - cameraXZ.Y;
                 var score = inten / (1f + (dx * dx + dz * dz) * 0.0025f);
@@ -372,7 +386,7 @@ namespace Zombera.GodotSpike.Fire
                 light.Visible = true;
                 light.Position = new Vector3(c.WorldX, c.WorldY + 1.45f, c.WorldZ);
                 light.LightColor = new Color(1.0f, Math.Clamp(0.42f + 0.18f * pulse * c.EffectiveIntensity, 0.32f, 0.68f), 0.14f);
-                light.LightEnergy = (1.6f + 2.4f * c.EffectiveIntensity) * pulse * rainDim;
+                light.LightEnergy = (1.6f + 2.4f * c.EffectiveIntensity) * pulse * rainDim * c.VisibleGrowth(clockSec);
                 light.OmniRange = (7.5f + 5.5f * c.EffectiveIntensity) * (0.85f + 0.15f * rainDim);
             }
         }

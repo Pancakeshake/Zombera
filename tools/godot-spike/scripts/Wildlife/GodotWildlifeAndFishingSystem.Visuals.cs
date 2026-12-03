@@ -15,8 +15,7 @@ namespace Zombera.GodotSpike.Wildlife
         private MultiMesh _carcassMarkerMm;
         private Node3D _fishingRoot;
         private Node3D _bobberPivot;
-        private MeshInstance3D _rippleRing;
-        private StandardMaterial3D _rippleMat;
+        private MultiMesh _bobberCrest;
         private MultiMesh _splashMm;
 
         private Vector3 _fishBobberPos;
@@ -85,20 +84,21 @@ namespace Zombera.GodotSpike.Wildlife
                 CastShadow = GeometryInstance3D.ShadowCastingSetting.Off
             });
 
-            _rippleMat = new StandardMaterial3D
+            _bobberCrest = new MultiMesh
             {
-                AlbedoColor = new Color(0.86f, 0.95f, 1.00f, 0.65f),
-                ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
-                Transparency = BaseMaterial3D.TransparencyEnum.Alpha
+                TransformFormat = MultiMesh.TransformFormatEnum.Transform3D,
+                UseCustomData = true,
+                Mesh = new PlaneMesh { Size = Vector2.One, SubdivideWidth = 12, SubdivideDepth = 12 },
+                InstanceCount = 1,
+                CustomAabb = new Aabb(new Vector3(-0.7f, -0.4f, -0.7f), new Vector3(1.4f, 0.8f, 1.4f))
             };
-            _rippleRing = new MeshInstance3D
+            _fishingRoot.AddChild(new MultiMeshInstance3D
             {
                 Name = "BobberRippleRing",
-                Mesh = new TorusMesh { InnerRadius = 0.22f, OuterRadius = 0.28f, Rings = 6, RingSegments = 18 },
-                MaterialOverride = _rippleMat,
+                Multimesh = _bobberCrest,
+                MaterialOverride = GD.Load<Material>("res://assets/vfx/foot_contact_ripple.tres"),
                 CastShadow = GeometryInstance3D.ShadowCastingSetting.Off
-            };
-            _fishingRoot.AddChild(_rippleRing);
+            });
 
             _splashMm = new MultiMesh
             {
@@ -106,15 +106,10 @@ namespace Zombera.GodotSpike.Wildlife
                 UseColors = true,
                 InstanceCount = SplashDropletCount,
                 VisibleInstanceCount = 0,
-                Mesh = new SphereMesh { Radius = 0.055f, Height = 0.11f, RadialSegments = 6, Rings = 4 }
+                Mesh = new SphereMesh { Radius = 0.012f, Height = 0.040f, RadialSegments = 8, Rings = 3 }
             };
             RenderingServer.MultimeshSetCustomAabb(_splashMm.GetRid(), worldAabb);
-            var splashMat = new StandardMaterial3D
-            {
-                VertexColorUseAsAlbedo = true,
-                ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
-                Transparency = BaseMaterial3D.TransparencyEnum.Alpha
-            };
+            var splashMat = new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/foot_contact_drop.gdshader"), RenderPriority = 3 };
             _fishingRoot.AddChild(new MultiMeshInstance3D
             {
                 Name = "FishingBiteSplash",
@@ -157,9 +152,13 @@ namespace Zombera.GodotSpike.Wildlife
             }
 
             if (!_fishingRoot.Visible) _fishingRoot.Visible = true;
-            _fishingRoot.Position = new Vector3(_fishBobberPos.X, _seaLevel + 0.02f, _fishBobberPos.Z);
+            _fishingRoot.Position = _fishBobberPos + Vector3.Up * 0.02f;
 
-            if (_biteReady && !_wasBiteReady) _splashTimer = 0.65f;
+            if (_biteReady && !_wasBiteReady)
+            {
+                _splashTimer = 0.42f;
+                _ripplePhase = 0f;
+            }
             _wasBiteReady = _biteReady;
 
             var bobY = _biteReady
@@ -169,10 +168,10 @@ namespace Zombera.GodotSpike.Wildlife
             _bobberPivot.Rotation = new Vector3(_biteReady ? MathF.Sin(_visualClock * 20f) * 0.28f : 0f, 0f, 0f);
 
             _ripplePhase = (_ripplePhase + dt * (_biteReady ? 2.1f : 0.75f)) % 1f;
-            var rScale = 0.75f + _ripplePhase * (_biteReady ? 3.8f : 2.1f);
-            _rippleRing.Scale = new Vector3(rScale, 1f, rScale);
-            if (_rippleMat != null)
-                _rippleMat.AlbedoColor = new Color(0.86f, 0.95f, 1.00f, (1f - _ripplePhase) * (_biteReady ? 0.85f : 0.52f));
+            var width = _biteReady ? 0.88f : 0.46f;
+            var scale = new Vector3(width, 1f, width * 0.94f);
+            _bobberCrest.SetInstanceTransform(0, new Transform3D(Basis.FromScale(scale), Vector3.Zero));
+            _bobberCrest.SetInstanceCustomData(0, new Color(0.37f, _ripplePhase, _biteReady ? 0.48f : 0.14f, _castInland ? 1f : 0f));
 
             UpdateBiteSplashDroplets(dt);
         }
@@ -182,19 +181,22 @@ namespace Zombera.GodotSpike.Wildlife
             if (_splashMm == null) return;
             if (_splashTimer <= 0f) { _splashMm.VisibleInstanceCount = 0; return; }
             _splashTimer = MathF.Max(0f, _splashTimer - dt);
-            var t = 1f - (_splashTimer / 0.65f);
+            var age = 0.42f - _splashTimer;
+            var visible = 0;
             for (var i = 0; i < SplashDropletCount; i++)
             {
-                var ang = i * (MathF.Tau / SplashDropletCount) + 0.3f;
-                var rad = 0.14f + t * 0.62f;
-                var h = MathF.Max(0f, 0.52f * t - 0.82f * t * t + 0.28f * t);
-                var sc = MathF.Max(0.15f, 1f - t * 0.75f);
+                float seed = Mathf.PosMod(i * 0.618f + 0.21f, 1f);
+                float ang = i * 2.40f + seed * 0.44f;
+                float rad = 0.035f + age * (0.27f + 0.65f * seed);
+                float h = 0.025f + age * (1.05f + seed * 0.81f) - 4.905f * age * age;
+                if (h < 0f) continue;
                 var pos = new Vector3(MathF.Cos(ang) * rad, h, MathF.Sin(ang) * rad);
-                _splashMm.SetInstanceTransform(i, new Transform3D(Basis.FromScale(new Vector3(sc, sc, sc)), pos));
-                var col = new Color(0.88f, 0.96f, 1.00f, MathF.Max(0.05f, 1f - t));
-                _splashMm.SetInstanceColor(i, col.SrgbToLinear());
+                var size = 0.55f + seed * 0.82f;
+                var tilt = new Vector3(MathF.Sin(ang) * 0.47f, 0f, -MathF.Cos(ang) * 0.47f);
+                _splashMm.SetInstanceTransform(visible, new Transform3D(Basis.FromEuler(tilt).ScaledLocal(Vector3.One * size), pos));
+                _splashMm.SetInstanceColor(visible++, new Color(0.70f, 0.84f, 0.90f, 0.82f).SrgbToLinear());
             }
-            _splashMm.VisibleInstanceCount = SplashDropletCount;
+            _splashMm.VisibleInstanceCount = visible;
         }
     }
 }

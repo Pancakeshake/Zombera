@@ -67,6 +67,11 @@ namespace Zombera.GodotSpike
         }
 
         public void SetGround(WorldTerrainSampler ground) => _ground = ground;
+        internal void BindRainShelter(GodotTerrainAndWaterBuilder terrain)
+        {
+            terrain.BindRainShelter((ShaderMaterial)((BoxMesh)_rain.DrawPass1).Material);
+            terrain.BindRainShelter((ShaderMaterial)((QuadMesh)_splash.DrawPass1).Material);
+        }
 
         private static Godot.Environment BuildEnvironment(Sky sky) => new()
         {
@@ -146,7 +151,7 @@ namespace Zombera.GodotSpike
                 _skyFill.RotationDegrees = new Vector3(-40f, 212f, 0f);
             }
             ApplyFog(h, sunset, weather);
-            _env.Sky.SkyMaterial = weather == WeatherPreset.Storm ? _stormSky : _sky;
+            _env.Sky.SkyMaterial = SkyForWeather(weather, h);
             _sky.GroundColor = weather == WeatherPreset.Storm
                 ? StormFog * 0.85f
                 : (IsDay ? DaySkyGround.Lerp(GoldenSkyGround, sunset) : new Color(0.08f, 0.09f, 0.12f));
@@ -167,6 +172,15 @@ namespace Zombera.GodotSpike
             }
             _rain.Emitting = _splash.Emitting = weather == WeatherPreset.Storm;
             ApplyRoadWetness(weather == WeatherPreset.Storm ? 1f : 0f);
+        }
+
+        private Material SkyForWeather(WeatherPreset weather, float hours)
+        {
+            if (weather != WeatherPreset.Storm) return _sky;
+            var direction = _sun.GlobalBasis.Z.Normalized();
+            _stormSky.SetShaderParameter("sky_light", new Vector4(direction.X, direction.Y, direction.Z,
+                WeatherWater.WeatherAtmosphereCurve.ComputeNightFactor(hours)));
+            return _stormSky;
         }
 
         // CarparkDriveway builds its own road_asphalt ShaderMaterial and never gets rain_wetness from the scene
@@ -290,12 +304,13 @@ namespace Zombera.GodotSpike
             FollowFocus(focus);
             TickLightning(dt);
             TickLights(dt, focus);
+            TickLampMoths((float)dt, focus);
         }
 
         private void FollowFocus(Vector2 focus)
         {
             if (!_rain.Emitting) return;
-            var y = _ground?.Sample(focus.X, focus.Y) ?? 0f;
+            var y = _lastFocusGroundY;
             _rain.GlobalPosition = new Vector3(focus.X, y + 32f, focus.Y);
             _splash.GlobalPosition = new Vector3(focus.X, y + 0.05f, focus.Y);
         }

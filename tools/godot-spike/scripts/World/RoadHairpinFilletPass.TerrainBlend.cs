@@ -1,12 +1,10 @@
 // RoadHairpinFilletPass.TerrainBlend.cs — Subdivides long coalesced road deck spans, lifts sloped
-// road cross-sections strictly above the exact 4 m rendered-terrain triangle envelope (including
-// GodotLotGrader & shelf-blur upper bounds) with cross-slope adaptive clearance, and emits matte
-// gravel/earth embankment skirts (-1.45 m toe embed) along both sides of every road segment.
+// road surfaces above the 4 m terrain envelope and preserves the clipped shoulders and retaining
+// faces already emitted by RoadMeshStreamBuilder.
 
 using System;
 using System.Collections.Generic;
 using Godot;
-using Zombera.World.Roads;
 using ZomberaOrchHub.WorldSim;
 
 namespace Zombera.GodotSpike
@@ -16,24 +14,6 @@ namespace Zombera.GodotSpike
         private const float TerrainGridStepM = 4.0f;
         private const float MaxDeckTriEdgeM = 5.8f;
         private const int MaxDeckSubdivDepth = 3;
-        private const float SkirtSlopeWidthM = 1.65f;
-        private const float SkirtToeEmbedM = 1.45f;
-        private const float RoadSegCellM = 16.0f;
-
-        private static readonly Color VergeTopColor = new(0.36f, 0.32f, 0.25f);
-        private static readonly Color VergeToeColor = new(0.25f, 0.24f, 0.17f);
-
-        private readonly struct RoadSeg2D
-        {
-            public readonly int RoadIdx;
-            public readonly float Ax, Az, Ex, Ez, Len2, ClearR;
-            public RoadSeg2D(int roadIdx, float ax, float az, float bx, float bz, float clearR)
-            {
-                RoadIdx = roadIdx; Ax = ax; Az = az; Ex = bx - ax; Ez = bz - az;
-                Len2 = MathF.Max(1e-4f, Ex * Ex + Ez * Ez); ClearR = clearR;
-            }
-        }
-
         private sealed class TerrainEnvelopeCache
         {
             private readonly WorldTerrainSampler _terrain;
@@ -125,7 +105,7 @@ namespace Zombera.GodotSpike
 
         public static void BlendRoadMeshWithTerrain(
             LoadedWorldSimScene scene, GodotLotGrader grader, Vector2 focus, float radius,
-            ref Vector3[] verts, ref Vector3[] norms, ref Color[] cols, ref int tris)
+            ref Vector3[] verts, ref Vector3[] norms, ref Color[] cols, ref int tris, Func<float, float, float> surfaceHeight = null)
         {
             if (scene?.Terrain == null || verts == null || verts.Length < 3) return;
             var env = new TerrainEnvelopeCache(scene.Terrain, grader);
@@ -147,8 +127,8 @@ namespace Zombera.GodotSpike
                     EmitTri(outV, outN, outC, a, b, c, na, nb, nc, ca, cb, cc);
             }
 
-            LiftRoadVerticesAboveEnvelope(scene.Terrain, env, outV, outN, outC);
-            EmitTerrainHuggingShoulderSkirts(scene, env, focus, radius, outV, outN, outC);
+            LiftRoadVerticesAboveEnvelope(scene.Terrain, env, surfaceHeight, outV, outN, outC);
+            UpdateDeckNormals(outV, outN);
 
             verts = outV.ToArray();
             norms = outN.ToArray();
@@ -203,159 +183,51 @@ namespace Zombera.GodotSpike
         }
 
         private static void LiftRoadVerticesAboveEnvelope(
-            WorldTerrainSampler terrain, TerrainEnvelopeCache env,
+            WorldTerrainSampler terrain, TerrainEnvelopeCache env, Func<float, float, float> surfaceHeight,
             List<Vector3> verts, List<Vector3> norms, List<Color> cols)
         {
             for (var i = 0; i < verts.Count; i++)
             {
                 var v = verts[i];
-                float rawY = terrain.Sample(v.X, v.Z);
-                float envY = env.SampleEnvelope(v.X, v.Z, out float slope);
-
-                // Keep buried embankment toes anchored deeply into the hillside with zero floating edges.
-                if (v.Y < rawY - 0.08f)
+                var c = cols[i];
+                if (RoadMeshStreamBuilder.IsDirtSurface(c.R, c.G, c.B))
                 {
-                    v.Y = MathF.Min(v.Y, envY - SkirtToeEmbedM);
-                    verts[i] = v;
-                    continue;
+                    float surface = surfaceHeight?.Invoke(v.X, v.Z) ?? terrain.Sample(v.X, v.Z);
+                    float earthY = surface + RoadMeshStreamBuilder.DirtClearance(c.G);
+                    float apron = RoadMeshStreamBuilder.DirtApronWeight(c.R);
+                    v.Y = apron > 0f ? Mathf.Lerp(earthY, RaisedRoadHeight(terrain, env, surfaceHeight, v, norms[i], c), apron) : earthY;
                 }
-
-                float crossBoost = env.SampleCrossSectionBoost(v.X, v.Z, envY, slope);
-                float adaptiveClear = 0.08f + Math.Clamp(slope * 0.42f, 0f, 0.22f);
-                float targetDeckY = envY + crossBoost + adaptiveClear;
-                float spatialLift = MathF.Max(0f, targetDeckY - (rawY + 0.18f));
-                float liftedY = v.Y + spatialLift;
-
-                if (norms[i].Y >= 0.65f)
-                {
-                    var c = cols[i];
-                    bool isBrightPaint = MathF.Max(c.R, MathF.Max(c.G, c.B)) >= 0.50f && v.Y <= rawY + 0.45f;
-                    liftedY = MathF.Max(liftedY, isBrightPaint ? targetDeckY + 0.026f : targetDeckY);
-                }
-
-                v.Y = liftedY;
+                else v.Y = RaisedRoadHeight(terrain, env, surfaceHeight, v, norms[i], c);
                 verts[i] = v;
             }
         }
 
-        private static void EmitTerrainHuggingShoulderSkirts(
-            LoadedWorldSimScene scene, TerrainEnvelopeCache env, Vector2 focus, float radius,
-            List<Vector3> outV, List<Vector3> outN, List<Color> outC)
+        private static float RaisedRoadHeight(WorldTerrainSampler terrain, TerrainEnvelopeCache env, Func<float, float, float> surfaceHeight, Vector3 v, Vector3 normal, Color color)
         {
-            var localRoads = scene.QueryPolylinesNear(focus.X, focus.Y, radius);
-            if (localRoads == null || localRoads.Count == 0) return;
-
-            var grid = BuildRoadSegGrid(localRoads);
-            var r2 = (radius + 10f) * (radius + 10f);
-            for (var ri = 0; ri < localRoads.Count; ri++)
-            {
-                var road = localRoads[ri];
-                var pts = road?.pointsXZ;
-                if (pts == null || pts.Count < 2) continue;
-                float halfW = road.widthMeters > 0f ? road.widthMeters * 0.5f : 3.5f;
-                float edgeOff = halfW + (road.roadClass == RoadClass.Highway ? 1.12f : 1.48f);
-
-                for (var s = 0; s + 1 < pts.Count; s++)
-                {
-                    Vector2 p0 = new(pts[s].x, pts[s].y), p1 = new(pts[s + 1].x, pts[s + 1].y);
-                    if (p0.DistanceSquaredTo(focus) > r2 && p1.DistanceSquaredTo(focus) > r2) continue;
-                    EmitRoadSegmentSkirts(ri, p0, p1, edgeOff, scene.Terrain, env, grid, outV, outN, outC);
-                }
-            }
-        }
-
-        private static void EmitRoadSegmentSkirts(
-            int selfRoadIdx, Vector2 p0, Vector2 p1, float edgeOff,
-            WorldTerrainSampler terrain, TerrainEnvelopeCache env, Dictionary<long, List<RoadSeg2D>> grid,
-            List<Vector3> outV, List<Vector3> outN, List<Color> outC)
-        {
-            var d = p1 - p0;
-            float len = d.Length();
-            if (len < 0.6f) return;
-            var right = new Vector2(-d.Y / len, d.X / len);
-            int steps = Math.Max(1, (int)MathF.Ceiling(len / 5.0f));
-
-            for (var side = -1; side <= 1; side += 2)
-            {
-                var outDir = right * side;
-                var nOut = new Vector3(outDir.X * 0.52f, 0.854f, outDir.Y * 0.52f).Normalized();
-                for (var k = 0; k < steps; k++)
-                {
-                    float t0 = k / (float)steps, t1 = (k + 1) / (float)steps;
-                    Vector2 a = p0.Lerp(p1, t0), b = p0.Lerp(p1, t1);
-                    Vector2 e0 = a + outDir * edgeOff, e1 = b + outDir * edgeOff;
-                    Vector2 w0 = e0 + outDir * SkirtSlopeWidthM, w1 = e1 + outDir * SkirtSlopeWidthM;
-                    Vector2 midE = (e0 + e1) * 0.5f, midW = (w0 + w1) * 0.5f;
-                    if (!IsPointClearOfOtherRoads(selfRoadIdx, midE.X, midE.Y, 0.45f, grid)) continue;
-                    if (!IsPointClearOfOtherRoads(selfRoadIdx, midW.X, midW.Y, 0.25f, grid)) continue;
-
-                    float ye0 = ComputeLiftedEdgeTopY(terrain, env, e0.X, e0.Y) - 0.04f;
-                    float ye1 = ComputeLiftedEdgeTopY(terrain, env, e1.X, e1.Y) - 0.04f;
-                    float yw0 = MathF.Min(terrain.Sample(w0.X, w0.Y), env.SampleEnvelope(w0.X, w0.Y, out _)) - SkirtToeEmbedM;
-                    float yw1 = MathF.Min(terrain.Sample(w1.X, w1.Y), env.SampleEnvelope(w1.X, w1.Y, out _)) - SkirtToeEmbedM;
-
-                    Vector3 ve0 = new(e0.X, ye0, e0.Y), ve1 = new(e1.X, ye1, e1.Y);
-                    Vector3 vw0 = new(w0.X, yw0, w0.Y), vw1 = new(w1.X, yw1, w1.Y);
-                    EmitTri(outV, outN, outC, ve0, ve1, vw1, nOut, nOut, nOut, VergeTopColor, VergeTopColor, VergeToeColor);
-                    EmitTri(outV, outN, outC, ve0, vw1, vw0, nOut, nOut, nOut, VergeTopColor, VergeToeColor, VergeToeColor);
-                }
-            }
-        }
-
-        private static float ComputeLiftedEdgeTopY(WorldTerrainSampler terrain, TerrainEnvelopeCache env, float x, float z)
-        {
-            float rawY = terrain.Sample(x, z);
-            float envY = env.SampleEnvelope(x, z, out float slope);
-            float crossBoost = env.SampleCrossSectionBoost(x, z, envY, slope);
+            float rawY = terrain.Sample(v.X, v.Z);
+            if (v.Y < rawY - 0.08f) return v.Y;
+            // Lot grading can lift a tile above the raw heightfield. Its buried vertical faces must stay embedded.
+            if (normal.Y < 0.65f && surfaceHeight != null && v.Y < surfaceHeight(v.X, v.Z) - 0.08f) return v.Y;
+            float envY = env.SampleEnvelope(v.X, v.Z, out float slope);
+            float crossBoost = env.SampleCrossSectionBoost(v.X, v.Z, envY, slope);
             float adaptiveClear = 0.08f + Math.Clamp(slope * 0.42f, 0f, 0.22f);
-            return MathF.Max(rawY + 0.22f, envY + crossBoost + adaptiveClear);
+            float targetDeckY = envY + crossBoost + adaptiveClear;
+            float liftedY = v.Y + MathF.Max(0f, targetDeckY - (rawY + 0.18f));
+            if (normal.Y < 0.65f) return liftedY;
+            bool bright = MathF.Max(color.R, MathF.Max(color.G, color.B)) >= 0.50f && v.Y <= rawY + 0.45f;
+            return MathF.Max(liftedY, bright ? targetDeckY + 0.026f : targetDeckY);
         }
 
-        private static Dictionary<long, List<RoadSeg2D>> BuildRoadSegGrid(IReadOnlyList<RoadPolyline> roads)
+        private static void UpdateDeckNormals(List<Vector3> verts, List<Vector3> normals)
         {
-            var grid = new Dictionary<long, List<RoadSeg2D>>(4096);
-            for (var ri = 0; ri < roads.Count; ri++)
+            for (var i = 0; i < verts.Count; i += 3)
             {
-                var r = roads[ri];
-                var pts = r?.pointsXZ;
-                if (pts == null || pts.Count < 2) continue;
-                float clearR = (r.widthMeters > 0f ? r.widthMeters * 0.5f : 3.5f) + 1.55f;
-                for (var i = 0; i + 1 < pts.Count; i++)
-                {
-                    float ax = pts[i].x, az = pts[i].y, bx = pts[i + 1].x, bz = pts[i + 1].y;
-                    var seg = new RoadSeg2D(ri, ax, az, bx, bz, clearR);
-                    int x0 = (int)MathF.Floor((MathF.Min(ax, bx) - clearR) / RoadSegCellM);
-                    int x1 = (int)MathF.Floor((MathF.Max(ax, bx) + clearR) / RoadSegCellM);
-                    int z0 = (int)MathF.Floor((MathF.Min(az, bz) - clearR) / RoadSegCellM);
-                    int z1 = (int)MathF.Floor((MathF.Max(az, bz) + clearR) / RoadSegCellM);
-                    for (var gz = z0; gz <= z1; gz++)
-                    for (var gx = x0; gx <= x1; gx++)
-                    {
-                        var k = CellKey(gx, gz);
-                        if (!grid.TryGetValue(k, out var list)) grid[k] = list = new List<RoadSeg2D>(4);
-                        list.Add(seg);
-                    }
-                }
+                // The decoder marks pavement, paint and other top faces with Up. Structural faces carry authored normals.
+                if (normals[i] != Vector3.Up || normals[i + 1] != Vector3.Up || normals[i + 2] != Vector3.Up) continue;
+                var normal = (verts[i + 2] - verts[i]).Cross(verts[i + 1] - verts[i]);
+                if (normal.LengthSquared() < 1e-8f) continue;
+                normals[i] = normals[i + 1] = normals[i + 2] = (normal.Y < 0f ? -normal : normal).Normalized();
             }
-            return grid;
-        }
-
-        private static bool IsPointClearOfOtherRoads(
-            int selfRoadIdx, float x, float z, float extraPad, Dictionary<long, List<RoadSeg2D>> grid)
-        {
-            var k = CellKey((int)MathF.Floor(x / RoadSegCellM), (int)MathF.Floor(z / RoadSegCellM));
-            if (!grid.TryGetValue(k, out var segs)) return true;
-            for (var i = 0; i < segs.Count; i++)
-            {
-                var s = segs[i];
-                if (s.RoadIdx == selfRoadIdx) continue;
-                float px = x - s.Ax, pz = z - s.Az;
-                float t = Math.Clamp((px * s.Ex + pz * s.Ez) / s.Len2, 0f, 1f);
-                float dx = px - s.Ex * t, dz = pz - s.Ez * t;
-                float r = s.ClearR + extraPad;
-                if (dx * dx + dz * dz < r * r) return false;
-            }
-            return true;
         }
 
         private static float DistXZ2(Vector3 a, Vector3 b)

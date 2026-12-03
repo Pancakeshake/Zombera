@@ -12,12 +12,13 @@ namespace Zombera.GodotSpike
 {
     public enum WeatherPreset { Clear, Overcast, Storm }
 
-    public sealed class ZomberaSceneBuilder : IGodotWorldBuilder
+    public sealed partial class ZomberaSceneBuilder : IGodotWorldBuilder
     {
         private GodotForwardPlusDirector _director;
         private GodotVfxPool _vfx;
         private GodotTerrainAndWaterBuilder _terrain;
         private GodotKitBuildingStreamer _kits;
+        internal GodotKitBuildingStreamer BuildingKits => _kits;
         private GodotStreetscapeDresser _street;
         private LoadedWorldSimScene _scene;
         private LoadedWorldSimScene _hairpinConditionedScene;
@@ -34,8 +35,17 @@ namespace Zombera.GodotSpike
         public int RenderedBuildingCount { get; private set; }
         public int LoadedKitCount => _kits?.LoadedKitCount ?? 0;
 
+        internal bool BoatHitsSeaStack(Vector3 from, Vector3 to) => _terrain?.SeaStacks.BlocksBoat(from, to) == true;
+
+        internal bool TrySampleWaterSurface(float x, float z, out float y, out bool inlandWater)
+        {
+            y = 0f;
+            inlandWater = false;
+            return _terrain?.TrySampleWaterSurface(x, z, out y, out inlandWater) == true;
+        }
+
         // True while terrain tiles or street cells are still loading around the focus (QA waits on it).
-        public bool StreamingBusy => (_terrain?.Busy ?? false) || (_street?.Busy ?? false);
+        public bool StreamingBusy => (_terrain?.Busy ?? false) || (_street?.Busy ?? false) || (Railway?.Busy ?? false);
 
         public void BuildWorld(Node3D parent, LoadedWorldSimScene scene, ZomberaAssetPaths paths, Vector2 focus)
         {
@@ -43,104 +53,41 @@ namespace Zombera.GodotSpike
             var bwSw = System.Diagnostics.Stopwatch.StartNew();
             var data = GodotWorldSceneData.Load(paths.SceneJsonPath);
             var bwSceneMs = bwSw.ElapsedMilliseconds; bwSw.Restart();
-            _terrain = new GodotTerrainAndWaterBuilder(parent, scene, data);
-            _director?.SetGround(scene.Terrain);
-            _terrain.Update(focus, buildAll: true);
+            var edgeKit = BuildTerrainAndRoutes(parent, scene, data, paths, focus);
             var bwTerrainMs = bwSw.ElapsedMilliseconds; bwSw.Restart();
-            _roadParent = parent;
-            _roadNode = BuildRoadNetworkMesh(parent, scene, focus);
-            _roadFocusXZ = focus;
-            var bwRoadMs = bwSw.ElapsedMilliseconds; bwSw.Restart();
+            if (_hairpinConditionedScene != scene)
+            {
+                GodotRoadHairpinDiskCache.ConditionOrRestore(scene, typeof(RoadHairpinFilletPass), RoadHairpinFilletPass.Condition, out _, out _);
+                _hairpinConditionedScene = scene;
+            }
             BuildKitBuildings(parent, scene, paths, data, focus);
             if (_kits == null) BuildCityBuildings(parent, scene, focus);
             var bwKitsMs = bwSw.ElapsedMilliseconds; bwSw.Restart();
-            if (File.Exists(paths.EdgeKitIndexPath) && data.Buildings.Length > 0)
+            _residentialAccess = data.ResidentialAccess = new ResidentialStreetAccess(scene, data, _terrain?.Grader,
+                _kits == null ? null : _kits.FrontFootpathEntry, _kits == null ? null : _kits.PrepareStreetEntrances,
+                _kits == null ? null : _kits.AlternateFootpathEntries);
+            _residentialAccess.WriteAudit();
+            _roadParent = parent;
+            if (edgeKit != null && data.Buildings.Length > 0)
             {
                 var placements = Path.Combine(Path.GetDirectoryName(paths.SceneJsonPath) ?? "", "placements");
-                _street = new GodotStreetscapeDresser(parent, new GodotKitLibrary(paths.EdgeKitIndexPath), placements, paths.VehiclesDir, data, scene, focus);
-                _street.Update(focus, buildAll: true);
+                _street = new GodotStreetscapeDresser(parent, edgeKit, placements, paths.VehiclesDir, data, scene, focus, _kits, _terrain.Grader);
                 _director?.SetLampSources(_street.LampHeads.ToArray());
             }
             var bwStreetMs = bwSw.ElapsedMilliseconds; bwSw.Restart();
+            _roadNode = BuildRoadNetworkMesh(parent, scene, focus);
+            _roadFocusXZ = focus;
+            var bwRoadMs = bwSw.ElapsedMilliseconds; bwSw.Restart();
+            _street?.Update(focus, buildAll: true);
             ApplyAtmosphereNow(_lastSimHours, _lastWeather);
             GD.Print($"[BUILD_WORLD_PROFILE] sceneJsonMs={bwSceneMs} terrainMs={bwTerrainMs} roadMs={bwRoadMs} kitsMs={bwKitsMs} streetMs={bwStreetMs} atmoMs={bwSw.ElapsedMilliseconds}");
         }
-
-        private GodotKitLibrary _kitLib;
-        private string _kitIndexPath = "", _kitMeshCacheDir = "", _kitLibSrcSig = "";
-        private int _savedKitMeshCount;
 
         private static bool IsKitMeshCacheDisabled() =>
             string.Equals(System.Environment.GetEnvironmentVariable("ZOMBERA_DISABLE_WORLDSIM_CACHE"), "1", StringComparison.Ordinal) ||
             string.Equals(System.Environment.GetEnvironmentVariable("ZOMBERA_DISABLE_KIT_MESH_CACHE"), "1", StringComparison.Ordinal);
 
-        private static string ComputeKitLibrarySourceSig()
-        {
-            var p = Godot.ProjectSettings.GlobalizePath("res://scripts/World/GodotKitLibrary.cs");
-            if (string.IsNullOrEmpty(p) || !File.Exists(p)) return "KITMESH-v1:nosrc";
-            var txt = File.ReadAllText(p).Replace("\r\n", "\n");
-            var h = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes($"KITMESH-v1:{txt.Length}\n{txt}"))).ToLowerInvariant();
-            return h.Substring(0, 16);
-        }
-
-        private static string ComputeKitExteriorResPath(string cacheDir, string kitDir, string relFile, string srcSig)
-        {
-            var full = Path.Combine(kitDir, relFile ?? "");
-            if (string.IsNullOrEmpty(full) || !File.Exists(full)) return null;
-            var fi = new FileInfo(full);
-            var key = $"KITMESH-v1|ext|{srcSig}|{Path.GetFullPath(full).ToLowerInvariant()}|{fi.Length}|{fi.LastWriteTimeUtc.Ticks}";
-            var hex = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(key))).ToLowerInvariant().Substring(0, 16);
-            return Path.Combine(cacheDir, $"ext-{hex}.res");
-        }
-
-        private static Dictionary<string, Mesh> GetKitExteriorDict(GodotKitLibrary lib) =>
-            typeof(GodotKitLibrary).GetField("_exterior", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)?.GetValue(lib) as Dictionary<string, Mesh>;
-
-        private static int WarmKitExteriorDiskCache(GodotKitLibrary lib, string indexPath, out string cacheDir, out string srcSig, out long warmMs)
-        {
-            cacheDir = Path.Combine(GodotRoadMeshDiskCache.ResolveCacheDirectory(), "kit-mesh-res");
-            srcSig = ComputeKitLibrarySourceSig(); warmMs = 0;
-            if (IsKitMeshCacheDisabled() || lib == null || !Directory.Exists(cacheDir)) return 0;
-            var dict = GetKitExteriorDict(lib); var kitDir = Path.GetDirectoryName(indexPath) ?? "";
-            if (dict == null) return 0;
-            var sw = System.Diagnostics.Stopwatch.StartNew(); var hits = 0;
-            foreach (var e in lib.Entries)
-            {
-                if (dict.ContainsKey(e.Name)) continue;
-                var resPath = ComputeKitExteriorResPath(cacheDir, kitDir, e.File, srcSig);
-                if (string.IsNullOrEmpty(resPath) || !File.Exists(resPath)) continue;
-                try
-                {
-                    var loaded = ResourceLoader.Load<ArrayMesh>(resPath, "", ResourceLoader.CacheMode.Ignore);
-                    if (loaded != null && loaded.GetSurfaceCount() > 0) { dict[e.Name] = loaded; hits++; }
-                } catch { }
-            }
-            warmMs = sw.ElapsedMilliseconds;
-            return hits;
-        }
-
-        private static int SaveKitExteriorDiskCache(GodotKitLibrary lib, string indexPath, string cacheDir, string srcSig)
-        {
-            if (IsKitMeshCacheDisabled() || lib == null || string.IsNullOrEmpty(cacheDir)) return 0;
-            var dict = GetKitExteriorDict(lib); var kitDir = Path.GetDirectoryName(indexPath) ?? "";
-            if (dict == null || dict.Count == 0) return 0;
-            Directory.CreateDirectory(cacheDir); var saved = 0;
-            foreach (var e in lib.Entries)
-            {
-                if (!dict.TryGetValue(e.Name, out var mesh) || mesh is not ArrayMesh am || am.GetSurfaceCount() == 0) continue;
-                var resPath = ComputeKitExteriorResPath(cacheDir, kitDir, e.File, srcSig);
-                if (string.IsNullOrEmpty(resPath) || File.Exists(resPath)) continue;
-                var tmp = $"{resPath}.{System.Environment.ProcessId}.{Guid.NewGuid():N}.tmp.res";
-                try
-                {
-                    if (ResourceSaver.Save(am, tmp) == Error.Ok && File.Exists(tmp)) { File.Move(tmp, resPath, overwrite: true); saved++; }
-                    else if (File.Exists(tmp)) File.Delete(tmp);
-                } catch { try { if (File.Exists(tmp)) File.Delete(tmp); } catch { } }
-            }
-            return saved;
-        }
-
-        private const string RoadMeshFormatVersion = "ZRD1-GEOM-v3";
+        private const string RoadMeshFormatVersion = "ZRD1-GEOM-v3.6";
 
         // EXP-072: Geometry-only SHA256 road cache fingerprint hashing ONLY RoadHairpinFilletPass*.cs,
         // GodotWorldSceneData.cs, RoadMeshStreamBuilder*.cs, WorldSim counts & RoadMeshFormatVersion
@@ -159,6 +106,7 @@ namespace Zombera.GodotSpike
         {
             int fxB = (int)MathF.Round(focus.X / 100f), fzB = (int)MathF.Round(focus.Y / 100f), radI = (int)MathF.Round(radius);
             using var sha = System.Security.Cryptography.IncrementalHash.CreateHash(System.Security.Cryptography.HashAlgorithmName.SHA256);
+            GodotWorldSceneData.AppendCoastalGrade(sha, scene);
             sha.AppendData(System.Text.Encoding.UTF8.GetBytes($"{RoadMeshFormatVersion}|seed={scene?.Seed ?? 0}|r={scene?.Polylines?.Count ?? 0}|b={scene?.Buildings?.Count ?? 0}|c={scene?.Cities?.Count ?? 0}|fx={fxB}|fz={fzB}|rad={radI}\n"));
             var srcCount = 0;
             if (!string.IsNullOrEmpty(worldDir) && Directory.Exists(worldDir))
@@ -166,8 +114,14 @@ namespace Zombera.GodotSpike
                 var hp = Directory.GetFiles(worldDir, "RoadHairpinFilletPass*.cs", SearchOption.TopDirectoryOnly);
                 Array.Sort(hp, StringComparer.OrdinalIgnoreCase);
                 foreach (var f in hp) { AppendRoadGeomFileHash(sha, "World/" + Path.GetFileName(f), f); srcCount++; }
-                var sd = Path.Combine(worldDir, "GodotWorldSceneData.cs");
-                if (File.Exists(sd)) { AppendRoadGeomFileHash(sha, "World/GodotWorldSceneData.cs", sd); srcCount++; }
+                var graders = Directory.GetFiles(worldDir, "GodotLotGrader*.cs", SearchOption.TopDirectoryOnly);
+                Array.Sort(graders, StringComparer.OrdinalIgnoreCase);
+                foreach (var file in graders) { AppendRoadGeomFileHash(sha, "World/" + Path.GetFileName(file), file); srcCount++; }
+                foreach (var file in new[] { "GodotWorldSceneData.cs", "GodotRoadShoulderGround.cs", "../WorldCache/GodotTerrainFastBuild.cs" })
+                {
+                    var path = Path.Combine(worldDir, file);
+                    if (File.Exists(path)) { AppendRoadGeomFileHash(sha, file, path); srcCount++; }
+                }
             }
             if (!string.IsNullOrEmpty(wsDir) && Directory.Exists(wsDir))
             {
@@ -175,7 +129,7 @@ namespace Zombera.GodotSpike
                 Array.Sort(rms, StringComparer.OrdinalIgnoreCase);
                 foreach (var f in rms) { AppendRoadGeomFileHash(sha, "WorldSim/" + Path.GetFileName(f), f); srcCount++; }
             }
-            fpSummary = $"geom3 fx={fxB} fz={fzB} rad={radI} src={srcCount}";
+            fpSummary = $"{RoadMeshFormatVersion} fx={fxB} fz={fzB} rad={radI} src={srcCount}";
             return Convert.ToHexString(sha.GetHashAndReset()).ToLowerInvariant();
         }
 
@@ -190,13 +144,11 @@ namespace Zombera.GodotSpike
             if (!File.Exists(paths.KitIndexPath) || data.Buildings.Length == 0) return;
             var lib = new GodotKitLibrary(paths.KitIndexPath);
             if (lib.Count == 0) return;
-            _kitLib = lib; _kitIndexPath = paths.KitIndexPath;
-            var kitHits = WarmKitExteriorDiskCache(lib, paths.KitIndexPath, out _kitMeshCacheDir, out _kitLibSrcSig, out var kitWarmMs);
-            _kits = new GodotKitBuildingStreamer(parent, lib, data, scene);
+            if (!IsKitMeshCacheDisabled())
+                lib.SavedExteriors = new KitExteriorDiskCache(Path.Combine(GodotRoadMeshDiskCache.ResolveCacheDirectory(), "kit-mesh-res"), lib.ArchitectureFingerprint);
+            _kits = new GodotKitBuildingStreamer(parent, lib, data, scene, _terrain.SampleEntrySurface);
             _kits.Update(focus, force: true);
-            var kitSaved = SaveKitExteriorDiskCache(lib, paths.KitIndexPath, _kitMeshCacheDir, _kitLibSrcSig);
-            _savedKitMeshCount = _kits.LoadedKitCount;
-            GD.Print($"[KitMeshCache] exterior hits={kitHits} saved={kitSaved} warmMs={kitWarmMs} loadedKits={_kits.LoadedKitCount}");
+            GD.Print($"[KitMeshCache] exterior hits={lib.SavedExteriors?.Hits ?? 0} saved={lib.SavedExteriors?.Saves ?? 0} warmMs={lib.SavedExteriors?.ReadMs ?? 0} loadedKits={_kits.LoadedKitCount}");
             RenderedBuildingCount = _kits.RenderedCount;
         }
 
@@ -204,7 +156,7 @@ namespace Zombera.GodotSpike
             _director?.Tick(dt, focusXZ);
             _vfx?.Tick(dt);
             _terrain?.Update(focusXZ);
-            _street?.Update(focusXZ);
+            Railway?.Update(focusXZ);
             // Roads build once around the city focus (radius 2200m); the dense town sits outside it.
             // Re-stream the deck around the camera so every anchor stands on asphalt, not bare grass.
             if ((focusXZ - _roadFocusXZ).LengthSquared() > 450f * 450f)
@@ -213,14 +165,20 @@ namespace Zombera.GodotSpike
                 _roadNode = BuildRoadNetworkMesh(_roadParent, _scene, focusXZ, 1200f);
                 _roadFocusXZ = focusXZ;
             }
+            _street?.Update(focusXZ);
             if (_kits == null) return;
             _kits.SetPlayerWorldPos(focusXZ, _scene?.Terrain);
             _kits.Update(focusXZ);
-            if (_kits.LoadedKitCount > _savedKitMeshCount && _kitLib != null) { SaveKitExteriorDiskCache(_kitLib, _kitIndexPath, _kitMeshCacheDir, _kitLibSrcSig); _savedKitMeshCount = _kits.LoadedKitCount; }
             RenderedBuildingCount = _kits.RenderedCount;
         }
 
         public void SetBuildingProxyExcluded(int buildingIndex, bool excluded) => _kits?.SetProxyExcluded(buildingIndex, excluded);
+
+        internal bool FitAuthoredEntrances(EnterableBuildingProxy proxy) =>
+            _kits?.FitAuthoredEntrances(_scene, proxy) == true;
+
+        internal void UpdateActiveEntranceMasks(IReadOnlyList<EnterableBuildingProxy> proxies) =>
+            _kits?.UpdateActiveEntranceMasks(proxies);
 
         public void SetBuildingRoofCutaway(int buildingIndex, int maxVisibleFloor) =>
             _kits?.SetRoofCutaway(_scene, buildingIndex, maxVisibleFloor);
@@ -279,6 +237,8 @@ namespace Zombera.GodotSpike
         }
 
         // 2200f = RoadMeshStreamBuilder radius clamp ceiling: covers the whole town so the dense cluster (QA shot target) gets paved streets, not grass.
+        private ResidentialStreetAccess _residentialAccess;
+
         public MeshInstance3D BuildRoadNetworkMesh(Node3D parent, LoadedWorldSimScene scene, Vector2 focus, float radius = 2200f)
         {
             var rdSw = System.Diagnostics.Stopwatch.StartNew(); long rdHairpinMs = 0;
@@ -287,6 +247,8 @@ namespace Zombera.GodotSpike
             var node = new MeshInstance3D { Name = "ZomberaRoads", CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
             var rdCacheDir = GodotRoadMeshDiskCache.ResolveCacheDirectory();
             var rdFp = ComputeRoadGeomOnlyFingerprint(scene, focus, radius, out var rdFpSum);
+            if (_residentialAccess != null)
+                rdFp = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(rdFp + _residentialAccess.Fingerprint))).ToLowerInvariant();
             Vector3[] verts; Vector3[] norms; Color[] cols; int tris; int juncs;
             if (GodotRoadMeshDiskCache.TryLoad(rdCacheDir, rdFp, out var rdHit, out var rdHitMs))
             {
@@ -297,7 +259,9 @@ namespace Zombera.GodotSpike
             }
             else
             {
-            var bin = RoadMeshStreamBuilder.BuildBinary(scene, focus.X, focus.Y, radius, out tris, out juncs, out _);
+            var ground = _terrain?.Grader == null ? null : new GodotRoadShoulderGround(scene.Terrain, _terrain.Grader);
+            var contact = ground == null ? null : new RoadMeshStreamBuilder.ShoulderSurface(ground.HeightAt, GodotRoadShoulderGround.StepM);
+            var bin = RoadMeshStreamBuilder.BuildBinary(scene, focus.X, focus.Y, radius, out tris, out juncs, out _, contact, _residentialAccess?.Frontages);
             RoadTriangleCount = tris;
             RoadJunctionCount = juncs;
 
@@ -369,26 +333,30 @@ namespace Zombera.GodotSpike
                 }
             }
 
-            RoadHairpinFilletPass.BlendRoadMeshWithTerrain(scene, _terrain?.Grader, focus, radius, ref verts, ref norms, ref cols, ref tris);
+            RoadHairpinFilletPass.BlendRoadMeshWithTerrain(scene, _terrain?.Grader, focus, radius, ref verts, ref norms, ref cols, ref tris, ground == null ? null : ground.HeightAt);
             if (GodotRoadMeshDiskCache.Save(rdCacheDir, rdFp, tris, juncs, verts, norms, cols, out var rdSaveMs, out var rdBytes))
                 GD.Print($"[RoadMeshCache] MISS ({rdFpSum}) SAVED road-{rdFp.Substring(0, 16)}.zrd1 ({rdBytes / 1048576.0:F2} MB) in {rdSaveMs} ms");
             }
 
             RoadTriangleCount = tris;
+            _residentialAccess?.FitCrossings(verts,norms,cols,focus,radius);
+            var railCuts = Railway?.FitRoadCrossings(scene, focus, radius, verts, cols);
+            _street?.FitTransitDecks(focus,radius,verts,norms);
             var rdDataMs = rdSw.ElapsedMilliseconds; rdSw.Restart();
             var arrays = new Godot.Collections.Array();
             arrays.Resize((int)Mesh.ArrayType.Max);
             arrays[(int)Mesh.ArrayType.Vertex] = verts;
             arrays[(int)Mesh.ArrayType.Normal] = norms;
             arrays[(int)Mesh.ArrayType.Color] = cols;
-
+            if (railCuts != null) arrays[(int)Mesh.ArrayType.TexUV] = railCuts;
             var mesh = new ArrayMesh();
             mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
 
-            _roadMat = new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/road_asphalt.gdshader") };
+            _roadMat = GD.Load<ShaderMaterial>("res://assets/shared_surface_library/Ground/road_network.tres");
 
             node.Mesh = mesh;
-            node.MaterialOverride = _roadMat;
+            mesh.SurfaceSetMaterial(0, _roadMat);
+            _residentialAccess?.AddPaving(mesh, focus, radius);
             parent.AddChild(node);
             GD.Print($"[ROAD_PROFILE] radius={radius:F0} tris={tris} hairpinMs={rdHairpinMs} dataMs={rdDataMs} uploadMs={rdSw.ElapsedMilliseconds} totalMs={rdHairpinMs + rdDataMs + rdSw.ElapsedMilliseconds}");
             return node;

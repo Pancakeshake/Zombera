@@ -125,8 +125,7 @@ namespace Zombera.GodotSpike
                 EmitAsphaltTri(st, grid[iu, iv], grid[iu + 1, iv + 1], grid[iu, iv + 1], roadCol);
             }
             var mesh = st.Commit();
-            var shader = GD.Load<Shader>("res://shaders/road_asphalt.gdshader");
-            mesh.SurfaceSetMaterial(0, shader != null ? (Material)new ShaderMaterial { Shader = shader } : new StandardMaterial3D { AlbedoColor = roadCol, Roughness = 0.88f });
+            mesh.SurfaceSetMaterial(0, GD.Load<ShaderMaterial>("res://assets/shared_surface_library/Ground/road_network.tres"));
             driveNode.Mesh = mesh; driveNode.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
         }
 

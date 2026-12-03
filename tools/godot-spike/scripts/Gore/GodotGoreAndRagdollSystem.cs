@@ -25,9 +25,11 @@ namespace Zombera.GodotSpike
         private readonly SeveredLimbPiece[] _limbs = new SeveredLimbPiece[MaxSeveredLimbs];
         private readonly ArticulatedRagdoll[] _ragdolls = new ArticulatedRagdoll[MaxActiveRagdolls];
         private readonly Func<float, float, float> _groundSampler;
+        private readonly Func<float, float, float> _splatterGroundSampler;
 
         private ZomberaMain _host;
         private LoadedWorldSimScene _scene;
+        private GodotWalkableSurfaceSampler _walkableSurface;
         private Node3D _root;
         private Shader _goreShader;
         private ShaderMaterial _sharedMaterial;
@@ -45,6 +47,7 @@ namespace Zombera.GodotSpike
         public GodotGoreAndRagdollSystem()
         {
             _groundSampler = SampleGroundY;
+            _splatterGroundSampler = SampleSplatterGroundY;
             for (var i = 0; i < _limbs.Length; i++) _limbs[i] = new SeveredLimbPiece();
             for (var i = 0; i < _ragdolls.Length; i++) _ragdolls[i] = new ArticulatedRagdoll();
         }
@@ -53,6 +56,7 @@ namespace Zombera.GodotSpike
         {
             _host = host;
             _scene = scene;
+            _walkableSurface = (host?.Subsystems?.ActorSystem as GodotRealActorSystem)?.WalkableSurface;
             _root = new Node3D { Name = "ZomberaGoreAndRagdollSystem" };
             host?.AddChild(_root);
             LoadAndValidateGoreShader();
@@ -66,7 +70,7 @@ namespace Zombera.GodotSpike
             StepSeveredLimbs(dt);
             TickSprayDroplets(dt);
             TickStumpCoagulation(dt);
-            TickExpandingBloodPools(dt);
+            if (_host?.StainTimersPaused != true) TickExpandingBloodPools(dt);
             StepArticulatedRagdolls(dt);
             FlushAllVfxMultiMeshes();
         }
@@ -135,11 +139,11 @@ namespace Zombera.GodotSpike
                 st.BloodAmount = MathF.Max(st.BloodAmount, zone == GoreZone.Head ? 0.78f : 0.58f);
                 SpawnSeveredLimb(zone, worldPos, dir, st.InfectedProgress);
                 SpawnStumpMarker(worldPos, zone, GoreZoneGeometry.ResolveStumpCutNormal(zone));
-                RecordBloodDecal(worldPos, GoreZoneGeometry.ResolveDecalRadius(zone), expandSec: zone == GoreZone.Head ? 1.7f : 1.4f);
+                RecordBloodDecal(worldPos, GoreZoneGeometry.ResolveDecalRadius(zone), zone == GoreZone.Head ? 1.7f : 1.4f, dir);
             }
             else
             {
-                RecordBloodDecal(worldPos, 0.36f, expandSec: 1.0f);
+                RecordBloodDecal(worldPos, 0.36f, 1.0f, dir);
             }
 
             var triggerRagdoll = (lethal || severedNow == GoreZone.Head) && !st.IsRagdolling;
@@ -147,7 +151,7 @@ namespace Zombera.GodotSpike
             {
                 st.IsRagdolling = true;
                 SpawnArticulatedRagdoll(actorId, worldPos, dir, st.SeveredZones, st.InfectedProgress);
-                RecordBloodDecal(worldPos + dir * 0.45f, 0.92f, expandSec: 1.8f);
+                RecordBloodDecal(worldPos + dir * 0.45f, 0.92f, 1.8f, dir);
             }
 
             ApplyStateToShaderMaterial(_sharedMaterial, st);
@@ -228,7 +232,7 @@ namespace Zombera.GodotSpike
             var limbSettledOk = limbsSpawned >= GoreZoneCount && _limbs[0].Settled
                 && MathF.Abs(_limbs[0].Position.Y - (SampleGroundY(_limbs[0].Position.X, _limbs[0].Position.Z) + _limbs[0].GroundOffsetY)) < 0.05f;
             var ragdollFreezeOk = _ragdolls[0].Active && _ragdolls[0].Frozen && _ragdolls[0].AgeSec >= ArticulatedRagdoll.FreezeAfterSec;
-            var poolsExpandOk = _decals[0].Active && _decals[0].Radius > initialPoolRadius + 0.12f;
+            var poolsExpandOk = VerifySettledBloodStain(initialPoolRadius);
             var stumpsClosedOk = _activeStumpCount >= GoreZoneCount
                 && _stumpMm != null && _stumpMm.VisibleInstanceCount >= GoreZoneCount
                 && _stumpBoneMm != null && _stumpBoneMm.VisibleInstanceCount >= GoreZoneCount;
@@ -237,7 +241,8 @@ namespace Zombera.GodotSpike
             for (var d = 0; d < 140; d++) RecordBloodDecal(new Vector3(anchor.X + (d % 12), gy, anchor.Y + (d / 12)), 0.4f);
             FlushAllVfxMultiMeshes();
             var decalsActive = _activeDecalCount;
-            var decalsCapOk = decalsActive == MaxBloodDecals && _decalMm != null && _decalMm.VisibleInstanceCount == MaxBloodDecals;
+            var decalsCapOk = decalsActive == MaxBloodDecals && _decalMm?.VisibleInstanceCount == MaxBloodDecals
+                && UsesSharedSplatterMaterial();
 
             ClearAll();
             var ok = shaderOk && severMaskOk && sacredHeadOk && limbsSpawned >= GoreZoneCount
@@ -245,6 +250,16 @@ namespace Zombera.GodotSpike
             return new GoreSelfTestResult(
                 ok, GoreZoneCount, severMaskOk, limbsSpawned, limbSettledOk,
                 decalsActive, ragdollFreezeOk, shaderOk, poolsExpandOk, stumpsClosedOk, sacredHeadOk);
+        }
+
+        private bool VerifySettledBloodStain(float initialRadius)
+        {
+            ref var stain = ref _decals[0];
+            if (!stain.Active || stain.Radius <= initialRadius + 0.12f || stain.AgeSec <= stain.ExpandSec ||
+                stain.AgeSec >= GodotBloodSplatter.DryAfterSeconds) return false;
+            var spreadRadius = stain.Radius;
+            TickExpandingBloodPools(60f);
+            return stain.Active && stain.AgeSec == GodotBloodSplatter.DryAfterSeconds && stain.Radius == spreadRadius;
         }
 
         private (bool SeverMaskOk, bool SacredHeadOk) VerifyFiveZoneSeverSequence(Vector3 hitOrigin)
@@ -368,7 +383,7 @@ namespace Zombera.GodotSpike
                 if (!_limbs[i].Step(dt, gy, out var bounced, out var trail)) continue;
                 _limbsDirty = true;
                 if (trail) SpawnSingleDroplet(_limbs[i].Position, _limbs[i].Velocity * 0.35f + new Vector3(0f, 0.5f, 0f));
-                if (bounced) RecordBloodDecal(_limbs[i].Position, 0.42f, expandSec: 1.2f);
+                if (bounced) RecordBloodDecal(_limbs[i].Position, 0.42f, 1.2f, _limbs[i].Velocity);
             }
         }
 
@@ -399,5 +414,8 @@ namespace Zombera.GodotSpike
         }
 
         private float SampleGroundY(float x, float z) => _scene?.Terrain != null ? _scene.Terrain.Sample(x, z) : 0f;
+
+        private float SampleSplatterGroundY(float x, float z) =>
+            _walkableSurface?.SampleGroundY(_scene?.Terrain, x, z) ?? SampleGroundY(x, z);
     }
 }

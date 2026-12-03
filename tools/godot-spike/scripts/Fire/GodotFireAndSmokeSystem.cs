@@ -22,9 +22,10 @@ namespace Zombera.GodotSpike.Fire
         private readonly struct SpreadCandidate
         {
             public readonly float X, Y, Z, Fuel01;
+            public readonly Vector3 Source;
             public readonly FireSurfaceType Surface;
-            public SpreadCandidate(float x, float y, float z, FireSurfaceType surface, float fuel01)
-            { X = x; Y = y; Z = z; Surface = surface; Fuel01 = fuel01; }
+            public SpreadCandidate(Vector3 source, float x, float y, float z, FireSurfaceType surface, float fuel01)
+            { Source = source; X = x; Y = y; Z = z; Surface = surface; Fuel01 = fuel01; }
         }
 
         private static readonly (int Dx, int Dz)[] NeighborOffsets =
@@ -42,6 +43,7 @@ namespace Zombera.GodotSpike.Fire
         private readonly BurnDamage[] _burnScratch = new BurnDamage[128];
         private readonly FireSpreadTuning _spreadTuning = FireSpreadTuning.Default;
         private readonly GodotFireVfxPool _vfxPool = new();
+        private readonly Func<float, float, float> _contactGround;
 
         private ZomberaMain _host;
         private GodotWalkableSurfaceSampler _walkable;
@@ -67,6 +69,7 @@ namespace Zombera.GodotSpike.Fire
 
         public GodotFireAndSmokeSystem()
         {
+            _contactGround = SampleGroundY;
             for (var i = 0; i < MaxMolotovs; i++) _molotovs[i] = new ActiveMolotov();
             for (var i = 0; i < MaxActiveCells; i++) _cellPool.Push(new FireCell());
         }
@@ -113,6 +116,7 @@ namespace Zombera.GodotSpike.Fire
 
             if (_cellsByKey.TryGetValue(key, out var existing))
             {
+                if (!isSpread) existing.SpreadVisualStart = float.NegativeInfinity;
                 existing.Fuel01 = Math.Clamp(Math.Max(existing.Fuel01, fuel01), 0.1f, 1f);
                 existing.Heat01 = Math.Clamp(existing.Heat01 + 0.35f, 0f, 1f);
                 FireRules.Ignite(ref existing.State, existing.Tuning, _simHours, existing.Fuel01);
@@ -131,6 +135,7 @@ namespace Zombera.GodotSpike.Fire
             cell.Heat01 = 0.45f; cell.SpreadTimer = 0f; cell.BuildingDamageAccum = 0f; cell.SuppressAccum = 0f;
             cell.SeedPhase = MathF.Abs((gx * 73856093 ^ gz * 19349663) % 628) * 0.01f;
             cell.HazardId = ++_nextHazardId; cell.CharRecorded = false; cell.IsSpreadChild = isSpread;
+            cell.SpreadVisualStart = float.NegativeInfinity;
             FireRules.Ignite(ref cell.State, tuning, _simHours, cell.Fuel01);
 
             _cellsByKey[key] = cell;
@@ -280,6 +285,7 @@ namespace Zombera.GodotSpike.Fire
                     if (c.State.Phase != FirePhase.Dying && c.State.Phase != FirePhase.Out)
                     {
                         FireRules.Extinguish(ref c.State, FireOutReason.Extinguished);
+                        _vfxPool.ContactEvents?.Deposit(c, dir, _contactGround);
                         _totalExtinguished++;
                         suppressed++;
                     }
@@ -299,7 +305,7 @@ namespace Zombera.GodotSpike.Fire
             {
                 var c = _activeCells[i];
                 StepSingleCell(c, dt, in tickInput, isStorm);
-                if (!c.CharRecorded && (c.EffectiveIntensity >= 0.50f || c.State.Phase == FirePhase.Dying || !c.IsAlive))
+                if (!c.CharRecorded && (c.EffectiveIntensity * c.VisibleGrowth(_clockSec) >= 0.50f || c.State.Phase == FirePhase.Dying || !c.IsAlive))
                 {
                     c.CharRecorded = true;
                     var rad = c.Surface == FireSurfaceType.Structure ? 1.65f : (c.Surface == FireSurfaceType.Wood ? 1.45f : 1.25f);
@@ -327,7 +333,9 @@ namespace Zombera.GodotSpike.Fire
             for (var s = 0; s < _spreadQueue.Count; s++)
             {
                 var n = _spreadQueue[s];
-                IgniteCell(new Vector3(n.X, n.Y, n.Z), n.Fuel01, n.Surface, isSpread: true);
+                int before = _totalSpreadIgnitions;
+                var child = IgniteCell(new Vector3(n.X, n.Y, n.Z), n.Fuel01, n.Surface, isSpread: true);
+                if (_totalSpreadIgnitions > before) _vfxPool.ContactEvents?.Spread(n.Source, child, _clockSec, _contactGround);
             }
         }
 
@@ -380,7 +388,7 @@ namespace Zombera.GodotSpike.Fire
             {
                 var wx = FireSurfaceRules.GridToWorldCenter(bestGx);
                 var wz = FireSurfaceRules.GridToWorldCenter(bestGz);
-                _spreadQueue.Add(new SpreadCandidate(wx, SampleGroundY(wx, wz), wz, bestSurf, Math.Max(0.45f, c.Fuel01 * 0.85f)));
+                _spreadQueue.Add(new SpreadCandidate(new Vector3(c.WorldX, c.WorldY, c.WorldZ), wx, SampleGroundY(wx, wz), wz, bestSurf, Math.Max(0.45f, c.Fuel01 * 0.85f)));
             }
         }
 

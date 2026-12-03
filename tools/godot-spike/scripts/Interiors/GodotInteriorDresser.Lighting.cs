@@ -15,12 +15,11 @@ namespace Zombera.GodotSpike
         private const float CutawayRoofProxyHeightM = 3.05f;
         private const float CutawayCeilingLightHeightM = 2.18f;
         private const float CutawayWindowDaylightInsetM = 1.50f;
-        private const int MaxTiledFloorRooms = 4;
+        private ShaderMaterial _roomFinishMaterial;
+        private readonly MeshInstance3D[] _salesFloorTiles = new MeshInstance3D[4];
+        private int _salesFloorCount;
 
         private MeshInstance3D _roofShadowProxy, _entryApron, _entryLanding, _entryCurb, _entrySideWalk;
-        private readonly MeshInstance3D[] _salesFloorTileMeshes = new MeshInstance3D[MaxTiledFloorRooms];
-        private readonly StandardMaterial3D[] _salesFloorTileMats = new StandardMaterial3D[MaxTiledFloorRooms];
-        private int _salesFloorTileCount;
         private DirectionalLight3D _cachedSunLight;
         private readonly OmniLight3D[] _indoorLights = new OmniLight3D[6];
 
@@ -66,84 +65,34 @@ namespace Zombera.GodotSpike
             _entryLanding = CreateWalkwaySlab("CutawayEntryLanding", new Color(0.44f, 0.43f, 0.41f), 0.90f);
             _entryCurb = CreateWalkwaySlab("CutawayConcreteCurb", new Color(0.38f, 0.38f, 0.36f), 0.92f);
             _entrySideWalk = CreateWalkwaySlab("CutawaySideApproachWalk", new Color(0.43f, 0.42f, 0.40f), 0.92f);
-            BuildSalesFloorTiledOverlayNode();
+            BuildSalesFloors();
         }
 
-        private void BuildSalesFloorTiledOverlayNode()
+        private void BuildSalesFloors()
         {
-            var sharedTex = CreateCeramicRetailTileTexture();
-            for (var i = 0; i < MaxTiledFloorRooms; i++)
+            var plane = new PlaneMesh { Size = Vector2.One };
+            for (var i = 0; i < _salesFloorTiles.Length; i++)
             {
-                var mat = new StandardMaterial3D
-                {
-                    AlbedoTexture = sharedTex,
-                    Roughness = 0.90f, Metallic = 0.01f,
-                    TextureFilter = BaseMaterial3D.TextureFilterEnum.LinearWithMipmapsAnisotropic,
-                    TextureRepeat = true
-                };
-                var mi = new MeshInstance3D
-                {
-                    Name = i == 0 ? "SalesFloorCeramicTileOverlay" : $"SalesFloorCeramicTileOverlay_{i}",
-                    Mesh = new PlaneMesh { Size = Vector2.One },
-                    MaterialOverride = mat,
-                    CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
-                    Visible = false
-                };
-                _interiorsRoot.AddChild(mi);
-                _salesFloorTileMats[i] = mat;
-                _salesFloorTileMeshes[i] = mi;
+                var node = new MeshInstance3D { Name = i == 0 ? "SalesFloorCeramicTileOverlay" : $"SalesFloorCeramicTileOverlay_{i}",
+                    Mesh = plane, MaterialOverride = _roomFinishMaterial, Visible = false, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+                _interiorsRoot.AddChild(node);
+                _salesFloorTiles[i] = node;
             }
         }
 
-        private static ImageTexture CreateCeramicRetailTileTexture()
+        private bool PlaceSalesFloor(Basis rotation, Vector3 origin, Vector3 center, Vector3 size)
         {
-            const int dim = 256;
-            const int cells = 4; // 4x4 tiles per texture repeat => 2.20m / 4 = 0.55m real retail tiles
-            const int cellPx = dim / cells;
-            var img = Image.CreateEmpty(dim, dim, false, Image.Format.Rgb8);
-            var rng = new Random(2104);
-            var cellShade = new float[cells * cells];
-            for (var i = 0; i < cellShade.Length; i++) cellShade[i] = (float)(rng.NextDouble() * 0.044 - 0.022);
-
-            for (var y = 0; y < dim; y++)
-            {
-                var cy = y / cellPx; var ly = y % cellPx;
-                for (var x = 0; x < dim; x++)
-                {
-                    var cx = x / cellPx; var lx = x % cellPx;
-                    // Crisp dark charcoal-stone grout joint (~1.7 cm at 0.55 m tile pitch) on warm mid-stone so noon sun & white furniture pop sharply!
-                    var isGrout = lx == 0 || ly == 0 || lx == cellPx - 1 || ly == cellPx - 1;
-                    var isBevel = !isGrout && (lx == 1 || ly == 1 || lx == cellPx - 2 || ly == cellPx - 2);
-                    if (isGrout) { img.SetPixel(x, y, new Color(0.26f, 0.25f, 0.24f)); continue; }
-                    var checker = ((cx + cy) & 1) == 0 ? 0.020f : -0.020f;
-                    var speck = (((x * 37 + y * 91) ^ (x * 13 - y * 29)) & 15) * (0.018f / 15f) - 0.009f;
-                    var delta = cellShade[cy * cells + cx] * 0.60f + checker + speck + (isBevel ? -0.028f : 0f);
-                    img.SetPixel(x, y, new Color(
-                        Math.Clamp(0.44f + delta, 0.36f, 0.48f),
-                        Math.Clamp(0.43f + delta, 0.35f, 0.47f),
-                        Math.Clamp(0.40f + delta, 0.32f, 0.44f)));
-                }
-            }
-            img.GenerateMipmaps();
-            return ImageTexture.CreateFromImage(img);
+            if (_salesFloorCount >= _salesFloorTiles.Length || _roomFinishMaterial == null) return false;
+            var node = _salesFloorTiles[_salesFloorCount++];
+            node.GlobalTransform = new Transform3D(rotation * Basis.FromScale(size), origin + rotation * center);
+            node.SetInstanceShaderParameter("finish_override", new Vector4(1 + (int)GodotKitLibrary.Finish.Tile, center.X, center.Y, center.Z));
+            node.Visible = true;
+            return true;
         }
 
-        private void HideSalesFloorTiledOverlays()
+        private void HideSalesFloors()
         {
-            _salesFloorTileCount = 0;
-            for (var i = 0; i < MaxTiledFloorRooms; i++)
-                if (_salesFloorTileMeshes[i] != null) _salesFloorTileMeshes[i].Visible = false;
-        }
-
-        private void PlaceSalesFloorTiledOverlay(Basis bRot, Vector3 origin, Vector3 localCenter, float widthM, float depthM)
-        {
-            if (_salesFloorTileCount >= MaxTiledFloorRooms) return;
-            var slot = _salesFloorTileCount++;
-            var mi = _salesFloorTileMeshes[slot]; var mat = _salesFloorTileMats[slot];
-            if (mi == null || mat == null) return;
-            mat.Uv1Scale = new Vector3(MathF.Max(1f, widthM / 2.20f), MathF.Max(1f, depthM / 2.20f), 1f);
-            mi.GlobalTransform = new Transform3D(bRot * Basis.FromScale(new Vector3(widthM, 1f, depthM)), origin + bRot * localCenter);
-            mi.Visible = true;
+            while (_salesFloorCount > 0) _salesFloorTiles[--_salesFloorCount].Visible = false;
         }
 
         private MeshInstance3D CreateWalkwaySlab(string name, Color col, float roughness)
@@ -255,22 +204,7 @@ namespace Zombera.GodotSpike
 
         private void SetCutawayFloorBounceEmission(bool enabled)
         {
-            var bounceCol = new Color(0.11f, 0.105f, 0.095f);
-            var energy = enabled ? 0.32f : 0f;
-            for (var i = 0; i < MaxTiledFloorRooms; i++)
-            {
-                var mat = _salesFloorTileMats[i];
-                if (mat == null) continue;
-                mat.EmissionEnabled = enabled;
-                mat.Emission = bounceCol;
-                mat.EmissionEnergyMultiplier = energy;
-            }
-            if (_interiorsRoot?.GetNodeOrNull<MultiMeshInstance3D>("InteriorRoomFloorsAndWalls")?.MaterialOverride is StandardMaterial3D slabMat)
-            {
-                slabMat.EmissionEnabled = enabled;
-                slabMat.Emission = bounceCol;
-                slabMat.EmissionEnergyMultiplier = energy;
-            }
+            _roomFinishMaterial?.SetShaderParameter("floor_bounce", enabled ? 0.32f : 0f);
         }
 
         private Vector3 ResolveUpSunLocalXZ(Basis bRot)
@@ -409,7 +343,7 @@ namespace Zombera.GodotSpike
         {
             if (_roofShadowProxy != null) _roofShadowProxy.Visible = false;
             SetCutawayFloorBounceEmission(false);
-            HideSalesFloorTiledOverlays();
+            HideSalesFloors();
             HideWalkwaySlabs();
             for (var i = 0; i < _indoorLights.Length; i++)
                 if (_indoorLights[i] != null) _indoorLights[i].Visible = false;

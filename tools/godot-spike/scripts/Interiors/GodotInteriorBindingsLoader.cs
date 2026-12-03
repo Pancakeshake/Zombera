@@ -56,6 +56,7 @@ namespace Zombera.GodotSpike
         {
             if (string.IsNullOrWhiteSpace(keyOrUse)) return false;
             var lower = keyOrUse.ToLowerInvariant();
+            if (lower.Contains("courthouse") || lower.Contains("warehouse") || lower.Contains("funeral-home") || lower.Contains("funeral home")) return false;
             return lower.Contains("house") || lower.Contains("residential") || lower.Contains("home")
                 || lower.Contains("cottage") || lower.Contains("bungalow") || lower.Contains("villa")
                 || lower.Contains("apartment") || lower.Contains("cabin");

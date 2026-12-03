@@ -1,0 +1,16 @@
+[gd_resource type="PlaneMesh" load_steps=6 format=3]
+
+[ext_resource type="Shader" path="res://shaders/blood_splatter.gdshader" id="1"]
+[ext_resource type="Texture2D" path="res://assets/shared_surface_library/Decals/blood_splatter/blood_splatter_albedo.png" id="2"]
+[ext_resource type="Texture2D" path="res://assets/shared_surface_library/Decals/blood_splatter/blood_splatter_normal.png" id="3"]
+[ext_resource type="Texture2D" path="res://assets/shared_surface_library/Decals/blood_splatter/blood_splatter_mask.png" id="4"]
+
+[sub_resource type="ShaderMaterial" id="BloodSurface"]
+shader = ExtResource("1")
+shader_parameter/albedo_tex = ExtResource("2")
+shader_parameter/normal_tex = ExtResource("3")
+shader_parameter/surface_mask = ExtResource("4")
+
+[resource]
+material = SubResource("BloodSurface")
+size = Vector2(1, 1)

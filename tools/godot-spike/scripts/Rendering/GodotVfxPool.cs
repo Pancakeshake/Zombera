@@ -17,9 +17,13 @@ namespace Zombera.GodotSpike
         private const float FireBurnS = 8f;
 
         private readonly Node3D _root;
+        private readonly ZomberaMain _host;
         private readonly GpuParticles3D[][] _pools = new GpuParticles3D[(int)Fx.Count][];
         private readonly int[] _next = new int[(int)Fx.Count];
         private readonly Decal[] _decals = new Decal[DecalCount];
+        private readonly float[] _bloodDryTimeLeft = new float[DecalCount];
+        private static readonly Color FreshBloodModulate = new(0.72f, 0.51f, 0.51f, 0.92f);
+        private static readonly Color DryBloodModulate = new(0.47f, 0.50f, 0.32f, 0.80f);
         private readonly OmniLight3D[] _flashes = new OmniLight3D[FlashCount];
         private readonly float[] _flashLife = new float[FlashCount];
         private readonly float[] _flashMax = new float[FlashCount];
@@ -36,6 +40,7 @@ namespace Zombera.GodotSpike
 
         public GodotVfxPool(Node3D parent)
         {
+            _host = parent as ZomberaMain;
             _root = new Node3D { Name = "VfxPool" };
             parent.AddChild(_root);
             BuildPools();
@@ -55,7 +60,7 @@ namespace Zombera.GodotSpike
             {
                 case "muzzle_flash": Burst(Fx.Muzzle, pos, scale); Flash(pos, new Color(1f, 0.72f, 0.38f), 2.2f * scale, 0.07f); return true;
                 case "hit_spark": Burst(Fx.Spark, pos, scale); return true;
-                case "blood": Burst(Fx.Blood, pos, scale); Stamp(_bloodTex, pos, 0.9f * scale); return true;
+                case "blood": Burst(Fx.Blood, pos, scale); StampBlood(pos, scale); return true;
                 case "fire": Ignite(pos, scale); return true;
                 case "scorch":
                 case "explosion": Burst(Fx.Smoke, pos, scale); Stamp(_scorchTex, pos, 2.4f * scale); Flash(pos, new Color(1f, 0.6f, 0.3f), 10f * scale, 0.25f); return true;
@@ -84,15 +89,28 @@ namespace Zombera.GodotSpike
             Flash(pos + Vector3.Up, new Color(1f, 0.55f, 0.22f), 4f * scale, FireBurnS);
         }
 
-        // Decal projects down its local -Y; a random yaw hides the shared texture.
-        private void Stamp(Texture2D tex, Vector3 pos, float size)
+        private void StampBlood(Vector3 hit, float scale)
+        {
+            var terrain = _host?.WorldScene?.Terrain;
+            var walkable = (_host?.Subsystems?.ActorSystem as GodotRealActorSystem)?.WalkableSurface;
+            hit.Y = walkable?.SampleGroundY(terrain, hit.X, hit.Z) ?? terrain?.Sample(hit.X, hit.Z) ?? hit.Y;
+            Stamp(_bloodTex, hit, 1.65f * scale, _bloodNormal);
+        }
+
+        private void Stamp(Texture2D tex, Vector3 pos, float size, Texture2D normal = null)
         {
             var d = _decals[_nextDecal];
+            bool blood = normal != null;
+            _bloodDryTimeLeft[_nextDecal] = blood ? GodotBloodSplatter.DryAfterSeconds : 0f;
+            d.Modulate = blood ? FreshBloodModulate : Colors.White;
             _nextDecal = (_nextDecal + 1) % _decals.Length;
             d.TextureAlbedo = tex;
+            d.TextureNormal = normal;
+            d.NormalFade = normal == null ? 0f : 0.68f;
             d.Size = new Vector3(size, 0.8f, size);
             var yaw = (pos.X * 12.9898f + pos.Z * 78.233f) % Mathf.Tau;
-            d.GlobalTransform = new Transform3D(new Basis(Vector3.Up, yaw), pos + new Vector3(0f, 0.5f, 0f));
+            var lift = normal == null ? 0.5f : 0.05f;
+            d.GlobalTransform = new Transform3D(new Basis(Vector3.Up, yaw), pos + Vector3.Up * lift);
             d.Visible = true;
         }
 
@@ -112,6 +130,7 @@ namespace Zombera.GodotSpike
         public void Tick(double dt)
         {
             var step = (float)dt;
+            if (step > 0f && _host?.StainTimersPaused != true) DryBloodDecals(step);
             for (var i = 0; i < FlashCount; i++)
             {
                 if (_flashLife[i] <= 0f) continue;
@@ -125,6 +144,17 @@ namespace Zombera.GodotSpike
                 if (_fireLife[i] <= 0f) continue;
                 _fireLife[i] -= step;
                 if (_fireLife[i] <= 0f) _pools[(int)Fx.Fire][i].Emitting = false;
+            }
+        }
+
+        private void DryBloodDecals(float dt)
+        {
+            for (int i = 0; i < _bloodDryTimeLeft.Length; i++)
+            {
+                if (_bloodDryTimeLeft[i] <= 0f) continue;
+                _bloodDryTimeLeft[i] = MathF.Max(0f, _bloodDryTimeLeft[i] - dt);
+                float wet = _bloodDryTimeLeft[i] / GodotBloodSplatter.DryAfterSeconds;
+                _decals[i].Modulate = DryBloodModulate.Lerp(FreshBloodModulate, wet);
             }
         }
     }

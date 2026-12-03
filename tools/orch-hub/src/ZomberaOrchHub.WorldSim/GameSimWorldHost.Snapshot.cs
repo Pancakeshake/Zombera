@@ -138,7 +138,7 @@ namespace ZomberaOrchHub.WorldSim
             {
                 var car = src[i];
                 _traffic.GetPresentationPose(car, out var pos, out var tan);
-                var gy = _scene.Terrain.Sample(pos.x, pos.z);
+                var gy = _scene.TrafficLaneHeight(_trafficSourceRoads, _trafficGraph, car.Kinematics.LaneId, pos);
                 var dist = MathF.Sqrt((pos.x - cx) * (pos.x - cx) + (gy - cy) * (gy - cy) + (pos.z - cz) * (pos.z - cz));
                 var isReal = dist <= _tuning.CarRealDistMeters;
                 if (isReal) realC++; else proxyC++;

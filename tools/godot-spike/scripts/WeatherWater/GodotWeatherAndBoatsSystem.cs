@@ -16,8 +16,6 @@ namespace Zombera.GodotSpike.WeatherWater
         const int RippleCap = 48;
         const int RainCap = 96;
         const int SnowCap = 64;
-        const int WakeCap = 24;
-        const int BreathCap = 16;
         const int BoatCount = 5;
         const float BoardRange = 6f;
         const float FallbackVfxCullM = 70f;
@@ -35,19 +33,19 @@ namespace Zombera.GodotSpike.WeatherWater
         readonly List<ShaderMaterial> _cachedWaterMats = new(4);
         readonly HashSet<ulong> _cachedWaterMatIds = new();
 
-        MultiMesh _rippleMm, _rainMm, _hullMm, _cabinMm, _snowMm, _trimMm, _wakeMm, _breathMm;
-        MultiMeshInstance3D _rippleNode, _rainNode, _hullNode, _cabinNode, _snowNode, _trimNode, _wakeNode, _breathNode;
+        MultiMesh _rippleMm, _rainMm, _hullMm, _cabinMm, _snowMm, _trimMm;
+        MultiMeshInstance3D _rippleNode, _rainNode, _hullNode, _cabinNode, _snowNode, _trimNode;
         DirectionalLight3D _lightning;
+        GodotStormChannelVfx _stormChannel;
 
         readonly WaterRipple[] _ripples = new WaterRipple[RippleCap];
         readonly Vector3[] _rain = new Vector3[RainCap];
         readonly Vector3[] _snow = new Vector3[SnowCap];
-        readonly WaterRipple[] _wake = new WaterRipple[WakeCap];
-        readonly WaterRipple[] _breath = new WaterRipple[BreathCap];
+        GodotBoatWakeVfx _boatWake;
         readonly PlayableBoat[] _boats = new PlayableBoat[BoatCount];
 
         bool _spawned, _overWaterActive, _savedSdfgiCaptured, _savedSdfgiEnabled, _savedSdfgiOcclusion, _lastAtmoOverWater, _stormSkyTintedNight;
-        float _rippleTimer, _strikeTimer, _elapsedDays, _wakeTimer, _breathTimer;
+        float _rippleTimer, _strikeTimer, _elapsedDays;
         float _lastVfxCullM = -1f, _lastFarCullM = -1f, _lastAtmoHour = float.NaN, _cachedNightFactor;
         int _boarded = -1, _lastTerrainWaterChildren = -1;
         WeatherPreset _lastAtmoWeather = (WeatherPreset)(-1);
@@ -87,8 +85,8 @@ namespace Zombera.GodotSpike.WeatherWater
             (_cabinNode, _cabinMm) = BuildPool("BoatCabins", BoatCount, new BoxMesh { Size = new Vector3(1.1f, 0.9f, 1.1f) }, alpha: false, 520f);
             (_snowNode, _snowMm) = BuildPool("Snow", SnowCap, new BoxMesh { Size = new Vector3(0.1f, 0.1f, 0.1f) }, alpha: true, FallbackVfxCullM);
             (_trimNode, _trimMm) = BuildPool("BoatTrim", BoatCount * 3, new BoxMesh { Size = new Vector3(1f, 1f, 1f) }, alpha: false, 520f);
-            (_wakeNode, _wakeMm) = BuildPool("Wake", WakeCap, new BoxMesh { Size = new Vector3(1.2f, 0.05f, 0.6f) }, alpha: true, FallbackVfxCullM);
-            (_breathNode, _breathMm) = BuildPool("Breath", BreathCap, new BoxMesh { Size = new Vector3(0.18f, 0.18f, 0.18f) }, alpha: true, FallbackVfxCullM);
+            _coldBreath = new GodotColdBreathVfx(_root);
+            _autumnLeaves = new GodotAutumnLeafVfx(_root);
             _lightning = new DirectionalLight3D { Name = "StormFlash", LightEnergy = 0f, RotationDegrees = new Vector3(-55f, 25f, 0f), ShadowEnabled = false, Visible = false };
             _root.AddChild(_lightning);
         }
@@ -119,11 +117,15 @@ namespace Zombera.GodotSpike.WeatherWater
             var clampedDt = Math.Clamp(dt, 0f, 0.25f);
             if (!_spawned) SpawnBoats(focus);
             UpdateImmersion(clampedDt);
-            UpdateBoats(clampedDt);
+            var play = _host?.Subsystems?.GameplaySystem as GodotPlaytestController;
+            float playingDt = play?.IsMenuActive == true || play?.IsTacticalPaused == true || _host?.IsSimulationPaused == true ? 0f : clampedDt;
+            if (play?.IsMenuActive == true) _boatWake?.Clear();
+            if (playingDt > 0f) UpdateBoats(playingDt);
+            _boatWake?.Tick(playingDt, focus, _governor);
             UpdateRipples(clampedDt);
-            UpdateLightning(weather, focus, clampedDt);
+            UpdateLightning(weather, focus, clampedDt, playingDt > 0f);
             UpdateSeasons(weather, clampedDt);
-            UpdateWeatherFx(clampedDt);
+            UpdateSeasonalContacts(focus, weather, playingDt, play?.IsMenuActive == true);
             SyncLiveAtmosphereAndOcean(focus, weather);
             Render(focus, weather, clampedDt);
             _governor?.RecordVfxWorkMs(GodotFrameBudgetGovernor.ElapsedMsSince(t0));
@@ -151,7 +153,8 @@ namespace Zombera.GodotSpike.WeatherWater
             SwimStamina = Immersion == ImmersionState.Swimming
                 ? Mathf.Max(0f, SwimStamina - dt * 0.08f)
                 : Mathf.Min(1f, SwimStamina + dt * 0.15f);
-            if (Immersion != ImmersionState.Dry)
+            var footsteps = _host?.Subsystems?.GameplaySystem as GodotPlaytestController;
+            if (Immersion == ImmersionState.Swimming || (Immersion == ImmersionState.Wading && footsteps?.ReplacesWadingRipples != true))
             {
                 _rippleTimer -= dt;
                 if (_rippleTimer <= 0f) { EmitRipple(new Vector3(player.X, WeatherWaterMath.SeaLevel, player.Z)); _rippleTimer = 0.45f; }
@@ -183,38 +186,46 @@ namespace Zombera.GodotSpike.WeatherWater
                 b.IsBoarded = i == _boarded;
                 if (b.IsBoarded && b.Fuel > 0f)
                 {
+                    var previous = b.Position;
                     var (pos, speed, stopped) = WeatherWaterMath.StepBoat(b.Position, b.Yaw, b.Throttle, b.SpeedMps, dt, _groundSampler);
+                    if (!stopped && _host?.Subsystems?.WorldBuilder is ZomberaSceneBuilder world && world.BoatHitsSeaStack(previous, pos))
+                        (pos, speed, stopped) = (previous, 0f, true);
                     b.Position = pos; b.SpeedMps = speed;
                     if (stopped) b.Throttle = 0f;
                     b.Fuel = Mathf.Max(0f, b.Fuel - Mathf.Abs(b.Throttle) * dt * 1.5f);
-                    EmitWake(b, dt);
+                    EmitWake(b, pos - previous);
                 }
                 b.Position = new Vector3(b.Position.X, WeatherWaterMath.SeaLevel + Mathf.Sin((_elapsedDays + i) * 6f) * 0.08f, b.Position.Z);
             }
         }
 
-        void EmitWake(PlayableBoat b, float dt = 0.016f)
+        void EmitWake(PlayableBoat boat, Vector3 displacement)
         {
-            if (Mathf.Abs(b.SpeedMps) < 0.5f) return;
-            _wakeTimer -= dt;
-            if (_wakeTimer > 0f) return;
-            _wakeTimer = 0.2f;
-            var fwd = new Vector3(Mathf.Sin(b.Yaw), 0f, Mathf.Cos(b.Yaw));
-            EmitInto(_wake, b.Position - fwd * 2.2f, 1.4f);
-            EmitInto(_wake, b.Position + fwd * 2.0f, 0.5f);
-            EmitRipple(new Vector3(b.Position.X, WeatherWaterMath.SeaLevel, b.Position.Z));
+            if (MathF.Abs(boat.SpeedMps) < 0.8f || displacement.LengthSquared() < 0.000001f) return;
+            float waterY = WeatherWaterMath.SeaLevel;
+            bool inland = false;
+            if (_host?.Subsystems?.WorldBuilder is ZomberaSceneBuilder world &&
+                !world.TrySampleWaterSurface(boat.Position.X, boat.Position.Z, out waterY, out inland)) return;
+            _boatWake ??= new GodotBoatWakeVfx(_root);
+            _boatWake.Observe(boat.Position, displacement, boat.SpeedMps, waterY, inland);
         }
 
-        void UpdateLightning(WeatherPreset weather, Vector2 focus, float dt)
+        void UpdateLightning(WeatherPreset weather, Vector2 focus, float dt, bool showChannel)
         {
+            if (showChannel) _stormChannel?.Tick(dt);
+            else _stormChannel?.Clear();
             if (weather == WeatherPreset.Storm)
             {
                 _strikeTimer -= dt;
                 if (_strikeTimer <= 0f)
                 {
                     var off = new Vector2((float)(_rng.NextDouble() - 0.5), (float)(_rng.NextDouble() - 0.5)) * 400f;
-                    var pos = new Vector3(focus.X + off.X, 40f, focus.Y + off.Y);
+                    var pos = new Vector3(focus.X + off.X, 0f, focus.Y + off.Y);
+                    pos.Y = Ground(pos.X, pos.Z);
+                    if (_host?.Subsystems?.WorldBuilder is ZomberaSceneBuilder world &&
+                        world.TrySampleWaterSurface(pos.X, pos.Z, out var water, out _)) pos.Y = MathF.Max(pos.Y, water);
                     Strike = new LightningStrike { WorldPos = pos, FlashIntensity = 1f, ThunderDelaySec = WeatherWaterMath.ThunderDelay(off.Length()), Age = 0f, Active = true };
+                    if (showChannel) (_stormChannel ??= new GodotStormChannelVfx(_root)).Strike(pos);
                     _strikeTimer = 4f + (float)_rng.NextDouble() * 6f;
                 }
             }
@@ -239,21 +250,7 @@ namespace Zombera.GodotSpike.WeatherWater
             Season.Frost = Season.Current == WeatherWater.Season.Winter ? Mathf.Clamp(Season.Frost + dt * 0.05f, 0f, 1f) : Mathf.MoveToward(Season.Frost, 0f, dt * 0.1f);
         }
 
-        static void EmitInto(WaterRipple[] pool, Vector3 center, float life)
-        {
-            for (var i = 0; i < pool.Length; i++)
-                if (!pool[i].Active) { pool[i] = new WaterRipple { Center = center, Age = 0f, Life = life, Active = true }; return; }
-        }
 
-        void UpdateWeatherFx(float dt)
-        {
-            var player = _host?.LastFrame?.Player;
-            if (_boarded < 0 && Season.TempC < 2f && player != null)
-            {
-                _breathTimer -= dt;
-                if (_breathTimer <= 0f) { _breathTimer = 0.6f; EmitInto(_breath, new Vector3(player.X, Ground(player.X, player.Z) + 1.6f, player.Z), 1f); }
-            }
-        }
 
         public bool ToggleBoard(Vector2 focus)
         {
@@ -275,6 +272,9 @@ namespace Zombera.GodotSpike.WeatherWater
             RestoreSdfgiIfOverridden();
             _cachedWaterMats.Clear(); _cachedWaterMatIds.Clear();
             _cachedWorldEnv = null; _cachedSunLight = null; _cachedSkyFill = null; _cachedTerrainAndWater = null; _cachedStormSkyMat = null;
+            ClearSeasonalContacts();
+            _seasonWorld = null;
+            _boatWake = null; _stormChannel = null;
             _host = null; _sceneRoot = null;
             _root?.QueueFree(); _root = null; _governor = null; _shadersVfx = null;
         }
@@ -316,16 +316,17 @@ namespace Zombera.GodotSpike.WeatherWater
                         && WeatherWaterMath.SeasonForDay(8f) == WeatherWater.Season.Summer
                         && WeatherWaterMath.SeasonForDay(16f) == WeatherWater.Season.Autumn
                         && WeatherWaterMath.SeasonForDay(24f) == WeatherWater.Season.Winter ? 4 : 0;
-            for (var i = 0; i < WakeCap; i++) _wake[i].Active = false;
-            _wakeTimer = 0f;
-            EmitWake(new PlayableBoat { SpeedMps = 2f, Position = Vector3.Zero, Yaw = 0f });
-            r.WakeOk = _wake[0].Active;
-            for (var i = 0; i < WakeCap; i++) _wake[i].Active = false;
+            var probe = new GodotBoatWakeVfx(_root);
+            probe.Observe(Vector3.Zero, Vector3.Zero, 0f, 0f, false);
+            probe.Tick(0.02f, Vector2.Zero);
+            r.WakeOk = probe.Node.Multimesh.VisibleInstanceCount == 0;
+            probe.Observe(Vector3.Zero, Vector3.Back, 5f, 0f, false);
+            probe.Tick(0.02f, Vector2.Zero);
+            r.WakeOk &= probe.Node.Multimesh.VisibleInstanceCount == 2;
+            probe.Clear();
+            probe.Node.QueueFree();
             for (var i = 0; i < RippleCap; i++) _ripples[i].Active = false;
-            for (var i = 0; i < BreathCap; i++) _breath[i].Active = false;
-            EmitInto(_breath, Vector3.Zero, 1f);
-            r.BreathOk = _breath[0].Active;
-            for (var i = 0; i < BreathCap; i++) _breath[i].Active = false;
+            r.BreathOk = _coldBreath.RunResponseCheck();
             var testGov = new GodotFrameBudgetGovernor();
             bool cullOk;
             try

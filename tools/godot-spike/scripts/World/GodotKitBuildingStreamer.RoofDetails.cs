@@ -11,13 +11,13 @@ namespace Zombera.GodotSpike
 {
     public sealed partial class GodotKitBuildingStreamer
     {
-        private readonly record struct RoofBox(Transform3D Xform, Color SrgbColor);
+        private readonly record struct BuildingPartInstance(Transform3D Xform, Color SrgbColor);
 
-        private readonly List<RoofBox> _penthouseBoxes = new(512);
-        private readonly List<RoofBox> _hvacBoxes = new(1024);
-        private readonly List<RoofBox> _skylightBoxes = new(256);
-        private readonly List<RoofBox> _pitchedPrisms = new(384);
-        private readonly List<RoofBox> _monopitchPrisms = new(384);
+        private readonly List<BuildingPartInstance> _penthouseBoxes = new(512);
+        private readonly List<BuildingPartInstance> _hvacBoxes = new(1024);
+        private readonly List<BuildingPartInstance> _skylightBoxes = new(256);
+        private readonly List<BuildingPartInstance> _pitchedPrisms = new(384);
+        private readonly List<BuildingPartInstance> _monopitchPrisms = new(384);
 
         private MultiMeshInstance3D _penthousePool;
         private MultiMeshInstance3D _hvacPool;
@@ -79,11 +79,11 @@ namespace Zombera.GodotSpike
             }
             for (var j = 0; j < _shell.Count; j++) AddShellRoofCrown(_shell[j]);
 
-            FlushRoofPool(_penthousePool.Multimesh, _penthouseBoxes);
-            FlushRoofPool(_hvacPool.Multimesh, _hvacBoxes);
-            FlushRoofPool(_skylightPool.Multimesh, _skylightBoxes);
-            FlushRoofPool(_pitchedRoofPool.Multimesh, _pitchedPrisms);
-            FlushRoofPool(_monopitchPool.Multimesh, _monopitchPrisms);
+            WriteBuildingParts(_penthousePool.Multimesh, _penthouseBoxes);
+            WriteBuildingParts(_hvacPool.Multimesh, _hvacBoxes);
+            WriteBuildingParts(_skylightPool.Multimesh, _skylightBoxes);
+            WriteBuildingParts(_pitchedRoofPool.Multimesh, _pitchedPrisms);
+            WriteBuildingParts(_monopitchPool.Multimesh, _monopitchPrisms);
         }
 
         private void AddCommercialRoofDressing(int i)
@@ -463,17 +463,8 @@ namespace Zombera.GodotSpike
         private static Color PickMetalTone(int i, int slot) => MetalTones[(i + slot) % MetalTones.Length];
         private static Color PickRoofCladTone(int i, int slot) => RoofCladTones[(slot + (i / 3)) % RoofCladTones.Length];
 
-        private static void AddLocalBox(List<RoofBox> dst, Vector3 origin, Basis rot, Vector3 localPos, Vector3 size, Color srgb) =>
-            dst.Add(new RoofBox(new Transform3D(rot * Basis.FromScale(size), origin + rot * localPos), srgb));
+        private static void AddLocalBox(List<BuildingPartInstance> dst, Vector3 origin, Basis rot, Vector3 localPos, Vector3 size, Color srgb) =>
+            dst.Add(new BuildingPartInstance(new Transform3D(rot * Basis.FromScale(size), origin + rot * localPos), srgb));
 
-        private static void FlushRoofPool(MultiMesh mm, List<RoofBox> boxes)
-        {
-            mm.InstanceCount = boxes.Count;
-            for (var k = 0; k < boxes.Count; k++)
-            {
-                mm.SetInstanceTransform(k, boxes[k].Xform);
-                mm.SetInstanceColor(k, boxes[k].SrgbColor.SrgbToLinear());
-            }
-        }
     }
 }

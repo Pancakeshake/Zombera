@@ -102,7 +102,9 @@ namespace Zombera.GodotSpike
             if (!_visualsDirty) return;
             _visualsDirty = false;
             Vector3? camWorld = camCtrl?.Camera != null && GodotObject.IsInstanceValid(camCtrl.Camera) ? camCtrl.Camera.GlobalPosition : null;
-            _visuals.SyncProxies(_activeList, (_host?.Subsystems?.WorldBuilder?.LoadedKitCount ?? 0) > 0, camWorld, isFp);
+            var visible = VisibleFloors();
+            _visuals.SyncProxies(visible, (_host?.Subsystems?.WorldBuilder?.LoadedKitCount ?? 0) > 0, camWorld, isFp);
+            if (_host.Subsystems?.WorldBuilder is ZomberaSceneBuilder builder) builder.UpdateActiveEntranceMasks(visible);
         }
 
         public void RefreshProximity(Vector3 playerPos) => RefreshProximityInternal(playerPos, applyDebounce: false);
@@ -200,7 +202,8 @@ namespace Zombera.GodotSpike
                 if (dresser != null && dresser.ActiveCutawayBuildingIndex == bIdx && dresser.HasActiveCutawayFrame)
                 {
                     dresser.AppendActiveBuildingWallSegments(proxy, outWalls);
-                    if (hasProxy) WidenOpenDoorways(proxy, firstSeg, outWalls);
+                    var physical = InteractionProxy(proxy);
+                    if (physical != null) WidenOpenDoorways(physical, firstSeg, outWalls);
                     continue;
                 }
                 BuildingWallSegmentBuilder.AppendExteriorWallsForBuilding(b, proxy, outWalls);
@@ -220,8 +223,8 @@ namespace Zombera.GodotSpike
         {
             toast = "";
             var playerPos = ResolvePlayerPos();
-            if (TryInteractClosestInteriorOrExteriorDoor(playerPos, shiftHeld, out toast)) return true;
             var win = FindNearestWindow(playerPos, InteractRadiusM, out var winProxy);
+            if (!PreferWindowForBoarding(playerPos, shiftHeld, win) && TryInteractClosestInteriorOrExteriorDoor(playerPos, shiftHeld, out toast)) return true;
             if (win != null) { var ok = InteractWindow(winProxy, win, shiftHeld, out toast); EmitToast(toast); return ok; }
             return false;
         }
@@ -230,13 +233,13 @@ namespace Zombera.GodotSpike
         {
             toast = "";
             var win = FindNearestWindow(ResolvePlayerPos(), InteractRadiusM, out var proxy);
-            if (win == null || win.State != EnterableWindowState.Intact) return false;
+            if (win == null || win.State == EnterableWindowState.Smashed) return false;
             var ok = SmashWindow(proxy, win, out toast); EmitToast(toast); return ok;
         }
 
         public bool InteractDoor(EnterableBuildingProxy proxy, EnterableDoorRecord door, bool shiftHeld, out string toast)
         {
-            if (door == null || proxy == null) { toast = ""; return false; }
+            if (door == null || !CanUseOpening(proxy)) { toast = ""; return false; }
             if (shiftHeld) return HandleShiftDoorAction(proxy, door, out toast);
 
             switch (door.State)
@@ -281,41 +284,10 @@ namespace Zombera.GodotSpike
             _visualsDirty = true; InvalidateSightBlockers(); SaveSnapshot(proxy); return true;
         }
 
-        public bool InteractWindow(EnterableBuildingProxy proxy, EnterableWindowRecord win, bool shiftHeld, out string toast)
-        {
-            if (proxy == null || win == null) { toast = ""; return false; }
-            if (shiftHeld)
-            {
-                if (win.PlankCount >= EnterableWindowRecord.MaxPlanks) { toast = "Window already fully barricaded (4/4)"; return true; }
-                win.PlankCount++; win.State = EnterableWindowState.Barricaded; win.GlassShardDanger = false;
-                win.Hp = win.PlankCount * EnterableWindowRecord.HpPerPlank;
-                PlayCue("build_place", win.WorldPos); toast = $"Barricaded window ({win.PlankCount}/{EnterableWindowRecord.MaxPlanks} planks)";
-                _visualsDirty = true; InvalidateSightBlockers(); SaveSnapshot(proxy); return true;
-            }
-            if (win.State == EnterableWindowState.Intact) { win.State = EnterableWindowState.Open; PlayCue("ui_click", win.WorldPos); toast = "Window opened (climbable)"; }
-            else if (win.State == EnterableWindowState.Open) { win.State = EnterableWindowState.Intact; PlayCue("ui_click", win.WorldPos); toast = "Window closed"; }
-            else if (win.State == EnterableWindowState.Smashed) toast = win.GlassShardDanger ? "Climbed through smashed window (glass shard risk!)" : "Climbed through window";
-            else toast = $"Window barricaded ({win.PlankCount}/{EnterableWindowRecord.MaxPlanks} planks)";
-            _visualsDirty = true; InvalidateSightBlockers(); SaveSnapshot(proxy); return true;
-        }
-
-        public bool SmashWindow(EnterableBuildingProxy proxy, EnterableWindowRecord win, out string toast)
-        {
-            if (proxy == null || win == null || win.State == EnterableWindowState.Smashed) { toast = ""; return false; }
-            win.State = EnterableWindowState.Smashed; win.PlankCount = 0; win.GlassShardDanger = true; win.Hp = 0f;
-            PlayCue("melee_hit", win.WorldPos);
-            _host?.OutbreakHeatmap?.TriggerNoiseEvent(win.WorldPos.X, win.WorldPos.Z, 96f, "Window Shatter", stepImmediately: true);
-            _host?.Subsystems?.WorldBuilder?.TriggerVfxEvent("glass_shatter", win.WorldPos + Vector3.Up * 1.1f, 1f);
-            var wRot = Basis.FromEuler(new Vector3(0f, proxy.YawRad + win.LocalYawRad, 0f));
-            var shardOrigin = win.WorldPos + Vector3.Up * (win.SillY + win.HeightM * 0.45f);
-            _visuals.SpawnGlassShatterBurst(shardOrigin, wRot * Vector3.Back, win.WidthM, win.WorldPos.Y);
-            _noiseEventsEmitted++; toast = "Window smashed! (96 dB noise · glass shards)";
-            _visualsDirty = true; InvalidateSightBlockers(); SaveSnapshot(proxy); return true;
-        }
-
         public void Dispose()
         {
             for (var i = _activeList.Count - 1; i >= 0; i--) SetProxyRoofCutaway(_activeList[i], false);
+            _upperProxies.Clear(); _upperSnapshots.Clear(); _walkedUpperProxy = _shownUpperProxy = null;
             _activeList.Clear(); _activeByIdx.Clear(); _persisted.Clear(); _visuals.Dispose();
         }
 
@@ -388,18 +360,18 @@ namespace Zombera.GodotSpike
                 YawRad = yaw, WidthM = w, DepthM = d, HeightM = MathF.Max(3.2f, b.Height), OwnedByPlayer = owned
             };
 
-            AddDoor(proxy, 0, "Front Door", new Vector3(0f, 0f, -d * 0.5f), 0f);
-            if (d >= 7.5f) AddDoor(proxy, 1, "Back Door", new Vector3(0f, 0f, d * 0.5f), Mathf.Pi);
-            AddWindow(proxy, 0, new Vector3(-w * 0.5f, 0f, -d * 0.18f), Mathf.Pi * 0.5f);
-            AddWindow(proxy, 1, new Vector3(w * 0.5f, 0f, -d * 0.18f), -Mathf.Pi * 0.5f);
-            if (w >= 8f) { AddWindow(proxy, 2, new Vector3(-w * 0.28f, 0f, -d * 0.5f), 0f); AddWindow(proxy, 3, new Vector3(w * 0.28f, 0f, -d * 0.5f), 0f); }
+            if (_host?.Subsystems?.WorldBuilder is not ZomberaSceneBuilder builder || !builder.FitAuthoredEntrances(proxy))
+                AddFallbackEntrances(proxy, d);
+            if (proxy.Perimeter?.HasWindowAnchors != true) AddFallbackWindows(proxy, w, d);
             RestoreSnapshotIfAny(proxy);
+            ApplyWindowStates(proxy);
             _activeByIdx[bIdx] = proxy; _activeList.Add(proxy);
         }
 
         private void EvictProxy(int bIdx)
         {
             if (!_activeByIdx.Remove(bIdx, out var proxy)) return;
+            ForgetStoreyProxies(proxy.BuildingIndex);
             SetProxyRoofCutaway(proxy, false); SaveSnapshot(proxy); _activeList.Remove(proxy);
         }
 
@@ -429,9 +401,10 @@ namespace Zombera.GodotSpike
             var clampedDt = Math.Clamp(dt, 0f, 0.1f);
             float step = clampedDt * DoorSwingSpeedRad, cutStep = clampedDt * CutawayBlendSpeed;
             var moved = false;
-            for (var i = 0; i < _activeList.Count; i++)
+            int count = _activeList.Count;
+            for (var i = 0; i < count + (_shownUpperProxy != null ? 1 : 0); i++)
             {
-                var p = _activeList[i];
+                var p = i < count ? _activeList[i] : _shownUpperProxy;
                 var nextCut = Mathf.MoveToward(p.CutawayBlend, p.RoofCutawayActive ? 1f : 0f, cutStep);
                 if (MathF.Abs(nextCut - p.CutawayBlend) > 1e-4f) { p.CutawayBlend = nextCut; moved = true; }
                 for (var j = 0; j < p.Doors.Count; j++)
@@ -446,34 +419,14 @@ namespace Zombera.GodotSpike
             return moved;
         }
 
-        private EnterableDoorRecord FindNearestDoor(Vector3 pos, float maxDist, out EnterableBuildingProxy owner)
-        {
-            owner = null; EnterableDoorRecord best = null; var bestD2 = maxDist * maxDist;
-            for (var i = 0; i < _activeList.Count; i++)
-                for (var j = 0; j < _activeList[i].Doors.Count; j++)
-                {
-                    var d = _activeList[i].Doors[j];
-                    var d2 = new Vector2(d.WorldPos.X - pos.X, d.WorldPos.Z - pos.Z).LengthSquared();
-                    if (d2 <= bestD2) { bestD2 = d2; best = d; owner = _activeList[i]; }
-                }
-            return best;
-        }
-
-        private EnterableWindowRecord FindNearestWindow(Vector3 pos, float maxDist, out EnterableBuildingProxy owner)
-        {
-            owner = null; EnterableWindowRecord best = null; var bestD2 = maxDist * maxDist;
-            for (var i = 0; i < _activeList.Count; i++)
-                for (var j = 0; j < _activeList[i].Windows.Count; j++)
-                {
-                    var w = _activeList[i].Windows[j];
-                    var d2 = new Vector2(w.WorldPos.X - pos.X, w.WorldPos.Z - pos.Z).LengthSquared();
-                    if (d2 <= bestD2) { bestD2 = d2; best = w; owner = _activeList[i]; }
-                }
-            return best;
-        }
-
         private static void AddDoor(EnterableBuildingProxy p, int idx, string label, Vector3 localPos, float yaw) =>
             p.Doors.Add(new EnterableDoorRecord { DoorIndex = idx, Label = label, LocalPos = localPos, WorldPos = p.LocalToWorld(localPos), LocalYawRad = yaw });
+
+        private static void AddFallbackEntrances(EnterableBuildingProxy proxy, float depth)
+        {
+            AddDoor(proxy, 0, "Front Door", new Vector3(0f, 0f, -depth * 0.5f), 0f);
+            if (depth >= 7.5f) AddDoor(proxy, 1, "Back Door", new Vector3(0f, 0f, depth * 0.5f), Mathf.Pi);
+        }
 
         private static void AddWindow(EnterableBuildingProxy p, int idx, Vector3 localPos, float yaw) =>
             p.Windows.Add(new EnterableWindowRecord { WindowIndex = idx, LocalPos = localPos, WorldPos = p.LocalToWorld(localPos), LocalYawRad = yaw });

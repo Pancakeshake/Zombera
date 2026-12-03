@@ -137,7 +137,7 @@ namespace Zombera.GodotSpike
             var ejectDir = (right.LengthSquared() > 1e-4f ? right.Normalized() : Vector3.Right) - dirNorm * 0.25f;
             var groundY = SampleGroundY(muzzlePos.X, muzzlePos.Z);
             _vfx.SpawnShellCasing(exactMuzzle, ejectDir, p.Caliber, groundY);
-            ReactCivilians(exactMuzzle, dirNorm);
+            ReactCivilians(exactMuzzle, dirNorm, p.MaxRangeM);
 
             var alerted = EmitAcousticImpulse(muzzlePos, p, injectNoise);
             return new BallisticsFireResult(true, spawned, false, false, false, p.NoiseRadiusM, alerted, coneDeg);
@@ -250,7 +250,6 @@ namespace Zombera.GodotSpike
                 var w = ShotGeometry.RotateOntoAxis(new ConeDirection(pelletLocal.X, pelletLocal.Y, pelletLocal.Z), aimAxis).Normalized();
                 var dir = new Vector3(w.X, w.Y, w.Z);
                 SpawnProjectile(muzzlePos, dir, p);
-                _vfx.SpawnTracer(muzzlePos, muzzlePos + dir * MathF.Min(16f, p.MuzzleVelocityMps * 0.035f), p.IsSuppressed);
             }
             return count;
         }
@@ -274,8 +273,12 @@ namespace Zombera.GodotSpike
             var active = 0;
             for (var i = 0; i < MaxProjectiles; i++)
             {
-                if (!_projectiles[i].Active) continue;
-                if (StepOneProjectile(ref _projectiles[i], dt)) active++;
+                ref var pr = ref _projectiles[i];
+                if (!pr.Active) continue;
+                pr.PrevPos = pr.Pos;
+                if (StepOneProjectile(ref pr, dt)) active++;
+                if (pr.PrevPos != pr.Pos)
+                    _vfx.ShowProjectileTracer(i, pr.PrevPos, pr.Pos, FirearmBallisticsCatalog.For(pr.Archetype).IsSuppressed);
             }
             ActiveProjectileCount = active;
         }
@@ -285,7 +288,6 @@ namespace Zombera.GodotSpike
             pr.AgeSec += dt;
             if (pr.AgeSec >= pr.MaxLifeSec || pr.DistanceTraveledM >= pr.MaxRangeM) { pr.Active = false; return false; }
 
-            pr.PrevPos = pr.Pos;
             pr.Vel.Y -= GravityMps2 * pr.GravityScale * dt;
             var seg = pr.Vel * dt;
             var segLen = seg.Length();
@@ -293,34 +295,70 @@ namespace Zombera.GodotSpike
             var nextPos = pr.Pos + seg;
             var dir = seg / segLen;
 
-            if (TryResolveCoverStep(ref pr, pr.PrevPos, dir, segLen) && !pr.Active) return false;
-            if (TryResolveZombieStep(ref pr, pr.PrevPos, dir, segLen)) { pr.Active = false; return false; }
+            var contactRange = segLen;
+            var hitZombie = FindNearestZombie(pr.PrevPos, dir, ref contactRange, out var feetY);
+            var coverEnd = hitZombie ? pr.PrevPos + dir * contactRange : nextPos;
+            if (TryResolveCoverStep(ref pr, dir, contactRange, coverEnd) && !pr.Active) return false;
+            if (hitZombie)
+            {
+                ApplyProjectileZombieHit(ref pr, dir, contactRange, feetY);
+                return false;
+            }
 
             var floorY = SampleGroundY(nextPos.X, nextPos.Z);
             if (nextPos.Y <= floorY)
             {
-                _vfx.SpawnImpactBurst(new Vector3(nextPos.X, floorY, nextPos.Z), Vector3.Up, CoverMaterialKind.None);
+                pr.Pos = new Vector3(nextPos.X, floorY, nextPos.Z);
                 pr.Active = false;
                 return false;
             }
 
             pr.Pos = nextPos;
             pr.DistanceTraveledM += segLen;
-            _vfx.SpawnTracer(pr.PrevPos, pr.Pos, FirearmBallisticsCatalog.For(pr.Archetype).IsSuppressed);
             return true;
         }
 
-        private bool TryResolveCoverStep(ref BallisticProjectile pr, Vector3 origin, Vector3 dir, float segLen)
+        private bool TryResolveCoverStep(ref BallisticProjectile pr, Vector3 dir, float segLen, Vector3 end)
         {
+            var origin = pr.PrevPos;
+            if (_coverSlabs.Count > 0) return TryResolveNearestSlab(ref pr, end);
+            if (!_inSelfTest && _host?.Subsystems?.GameplaySystem is GodotPlaytestController controller)
+            {
+                if (!controller.TryShotSurface(origin, dir, segLen, out var contact)) return false;
+                if (contact.Material == CoverMaterialKind.None && contact.BuildingIndex < 0)
+                {
+                    pr.Pos = contact.Position;
+                    pr.Active = false;
+                    return true;
+                }
+                ApplyCoverHit(ref pr, contact.Position, contact.Normal, contact.Material, contact.BuildingIndex);
+                return true;
+            }
+            return TryResolveNearbyBuildingStep(ref pr, origin, dir, segLen);
+        }
+
+        private bool TryResolveNearestSlab(ref BallisticProjectile pr, Vector3 end)
+        {
+            // Clip the actual stored step in [0,1]. A normalized ray can round the exact endpoint outside the slab.
+            var origin = pr.PrevPos;
+            var step = end - origin;
+            var fraction = 1f;
+            var nearest = -1;
+            var normal = Vector3.Up;
             for (var i = 0; i < _coverSlabs.Count; i++)
             {
                 var slab = _coverSlabs[i];
-                if (!IntersectSegmentAabb(origin, dir, segLen, slab.Center - slab.HalfExtents, slab.Center + slab.HalfExtents, out var tHit, out var normal))
-                    continue;
-                ApplyCoverHit(ref pr, origin + dir * tHit, normal, slab.Material, slab.BuildingIndex);
-                return true;
+                if (!IntersectSegmentAabb(origin, step, fraction, slab.Center - slab.HalfExtents, slab.Center + slab.HalfExtents, out var t, out var n, entryOnly: true)) continue;
+                // Later steps already submitted their starting point as the previous step's inclusive endpoint.
+                if (t == 0f && pr.DistanceTraveledM > 0f) continue;
+                fraction = t;
+                normal = n;
+                nearest = i;
             }
-            return _coverSlabs.Count == 0 && TryResolveNearbyBuildingStep(ref pr, origin, dir, segLen);
+            if (nearest < 0) return false;
+            var hit = _coverSlabs[nearest];
+            ApplyCoverHit(ref pr, origin + step * fraction, normal, hit.Material, hit.BuildingIndex);
+            return true;
         }
 
         private bool TryResolveNearbyBuildingStep(ref BallisticProjectile pr, Vector3 origin, Vector3 dir, float segLen)
@@ -334,7 +372,7 @@ namespace Zombera.GodotSpike
                 var center = new Vector3(b.X, b.Y + half.Y, b.Z);
                 if (!IntersectSegmentAabb(origin, dir, segLen, center - half, center + half, out var tHit, out var normal))
                     continue;
-                ApplyCoverHit(ref pr, origin + dir * tHit, normal, CoverMaterialKind.ConcreteWall, b.BuildingIdx);
+                ApplyCoverHit(ref pr, origin + dir * tHit, normal, CoverMaterialKind.None, b.BuildingIdx);
                 return true;
             }
             return false;
@@ -342,8 +380,8 @@ namespace Zombera.GodotSpike
 
         private void ApplyCoverHit(ref BallisticProjectile pr, Vector3 hitPos, Vector3 normal, CoverMaterialKind mat, int bldgIdx)
         {
-            _vfx.SpawnImpactBurst(hitPos, normal, mat);
-            if (mat == CoverMaterialKind.ConcreteWall && _host?.DestructibleBuildings != null)
+            var resistance = bldgIdx >= 0 ? CoverMaterialKind.ConcreteWall : mat;
+            if (resistance == CoverMaterialKind.ConcreteWall && _host?.DestructibleBuildings != null)
             {
                 var wallDmg = pr.BaseDamage * pr.DamageScale * 0.45f;
                 var ev = bldgIdx >= 0
@@ -352,7 +390,7 @@ namespace Zombera.GodotSpike
                 if (ev.HasValue) TotalBuildingWallHits++;
             }
 
-            var penetrated = BallisticsCoverRules.EvaluatePenetration(mat, pr.RemainingPenetration, pr.DamageScale, out var nextDmg, out var nextPen);
+            var penetrated = BallisticsCoverRules.EvaluatePenetration(resistance, pr.RemainingPenetration, pr.DamageScale, out var nextDmg, out var nextPen);
             _vfx.SpawnCoverPenetrationBurst(hitPos, normal, pr.Vel, mat, penetrated);
             if (penetrated)
             {
@@ -360,31 +398,37 @@ namespace Zombera.GodotSpike
                 TotalPenetrations++;
                 return;
             }
+            pr.Pos = hitPos;
             pr.Active = false; TotalCoverStops++;
         }
 
-        private bool TryResolveZombieStep(ref BallisticProjectile pr, Vector3 origin, Vector3 dir, float segLen)
+        private bool FindNearestZombie(Vector3 origin, Vector3 dir, ref float range, out float feetY)
         {
+            feetY = 0f;
             var zombies = _host?.LastFrame?.Zombies;
-            if (zombies == null || zombies.Count == 0) return false;
-            var fOrigin = new Float3(origin.X, origin.Y, origin.Z);
-            var fDir = new Float3(dir.X, dir.Y, dir.Z);
-
-            for (var i = 0; i < zombies.Count; i++)
+            if (zombies == null) return false;
+            var from = new Float3(origin.X, origin.Y, origin.Z);
+            var along = new Float3(dir.X, dir.Y, dir.Z);
+            var found = false;
+            foreach (var z in zombies)
             {
-                var z = zombies[i];
-                if (!ShotGeometry.TryIntersectCapsule(fOrigin, fDir, new Float3(z.X, z.Y, z.Z), DefaultZombieHeightM, DefaultZombieRadiusM, out var dist))
-                    continue;
-                if (dist > segLen) continue;
-                var hitPos = origin + dir * dist;
-                var zone = BallisticsCoverRules.ResolveHitZone(hitPos.Y, z.Y, DefaultZombieHeightM);
-                var falloff = FirearmDamageFalloff.Multiplier(pr.DistanceTraveledM + dist, pr.EffectiveRangeM, pr.MaxRangeM, pr.MinFalloffMult);
-                LastHitDamage = pr.BaseDamage * pr.DamageScale * falloff * BallisticsCoverRules.HitZoneMultiplier(zone);
-                LastHitZone = zone; TotalZombieHits++; _vfx.SpawnHitmarker();
-                _vfx.SpawnImpactBurst(hitPos, -dir, CoverMaterialKind.None);
-                return true;
+                if (!ShotGeometry.TryIntersectCapsule(from, along, new Float3(z.X, z.Y, z.Z), DefaultZombieHeightM, DefaultZombieRadiusM, out var dist) || dist > range) continue;
+                range = dist;
+                feetY = z.Y;
+                found = true;
             }
-            return false;
+            return found;
+        }
+
+        private void ApplyProjectileZombieHit(ref BallisticProjectile pr, Vector3 dir, float dist, float feetY)
+        {
+            pr.Pos = pr.PrevPos + dir * dist;
+            pr.Active = false;
+            var zone = BallisticsCoverRules.ResolveHitZone(pr.Pos.Y, feetY, DefaultZombieHeightM);
+            var falloff = FirearmDamageFalloff.Multiplier(pr.DistanceTraveledM + dist, pr.EffectiveRangeM, pr.MaxRangeM, pr.MinFalloffMult);
+            LastHitDamage = pr.BaseDamage * pr.DamageScale * falloff * BallisticsCoverRules.HitZoneMultiplier(zone);
+            LastHitZone = zone; TotalZombieHits++; _vfx.SpawnHitmarker();
+            _vfx.SpawnImpactBurst(pr.Pos, -dir, CoverMaterialKind.None);
         }
 
         private int EmitAcousticImpulse(Vector3 pos, FirearmBallisticsProfile p, bool injectNoise)
@@ -417,10 +461,10 @@ namespace Zombera.GodotSpike
         private float SampleGroundY(float x, float z) => _host?.WorldScene?.Terrain?.Sample(x, z) ?? 0f;
 
         private static bool IntersectSegmentAabb(
-            Vector3 origin, Vector3 dir, float segLen, Vector3 min, Vector3 max, out float tHit, out Vector3 normal)
+            Vector3 origin, Vector3 dir, float segLen, Vector3 min, Vector3 max, out float tHit, out Vector3 normal, bool entryOnly = false)
         {
             tHit = 0f; normal = Vector3.Up;
-            float tMin = 0f, tMax = segLen;
+            float tMin = entryOnly ? float.NegativeInfinity : 0f, tMax = segLen;
             var hitNormal = Vector3.Up;
             if (!ClipSlabAxis(origin.X, dir.X, min.X, max.X, Vector3.Right, ref tMin, ref tMax, ref hitNormal)) return false;
             if (!ClipSlabAxis(origin.Y, dir.Y, min.Y, max.Y, Vector3.Up, ref tMin, ref tMax, ref hitNormal)) return false;
@@ -433,8 +477,7 @@ namespace Zombera.GodotSpike
             float o, float d, float lo, float hi, Vector3 axis, ref float tMin, ref float tMax, ref Vector3 hitNormal)
         {
             if (MathF.Abs(d) < 1e-6f) return o >= lo && o <= hi;
-            var inv = 1f / d;
-            var t1 = (lo - o) * inv; var t2 = (hi - o) * inv; var sign = -1f;
+            var t1 = (lo - o) / d; var t2 = (hi - o) / d; var sign = -1f;
             if (t1 > t2) { (t1, t2) = (t2, t1); sign = 1f; }
             if (t1 > tMin) { tMin = t1; hitNormal = axis * sign; }
             if (t2 < tMax) tMax = t2;

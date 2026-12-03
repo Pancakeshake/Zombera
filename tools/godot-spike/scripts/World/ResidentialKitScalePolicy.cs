@@ -39,9 +39,46 @@ namespace Zombera.GodotSpike
                 if (b.District != 0 || b.H >= BuildingKitMatcher.TowerMinH) continue;
                 var cap = ComputeNeighborSafeCap(i, in b, buildings, grid);
                 cap = MathF.Min(cap, ComputeRoadSafeCap(in b, scene));
-                caps[i] = Math.Clamp(cap, MinSafeResidentialFloor, MaxResidentialMod);
+                caps[i] = FitExpansionToHillside(in b, scene?.Terrain,
+                    Math.Clamp(cap, MinSafeResidentialFloor, MaxResidentialMod));
             }
             return caps;
+        }
+
+        // Keep optional house enlargement within the stem height at the edge of the planned bench.
+        // Corners and wall midpoints are sampled in the parcel frame, so a rotated street row fits too.
+        internal static float FitExpansionToHillside(in SceneBuildingRec b, WorldTerrainSampler ground, float cap)
+        {
+            if (ground == null || cap <= MinSafeResidentialFloor) return cap;
+            var c = MathF.Cos(b.YawRad);
+            var s = MathF.Sin(b.YawRad);
+            for (var z = -1; z <= 1; z++)
+            for (var x = -1; x <= 1; x++)
+            {
+                if (x == 0 && z == 0) continue;
+                var lx = x * b.W * 0.5f;
+                var lz = z * b.D * 0.5f;
+                cap = FitWallExtension(ground, b.Cx, b.Cz, c * lx + s * lz, -s * lx + c * lz, cap);
+            }
+            return cap;
+        }
+
+        private static float FitWallExtension(WorldTerrainSampler ground, float cx, float cz, float dx, float dz, float cap)
+        {
+            var edgeY = ground.Sample(cx + dx, cz + dz);
+            bool Fits(float scale) =>
+                MathF.Abs(ground.Sample(cx + dx * scale, cz + dz * scale) - edgeY) <= GodotLotGrader.ResidentialStem;
+            if (Fits(cap)) return cap;
+            var low = MinSafeResidentialFloor;
+            var high = cap;
+            // Five halvings resolve the allowed 24% expansion to below one percent of the half-span.
+            for (var i = 0; i < 5; i++)
+            {
+                var middle = (low + high) * 0.5f;
+                if (Fits(middle)) low = middle;
+                else high = middle;
+            }
+            return low;
         }
 
         public static void ApplyResidentialFootprintScale(

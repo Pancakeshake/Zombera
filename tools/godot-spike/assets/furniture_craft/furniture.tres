@@ -1,0 +1,15 @@
+[gd_resource type="ShaderMaterial" load_steps=6 format=3]
+
+[ext_resource type="Shader" path="res://shaders/furniture_craft.gdshader" id="1"]
+[ext_resource type="CompressedTexture2DArray" path="res://assets/furniture_craft/albedo.ctexarray" id="2"]
+[ext_resource type="CompressedTexture2DArray" path="res://assets/furniture_craft/normal.ctexarray" id="3"]
+[ext_resource type="CompressedTexture2DArray" path="res://assets/furniture_craft/mask.ctexarray" id="4"]
+
+[ext_resource type="Texture2D" path="res://assets/furniture_craft/product_labels.res" id="5"]
+
+[resource]
+shader = ExtResource("1")
+shader_parameter/swatch_albedo = ExtResource("2")
+shader_parameter/swatch_normal = ExtResource("3")
+shader_parameter/swatch_mask = ExtResource("4")
+shader_parameter/printed_labels = ExtResource("5")

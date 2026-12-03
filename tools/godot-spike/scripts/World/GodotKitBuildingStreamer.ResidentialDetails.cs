@@ -55,9 +55,6 @@ namespace Zombera.GodotSpike
             if (((h >> 6) % 3u) != 0u)
                 EmitResidentialChimney(floorOrigin, rot, effW, effD, totalH, sideSign);
 
-            // Varied architectural entry stair kits (timber porch / brick stoop / cast stone + wrought iron) at real exterior doors.
-            var hasEntryStairs = EmitResidentialEntryStairs(i, floorOrigin, rot, sx, sy, sz, effW, effD, h);
-
             // Complex authored multi-wing/veranda/two-storey/terrace kits already carry full architecture: keep them crisp!
             if (IsComplexMultiWingKit(e.Name) || totalH > 7.4f) return;
 
@@ -68,8 +65,7 @@ namespace Zombera.GodotSpike
                 TryEmitTimberPergola(i, floorOrigin, rot, yaw, rawW, effW, effD, sideSign);
             else if (slot == 2 && rawW >= 11.5f)
                 TryEmitSideGarage(i, floorOrigin, rot, yaw, rawW, effW, effD, sideSign, wallColor, roofColor);
-            else if (slot == 3 && !HasBuiltInPorchKit(e.Name) && !hasEntryStairs)
-                TryEmitCompactFrontPorch(i, floorOrigin, rot, yaw, rawD, effW, effD, sideSign, roofColor);
+
         }
 
         private void EmitResidentialChimney(
@@ -120,27 +116,6 @@ namespace Zombera.GodotSpike
             AddLocalBox(_hvacBoxes, floorOrigin, rot, new Vector3(localX, 1.08f, localZ + gd * 0.50f + 0.03f), new Vector3(gw * 0.72f, 2.02f, 0.07f), new Color(0.58f, 0.59f, 0.61f));
         }
 
-        private void TryEmitCompactFrontPorch(
-            int selfIdx, Vector3 floorOrigin, Basis rot, float yaw, float rawD, float effW, float effD,
-            float sideSign, Color roofColor)
-        {
-            var porchW = MathF.Min(effW * 0.34f, 3.1f);
-            const float porchD = 1.45f, bury = 0.70f;
-            var porchX = sideSign * MathF.Min(effW * 0.16f, 1.8f);
-            var porchZ = effD * 0.5f + porchD * 0.46f;
-            if (porchZ + porchD * 0.5f > rawD * 0.5f + 1.55f) return;
-            var worldC = floorOrigin + rot * new Vector3(porchX, 0f, porchZ);
-            if (!IsSpotClearOfOtherBuildings(selfIdx, worldC.X, worldC.Z, porchW * 0.5f, porchD * 0.5f, yaw, 3.2f)) return;
-
-            var postCol = new Color(0.52f, 0.44f, 0.36f);
-            var stepCol = new Color(0.50f, 0.48f, 0.44f);
-            AddLocalBox(_penthouseBoxes, floorOrigin, rot, new Vector3(porchX, (0.24f - bury) * 0.5f, porchZ), new Vector3(porchW, 0.24f + bury, porchD), stepCol);
-            AddLocalBox(_penthouseBoxes, floorOrigin, rot, new Vector3(porchX - porchW * 0.42f, 1.28f, effD * 0.5f + porchD - 0.14f), new Vector3(0.14f, 2.30f, 0.14f), postCol);
-            AddLocalBox(_penthouseBoxes, floorOrigin, rot, new Vector3(porchX + porchW * 0.42f, 1.28f, effD * 0.5f + porchD - 0.14f), new Vector3(0.14f, 2.30f, 0.14f), postCol);
-            var rotNeg90 = rot * new Basis(Vector3.Up, -MathF.PI * 0.5f);
-            AddLocalBox(_monopitchPrisms, floorOrigin, rotNeg90, new Vector3(porchZ, 2.72f, -porchX), new Vector3(porchD + 0.30f, 0.62f, porchW + 0.34f), roofColor);
-        }
-
         private static Color ResolveHarmoniousWallColor(int tintIdx)
         {
             var tint = BuildingKitMatcher.ResolveWallTint(tintIdx);
@@ -163,9 +138,5 @@ namespace Zombera.GodotSpike
                && !name.Equals("house-tiny", StringComparison.OrdinalIgnoreCase)
                && !name.Equals("house-workers-cottage", StringComparison.OrdinalIgnoreCase)
                && !name.Equals("house-2", StringComparison.OrdinalIgnoreCase);
-
-        private static bool HasBuiltInPorchKit(string name)
-            => name.Equals("house-2", StringComparison.OrdinalIgnoreCase)
-               || name.Equals("house-cottage", StringComparison.OrdinalIgnoreCase);
     }
 }

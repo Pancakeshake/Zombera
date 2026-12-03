@@ -97,8 +97,8 @@ namespace Zombera.GodotSpike
         {
             if (_combatRoot == null || _meleeSparkMm != null) return;
             _meleeSparkMm = CreateImpactParticleBatch("CombatMeleeImpactSparksMM", MaxMeleeSparks, new BoxMesh { Size = new Vector3(0.014f, 0.014f, 0.13f) }, true, true);
-            _meleeMistMm = CreateImpactParticleBatch("CombatMeleeBloodMistMM", MaxMeleeMist, new BoxMesh { Size = new Vector3(0.020f, 0.015f, 0.068f) }, false, true);
-            _showcaseBloodMm = CreateImpactParticleBatch("ShowcaseBloodPuddlesMM", MaxShowcaseBloodPuddles, new CylinderMesh { TopRadius = 0.50f, BottomRadius = 0.52f, Height = 0.006f, RadialSegments = 14 }, false, false);
+            _meleeMistMm = CreateImpactParticleBatch("CombatMeleeBloodMistMM", MaxMeleeMist, new SphereMesh { Radius = 0.013f, Height = 0.026f, RadialSegments = 6, Rings = 3 }, false, false);
+            _showcaseBloodMm = CreateImpactParticleBatch("ShowcaseBloodPuddlesMM", MaxShowcaseBloodPuddles, GD.Load<PlaneMesh>(GodotBloodSplatter.MeshPath), false, false);
             _showcaseFleckMm = CreateImpactParticleBatch("ShowcaseImpactFlecksMM", MaxShowcaseFlecks, new BoxMesh { Size = Vector3.One }, false, true);
             InitializeShowcaseContactShadows();
         }
@@ -107,7 +107,7 @@ namespace Zombera.GodotSpike
         {
             var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseColors = true, InstanceCount = capacity, VisibleInstanceCount = 0, Mesh = mesh };
             RenderingServer.MultimeshSetCustomAabb(mm.GetRid(), SparkWorldAabb);
-            var mat = new StandardMaterial3D
+            var mat = (mesh as PrimitiveMesh)?.Material ?? new StandardMaterial3D
             {
                 VertexColorUseAsAlbedo = true, Roughness = unshaded ? 1f : 0.34f, Metallic = unshaded ? 0f : 0.04f,
                 ShadingMode = unshaded ? BaseMaterial3D.ShadingModeEnum.Unshaded : BaseMaterial3D.ShadingModeEnum.PerPixel,
@@ -208,10 +208,10 @@ namespace Zombera.GodotSpike
         {
             _comboTracker.Tick(dt);
             ActiveMeleeSparkCount = StepParticlePool(_meleeSparks, _meleeSparkMm, dt, gravity: 7.5f, bounce: 0.25f);
-            ActiveMeleeMistCount = StepParticlePool(_meleeMist, _meleeMistMm, dt, gravity: 5.2f, bounce: 0.05f);
+            ActiveMeleeMistCount = StepParticlePool(_meleeMist, _meleeMistMm, dt, gravity: 5.2f, bounce: 0.05f, stretchPerMps: 0.32f);
         }
 
-        private int StepParticlePool(MeleeSparkParticle[] pool, MultiMesh mm, float dt, float gravity, float bounce)
+        private int StepParticlePool(MeleeSparkParticle[] pool, MultiMesh mm, float dt, float gravity, float bounce, float stretchPerMps = 0f)
         {
             if (mm == null) return 0;
             var vis = 0;
@@ -237,7 +237,8 @@ namespace Zombera.GodotSpike
                 var lookDir = s.Vel.LengthSquared() > 0.04f ? s.Vel.Normalized() : Vector3.Right;
                 var look = Basis.LookingAt(lookDir, MathF.Abs(lookDir.Y) > 0.92f ? Vector3.Right : Vector3.Up);
                 var c = new Color(s.Color.R * (0.45f + 0.55f * fade), s.Color.G * (0.45f + 0.55f * fade), s.Color.B * (0.45f + 0.55f * fade), s.Color.A * fade);
-                mm.SetInstanceTransform(vis, new Transform3D(look * Basis.FromScale(Vector3.One * (s.Scale * (0.55f + 0.45f * fade))), s.Pos));
+                var axes = new Vector3(1f, 1f, 1f + Mathf.Min(1.4f, s.Vel.Length() * stretchPerMps));
+                mm.SetInstanceTransform(vis, new Transform3D(look * Basis.FromScale(axes * (s.Scale * (0.55f + 0.45f * fade))), s.Pos));
                 mm.SetInstanceColor(vis++, c.SrgbToLinear());
             }
             mm.VisibleInstanceCount = vis;

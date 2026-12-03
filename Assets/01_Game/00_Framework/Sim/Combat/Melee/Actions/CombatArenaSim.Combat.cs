@@ -257,7 +257,7 @@ namespace Zombera.Combat.Melee.Actions
 
                 p.Pos = p.Pos + p.Vel * FixedDt;
                 p.LifeRemaining -= FixedDt;
-                if (p.LifeRemaining <= 0f || (p.ApplyGravity && p.Pos.y <= 0.02f) || HitWall(p.PrevPos, p.Pos) || TryHitFighterProjectile(p))
+                if (p.LifeRemaining <= 0f || (p.ApplyGravity && p.Pos.y <= 0.02f) || ResolveProjectileContact(p))
                 {
                     p.Alive = false;
                 }
@@ -293,7 +293,6 @@ namespace Zombera.Combat.Melee.Actions
 
         private bool TryHitFighterProjectile(ArenaProjectile p)
         {
-            var owner = FindFighterById(p.OwnerId);
             for (var i = 0; i < _fighters.Count; i++)
             {
                 var def = _fighters[i];
@@ -303,47 +302,55 @@ namespace Zombera.Combat.Melee.Actions
                 var hit = BodyZoneContact.TestProjectileSegment(p.PrevPos, p.Pos, def.Pos, defProneOrDown, def.YawDeg, 0.06f);
                 if (!hit.Hit) continue;
 
-                var dmg = p.Damage * BodyZoneContact.ZoneDamageMultiplier(hit.Zone);
-                def.Hp = SimMath.Max(0f, def.Hp - dmg);
-                def.DamageTaken += dmg;
-                def.LastHitReceivedTick = Tick;
-                if (owner != null)
-                {
-                    owner.HitsLanded++;
-                    owner.DamageDealt += dmg;
-                }
-                if (p.FromMountedDriveBy)
-                {
-                    _driveByProjectileHits++;
-                    if (owner != null && owner.MountSpeedMps > _peakMountedImpactSpeedMps)
-                    {
-                        _peakMountedImpactSpeedMps = owner.MountSpeedMps;
-                    }
-                }
-                if (p.FromProneMarksman) _proneHits++;
-                if (p.FromRooftopDownward) _rooftopDownwardHits++;
-
-                _events.Add(new CombatTraceEvent(
-                    Tick, TimeSec, CombatEventKind.ProjectileHit, p.OwnerId, def.Id,
-                    hit.Zone, SwingDirection.Thrust, dmg, hit.ContactPoint, 0f, "Projectile", 0f));
-
-                if (def.Phase == MeleePhase.Grabbing && owner != null)
-                {
-                    MeleeActionRules.TryRescueGrabbed(owner, def, _fighters, TimeSec, Tick, _events);
-                }
-
-                if (def.Hp <= 0f)
-                {
-                    MeleeActionRules.MarkDead(def, owner, TimeSec, Tick, _events);
-                }
-                else
-                {
-                    var push = new SimVec2(p.Vel.x, p.Vel.z).Normalized * 1.4f;
-                    MeleeActionRules.ApplyStaggerOrKnockdown(def, MeleePhase.StaggerLight, 0.30f, push, hit.Zone, TimeSec, Tick, _events, p.OwnerId);
-                }
+                ApplyProjectileContact(p, def, hit);
                 return true;
             }
             return false;
+        }
+
+        private void ApplyProjectileContact(ArenaProjectile p, ArenaFighterState def, BodyZoneContactResult hit)
+        {
+            var owner = FindFighterById(p.OwnerId);
+            var friendly = def.Faction == p.OwnerFaction;
+            if (friendly) FriendlyProjectileHits++;
+            var dmg = p.Damage * BodyZoneContact.ZoneDamageMultiplier(hit.Zone) * (friendly ? MeleeActionRules.FriendlyFireScale : 1f);
+            def.Hp = SimMath.Max(0f, def.Hp - dmg);
+            def.DamageTaken += dmg;
+            def.LastHitReceivedTick = Tick;
+            if (owner != null)
+            {
+                owner.HitsLanded++;
+                owner.DamageDealt += dmg;
+            }
+            if (p.FromMountedDriveBy)
+            {
+                _driveByProjectileHits++;
+                if (owner != null && owner.MountSpeedMps > _peakMountedImpactSpeedMps)
+                {
+                    _peakMountedImpactSpeedMps = owner.MountSpeedMps;
+                }
+            }
+            if (p.FromProneMarksman) _proneHits++;
+            if (p.FromRooftopDownward) _rooftopDownwardHits++;
+
+            _events.Add(new CombatTraceEvent(
+                Tick, TimeSec, CombatEventKind.ProjectileHit, p.OwnerId, def.Id,
+                hit.Zone, SwingDirection.Thrust, dmg, hit.ContactPoint, 0f, "Projectile", 0f));
+
+            if (!friendly && def.Phase == MeleePhase.Grabbing && owner != null)
+            {
+                MeleeActionRules.TryRescueGrabbed(owner, def, _fighters, TimeSec, Tick, _events);
+            }
+
+            if (def.Hp <= 0f)
+            {
+                MeleeActionRules.MarkDead(def, owner, TimeSec, Tick, _events);
+            }
+            else
+            {
+                var push = new SimVec2(p.Vel.x, p.Vel.z).Normalized * 1.4f;
+                MeleeActionRules.ApplyStaggerOrKnockdown(def, MeleePhase.StaggerLight, 0.30f, push, hit.Zone, TimeSec, Tick, _events, p.OwnerId);
+            }
         }
 
         private void DetonateGrenade(ArenaProjectile p)

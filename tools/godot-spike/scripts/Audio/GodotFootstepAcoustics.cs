@@ -71,7 +71,12 @@ namespace Zombera.GodotSpike
             if (weather == WeatherPreset.Storm && IsStormPuddlePatch(pos.X, pos.Z))
                 return FootstepSurface.WetPuddle;
 
-            var roadClass = SampleRoadSurfaceZeroAlloc(scene, pos.X, pos.Z);
+            return ClassifyDrySurface(scene, pos.X, pos.Z);
+        }
+
+        internal static FootstepSurface ClassifyDrySurface(LoadedWorldSimScene scene, float x, float z)
+        {
+            var roadClass = SampleRoadSurfaceZeroAlloc(scene, x, z);
             if (roadClass == 1) return FootstepSurface.Asphalt;
             if (roadClass == 2) return FootstepSurface.Gravel;
             return FootstepSurface.GrassDirt;

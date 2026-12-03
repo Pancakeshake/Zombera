@@ -37,6 +37,7 @@ namespace Zombera.Combat.Melee.Actions
         public float ReleaseStartNorm;
         public float ReleaseEndNorm;
         public float RecoveryStartNorm;
+        public float RecoveryEndNorm = 1f;
         public SwingDirection SwingDir;
         public SwingDirection GuardDir;
         public int SwingSerial;
@@ -59,6 +60,7 @@ namespace Zombera.Combat.Melee.Actions
         public float GuardLockoutUntil;
         public float DodgeCooldownUntil;
         public float ShoveCooldownUntil;
+        public float RetreatAfterKickUntil;
         public float GrabCooldownUntil;
         public float NextDecisionTime;
         public float LastSwingEndTime;

@@ -318,42 +318,6 @@ namespace Zombera.GodotSpike
         // ---- R2-2 / W5-A3 Locomotion: 1:1 ground-velocity-matched SpeedScale + Linear looping + smooth crossfades ----
         private const float RefZombieWalkStrideMps = 1.45f, RefZombieRunStrideMps = 2.80f;
         private const float MinZombieSpeedScale = 0.15f, MaxZombieSpeedScale = 1.50f, ZombieCrossfadeSec = 0.24f;
-        private float _prevPlayerX, _prevPlayerZ, _playerSmoothSpeed, _playerMoveHoldSec;
-        private bool _hasPrevPlayerPos;
-
-        private void UpdatePlayerLocomotion(GameSimPlayerDto p, float dt, bool playerCrouched, bool oneShotActionActive, out bool useProceduralCrouch)
-        {
-            useProceduralCrouch = false;
-            var rootPos = _playerRoot.GlobalPosition;
-            var cdt = Math.Clamp(dt, 0.001f, 0.1f);
-            var dispSpeed = 0f;
-            if (_hasPrevPlayerPos)
-            {
-                var dRoot = MathF.Sqrt((rootPos.X - _prevPlayerX) * (rootPos.X - _prevPlayerX) + (rootPos.Z - _prevPlayerZ) * (rootPos.Z - _prevPlayerZ));
-                if (dRoot > 6.0f) { _playerSmoothSpeed = 0f; _playerMoveHoldSec = 0f; }
-                else dispSpeed = dRoot / cdt;
-            }
-            _prevPlayerX = rootPos.X; _prevPlayerZ = rootPos.Z; _hasPrevPlayerPos = true;
-
-            var rawSpeed = p.Moving && p.Speed > 0.05f ? MathF.Max(p.Speed, dispSpeed) : dispSpeed;
-            if (rawSpeed > 0.25f) { _playerMoveHoldSec = 0.08f; _playerSmoothSpeed = Mathf.Lerp(_playerSmoothSpeed, rawSpeed, 1f - MathF.Exp(-16f * cdt)); }
-            else if (!p.Moving && _playerAnim != null && _playerAnim.CurrentAnimation == "Idle") { _playerMoveHoldSec = 0f; _playerSmoothSpeed = 0f; }
-            else if (_playerMoveHoldSec > 0f) _playerMoveHoldSec -= cdt;
-            else _playerSmoothSpeed = Mathf.Lerp(_playerSmoothSpeed, 0f, 1f - MathF.Exp(-20f * cdt));
-
-            if (_playerAnim == null || oneShotActionActive) return;
-            var spd = _playerSmoothSpeed;
-            if (playerCrouched)
-            {
-                var moving = spd >= 0.35f;
-                var crouchClip = GodotStealthAndAdaptiveAudioSystem.FindCrouchAnimClip(_playerAnim, moving);
-                if (!string.IsNullOrEmpty(crouchClip)) { PlayLocomotionClip(_playerAnim, crouchClip, ref _playerActiveClip, ref _playerLastDesiredClip, 0.14f, moving ? Math.Clamp(spd / 1.55f, 0.72f, 1.35f) : 1.0f); return; }
-                useProceduralCrouch = true;
-            }
-            var desired = spd < 0.35f ? "Idle" : (spd < 3.2f ? "Walk" : (spd < 5.8f ? "Jog" : "Sprint"));
-            PlayLocomotionClip(_playerAnim, desired, ref _playerActiveClip, ref _playerLastDesiredClip, 0.16f, ComputeLocomotionSpeedScale(desired, spd));
-        }
-
         // R3-3 (#09): Aligns every moving Tier-0 civilian/squad/zombie dead-forward along world movement (dx, dz) using +Atan2(dx, dz).
         private static float ResolveTier0FacingYaw(SkinnedSlot slot, in Tier0Candidate cand, float cx, float cz, bool switched, float dt)
         {
@@ -461,8 +425,6 @@ namespace Zombera.GodotSpike
         }
 
         private static void ConfigureLocomotionLoops(AnimationPlayer anim) { if (anim == null) return; var list = anim.GetAnimationList(); for (var i = 0; i < list.Length; i++) if (IsLoopingLocomotionClip(list[i]) && anim.GetAnimation(list[i]) is { } a) a.LoopMode = Animation.LoopModeEnum.Linear; }
-        private static void PlayClipIfExists(AnimationPlayer anim, string clip, ref string activeClip, float blendSec) { var last = ""; PlayLocomotionClip(anim, clip, ref activeClip, ref last, blendSec, 1.0f); }
-
         private static void PlayLocomotionClip(AnimationPlayer anim, string desired, ref string activeClip, ref string lastDesired, float blendSec, float speedScale)
         {
             if (anim == null || string.IsNullOrEmpty(desired)) return;
@@ -475,7 +437,7 @@ namespace Zombera.GodotSpike
             anim.Play(resolved, blendSec); activeClip = resolved;
         }
 
-        private static string ResolveAvailableClip(AnimationPlayer anim, string desired)
+        internal static string ResolveAvailableClip(AnimationPlayer anim, string desired)
         {
             if (anim.HasAnimation(desired)) return desired;
             if (desired == "Sprint") return FirstExistingClip(anim, "Run", "Jog", "Walk", "Idle");

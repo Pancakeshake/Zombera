@@ -39,7 +39,7 @@ namespace Zombera.GodotSpike
                 $"[LivingStreetscape] SelfTest={(r.Pass ? "PASS" : "FAIL")} " +
                 $"Signals={r.Signals} SignalLenses={r.SignalLenses} SignalFsmOk={r.SignalFsmOk} " +
                 $"PowerOutageOk={r.PowerOutageOk} OutageFlickerOk={r.OutageFlickerOk} " +
-                $"Signs={r.Signs} ReadableSigns={r.ReadableSigns} DistrictSigns={r.DistrictSigns} " +
+                $"Signs={r.Signs} Guardrails={r.Guardrails} ReadableSigns={r.ReadableSigns} DistrictSigns={r.DistrictSigns} " +
                 $"Pois={r.Pois} PowerSpans={r.PowerSpans} StreetLamps={r.StreetLamps} " +
                 $"RealGlbBatches={r.RealGlbBatches} RealGlbProps={r.RealGlbProps} " +
                 $"GlbPropsLoaded={r.GlbPropsLoaded} RoadClearanceViolations={r.RoadClearanceViolations} " +

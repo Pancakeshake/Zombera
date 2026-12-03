@@ -62,6 +62,8 @@ namespace Zombera.GodotSpike
 
         private void DisposeVehicleFeelVisuals()
         {
+            _tireTracks = null;
+            _tireSession = false;
             _signalLightMm = null;
             _doorSwingMm = null;
             _damageSmokeMm = null;
@@ -118,6 +120,7 @@ namespace Zombera.GodotSpike
 
         private void TickVehicleFeelAndVisuals(float dt, Vector3 actorPos)
         {
+            TickTireContacts(dt);
             SyncLivePlayerVehicleState(dt);
             StepAllVehiclesFeel(dt);
             if (_signalLightMm == null) return;

@@ -1,0 +1,1287 @@
+{
+  "furniture-beds-bed04": {
+    "propKeys": [
+      "bed_double",
+      "bed_queen"
+    ],
+    "triangles": 2280,
+    "surfaces": 1,
+    "size": [
+      1.8064,
+      1.0446,
+      2.2216
+    ]
+  },
+  "furniture-beds-bed05": {
+    "propKeys": [
+      "bed_single"
+    ],
+    "triangles": 1968,
+    "surfaces": 1,
+    "size": [
+      1.2785,
+      1.0143,
+      2.2426
+    ]
+  },
+  "furniture-seating-trackarmsofa": {
+    "propKeys": [
+      "sofa_3seat"
+    ],
+    "triangles": 3696,
+    "surfaces": 1,
+    "size": [
+      2.4576,
+      0.7865,
+      0.9118
+    ]
+  },
+  "furniture-seating-greyfabricsofa-011": {
+    "propKeys": [
+      "sofa_2seat"
+    ],
+    "triangles": 3072,
+    "surfaces": 1,
+    "size": [
+      2.1011,
+      0.9069,
+      0.908
+    ]
+  },
+  "furniture-seating-armchairwoodarm": {
+    "propKeys": [
+      "armchair"
+    ],
+    "triangles": 2136,
+    "surfaces": 1,
+    "size": [
+      0.7291,
+      1.1046,
+      0.7609
+    ]
+  },
+  "furniture-tables-cornerofficedesk": {
+    "propKeys": [
+      "shop_counter"
+    ],
+    "triangles": 912,
+    "surfaces": 1,
+    "size": [
+      1.5999,
+      0.7399,
+      0.8997
+    ]
+  },
+  "shopfittings-storage-grocerygondolashelf": {
+    "propKeys": [
+      "shop_shelf_grocery"
+    ],
+    "triangles": 2052,
+    "surfaces": 1,
+    "size": [
+      1.52,
+      2.2003,
+      0.64
+    ]
+  },
+  "supermarket-storage-baggedgoodsshelf": {
+    "propKeys": [
+      "shop_shelf_bagged"
+    ],
+    "triangles": 1714,
+    "surfaces": 1,
+    "size": [
+      1.2,
+      2.1043,
+      0.4489
+    ]
+  },
+  "supermarket-storage-beveragejarshelf": {
+    "propKeys": [
+      "shop_shelf_beverages"
+    ],
+    "triangles": 2048,
+    "surfaces": 1,
+    "size": [
+      1.1997,
+      2.1043,
+      0.4489
+    ]
+  },
+  "supermarket-storage-assortedgoodsshelf": {
+    "propKeys": [
+      "shop_shelf_assorted"
+    ],
+    "triangles": 1888,
+    "surfaces": 1,
+    "size": [
+      1.2003,
+      2.1028,
+      0.4496
+    ]
+  },
+  "supermarket-doors-singledoordisplaycooler": {
+    "propKeys": [
+      "shop_single_cooler"
+    ],
+    "triangles": 2946,
+    "surfaces": 1,
+    "size": [
+      0.5726,
+      1.6949,
+      0.4342
+    ]
+  },
+  "shopfittings-appliances-multideckcanfridge": {
+    "propKeys": [
+      "shop_multideck_cooler"
+    ],
+    "triangles": 2302,
+    "surfaces": 1,
+    "size": [
+      1.9999,
+      2.3798,
+      0.6398
+    ]
+  },
+  "furniture-storage-oakwardrobe": {
+    "propKeys": [
+      "wardrobe_oak"
+    ],
+    "triangles": 732,
+    "surfaces": 1,
+    "size": [
+      2.4,
+      2.043,
+      0.684
+    ]
+  },
+  "furniture-storage-darkwoodwardrobe-008": {
+    "propKeys": [
+      "wardrobe_compact"
+    ],
+    "triangles": 732,
+    "surfaces": 1,
+    "size": [
+      0.94,
+      1.003,
+      0.438
+    ]
+  },
+  "shop-bread-display": {
+    "propKeys": [
+      "shop-bread-display"
+    ],
+    "triangles": 2220,
+    "surfaces": 1,
+    "size": [
+      1.65,
+      1.07,
+      0.64
+    ]
+  },
+  "shop-dispensary-display": {
+    "propKeys": [
+      "shop-dispensary-display"
+    ],
+    "triangles": 2106,
+    "surfaces": 1,
+    "size": [
+      1.75,
+      1.64,
+      0.53
+    ]
+  },
+  "shop-otc-gondola": {
+    "propKeys": [
+      "shop-otc-gondola"
+    ],
+    "triangles": 2016,
+    "surfaces": 1,
+    "size": [
+      1.61,
+      1.04,
+      0.64
+    ]
+  },
+  "home-hob": {
+    "propKeys": [
+      "home-hob"
+    ],
+    "triangles": 1344,
+    "surfaces": 1,
+    "size": [
+      0.665,
+      0.849,
+      0.552
+    ]
+  },
+  "home-shower": {
+    "propKeys": [
+      "home-shower"
+    ],
+    "triangles": 942,
+    "surfaces": 1,
+    "size": [
+      0.9,
+      2.08,
+      0.9
+    ]
+  },
+  "home-washer": {
+    "propKeys": [
+      "home-washer"
+    ],
+    "triangles": 1152,
+    "surfaces": 1,
+    "size": [
+      0.646,
+      0.96,
+      0.686
+    ]
+  },
+  "civic-book-stack": {
+    "propKeys": [
+      "civic-book-stack"
+    ],
+    "triangles": 2316,
+    "surfaces": 1,
+    "size": [
+      1.66,
+      1.72,
+      0.6
+    ]
+  },
+  "civic-reading-carrel": {
+    "propKeys": [
+      "civic-reading-carrel"
+    ],
+    "triangles": 996,
+    "surfaces": 1,
+    "size": [
+      1.2,
+      1.07,
+      1.06
+    ]
+  },
+  "civic-exam-couch": {
+    "propKeys": [
+      "civic-exam-couch"
+    ],
+    "triangles": 2088,
+    "surfaces": 1,
+    "size": [
+      1.91,
+      0.88,
+      0.85
+    ]
+  },
+  "civic-instrument-cart": {
+    "propKeys": [
+      "civic-instrument-cart"
+    ],
+    "triangles": 1080,
+    "surfaces": 1,
+    "size": [
+      0.58,
+      0.962,
+      0.39
+    ]
+  },
+  "civic-cafe-pair": {
+    "propKeys": [
+      "civic-cafe-pair"
+    ],
+    "triangles": 1328,
+    "surfaces": 1,
+    "size": [
+      0.8,
+      0.855,
+      1.51
+    ]
+  },
+  "civic-cinema-row": {
+    "propKeys": [
+      "civic-cinema-row"
+    ],
+    "triangles": 3588,
+    "surfaces": 1,
+    "size": [
+      2.31,
+      0.96,
+      0.58
+    ]
+  },
+  "civic-cinema-screen": {
+    "propKeys": [
+      "civic-cinema-screen"
+    ],
+    "triangles": 72,
+    "surfaces": 1,
+    "size": [
+      5.6,
+      2.48,
+      0.34
+    ]
+  },
+  "civic-activity-table": {
+    "propKeys": [
+      "civic-activity-table"
+    ],
+    "triangles": 1476,
+    "surfaces": 1,
+    "size": [
+      1.1,
+      0.59,
+      1.2
+    ]
+  },
+  "home-worktop": {
+    "propKeys": [
+      "home-worktop"
+    ],
+    "triangles": 792,
+    "surfaces": 1,
+    "size": [
+      0.9,
+      0.88,
+      0.62
+    ]
+  },
+  "home-sink-cabinet": {
+    "propKeys": [
+      "home-sink-cabinet"
+    ],
+    "triangles": 924,
+    "surfaces": 1,
+    "size": [
+      0.77,
+      0.8,
+      0.474
+    ]
+  },
+  "civic-school-desk": {
+    "propKeys": [
+      "civic-school-desk"
+    ],
+    "triangles": 804,
+    "surfaces": 1,
+    "size": [
+      1.26,
+      0.8,
+      0.9
+    ]
+  },
+  "civic-teaching-board": {
+    "propKeys": [
+      "civic-teaching-board"
+    ],
+    "triangles": 498,
+    "surfaces": 1,
+    "size": [
+      2.08,
+      1.84,
+      0.31
+    ]
+  },
+  "civic-wet-bench": {
+    "propKeys": [
+      "civic-wet-bench"
+    ],
+    "triangles": 806,
+    "surfaces": 1,
+    "size": [
+      1.98,
+      1.18,
+      0.92
+    ]
+  },
+  "civic-ct-gantry": {
+    "propKeys": [
+      "civic-ct-gantry"
+    ],
+    "triangles": 1688,
+    "surfaces": 1,
+    "size": [
+      2.02,
+      2.19,
+      2.68
+    ]
+  },
+  "civic-luggage-cart": {
+    "propKeys": [
+      "civic-luggage-cart"
+    ],
+    "triangles": 834,
+    "surfaces": 1,
+    "size": [
+      1.05,
+      1.61,
+      0.67
+    ]
+  },
+  "civic-deposit-bank": {
+    "propKeys": [
+      "civic-deposit-bank"
+    ],
+    "triangles": 2220,
+    "surfaces": 1,
+    "size": [
+      1.7,
+      1.92,
+      0.45
+    ]
+  },
+  "civic-judicial-bench": {
+    "propKeys": [
+      "civic-judicial-bench"
+    ],
+    "triangles": 1416,
+    "surfaces": 1,
+    "size": [
+      2.52,
+      1.32,
+      1.29
+    ]
+  },
+  "civic-station-bench": {
+    "propKeys": [
+      "civic-station-bench"
+    ],
+    "triangles": 1410,
+    "surfaces": 1,
+    "size": [
+      2.14,
+      0.9,
+      0.46
+    ]
+  },
+  "civic-departure-board": {
+    "propKeys": [
+      "civic-departure-board"
+    ],
+    "triangles": 816,
+    "surfaces": 1,
+    "size": [
+      1.06,
+      1.83,
+      0.24
+    ]
+  },
+  "civic-pew": {
+    "propKeys": [
+      "civic-pew"
+    ],
+    "triangles": 696,
+    "surfaces": 1,
+    "size": [
+      2.24,
+      0.92,
+      0.59
+    ]
+  },
+  "civic-altar": {
+    "propKeys": [
+      "civic-altar"
+    ],
+    "triangles": 336,
+    "surfaces": 1,
+    "size": [
+      1.64,
+      1.19,
+      0.79
+    ]
+  },
+  "civic-turnout-locker": {
+    "propKeys": [
+      "civic-turnout-locker"
+    ],
+    "triangles": 1512,
+    "surfaces": 1,
+    "size": [
+      1.46,
+      1.87,
+      0.56
+    ]
+  },
+  "civic-vise-bench": {
+    "propKeys": [
+      "civic-vise-bench"
+    ],
+    "triangles": 756,
+    "surfaces": 1,
+    "size": [
+      1.7,
+      1.59,
+      0.82
+    ]
+  },
+  "civic-spin-bike": {
+    "propKeys": [
+      "civic-spin-bike"
+    ],
+    "triangles": 756,
+    "surfaces": 1,
+    "size": [
+      0.59,
+      1.12,
+      1.04
+    ]
+  },
+  "civic-dumbbell-rack": {
+    "propKeys": [
+      "civic-dumbbell-rack"
+    ],
+    "triangles": 972,
+    "surfaces": 1,
+    "size": [
+      1.8,
+      1.01,
+      0.64
+    ]
+  },
+  "civic-sheet-press": {
+    "propKeys": [
+      "civic-sheet-press"
+    ],
+    "triangles": 1824,
+    "surfaces": 1,
+    "size": [
+      2.76,
+      1.45,
+      1.02
+    ]
+  },
+  "civic-fermenter": {
+    "propKeys": [
+      "civic-fermenter"
+    ],
+    "triangles": 1050,
+    "surfaces": 1,
+    "size": [
+      1.25,
+      2.35,
+      1.29
+    ]
+  },
+  "civic-witness-stand": {
+    "propKeys": [
+      "civic-witness-stand"
+    ],
+    "triangles": 144,
+    "surfaces": 1,
+    "size": [
+      1.15,
+      1.08,
+      0.89
+    ]
+  },
+  "civic-lectern": {
+    "propKeys": [
+      "civic-lectern"
+    ],
+    "triangles": 444,
+    "surfaces": 1,
+    "size": [
+      0.64,
+      1.13,
+      0.52
+    ]
+  },
+  "civic-public-bench": {
+    "propKeys": [
+      "civic-public-bench"
+    ],
+    "triangles": 264,
+    "surfaces": 1,
+    "size": [
+      1.94,
+      0.89,
+      0.45
+    ]
+  },
+  "home-boot-bench": {
+    "propKeys": [
+      "home-boot-bench"
+    ],
+    "triangles": 1568,
+    "surfaces": 1,
+    "size": [
+      1.16,
+      1.58,
+      0.42
+    ]
+  },
+  "home-mailboxes": {
+    "propKeys": [
+      "home-mailboxes"
+    ],
+    "triangles": 1920,
+    "surfaces": 1,
+    "size": [
+      1.36,
+      1.61,
+      0.46
+    ]
+  },
+  "home-recycling": {
+    "propKeys": [
+      "home-recycling"
+    ],
+    "triangles": 1212,
+    "surfaces": 1,
+    "size": [
+      1.16,
+      0.91,
+      0.58
+    ]
+  },
+  "home-pantry": {
+    "propKeys": [
+      "home-pantry"
+    ],
+    "triangles": 1192,
+    "surfaces": 1,
+    "size": [
+      1,
+      1.61,
+      0.37
+    ]
+  },
+  "home-linen": {
+    "propKeys": [
+      "home-linen"
+    ],
+    "triangles": 1596,
+    "surfaces": 1,
+    "size": [
+      0.85,
+      1.44,
+      0.38
+    ]
+  },
+  "home-cycle-rack": {
+    "propKeys": [
+      "home-cycle-rack"
+    ],
+    "triangles": 2528,
+    "surfaces": 1,
+    "size": [
+      1.75,
+      0.9,
+      0.4
+    ]
+  },
+  "home-repair-bench": {
+    "propKeys": [
+      "home-repair-bench"
+    ],
+    "triangles": 2800,
+    "surfaces": 1,
+    "size": [
+      1.47,
+      1.51,
+      0.58
+    ]
+  },
+  "home-easel": {
+    "propKeys": [
+      "home-easel"
+    ],
+    "triangles": 339,
+    "surfaces": 1,
+    "size": [
+      0.82,
+      1.55,
+      0.55
+    ]
+  },
+  "home-upright-piano": {
+    "propKeys": [
+      "home-upright-piano"
+    ],
+    "triangles": 1884,
+    "surfaces": 1,
+    "size": [
+      1.4,
+      1.36,
+      0.714
+    ]
+  },
+  "home-treadmill": {
+    "propKeys": [
+      "home-treadmill"
+    ],
+    "triangles": 668,
+    "surfaces": 1,
+    "size": [
+      0.75,
+      1.15,
+      1.49
+    ]
+  },
+  "home-transfer-shower": {
+    "propKeys": [
+      "home-transfer-shower"
+    ],
+    "triangles": 1324,
+    "surfaces": 1,
+    "size": [
+      1.04,
+      2.01,
+      0.85
+    ]
+  },
+  "home-play-shelf": {
+    "propKeys": [
+      "home-play-shelf"
+    ],
+    "triangles": 918,
+    "surfaces": 1,
+    "size": [
+      0.624,
+      0.69,
+      0.288
+    ]
+  },
+  "retail-chilled-counter": {
+    "propKeys": [
+      "retail-chilled-counter"
+    ],
+    "triangles": 2326,
+    "surfaces": 1,
+    "size": [
+      2.12,
+      1.105,
+      0.83
+    ]
+  },
+  "retail-cellar-rack": {
+    "propKeys": [
+      "retail-cellar-rack"
+    ],
+    "triangles": 3029,
+    "surfaces": 1,
+    "size": [
+      1.52,
+      1.59,
+      0.5
+    ]
+  },
+  "retail-periodicals": {
+    "propKeys": [
+      "retail-periodicals"
+    ],
+    "triangles": 766,
+    "surfaces": 1,
+    "size": [
+      1.32,
+      1.46,
+      0.62
+    ]
+  },
+  "retail-plant-bench": {
+    "propKeys": [
+      "retail-plant-bench"
+    ],
+    "triangles": 2662,
+    "surfaces": 1,
+    "size": [
+      1.78,
+      1.17,
+      0.87
+    ]
+  },
+  "retail-paint-mixer": {
+    "propKeys": [
+      "retail-paint-mixer"
+    ],
+    "triangles": 996,
+    "surfaces": 1,
+    "size": [
+      2.04,
+      1.58,
+      0.7
+    ]
+  },
+  "retail-garment-rail": {
+    "propKeys": [
+      "retail-garment-rail"
+    ],
+    "triangles": 3686,
+    "surfaces": 1,
+    "size": [
+      1.82,
+      1.59,
+      0.68
+    ]
+  },
+  "retail-post-counter": {
+    "propKeys": [
+      "retail-post-counter"
+    ],
+    "triangles": 826,
+    "surfaces": 1,
+    "size": [
+      2,
+      1.4,
+      0.77
+    ]
+  },
+  "retail-checkout-lane": {
+    "propKeys": [
+      "retail-checkout-lane"
+    ],
+    "triangles": 1018,
+    "surfaces": 1,
+    "size": [
+      2.64,
+      1.39,
+      0.79
+    ]
+  },
+  "retail-coffee-island": {
+    "propKeys": [
+      "retail-coffee-island"
+    ],
+    "triangles": 1632,
+    "surfaces": 1,
+    "size": [
+      1.86,
+      1.66,
+      0.76
+    ]
+  },
+  "retail-diner-booth": {
+    "propKeys": [
+      "retail-diner-booth"
+    ],
+    "triangles": 2455,
+    "surfaces": 1,
+    "size": [
+      1.35,
+      1.03,
+      2.145
+    ]
+  },
+  "home-pram-bay": {
+    "propKeys": [
+      "home-pram-bay"
+    ],
+    "triangles": 1560,
+    "surfaces": 1,
+    "size": [
+      0.56,
+      1.0,
+      0.85
+    ]
+  },
+  "home-tenant-lockers": {
+    "propKeys": [
+      "home-tenant-lockers"
+    ],
+    "triangles": 624,
+    "surfaces": 1,
+    "size": [
+      1.26,
+      1.67,
+      0.47
+    ]
+  },
+  "home-mop-sink": {
+    "propKeys": [
+      "home-mop-sink"
+    ],
+    "triangles": 500,
+    "surfaces": 1,
+    "size": [
+      1.02,
+      1.38,
+      0.55
+    ]
+  },
+  "home-hot-water": {
+    "propKeys": [
+      "home-hot-water"
+    ],
+    "triangles": 888,
+    "surfaces": 1,
+    "size": [
+      0.75,
+      1.64,
+      0.51
+    ]
+  },
+  "home-potting": {
+    "propKeys": [
+      "home-potting"
+    ],
+    "triangles": 1032,
+    "surfaces": 1,
+    "size": [
+      1.18,
+      1.16,
+      0.54
+    ]
+  },
+  "home-concierge": {
+    "propKeys": [
+      "home-concierge"
+    ],
+    "triangles": 1868,
+    "surfaces": 1,
+    "size": [
+      1.42,
+      1.52,
+      0.55
+    ]
+  },
+  "home-scullery": {
+    "propKeys": [
+      "home-scullery"
+    ],
+    "triangles": 1284,
+    "surfaces": 1,
+    "size": [
+      1.16,
+      1.24,
+      0.546
+    ]
+  },
+  "home-game-table": {
+    "propKeys": [
+      "home-game-table"
+    ],
+    "triangles": 2424,
+    "surfaces": 1,
+    "size": [
+      1.36,
+      0.85,
+      0.66
+    ]
+  },
+  "home-walk-in-robe": {
+    "propKeys": [
+      "home-walk-in-robe"
+    ],
+    "triangles": 1940,
+    "surfaces": 1,
+    "size": [
+      1.19,
+      1.7,
+      0.404
+    ]
+  },
+  "home-yoga": {
+    "propKeys": [
+      "home-yoga"
+    ],
+    "triangles": 800,
+    "surfaces": 1,
+    "size": [
+      0.88,
+      0.4,
+      1.69
+    ]
+  },
+  "home-change-booth": {
+    "propKeys": [
+      "home-change-booth"
+    ],
+    "triangles": 1284,
+    "surfaces": 1,
+    "size": [
+      0.88,
+      1.75,
+      0.61
+    ]
+  },
+  "home-drying-airer": {
+    "propKeys": [
+      "home-drying-airer"
+    ],
+    "triangles": 1380,
+    "surfaces": 1,
+    "size": [
+      0.84,
+      0.84,
+      0.51
+    ]
+  },
+  "home-luggage-rack": {
+    "propKeys": [
+      "home-luggage-rack"
+    ],
+    "triangles": 540,
+    "surfaces": 1,
+    "size": [
+      0.66,
+      0.776,
+      0.345
+    ]
+  },
+  "civic-dental-unit": {
+    "propKeys": [
+      "civic-dental-unit"
+    ],
+    "triangles": 2346,
+    "surfaces": 1,
+    "size": [
+      0.97,
+      1.66,
+      1.62
+    ]
+  },
+  "civic-holding-kennel": {
+    "propKeys": [
+      "civic-holding-kennel"
+    ],
+    "triangles": 1104,
+    "surfaces": 1,
+    "size": [
+      1.7,
+      1.58,
+      0.72
+    ]
+  },
+  "civic-stretcher-dock": {
+    "propKeys": [
+      "civic-stretcher-dock"
+    ],
+    "triangles": 1368,
+    "surfaces": 1,
+    "size": [
+      0.63,
+      0.89,
+      1.83
+    ]
+  },
+  "civic-theatre-table": {
+    "propKeys": [
+      "civic-theatre-table"
+    ],
+    "triangles": 2418,
+    "surfaces": 1,
+    "size": [
+      1.15,
+      2.01,
+      1.88
+    ]
+  },
+  "civic-scrub-trough": {
+    "propKeys": [
+      "civic-scrub-trough"
+    ],
+    "triangles": 756,
+    "surfaces": 1,
+    "size": [
+      1.52,
+      1.46,
+      0.54
+    ]
+  },
+  "civic-ward-bed": {
+    "propKeys": [
+      "civic-ward-bed"
+    ],
+    "triangles": 2190,
+    "surfaces": 1,
+    "size": [
+      1.11,
+      0.99,
+      2.0
+    ]
+  },
+  "civic-chart-station": {
+    "propKeys": [
+      "civic-chart-station"
+    ],
+    "triangles": 624,
+    "surfaces": 1,
+    "size": [
+      1.55,
+      1.44,
+      0.65
+    ]
+  },
+  "civic-computer-pod": {
+    "propKeys": [
+      "civic-computer-pod"
+    ],
+    "triangles": 1380,
+    "surfaces": 1,
+    "size": [
+      1.55,
+      1.24,
+      1.04
+    ]
+  },
+  "civic-faculty-copier": {
+    "propKeys": [
+      "civic-faculty-copier"
+    ],
+    "triangles": 1260,
+    "surfaces": 1,
+    "size": [
+      0.86,
+      1.14,
+      0.65
+    ]
+  },
+  "civic-linen-cart": {
+    "propKeys": [
+      "civic-linen-cart"
+    ],
+    "triangles": 2430,
+    "surfaces": 1,
+    "size": [
+      0.89,
+      1.24,
+      0.51
+    ]
+  },
+  "civic-flatwork-press": {
+    "propKeys": [
+      "civic-flatwork-press"
+    ],
+    "triangles": 540,
+    "surfaces": 1,
+    "size": [
+      1.29,
+      0.97,
+      0.71
+    ]
+  },
+  "civic-delegate-console": {
+    "propKeys": [
+      "civic-delegate-console"
+    ],
+    "triangles": 900,
+    "surfaces": 1,
+    "size": [
+      1.46,
+      1.01,
+      0.98
+    ]
+  },
+  "civic-viewing-bier": {
+    "propKeys": [
+      "civic-viewing-bier"
+    ],
+    "triangles": 438,
+    "surfaces": 1,
+    "size": [
+      0.77,
+      0.86,
+      1.8
+    ]
+  },
+  "civic-pump-skid": {
+    "propKeys": [
+      "civic-pump-skid"
+    ],
+    "triangles": 1374,
+    "surfaces": 1,
+    "size": [
+      1.61,
+      0.87,
+      1.16
+    ]
+  },
+  "civic-tenpin-lane": {
+    "propKeys": [
+      "civic-tenpin-lane"
+    ],
+    "triangles": 2455,
+    "surfaces": 1,
+    "size": [
+      1.49,
+      0.82,
+      21.7
+    ]
+  },
+  "retail-deck-oven": {
+    "propKeys": [
+      "retail-deck-oven"
+    ],
+    "triangles": 1536,
+    "surfaces": 1,
+    "size": [
+      1.67,
+      1.64,
+      1
+    ]
+  },
+  "retail-wrapping-counter": {
+    "propKeys": [
+      "retail-wrapping-counter"
+    ],
+    "triangles": 1168,
+    "surfaces": 1,
+    "size": [
+      1.25,
+      1.24,
+      0.6
+    ]
+  },
+  "retail-draught-bar": {
+    "propKeys": [
+      "retail-draught-bar"
+    ],
+    "triangles": 1424,
+    "surfaces": 1,
+    "size": [
+      2.24,
+      1.64,
+      0.92
+    ]
+  },
+  "retail-alterations": {
+    "propKeys": [
+      "retail-alterations"
+    ],
+    "triangles": 1358,
+    "surfaces": 1,
+    "size": [
+      1.69,
+      1.18,
+      0.7
+    ]
+  },
+  "retail-service-pass": {
+    "propKeys": [
+      "retail-service-pass"
+    ],
+    "triangles": 1816,
+    "surfaces": 1,
+    "size": [
+      2.13,
+      1.59,
+      0.74
+    ]
+  },
+  "retail-packing-line": {
+    "propKeys": [
+      "retail-packing-line"
+    ],
+    "triangles": 2132,
+    "surfaces": 1,
+    "size": [
+      1.98,
+      1.65,
+      0.72
+    ]
+  },
+  "retail-produce-island": {
+    "propKeys": [
+      "retail-produce-island"
+    ],
+    "triangles": 3900,
+    "surfaces": 1,
+    "size": [
+      2.04,
+      0.85,
+      0.78
+    ]
+  }
+}

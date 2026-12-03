@@ -70,6 +70,15 @@ namespace ZomberaOrchHub.WorldSim
         }
 
         public float SampleVec2(Vector2 xz) => Sample(xz.x, xz.y);
+        // A player-side local earthwork can share the sampled grid without mutating the source world cache.
+        public WorldTerrainSampler WithRaisedCells(IReadOnlyDictionary<int,float> floors)
+        {
+            if (floors.Count == 0) return this;
+            var heights = (float[])_heights.Clone();
+            foreach (var cell in floors) heights[cell.Key] = MathF.Max(heights[cell.Key], cell.Value);
+            return new WorldTerrainSampler(heights, _w, _h, _cell, _ox, _oz);
+        }
+
         internal float[] RawHeights => _heights;
         internal int GridWidth => _w;
         internal int GridHeight => _h;
@@ -117,6 +126,44 @@ namespace ZomberaOrchHub.WorldSim
         public int TotalResidents;
 
         public const float RoadCellSize = 256f;
+        public readonly List<RoadPolyline> TunnelTrafficLinks = new();
+
+        public List<RoadPolyline> QueryPavedRoadsNear(float x, float z, float radius)
+        {
+            var roads = QuerySurfaceStreetsNear(x, z, radius);
+            AddTunnelLanesNear(roads, x, z, radius);
+            return roads;
+        }
+
+        internal List<RoadPolyline> QuerySurfaceStreetsNear(float x, float z, float radius)
+        {
+            var roads = QueryPolylinesNear(x, z, radius);
+            roads.RemoveAll(static road => road.isDirtTrack);
+            return roads;
+        }
+
+        internal void AddTunnelLanesNear(List<RoadPolyline> roads, float x, float z, float radius)
+        {
+            foreach (var link in TunnelTrafficLinks)
+            {
+                var a = link.pointsXZ[0]; var b = link.pointsXZ[^1];
+                var delta = b-a; var offset = new Vector2(x,z)-a;
+                float t = Math.Clamp(Vector2.Dot(offset,delta)/delta.sqrMagnitude,0f,1f);
+                if ((offset-t*delta).sqrMagnitude <= radius*radius) roads.Add(link);
+            }
+        }
+
+        internal float TrafficLaneHeight(List<RoadPolyline> sources, TrafficLaneGraph graph, int lane, Vector3 position)
+        {
+            if (sources == null || (uint)lane >= (uint)graph.LaneCount) return Terrain.Sample(position.x, position.z);
+            int index = graph.Lanes[lane].RoadIndex;
+            if ((uint)index >= (uint)sources.Count || !TunnelTrafficLinks.Contains(sources[index])) return Terrain.Sample(position.x, position.z);
+            var road = sources[index];
+            var a = road.pointsXZ[0];
+            var delta = road.pointsXZ[^1] - a;
+            float t = Math.Clamp(Vector2.Dot(new Vector2(position.x, position.z) - a, delta) / delta.sqrMagnitude, 0f, 1f);
+            return road.profileY[0] + t * (road.profileY[^1] - road.profileY[0]);
+        }
 
         public List<RoadPolyline> QueryPolylinesNear(float x, float z, float radius)
         {
@@ -169,7 +216,7 @@ namespace ZomberaOrchHub.WorldSim
             var terrain = ReadTerrain(root, terrainBinPath);
             var settlements = ReadSettlements(root);
             var buildings = ReadBuildings(root, out var houseRecords);
-            var polylines = RoadNetworkConditioner.Condition(ReadRoadPolylines(root), terrain, buildings);
+            var polylines = RoadNetworkConditioner.Condition(ReadRoadPolylines(root), terrain, buildings, ReadAccessWater(root, terrain));
             var roadGrid = IndexPolylines(polylines);
             computeSw.Stop();
 
@@ -192,7 +239,7 @@ namespace ZomberaOrchHub.WorldSim
         public static List<RoadPolyline> LoadConditionedRoads(JsonElement root, WorldTerrainSampler terrain)
         {
             var buildings = ReadBuildings(root, out _);
-            return RoadNetworkConditioner.Condition(ReadRoadPolylines(root), terrain, buildings);
+            return RoadNetworkConditioner.Condition(ReadRoadPolylines(root), terrain, buildings, ReadAccessWater(root, terrain));
         }
 
         private static Dictionary<long, List<int>> IndexPolylines(List<RoadPolyline> polylines)
@@ -247,68 +294,6 @@ namespace ZomberaOrchHub.WorldSim
             Buffer.BlockCopy(raw, 0, heights, 0, Math.Min(raw.Length, heights.Length * 4));
             TerrainRoadLotGrader.GradeFromSceneJson(root, heights, w, h, cell, ox, oz);
             return new WorldTerrainSampler(heights, w, h, cell, ox, oz);
-        }
-
-        private static List<RoadPolyline> ReadRoadPolylines(JsonElement root)
-        {
-            var list = new List<RoadPolyline>(1024);
-            if (!root.TryGetProperty("roads", out var roads) || roads.ValueKind != JsonValueKind.Array)
-                return list;
-
-            var nextId = 1;
-            foreach (var rd in roads.EnumerateArray())
-            {
-                if (!rd.TryGetProperty("points", out var pts) || pts.ValueKind != JsonValueKind.Array)
-                    continue;
-                var len = pts.GetArrayLength();
-                if (len < 2) continue;
-
-                var clsStr = ReadStr(rd, "roadClass");
-                var roadClass = clsStr switch
-                {
-                    "Highway" => RoadClass.Highway,
-                    "Arterial" => RoadClass.Arterial,
-                    "Collector" => RoadClass.Arterial,
-                    _ => RoadClass.Local
-                };
-                var width = (float)ReadDouble(rd, "widthMeters", 0.0);
-                if (width <= 0.5f)
-                {
-                    width = clsStr switch
-                    {
-                        "Highway" => 11f,
-                        "Arterial" => 9f,
-                        "Collector" => 8f,
-                        _ => 6.8f
-                    };
-                }
-
-                var poly = new RoadPolyline
-                {
-                    id = nextId++,
-                    roadClass = roadClass,
-                    widthMeters = width,
-                    pointsXZ = new List<Vector2>(len),
-                    profileY = new List<float>(len)
-                };
-                for (var i = 0; i < len; i++)
-                {
-                    var p = pts[i];
-                    if (p.ValueKind != JsonValueKind.Array || p.GetArrayLength() < 3) continue;
-                    var x = p[0].GetSingle();
-                    var y = p[1].GetSingle();
-                    var z = p[2].GetSingle();
-                    if (poly.pointsXZ.Count > 0)
-                    {
-                        var prev = poly.pointsXZ[poly.pointsXZ.Count - 1];
-                        if ((x - prev.x) * (x - prev.x) + (z - prev.y) * (z - prev.y) < 0.04f) continue;
-                    }
-                    poly.pointsXZ.Add(new Vector2(x, z));
-                    poly.profileY.Add(y);
-                }
-                if (poly.pointsXZ.Count >= 2) list.Add(poly);
-            }
-            return list;
         }
 
         private static List<SettlementRecord> ReadSettlements(JsonElement root)

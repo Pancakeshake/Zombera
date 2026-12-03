@@ -14,6 +14,8 @@ uniform vec3 cloud_mid : source_color = vec3(0.24, 0.28, 0.34);
 uniform vec3 cloud_edge : source_color = vec3(0.66, 0.72, 0.78);
 uniform float coverage = 0.52;
 uniform float flash_boost = 0.0;
+// World direction toward the active sun or moon, and the weather clock's night factor.
+uniform vec4 sky_light = vec4(0.0, 1.0, 0.0, 0.0);
 
 float hash(vec2 p) {
 	p = fract(p * vec2(123.34, 456.21));
@@ -58,12 +60,12 @@ void sky() {
 	// Diagonal storm front: darkens one side, drives silver breaks on the other.
 	float front = 0.5 + 0.5 * (EYEDIR.x * 0.7 + EYEDIR.z * 0.3);
 
-	// Sun/moon sits opposite the light travel vector; drives golden-hour warmth, Mie silver lining, Rayleigh.
-	vec3 sun_dir = -LIGHT0_DIRECTION;
+	vec3 sun_dir = sky_light.xyz;
+	float night = sky_light.w;
 	float sun_cos = max(dot(EYEDIR, sun_dir), 0.0);
 	// Warm twilight scatter only near the horizon: rises from sun_y=-0.10, fades to 0 below so true
 	// midnight navy shows at 22:30 (Probe #14 pink-dusk fix) instead of a bright pink-amber band.
-	float golden = smoothstep(0.32, 0.015, sun_dir.y) * smoothstep(-0.10, 0.02, sun_dir.y);
+	float golden = (1.0 - smoothstep(0.015, 0.32, sun_dir.y)) * (1.0 - night);
 	float mie = pow(sun_cos, 7.0);                     // forward Mie silver lining
 
 	// Heavy thunderhead belly deck, punchy silver break shafts, and broad overhead billows.
@@ -126,22 +128,36 @@ void sky() {
 
 	// Night: deepen the whole storm deck/sky into midnight-navy — storm_struct/billows otherwise hold a
 	// daytime mid-grey at 22:30. Done before the moon/star block so the moon glow stays bright on top.
-	float night = smoothstep(0.08, -0.02, LIGHT0_DIRECTION.y);
 	// S1-PASS29: sink zenith+horizon+storm deck to true midnight-navy (~0.01-0.035 lin), cool steel-blue, zero grey horizon glow.
 	col = mix(col, col * vec3(0.045, 0.055, 0.10) + vec3(0.014, 0.028, 0.052), night);
-	// crisp starfield in cloud breaks + soft moon halo (LIGHT0_DIRECTION.y < 0).
+	// Stars and moon brighten after dusk as the scene's directional light becomes moonlight.
 	if (night > 0.001) {
-		vec2 sgrid = EYEDIR.xz / (up + 0.03);
-		float star = smoothstep(0.986, 1.0, hash(floor(sgrid * 95.0)));
-		// S1-PASS11: crisp pinpoint zenith starlight, clear skies only, gently twinkling (faded out by day/overcast).
-		float h150 = hash(floor(sgrid * 150.0));
-		float zstar = smoothstep(0.992, 1.0, h150);
-		float twinkle = 0.65 + 0.35 * sin(TIME * 2.3 + h150 * 40.0);
-		col += vec3(0.9, 0.93, 1.0) * zstar * twinkle * smoothstep(0.25, 0.7, up) * (1.0 - deck) * (1.0 - coverage) * night;
-		float moon = pow(sun_cos, 260.0) + pow(sun_cos, 6.0) * 0.07 + pow(sun_cos, 1.5) * 0.05; // crisp disc + tight halo + broad soft moon glow
+		// Equal-area hemisphere projection keeps the number of stars per solid angle stable.
+		vec2 grid = EYEDIR.xz * inversesqrt(1.0 + up) * 120.0;
+		vec2 cell = floor(grid);
+		float brightness = smoothstep(0.93, 1.0, hash(cell));
+		vec2 center = 0.22 + 0.56 * vec2(hash(cell + vec2(17.0, 3.0)), hash(cell + vec2(7.0, 31.0)));
+		float radius = mix(0.06, 0.12, brightness);
+		float pixel = max(length(dFdx(grid)), length(dFdy(grid)));
+		float width = max(radius, 0.65 * pixel);
+		float disc = 1.0 - smoothstep(0.0, 1.5, length(fract(grid) - center) / width);
+		float star = brightness * disc * (radius * radius) / (width * width);
+		star *= 1.0 - smoothstep(0.35, 0.75, pixel);
+
+		float transmission = 1.0 - smoothstep(0.15, 0.66, deck);
+		// The small-angle chord is in radians. Keep the disc about half a degree across.
+		float moon_dist = length(EYEDIR - sun_dir);
+		float moon_radius = 0.0046;
+		float edge = max(0.0001, 0.5 * max(length(dFdx(EYEDIR)), length(dFdy(EYEDIR))));
+		float radius_px = max(moon_radius, edge);
+		float moon_disc = 1.0 - smoothstep(radius_px - edge, radius_px + edge, moon_dist);
+		moon_disc *= (moon_radius * moon_radius) / (radius_px * radius_px);
+		float moon = 1.3 * moon_disc + 0.14 * exp(-28.0 * moon_dist) + 0.035 * exp(-6.0 * moon_dist);
+		vec3 celestial = vec3(0.80, 0.86, 1.0) * star * smoothstep(0.04, 0.22, up)
+			+ vec3(0.72, 0.76, 0.88) * moon;
 		// S1-PASS8: faint cool airglow lifts the low horizon so night reads as atmospheric depth, not flat navy.
 		vec3 airglow = vec3(0.04, 0.05, 0.09) * smoothstep(0.35, 0.0, up) * (1.0 - deck);
-		col += (vec3(0.80, 0.86, 1.0) * star * vis * (1.0 - deck) + vec3(0.72, 0.76, 0.88) * moon + airglow) * night;
+		col += (celestial * transmission + airglow) * night;
 	}
 	COLOR = col;
 }

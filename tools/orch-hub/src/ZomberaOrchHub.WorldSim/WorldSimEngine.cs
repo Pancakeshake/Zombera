@@ -7,6 +7,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using Zombera.World.Crowd;
 using Zombera.World.Population;
+using Zombera.World.Roads;
 using Zombera.World.Traffic;
 
 namespace ZomberaOrchHub.WorldSim
@@ -28,6 +29,7 @@ namespace ZomberaOrchHub.WorldSim
         private readonly LoadedWorldSimScene _scene;
         private readonly TrafficSimulationSettings _trafficSettings;
         private readonly CrowdSimulationSettings _crowdSettings;
+        private List<RoadPolyline> _trafficSourceRoads;
         private TrafficLaneGraph _trafficGraph = TrafficLaneGraph.Empty;
         private SidewalkGraph _sidewalkGraph = SidewalkGraph.Empty;
         private TrafficSimulation _traffic;
@@ -102,13 +104,15 @@ namespace ZomberaOrchHub.WorldSim
             if (!forceRebuild && _hasGraph && (dx * dx + dz * dz) <= GraphRebuildShift * GraphRebuildShift)
                 return;
 
-            var localRoads = _scene.QueryPolylinesNear(focusX, focusZ, GraphStreamRadius);
+            var localRoads = _scene.QuerySurfaceStreetsNear(focusX, focusZ, GraphStreamRadius);
+            _sidewalkGraph = SidewalkGraphBuilder.Build(localRoads, 4.5f, 10f);
+            _scene.AddTunnelLanesNear(localRoads, focusX, focusZ, GraphStreamRadius);
+            _trafficSourceRoads = localRoads;
             _trafficGraph = TrafficLaneGraphBuilder.Build(localRoads, new TrafficLaneGraphSettings
             {
                 SplitAtJunctions = true,
                 SurfaceHeightMeters = 0f
             });
-            _sidewalkGraph = SidewalkGraphBuilder.Build(localRoads, 4.5f, 10f);
             _traffic = new TrafficSimulation(_trafficGraph, localRoads, _trafficSettings, _scene.Seed, 48);
             _crowd = new CrowdSimulation(_sidewalkGraph, _crowdSettings, _scene.Seed + 17, _scene.Terrain.SampleVec2);
             _graphCenterX = focusX;
@@ -358,7 +362,7 @@ namespace ZomberaOrchHub.WorldSim
             {
                 var car = src[i];
                 _traffic.GetPresentationPose(car, out var pos, out var tan);
-                var groundY = _scene.Terrain.Sample(pos.x, pos.z);
+                var groundY = _scene.TrafficLaneHeight(_trafficSourceRoads, _trafficGraph, car.Kinematics.LaneId, pos);
                 var yaw = MathF.Atan2(tan.x, tan.z);
                 var dx = pos.x - camX;
                 var dy = groundY - camY;

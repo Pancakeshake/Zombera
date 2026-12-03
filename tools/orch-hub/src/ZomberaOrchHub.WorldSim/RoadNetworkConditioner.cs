@@ -19,15 +19,31 @@ namespace ZomberaOrchHub.WorldSim
         private const float GridCellM = 40f;
 
         public static List<RoadPolyline> Condition(
-            List<RoadPolyline> rawRoads, WorldTerrainSampler terrain, List<WorldSimBuildingMeta> buildings)
+            List<RoadPolyline> rawRoads, WorldTerrainSampler terrain, List<WorldSimBuildingMeta> buildings) =>
+            Condition(rawRoads, terrain, buildings, null);
+
+        internal static List<RoadPolyline> Condition(List<RoadPolyline> rawRoads, WorldTerrainSampler terrain,
+            List<WorldSimBuildingMeta> buildings, Func<Vector2, bool> isWater)
         {
             if (rawRoads == null || rawRoads.Count == 0) return rawRoads ?? new List<RoadPolyline>();
             var roads = CloneValidRoads(rawRoads);
+            var tracks = roads.FindAll(static r => r.isDirtTrack);
+            if (tracks.Count > 0) roads.RemoveAll(static r => r.isDirtTrack);
+            if (roads.Count > 0) roads = ConditionPavedStreets(roads, terrain, buildings, isWater);
+            if (tracks.Count > 0) roads = JoinCampTracks(roads, tracks, buildings);
+            if (terrain != null) SolveTerrainConformingGrades(roads, terrain);
+            return roads;
+        }
+
+        private static List<RoadPolyline> ConditionPavedStreets(List<RoadPolyline> roads, WorldTerrainSampler terrain,
+            List<WorldSimBuildingMeta> buildings, Func<Vector2, bool> isWater)
+        {
             roads = DeduplicateParallelOverlaps(roads);
             roads = SplitMidSpanCrossings(roads);
             roads = SnapAndSplitIntersections(roads, TSplitSnapM);
-            roads = BridgeNearbyOrphans(roads, OrphanBridgeM);
-            roads = PruneIsolatedOrphanShards(roads, buildings);
+            var access = new StreetAccessLand(terrain, buildings, isWater);
+            roads = BridgeNearbyOrphans(roads, OrphanBridgeM, access);
+            roads = ConnectStreetIslands(roads, access);
             roads = SplitMidSpanCrossings(roads);
             roads = SnapAndSplitIntersections(roads, 4.5f);
             roads = RemoveDuplicateAndLoopEdges(roads, buildings);
@@ -45,7 +61,6 @@ namespace ZomberaOrchHub.WorldSim
             roads = FinalizeBuildingClearanceAndSpurs(roads, buildings);
             roads = DeduplicateShortVertices(roads, 1.35f);
             FairOpenCurves(roads, buildings);
-            if (terrain != null) SolveTerrainConformingGrades(roads, terrain);
             return roads;
         }
 
@@ -61,7 +76,7 @@ namespace ZomberaOrchHub.WorldSim
                 for (var p = 0; p < r.pointsXZ.Count; p++)
                     if (pts.Count == 0 || (r.pointsXZ[p] - pts[^1]).sqrMagnitude >= 0.09f) pts.Add(r.pointsXZ[p]);
                 if (pts.Count < 2 || TotalLength(pts) < 1.2f) continue;
-                list.Add(new RoadPolyline { id = r.id > 0 ? r.id : nextId++, roadClass = r.roadClass, widthMeters = r.widthMeters > 0.5f ? r.widthMeters : 6.8f, pointsXZ = pts, profileY = new List<float>(pts.Count) });
+                list.Add(new RoadPolyline { id = r.id > 0 ? r.id : nextId++, roadClass = r.roadClass, isDirtTrack = r.isDirtTrack, widthMeters = r.widthMeters > 0.5f ? r.widthMeters : 6.8f, pointsXZ = pts, profileY = new List<float>(pts.Count) });
             }
             return list;
         }
@@ -81,7 +96,7 @@ namespace ZomberaOrchHub.WorldSim
             return ApplySplits(roads, splits);
         }
 
-        private static List<RoadPolyline> BridgeNearbyOrphans(List<RoadPolyline> roads, float bridgeM)
+        private static List<RoadPolyline> BridgeNearbyOrphans(List<RoadPolyline> roads, float bridgeM, StreetAccessLand access)
         {
             var grid = BuildSegmentGrid(roads);
             var splits = new Dictionary<int, List<(int SegIdx, float T, Vector2 Pt)>>();
@@ -91,8 +106,8 @@ namespace ZomberaOrchHub.WorldSim
             for (var i = 0; i < roads.Count; i++)
             {
                 var pts = roads[i].pointsXZ;
-                if (clusters[sNode[i]].Deg <= 1) TryBridgeEndpoint(roads, i, 0, grid, bridge2, splits);
-                if (clusters[eNode[i]].Deg <= 1) TryBridgeEndpoint(roads, i, pts.Count - 1, grid, bridge2, splits);
+                if (clusters[sNode[i]].Deg <= 1) TryBridgeEndpoint(roads, i, 0, grid, bridge2, splits, access);
+                if (clusters[eNode[i]].Deg <= 1) TryBridgeEndpoint(roads, i, pts.Count - 1, grid, bridge2, splits, access);
             }
             return ApplySplits(roads, splits);
         }
@@ -113,7 +128,7 @@ namespace ZomberaOrchHub.WorldSim
 
         private static void TryBridgeEndpoint(
             List<RoadPolyline> roads, int roadIdx, int ptIdx, Dictionary<long, List<int>> grid,
-            float bridge2, Dictionary<int, List<(int, float, Vector2)>> splits)
+            float bridge2, Dictionary<int, List<(int, float, Vector2)>> splits, StreetAccessLand access)
         {
             var pts = roads[roadIdx].pointsXZ; var pt = pts[ptIdx];
             var dirOut = ptIdx == 0 ? (pts[0] - pts[1]) : (pts[^1] - pts[^2]);
@@ -121,6 +136,7 @@ namespace ZomberaOrchHub.WorldSim
             dirOut.Normalize();
             if (!FindClosestTarget(roads, roadIdx, pt, grid, bridge2, out var bestR, out var bestSeg, out var bestT, out var bestPt, out var bestD2) || bestD2 < 0.25f) return;
             if (Vector2.Dot(dirOut, (bestPt - pt).normalized) < 0.15f && bestD2 > 25f) return;
+            if (!access.Allows(pt, bestPt, roads[roadIdx].widthMeters * 0.5f)) return;
             if (ptIdx == 0) pts.Insert(0, bestPt); else pts.Add(bestPt);
             var targetPts = roads[bestR].pointsXZ;
             var atEnd = (bestSeg == 0 && bestT < 0.05f) || (bestSeg == targetPts.Count - 2 && bestT > 0.95f);
@@ -155,11 +171,11 @@ namespace ZomberaOrchHub.WorldSim
         }
 
         private static List<RoadPolyline> ApplySplits(
-            List<RoadPolyline> roads, Dictionary<int, List<(int SegIdx, float T, Vector2 Pt)>> splits)
+            List<RoadPolyline> roads, Dictionary<int, List<(int SegIdx, float T, Vector2 Pt)>> splits, int firstId = 0)
         {
             if (splits.Count == 0) return roads;
             var outList = new List<RoadPolyline>(roads.Count + splits.Count * 2);
-            var nextId = roads.Count + 1000;
+            var nextId = Math.Max(firstId, roads.Count + 1000);
             for (var i = 0; i < roads.Count; i++)
             {
                 var r = roads[i];
@@ -185,104 +201,7 @@ namespace ZomberaOrchHub.WorldSim
         private static void EmitSubRoad(List<RoadPolyline> dst, RoadPolyline src, List<Vector2> pts, ref int nextId)
         {
             if (pts.Count < 2 || TotalLength(pts) < 1.0f) return;
-            dst.Add(new RoadPolyline { id = nextId++, roadClass = src.roadClass, widthMeters = src.widthMeters, pointsXZ = pts, profileY = new List<float>(pts.Count) });
-        }
-
-        private static List<RoadPolyline> PruneIsolatedOrphanShards(List<RoadPolyline> roads, List<WorldSimBuildingMeta> buildings)
-        {
-            var n = roads.Count;
-            var parent = new int[n];
-            var compLen = new float[n];
-            for (var i = 0; i < n; i++) { parent[i] = i; compLen[i] = TotalLength(roads[i].pointsXZ); }
-            int Find(int x) { while (parent[x] != x) { parent[x] = parent[parent[x]]; x = parent[x]; } return x; }
-            void Union(int a, int b) { var ra = Find(a); var rb = Find(b); if (ra == rb) return; parent[rb] = ra; compLen[ra] += compLen[rb]; }
-
-            var hubOwner = new Dictionary<long, int>(n * 2);
-            for (var i = 0; i < n; i++)
-            {
-                var pts = roads[i].pointsXZ;
-                foreach (var ep in new[] { pts[0], pts[^1] })
-                {
-                    var k = CellKey((int)MathF.Round(ep.x / 3.0f), (int)MathF.Round(ep.y / 3.0f));
-                    if (hubOwner.TryGetValue(k, out var first)) Union(first, i);
-                    else hubOwner[k] = i;
-                }
-            }
-
-            const float bridgeCell = 165f;
-            var allGrid = new Dictionary<long, List<(Vector2 Pt, int Root)>>(2048);
-            var compEndpoints = new Dictionary<int, List<Vector2>>(128);
-            for (var i = 0; i < n; i++)
-            {
-                var root = Find(i);
-                var pts = roads[i].pointsXZ;
-                for (var p = 0; p < pts.Count; p++) AddToRootGrid(allGrid, pts[p], root, bridgeCell);
-                if (!compEndpoints.TryGetValue(root, out var list)) { list = new List<Vector2>(8); compEndpoints[root] = list; }
-                list.Add(pts[0]); list.Add(pts[^1]);
-            }
-
-            var rootsOrdered = new List<int>(compEndpoints.Keys);
-            rootsOrdered.Sort((a, b) => compLen[a].CompareTo(compLen[b]));
-            var bridges = new List<RoadPolyline>(96);
-            var bridgedRoots = new HashSet<int>();
-            var nextId = n + 5000;
-            for (var pass = 0; pass < 2; pass++)
-                for (var rIdx = 0; rIdx < rootsOrdered.Count; rIdx++)
-                {
-                    var root = Find(rootsOrdered[rIdx]);
-                    if (compLen[root] >= 18000f) continue;
-                    if (!TryFindLargerNeighbor(compEndpoints[rootsOrdered[rIdx]], root, Find, compLen, allGrid, bridgeCell, out var bestA, out var bestB, out var targetRoot)) continue;
-                    bridges.Add(new RoadPolyline { id = nextId++, roadClass = RoadClass.Local, widthMeters = 6.8f, pointsXZ = new List<Vector2> { bestA, bestB }, profileY = new List<float>(2) });
-                    bridgedRoots.Add(root);
-                    Union(targetRoot, root);
-                }
-
-            var kept = new List<RoadPolyline>(n + bridges.Count);
-            for (var i = 0; i < n; i++)
-            {
-                var root = Find(i);
-                if (compLen[root] < 90f && !bridgedRoots.Contains(root) && roads[i].roadClass == RoadClass.Local) continue;
-                kept.Add(roads[i]);
-            }
-            kept.AddRange(bridges);
-            return kept.Count > 0 ? kept : roads;
-        }
-
-        private static bool TryFindLargerNeighbor(
-            List<Vector2> eps, int root, Func<int, int> find, float[] compLen,
-            Dictionary<long, List<(Vector2 Pt, int Root)>> grid, float cell,
-            out Vector2 bestA, out Vector2 bestB, out int bestRoot)
-        {
-            bestA = default; bestB = default; bestRoot = -1;
-            var bestD2 = cell * cell;
-            var myLen = compLen[find(root)];
-            for (var e = 0; e < eps.Count; e++)
-            {
-                var ep = eps[e];
-                var gx = (int)MathF.Floor(ep.x / cell);
-                var gz = (int)MathF.Floor(ep.y / cell);
-                for (var ox = -1; ox <= 1; ox++)
-                for (var oz = -1; oz <= 1; oz++)
-                {
-                    if (!grid.TryGetValue(CellKey(gx + ox, gz + oz), out var bucket)) continue;
-                    for (var b = 0; b < bucket.Count; b++)
-                    {
-                        var otherRoot = find(bucket[b].Root);
-                        if (otherRoot == find(root)) continue;
-                        if (compLen[otherRoot] < myLen) continue;
-                        var d2 = (ep - bucket[b].Pt).sqrMagnitude;
-                        if (d2 > 1f && d2 < bestD2) { bestD2 = d2; bestA = ep; bestB = bucket[b].Pt; bestRoot = otherRoot; }
-                    }
-                }
-            }
-            return bestRoot >= 0;
-        }
-
-        private static void AddToRootGrid(Dictionary<long, List<(Vector2 Pt, int Root)>> grid, Vector2 p, int root, float cell)
-        {
-            var k = CellKey((int)MathF.Floor(p.x / cell), (int)MathF.Floor(p.y / cell));
-            if (!grid.TryGetValue(k, out var list)) { list = new List<(Vector2, int)>(8); grid[k] = list; }
-            list.Add((p, root));
+            dst.Add(new RoadPolyline { id = nextId++, roadClass = src.roadClass, isDirtTrack = src.isDirtTrack, widthMeters = src.widthMeters, pointsXZ = pts, profileY = new List<float>(pts.Count) });
         }
 
         private static Dictionary<long, List<int>> BuildSegmentGrid(List<RoadPolyline> roads)

@@ -18,12 +18,12 @@ namespace Zombera.GodotSpike
 
         // Panic nearby civilians on the shot; a direct hit puffs blood, downs the victim (inside the
         // crowd pool), panics witnesses, and escalates Wanted heat to Assault.
-        private void ReactCivilians(Vector3 muzzle, Vector3 dir)
+        private void ReactCivilians(Vector3 muzzle, Vector3 dir, float rangeM)
         {
             var crowd = _crowd ?? (_host?.Subsystems?.ActorSystem as GodotRealActorSystem)?.Tier1Crowd;
             if (crowd == null) return;
             crowd.NotifyGunshot(muzzle, 38f);
-            if (!crowd.TryHitCivilian(muzzle, dir, CurrentProfile.MaxRangeM, out var hitPos, out _)) return;
+            if (!crowd.TryHitCivilian(muzzle, dir, rangeM, out var hitPos, out _)) return;
             _vfx.SpawnImpactBurst(hitPos, -dir, CoverMaterialKind.None);
             var sim = _host?.SimHost;
             if (sim == null) return;

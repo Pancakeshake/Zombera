@@ -1,0 +1,99 @@
+{
+  "library": "Condran_Material_Texture/Shared_Surface_Library",
+  "catalog": "slots.json",
+  "tilePixels": 1024,
+  "normal": "OpenGL tangent space (+Y)",
+  "maskRGBA": [
+    "metallic",
+    "ao",
+    "tint",
+    "smoothness"
+  ],
+  "layers": [
+    {
+      "layer": 0,
+      "slot": "woven_linen",
+      "librarySlice": 63,
+      "sourceId": "ZOM-WEAVE-01",
+      "tileMetres": 0.2,
+      "files": {
+        "albedo": "slots/Textiles/woven_linen/woven_linen_albedo.png",
+        "normal": "slots/Textiles/woven_linen/woven_linen_normal.png",
+        "mask": "slots/Textiles/woven_linen/woven_linen_mask.png"
+      },
+      "sha256": {
+        "albedo": "a5595b0975cb05014cd77087dc6a4f6466e4d1250ea88cb93355c6d502c7f053",
+        "normal": "ca62cb1a006eac575c2b8c2edae39ea2a404a7121b264573d43669173b9715a0",
+        "mask": "1ccb8f430579411960d63426e8f9337b463ffab8380ab466f5d349733b5117fb"
+      }
+    },
+    {
+      "layer": 1,
+      "slot": "plywood",
+      "librarySlice": 47,
+      "sourceId": "SH-122",
+      "tileMetres": 2.0,
+      "files": {
+        "albedo": "slots/Timber/plywood/plywood_albedo.png",
+        "normal": "slots/Timber/plywood/plywood_normal.png",
+        "mask": "slots/Timber/plywood/plywood_mask.png"
+      },
+      "sha256": {
+        "albedo": "249657319f769652aced85a02e8567daf91eecaea03f7ee2e88c13edcabb141e",
+        "normal": "9ea52f9913c9d87d78729942805b2b76704aa05d08953cc3c0654eb06b0ae8ce",
+        "mask": "f539ae4b5341cd78b6683c61fd56c22f78cd2116fb37833fc492dc0308156a53"
+      }
+    },
+    {
+      "layer": 2,
+      "slot": "galvanised",
+      "librarySlice": 31,
+      "sourceId": "galvanised",
+      "tileMetres": 2.0,
+      "files": {
+        "albedo": "slots/Metal/galvanised/galvanised_albedo.png",
+        "normal": "slots/Metal/galvanised/galvanised_normal.png",
+        "mask": "slots/Metal/galvanised/galvanised_mask.png"
+      },
+      "sha256": {
+        "albedo": "01216ab0397426fd4ccdf43ec8fb43b30727cbaec08ccd38c0e3f874cbd66061",
+        "normal": "c2a5b4a6179635dfbaf4f08faf1acb15d51ad0f55719e2c2454428a1ec3d945c",
+        "mask": "2df5cf61f1b871a7a5549e7159f7a78a757f9937d96302a6f6a2a5a00b85eec1"
+      }
+    },
+    {
+      "layer": 3,
+      "slot": "plastic_rough",
+      "librarySlice": 53,
+      "sourceId": "PL-48",
+      "tileMetres": 2.0,
+      "files": {
+        "albedo": "slots/Other/plastic_rough/plastic_rough_albedo.png",
+        "normal": "slots/Other/plastic_rough/plastic_rough_normal.png",
+        "mask": "slots/Other/plastic_rough/plastic_rough_mask.png"
+      },
+      "sha256": {
+        "albedo": "4499d9106136ef50ad55fe568e582b45b69ecce06232ee7880ecb24a6bdf344a",
+        "normal": "ef381361533fce4e0b73c53573880f1d974d56d0184867158240397edc0d0569",
+        "mask": "b390352ec9d5c8d74aaef99a676620ad61e7a639d8599f22de2330d1019163af"
+      }
+    },
+    {
+      "layer": 4,
+      "slot": "flat_paint",
+      "librarySlice": 55,
+      "sourceId": "flat_paint",
+      "tileMetres": 2.0,
+      "files": {
+        "albedo": "slots/Metal/flat_paint/flat_paint_albedo.png",
+        "normal": "slots/Metal/flat_paint/flat_paint_normal.png",
+        "mask": "slots/Metal/flat_paint/flat_paint_mask.png"
+      },
+      "sha256": {
+        "albedo": "ce1f1ca9ad568b85bd0985c728d2ac842254abf044e706969d26cb0002b5d270",
+        "normal": "c2a5b4a6179635dfbaf4f08faf1acb15d51ad0f55719e2c2454428a1ec3d945c",
+        "mask": "8bd1c8b09970ce95ee1003126c220df9ac145aacf5f683c3bbe3002e7f5e39bf"
+      }
+    }
+  ]
+}

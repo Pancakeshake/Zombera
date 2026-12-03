@@ -35,17 +35,15 @@ namespace Zombera.GodotSpike
             var hwyCase = new Color(0.09f, 0.07f, 0.05f, 0.92f);
             var hwyCore = _mapStyle == 1 ? GodotCrimsonTheme.CrimsonBright : new Color(0.98f, 0.74f, 0.24f, 0.98f);
 
-            for (var i = 0; i < _roads.Count; i++)
-                if (_roads[i].Tier == 0) DrawCachedPolyline(rect, _roadPts, _roads[i], localCol, Math.Clamp(0.95f * z, 0.85f, 2.4f));
-            for (var i = 0; i < _roads.Count; i++)
-                if (_roads[i].Tier == 1) DrawCachedPolyline(rect, _roadPts, _roads[i], artCol, Math.Clamp(1.5f * z, 1.25f, 3.4f));
-            for (var i = 0; i < _roads.Count; i++)
-            {
-                if (_roads[i].Tier != 2) continue;
-                var w = Math.Clamp(2.5f * z, 2.1f, 5.2f);
-                DrawCachedPolyline(rect, _roadPts, _roads[i], hwyCase, w + 2.0f);
-                DrawCachedPolyline(rect, _roadPts, _roads[i], hwyCore, w);
-            }
+            if (rect.Size.X <= 0) return;
+            DrawSetTransform(rect.Position, 0f, rect.Size);
+            DrawRoadTier(3, new Color(0.65f, 0.46f, 0.28f, 0.88f), 1.15f * z, rect);
+            DrawRoadTier(0, localCol, Math.Clamp(0.65f * z, 0.6f, 1.8f), rect);
+            DrawRoadTier(1, artCol, Math.Clamp(1.5f * z, 1.25f, 3.4f), rect);
+            float width = Math.Clamp(2.5f * z, 2.1f, 5.2f);
+            DrawRoadTier(2, hwyCase, width + 2f, rect);
+            DrawRoadTier(2, hwyCore, width, rect);
+            DrawSetTransform(Vector2.Zero, 0, Vector2.One);
         }
 
         private void DrawRailwayNetwork(Rect2 rect)
@@ -58,9 +56,12 @@ namespace Zombera.GodotSpike
                 DrawCachedPolyline(rect, _railPts, _railways[i], bedCol, w + 1.0f);
                 DrawDashedPolyline(rect, _railPts, _railways[i], dashCol, w * 0.55f, 7f, 6f);
             }
-            for (var i = 0; i < _railStations.Count; i++)
+            var live=GodotRailway.TryGet(_liveScene,out var railway) ? railway.Stations : null;
+            int count=live?.Count ?? _railStations.Count;
+            for (var i = 0; i < count; i++)
             {
-                var p = NormToScreen(rect, _railStations[i].X, _railStations[i].Y);
+                var normalized=live==null ? _railStations[i] : RailMapPoint(live[i].Position);
+                var p = NormToScreen(rect, normalized.X, normalized.Y);
                 DrawCircle(p, 4.2f, bedCol); DrawCircle(p, 2.6f, dashCol);
             }
         }

@@ -227,13 +227,18 @@ public sealed class SwitchbackAndForkGeometryTests
         if (Seed1Cache.Value is { } s1)
         {
             var near = s1.QueryPolylinesNear(967f, 10205f, 180f);
-            InspectGuardrailCoverage(near, s1.Terrain, s1.Buildings, 16635, isLeft: true, out var s1Rail, out _);
+            // Conditioning renumbers polylines across exports. Find the same surveyed stretch beside the house.
+            var north = new Vector2(978.81f, 10246.73f);
+            var south = new Vector2(959.22f, 10172.49f);
+            var bend = Assert.Single(near, road => Vector2.Distance(road.pointsXZ[0], north) < 2f
+                && Vector2.Distance(road.pointsXZ[^1], south) < 2f);
+            InspectGuardrailCoverage(near, s1.Terrain, s1.Buildings, bend.id, isLeft: true, out var s1Rail, out _);
             var covered = 0;
             for (var i = 9; i <= 21 && i < s1Rail.Length; i++)
                 if (s1Rail[i]) covered++;
             Assert.Equal(13, covered);
             for (var i = 5; i <= 8 && i < s1Rail.Length; i++)
-                Assert.False(s1Rail[i], $"Expected building frontage seg[{i}] cleared on seed-1 rd#16635");
+                Assert.False(s1Rail[i], $"Expected building frontage seg[{i}] cleared on the seed-1 mountain bend");
         }
     }
 

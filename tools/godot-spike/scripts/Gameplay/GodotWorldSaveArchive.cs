@@ -27,11 +27,18 @@ namespace Zombera.GodotSpike
 
         public string SaveDirectory => _saveDir;
         public bool IsInitialized => _host != null;
+        internal WorldWindowSave CaptureWindowChanges() => _host?.EnterableBuildings?.CaptureWindowChanges();
 
         public void Initialize(ZomberaMain host, string saveDirectory = null)
         {
             _host = host;
             if (!string.IsNullOrWhiteSpace(saveDirectory)) _saveDir = saveDirectory;
+        }
+
+        internal void RestoreCalendarAndWindows(int day, float? hour, WorldWindowSave windows, ShopWindowRepairSave oldShop)
+        {
+            _host.RestoreWorldClock(day, hour);
+            _host.EnterableBuildings.RestoreWindowChanges(windows, oldShop);
         }
 
         public WorldSaveOpResult SaveSlot(string slotName, string scenarioTitle = null)
@@ -120,7 +127,7 @@ namespace Zombera.GodotSpike
         public WorldSaveSelfTestResult RunHeadlessSelfTest()
         {
             if (_host == null) return new WorldSaveSelfTestResult(false, "selftest_g14", 0, false, false, false, false);
-            const string slot = "selftest_g14";
+            var slot = $"selftest_g14_{Guid.NewGuid():N}";
 
             // Seed distinct base + outbreak + terrain + fortification states to prove full archive round-trip.
             var sim = _host.SimHost;
@@ -150,7 +157,10 @@ namespace Zombera.GodotSpike
             var prePowered = _host.Fortifications.IsPowered;
             var preOutbreak = _host.OutbreakHeatmap.GetHeatmapSnapshot();
 
+            var originalClock = _host.LastFrame;
+            _host.RestoreWorldClock(1001, 0f);
             var saveRes = SaveSlot(slot, "G14 SelfTest");
+            _host.RestoreWorldClock(1, 10.5f);
 
             // Mutate / wipe all 4 live subsystems before loading the archive back.
             var livePieces = sim?.GetPlaytestState()?.Base?.PlacedPieces;
@@ -167,6 +177,8 @@ namespace Zombera.GodotSpike
             _host.OutbreakHeatmap.ImportHeatGrid(new float[Crowd.GodotOutbreakHeatmapBridge.GridCells], 0, "");
 
             var loadRes = LoadSlot(slot);
+            var clockOk = _host.LastFrame is { DayNumber: 1001, SimHours: 0f };
+            _host.RestoreWorldClock(originalClock.DayNumber, originalClock.SimHours);
 
             var postPieces = sim?.GetPlaytestState()?.Base?.PlacedPieces?.Count ?? 0;
             var postProbeY = _host.Landscaping.SampleModifiedHeight(probeX, probeZ);
@@ -181,8 +193,9 @@ namespace Zombera.GodotSpike
                 && MathF.Abs(postOutbreak.PeakHeat - preOutbreak.PeakHeat) < 0.01f && postOutbreak.PeakHeat > 0.1f;
 
             DeleteSlot(slot);
-            var ok = saveRes.Ok && loadRes.Ok && saveRes.Bytes > 256 && terrainOk && baseOk && fortOk && outbreakOk;
-            return new WorldSaveSelfTestResult(ok, slot, saveRes.Bytes, terrainOk, baseOk, fortOk, outbreakOk);
+            var ok = saveRes.Ok && loadRes.Ok && saveRes.Bytes > 256 && terrainOk && baseOk && fortOk && outbreakOk && clockOk;
+            return new WorldSaveSelfTestResult(ok, slot, saveRes.Bytes, terrainOk, baseOk, fortOk, outbreakOk)
+                { ClockRestored = clockOk };
         }
 
         private GodotWorldSaveDocument CaptureWorldDocument(string slot, string scenarioTitle)
@@ -237,6 +250,7 @@ namespace Zombera.GodotSpike
                 Summary = summary, Playtest = survival, TerrainJson = terrainJson,
                 Fortifications = fortState, Outbreak = outbreakState,
                 GameStart = _host.GameStartApplier?.ActiveGameStart, DamagedBuildings = damagedBuildings,
+                WindowChanges = CaptureWindowChanges(),
                 LootContainers = lootContainers
             };
         }
@@ -269,7 +283,8 @@ namespace Zombera.GodotSpike
                 "overcast" => WeatherPreset.Overcast,
                 _ => WeatherPreset.Clear
             };
-            _host.SetAtmosphereControl(doc.SimHours > 0f ? doc.SimHours : null, weather, null);
+            _host.SetAtmosphereControl(null, weather, null);
+            RestoreCalendarAndWindows(doc.Day, doc.SimHours, doc.WindowChanges, doc.ShopWindowRepair);
             ptCtrl?.SyncWorldRendererNow();
         }
 

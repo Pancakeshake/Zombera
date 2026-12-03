@@ -1,0 +1,14 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://shaders/rail_surface.gdshader" id="1"]
+[ext_resource type="Texture2D" path="res://assets/shared_surface_library/Ground/mud/mud_albedo.png" id="2"]
+[ext_resource type="Texture2D" path="res://assets/shared_surface_library/Ground/mud/mud_normal.png" id="3"]
+[ext_resource type="Texture2D" path="res://assets/shared_surface_library/Ground/mud/mud_mask.png" id="4"]
+
+[resource]
+shader = ExtResource("1")
+shader_parameter/albedo_map = ExtResource("2")
+shader_parameter/normal_map = ExtResource("3")
+shader_parameter/slot_mask = ExtResource("4")
+shader_parameter/box_uv = true
+shader_parameter/tile_metres = 2.0

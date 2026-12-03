@@ -16,6 +16,7 @@ namespace Zombera.GodotSpike
             if (buildings == null || buildings.Count == 0)
                 return new EnterableBuildingsSelfTestResult(false, 0, false, false, false, false, false);
 
+            var originalWindows = CaptureWindowChanges();
             var probeIdx = FindSelfTestBuildingIndex(buildings);
             var b = buildings[probeIdx];
             var by = _host.WorldScene.Terrain?.Sample(b.X, b.Z) ?? 0f;
@@ -57,6 +58,7 @@ namespace Zombera.GodotSpike
             if (hasProxy && proxy.Windows.Count > 0)
             {
                 var w = proxy.Windows[0];
+                ApplyWindowState(w, EnterableWindowState.Intact, 0);
                 var preNoise = _noiseEventsEmitted;
                 var preShards = _visuals.TotalShardsSpawned;
                 SmashWindow(proxy, w, out _);
@@ -99,6 +101,7 @@ namespace Zombera.GodotSpike
             RefreshProximity(insidePos + new Vector3(120f, 0f, 120f));
             var evictOk = _activeList.Count == 0 && ActiveCutawayCount == 0;
             _persisted.Remove(probeIdx);
+            RestoreWindowChanges(originalWindows);
             _visuals.ResetEffects();
             _visuals.SyncProxies(_activeList);
 
@@ -107,7 +110,8 @@ namespace Zombera.GodotSpike
                 && sightWindowSealOk && doorOpeningClearOk && interiorFloorElevationOk;
             return new EnterableBuildingsSelfTestResult(
                 ok, buildings.Count, cutawayOk, doorStatesOk, barricadeOk, windowSmashOk, evictOk, planksOk, shardBurstOk,
-                wallBlockOk, doorPassOk, roomFogOk, walkwayClearOk, doorOpeningClearOk, interiorFloorElevationOk);
+                wallBlockOk, doorPassOk, roomFogOk, walkwayClearOk, doorOpeningClearOk, interiorFloorElevationOk,
+                interiorSpawnOk, doorwayGapOk, sightWindowSealOk);
         }
 
         private bool VerifyWallAndClosedDoorBlockingSelfTest(WorldSimBuildingMeta b, EnterableBuildingProxy proxy)
@@ -117,20 +121,14 @@ namespace Zombera.GodotSpike
             _passGapScratch.Clear();
             BuildingWallSegmentBuilder.AppendExteriorWallsForBuilding(b, proxy, _passGapScratch);
 
-            // 1. Solid +X exterior wall must block a 2.4 m step straight across it (zero tunneling!).
-            var hw = proxy.WidthM * 0.5f; var hd = proxy.DepthM * 0.5f;
-            var startSide = proxy.LocalToWorld(new Vector3(hw - 0.65f, 0f, 0f));
-            var goalSide = proxy.LocalToWorld(new Vector3(hw + 1.75f, 0f, 0f));
-            var resSide = ResolveSweptMovementAgainstWalls(new Vector2(startSide.X, startSide.Z), new Vector2(goalSide.X, goalSide.Z), 0.42f, _passGapScratch);
-            var sideLocal = proxy.WorldToLocal(new Vector3(resSide.X, proxy.Origin.Y, resSide.Y));
-            var sideWallBlocked = sideLocal.X < hw - 0.20f;
-
-            // 2. Closed front door must block walking straight out through it.
-            var startDoor = proxy.LocalToWorld(new Vector3(0f, 0f, -hd + 0.65f));
-            var goalDoor = proxy.LocalToWorld(new Vector3(0f, 0f, -hd - 1.75f));
-            var resDoor = ResolveSweptMovementAgainstWalls(new Vector2(startDoor.X, startDoor.Z), new Vector2(goalDoor.X, goalDoor.Z), 0.42f, _passGapScratch);
-            var doorLocal = proxy.WorldToLocal(new Vector3(resDoor.X, proxy.Origin.Y, resDoor.Y));
-            var closedExtBlocked = doorLocal.Z > -hd + 0.20f;
+            // Cross a real solid wall and the front door's actual plane, including rotated or recessed entries.
+            var side = _passGapScratch[0];
+            foreach (var candidate in _passGapScratch)
+                if (SegmentLengthSquared(candidate) > SegmentLengthSquared(side)) side = candidate;
+            var a = new Vector2(side.Ax, side.Az);
+            var delta = new Vector2(side.Bx, side.Bz) - a;
+            var sideWallBlocked = SweepAcross(a + delta * 0.5f, delta.Orthogonal().Normalized(), _passGapScratch) < -0.20f;
+            var closedExtBlocked = SweepDoor(proxy, fd) < -0.20f;
 
             // 3. Closed interior partition door must block crossing into the next room.
             var partWalls = new List<WallCollisionSegment>(4);
@@ -158,18 +156,29 @@ namespace Zombera.GodotSpike
             }
             doorwayGapOk = minGap >= 0.69f;
 
-            var hd = proxy.DepthM * 0.5f;
-            var startDoor = proxy.LocalToWorld(new Vector3(0f, 0f, -hd + 0.70f));
-            var goalDoor = proxy.LocalToWorld(new Vector3(0f, 0f, -hd - 1.35f));
-            var resDoor = ResolveSweptMovementAgainstWalls(new Vector2(startDoor.X, startDoor.Z), new Vector2(goalDoor.X, goalDoor.Z), 0.42f, _passGapScratch);
-            var doorLocal = proxy.WorldToLocal(new Vector3(resDoor.X, proxy.Origin.Y, resDoor.Y));
-            var openExtPassed = doorLocal.Z < -hd - 0.85f;
+            var openExtPassed = SweepDoor(proxy, fd) > 0.85f;
 
             var partWalls = new List<WallCollisionSegment>(4);
             BuildingWallSegmentBuilder.AppendSplitWallSegment(0f, 0f, 1f, 0f, 0f, -3f, 0f, 3f, 0.5f, 1.24f, 0.09f, true, partWalls);
             var resInt = ResolveSweptMovementAgainstWalls(new Vector2(-0.75f, 0f), new Vector2(1.20f, 0f), 0.42f, partWalls);
             var openIntPassed = resInt.X > 0.75f;
             return doorwayGapOk && openExtPassed && openIntPassed;
+        }
+
+        private static float SegmentLengthSquared(WallCollisionSegment segment) =>
+            new Vector2(segment.Bx - segment.Ax, segment.Bz - segment.Az).LengthSquared();
+
+        private float SweepDoor(EnterableBuildingProxy proxy, EnterableDoorRecord door)
+        {
+            float yaw = proxy.YawRad + door.LocalYawRad;
+            return SweepAcross(new Vector2(door.WorldPos.X, door.WorldPos.Z),
+                new Vector2(-MathF.Sin(yaw), -MathF.Cos(yaw)), _passGapScratch);
+        }
+
+        private static float SweepAcross(Vector2 center, Vector2 normal, List<WallCollisionSegment> walls)
+        {
+            var result = ResolveSweptMovementAgainstWalls(center - normal * 0.70f, center + normal * 1.35f, 0.42f, walls);
+            return (result - center).Dot(normal);
         }
 
         private bool VerifySightBlockersSelfTest(EnterableBuildingProxy proxy)
@@ -180,7 +189,8 @@ namespace Zombera.GodotSpike
             if (buf.Count == 0 && proxy != null)
                 AppendProxyExteriorSightBlockers(proxy, -proxy.WidthM * 0.5f, proxy.WidthM * 0.5f, -proxy.DepthM * 0.5f, proxy.DepthM * 0.5f, proxy.Origin, proxy.YawRad, buf);
             if (proxy == null || buf.Count == 0) return buf.Count > 0;
-            // Verify windowless back wall (+Z) emits zero IsWindow=true portals.
+            if (proxy.Perimeter is { HasWindowAnchors: true }) return VerifyAuthoredWindowSight(proxy,buf);
+            // The procedural legacy shell has a windowless +Z wall.
             var invRot = Basis.FromEuler(new Vector3(0f, -proxy.YawRad, 0f));
             var backZ = proxy.DepthM * 0.5f;
             for (var i = 0; i < buf.Count; i++)
@@ -237,11 +247,11 @@ namespace Zombera.GodotSpike
             {
                 if (dA2 >= h * h) return s;
                 var sign = (s.Ax - dx) * ux + (s.Az - dz) * uz >= 0f ? 1f : -1f;
-                return new WallCollisionSegment(dx + ux * h * sign, dz + uz * h * sign, s.Bx, s.Bz, s.HalfThickness, s.IsDoorwayOpen);
+                return s with { Ax = dx + ux * h * sign, Az = dz + uz * h * sign };
             }
             if (dB2 >= h * h) return s;
             var signB = (s.Bx - dx) * ux + (s.Bz - dz) * uz >= 0f ? 1f : -1f;
-            return new WallCollisionSegment(s.Ax, s.Az, dx + ux * h * signB, dz + uz * h * signB, s.HalfThickness, s.IsDoorwayOpen);
+            return s with { Bx = dx + ux * h * signB, Bz = dz + uz * h * signB };
         }
 
         private static float DistPointToSeg(float px, float pz, WallCollisionSegment s)
@@ -258,17 +268,17 @@ namespace Zombera.GodotSpike
             var snap = new EnterableBuildingSnapshot
             {
                 DoorStates = new EnterableDoorState[p.Doors.Count], DoorPlanks = new int[p.Doors.Count], DoorHp = new float[p.Doors.Count],
-                WindowStates = new EnterableWindowState[p.Windows.Count], WindowPlanks = new int[p.Windows.Count], WindowGlassDanger = new bool[p.Windows.Count],
                 InteriorLootSeeded = p.InteriorLootSeeded
             };
             for (var i = 0; i < p.Doors.Count; i++) { snap.DoorStates[i] = p.Doors[i].State; snap.DoorPlanks[i] = p.Doors[i].PlankCount; snap.DoorHp[i] = p.Doors[i].Hp; }
-            for (var i = 0; i < p.Windows.Count; i++) { snap.WindowStates[i] = p.Windows[i].State; snap.WindowPlanks[i] = p.Windows[i].PlankCount; snap.WindowGlassDanger[i] = p.Windows[i].GlassShardDanger; }
-            _persisted[p.BuildingIndex] = snap;
+            if (p.StoreyLevel == 0) _persisted[p.BuildingIndex] = snap;
+            else _upperSnapshots[(p.BuildingIndex, p.StoreyLevel)] = snap;
         }
 
         private void RestoreSnapshotIfAny(EnterableBuildingProxy p)
         {
-            if (!_persisted.TryGetValue(p.BuildingIndex, out var snap)) return;
+            var found = p.StoreyLevel == 0 ? _persisted.TryGetValue(p.BuildingIndex, out var snap) : _upperSnapshots.TryGetValue((p.BuildingIndex, p.StoreyLevel), out snap);
+            if (!found) return;
             p.InteriorLootSeeded = snap.InteriorLootSeeded;
             for (var i = 0; i < p.Doors.Count && i < snap.DoorStates.Length; i++)
             {
@@ -276,8 +286,6 @@ namespace Zombera.GodotSpike
                 p.Doors[i].TargetAngleRad = p.Doors[i].State == EnterableDoorState.Open ? Mathf.Pi * 0.5f : 0f;
                 p.Doors[i].CurrentAngleRad = p.Doors[i].TargetAngleRad;
             }
-            for (var i = 0; i < p.Windows.Count && i < snap.WindowStates.Length; i++)
-            { p.Windows[i].State = snap.WindowStates[i]; p.Windows[i].PlankCount = snap.WindowPlanks[i]; p.Windows[i].GlassShardDanger = snap.WindowGlassDanger[i]; }
         }
 
         private int FindSelfTestBuildingIndex(List<WorldSimBuildingMeta> buildings)
@@ -289,7 +297,12 @@ namespace Zombera.GodotSpike
                 if (_host.DestructibleBuildings?.IsBuildingCollapsed(i) == true) continue;
                 var dx = buildings[i].X - c.X; var dz = buildings[i].Z - c.Y;
                 var d2 = dx * dx + dz * dz;
-                if (d2 < bestD2) { bestD2 = d2; bestIdx = i; }
+                if (d2 >= bestD2) continue;
+                if (_host.Subsystems.WorldBuilder is ZomberaSceneBuilder world && world.BuildingKits != null &&
+                    world.BuildingKits.TryGetArchitecture(i, out var plan, out _, out _) && plan.Windows is { Length: 0 })
+                    continue; // The window-smash fixture needs an actual glazed opening.
+                bestD2 = d2;
+                bestIdx = i;
             }
             return bestIdx;
         }

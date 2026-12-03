@@ -12,7 +12,10 @@ namespace Zombera.GodotSpike
     public readonly record struct ResolvedKitBounds(Vector3 Origin, float WidthM, float DepthM, float YawRad);
 
     public readonly record struct WallCollisionSegment(
-        float Ax, float Az, float Bx, float Bz, float HalfThickness, bool IsDoorwayOpen);
+        float Ax, float Az, float Bx, float Bz, float HalfThickness, bool IsDoorwayOpen)
+    {
+        public int? ExteriorBuildingIndex { get; init; }
+    }
 
     public readonly record struct SightBlockerSegment(Vector2 A, Vector2 B, bool IsWindow);
 
@@ -24,8 +27,10 @@ namespace Zombera.GodotSpike
         public const int MaxPlanks = 4;
         public const float HpPerPlank = 65f;
 
+        internal bool VehicleOpening;
         public int DoorIndex;
         public string Label = "Front Door";
+        public HouseDoorLeafAsset AuthoredLeaf;
         public Vector3 LocalPos;
         public Vector3 WorldPos;
         public float LocalYawRad;
@@ -59,12 +64,16 @@ namespace Zombera.GodotSpike
         public float Hp = 50f;
         public bool GlassShardDanger;
 
-        public bool CanClimbThrough => State is EnterableWindowState.Open or EnterableWindowState.Smashed;
+        public bool Operable = true;
+        internal bool HasExteriorLanding = true;
+        public bool UsesDecayShopVisuals;
+        public bool CanClimbThrough => Operable && HasExteriorLanding && State is (EnterableWindowState.Open or EnterableWindowState.Smashed);
     }
 
     public sealed class EnterableBuildingProxy
     {
         public int BuildingIndex = -1;
+        public int StoreyLevel;
         public string BuildingUse = "";
         public Vector3 Origin;
         public float YawRad;
@@ -75,6 +84,7 @@ namespace Zombera.GodotSpike
         public float CutawayBlend;
         public bool InteriorLootSeeded;
         public bool OwnedByPlayer;
+        internal AuthoredBuildingPerimeter Perimeter;
         public readonly List<EnterableDoorRecord> Doors = new(2);
         public readonly List<EnterableWindowRecord> Windows = new(6);
 
@@ -92,6 +102,7 @@ namespace Zombera.GodotSpike
 
         public bool ContainsXZ(Vector2 worldXZ, float marginM)
         {
+            if (Perimeter != null) return Perimeter.Contains(worldXZ, marginM);
             var local = WorldToLocal(new Vector3(worldXZ.X, Origin.Y, worldXZ.Y));
             return MathF.Abs(local.X) <= WidthM * 0.5f + marginM
                 && MathF.Abs(local.Z) <= DepthM * 0.5f + marginM;
@@ -135,6 +146,7 @@ namespace Zombera.GodotSpike
             WorldSimBuildingMeta b, EnterableBuildingProxy proxy, List<WallCollisionSegment> dst)
         {
             if (b == null || dst == null) return;
+            if (proxy?.Perimeter != null) { proxy.Perimeter.AppendWalls(proxy, dst); return; }
             var bx = proxy != null ? proxy.Origin.X : b.X;
             var bz = proxy != null ? proxy.Origin.Z : b.Z;
             var yaw = proxy != null ? proxy.YawRad : b.YawRad;
@@ -184,6 +196,7 @@ namespace Zombera.GodotSpike
         private static bool TryResolveViaWorldBuilderMethod(IGodotWorldBuilder wb, int bIdx, out ResolvedKitBounds bounds)
         {
             bounds = default;
+            if (wb is ZomberaSceneBuilder city && city.BuildingKits?.TryGetEntryBounds(bIdx,out bounds) == true) return true;
             var t = wb.GetType();
             if (_probedWorldBuilderType != t) { _probedWorldBuilderType = t; _tryGetKitBoundsMethod = t.GetMethod("TryGetKitBuildingBounds", BindingFlags.Public | BindingFlags.Instance); }
             if (_tryGetKitBoundsMethod == null || _tryGetKitBoundsMethod.GetParameters().Length != 5) return false;
@@ -472,13 +485,15 @@ namespace Zombera.GodotSpike
         bool PlanksOk = true, bool ShardBurstOk = true,
         bool WallBlockOk = true, bool DoorPassOk = true,
         bool RoomFogOk = true, bool WalkwayClearOk = true,
-        bool DoorOpeningClearOk = true, bool InteriorFloorElevationOk = true)
+        bool DoorOpeningClearOk = true, bool InteriorFloorElevationOk = true,
+        bool InteriorSpawnOk = true, bool DoorwayGapOk = true, bool SightWindowSealOk = true)
     {
         public string FormatSmokeLine() =>
             $"[EnterableBldgs] SelfTest={(Ok ? "PASS" : "FAIL")} Buildings={Buildings} " +
             $"CutawayOk={CutawayOk} DoorStatesOk={DoorStatesOk} BarricadeOk={BarricadeOk} " +
             $"WindowSmashOk={WindowSmashOk} EvictOk={EvictOk} PlanksOk={PlanksOk} ShardBurstOk={ShardBurstOk} " +
             $"WallBlockOk={WallBlockOk} DoorPassOk={DoorPassOk} RoomFogOk={RoomFogOk} WalkwayClearOk={WalkwayClearOk} " +
-            $"DoorOpeningClearOk={DoorOpeningClearOk} InteriorFloorElevationOk={InteriorFloorElevationOk}";
+            $"DoorOpeningClearOk={DoorOpeningClearOk} InteriorFloorElevationOk={InteriorFloorElevationOk} " +
+            $"InteriorSpawnOk={InteriorSpawnOk} DoorwayGapOk={DoorwayGapOk} SightWindowSealOk={SightWindowSealOk}";
     }
 }

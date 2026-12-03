@@ -1,0 +1,10 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://shaders/bullet_tracer.gdshader" id="1"]
+
+[resource]
+shader = ExtResource("1")
+shader_parameter/core_color = Color(0.96, 0.83, 0.59, 1)
+shader_parameter/tail_color = Color(0.92, 0.43, 0.13, 1)
+shader_parameter/half_width_metres = 0.014
+shader_parameter/min_half_width_px = 1.55

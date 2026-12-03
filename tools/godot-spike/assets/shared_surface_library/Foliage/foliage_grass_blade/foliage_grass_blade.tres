@@ -1,0 +1,13 @@
+[gd_resource type="ShaderMaterial" load_steps=5 format=3]
+
+[ext_resource type="Shader" path="res://assets/shared_surface_library/Foliage/foliage_grass_blade/foliage_grass_blade.gdshader" id="1"]
+[ext_resource type="Texture2D" path="res://assets/shared_surface_library/Foliage/foliage_grass_blade/foliage_grass_blade_albedo.png" id="2"]
+[ext_resource type="Texture2D" path="res://assets/shared_surface_library/Foliage/foliage_grass_blade/foliage_grass_blade_normal.png" id="3"]
+[ext_resource type="Texture2D" path="res://assets/shared_surface_library/Foliage/foliage_grass_blade/foliage_grass_blade_mask.png" id="4"]
+
+[resource]
+resource_name = "foliage_grass_blade"
+shader = ExtResource("1")
+shader_parameter/blade_albedo = ExtResource("2")
+shader_parameter/blade_normal = ExtResource("3")
+shader_parameter/surface_mask = ExtResource("4")

@@ -122,10 +122,16 @@ namespace Zombera.GodotSpike
         public static string ComputeFingerprint(string baseStreetFp, LoadedWorldSimScene scene, Vector2 focus, Rect2 cpRect, bool hasCp, bool hasFields, string qaDir)
         {
             using var sha = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-            sha.AppendData(Encoding.UTF8.GetBytes($"ZSHP1-v{FormatVersion}|{baseStreetFp}|s={scene?.Seed ?? 0}|b={scene?.Buildings?.Count ?? 0}|r={scene?.Polylines?.Count ?? 0}|f={focus.X:F2},{focus.Y:F2}|cp={hasCp}:{cpRect.Position.X:F2},{cpRect.Position.Y:F2},{cpRect.Size.X:F2},{cpRect.Size.Y:F2}|hf={(hasFields ? 1 : 0)}\n"));
+            sha.AppendData(Encoding.UTF8.GetBytes($"ZSHP1-v{FormatVersion}|graded-yards-v1|{baseStreetFp}|s={scene?.Seed ?? 0}|b={scene?.Buildings?.Count ?? 0}|r={scene?.Polylines?.Count ?? 0}|f={focus.X:F2},{focus.Y:F2}|cp={hasCp}:{cpRect.Position.X:F2},{cpRect.Position.Y:F2},{cpRect.Size.X:F2},{cpRect.Size.Y:F2}|hf={(hasFields ? 1 : 0)}\n"));
             var qaPath = string.IsNullOrEmpty(qaDir) ? null : Path.Combine(qaDir, "GodotQaShotPlan.cs");
             var qaText = WorldCacheFastMemo.GetNormalizedText(qaPath);
             if (qaText != null) { sha.AppendData(Encoding.UTF8.GetBytes($"qa:{qaText.Length}\n")); WorldCacheFastMemo.AppendNormalizedFile(sha, null, qaPath); sha.AppendData(Encoding.UTF8.GetBytes("\n")); }
+            // Source-free game exports need a build identity when the development source fingerprint is unavailable.
+            if (string.IsNullOrEmpty(qaDir) || !File.Exists(Path.Combine(qaDir, "..", "World", "GodotStreetscapeDresser.YardPaving.cs")))
+                sha.AppendData(typeof(GodotShopfrontFastCache).Module.ModuleVersionId.ToByteArray());
+            else
+                foreach (var source in new[] { "World/GodotLotGrader.cs", "World/GodotRoadShoulderGround.cs", "WorldCache/GodotTerrainFastBuild.cs" })
+                    WorldCacheFastMemo.AppendNormalizedFile(sha, $"yard:{source}\n", Path.Combine(qaDir, "..", source));
             return Convert.ToHexString(sha.GetHashAndReset()).ToLowerInvariant();
         }
 
@@ -155,8 +161,7 @@ namespace Zombera.GodotSpike
                         VertexAlbedo = br.ReadBoolean(), EmitOn = br.ReadBoolean(), Emit = new Color(br.ReadSingle(), br.ReadSingle(), br.ReadSingle(), br.ReadSingle()), EmitE = br.ReadSingle(),
                         Transp = br.ReadInt32(), DepthDraw = br.ReadInt32(), TexFilter = br.ReadInt32(), WordIdx = br.ReadInt32()
                     };
-                    int flen = br.ReadInt32(); sp.Buf = flen > 0 ? new float[flen] : Array.Empty<float>();
-                    if (flen > 0) fs.ReadExactly(MemoryMarshal.AsBytes(sp.Buf.AsSpan()));
+                    sp.Buf = ReadPoolBuffer(br, sp);
                     specs[i] = sp;
                 }
                 int vCount = br.ReadInt32(); var vArr = new CachedShopVehicle[vCount];
@@ -169,6 +174,35 @@ namespace Zombera.GodotSpike
                 GD.Print($"[ShopfrontCache] HIT shopfronts-{fp.Substring(0, 16)}.zshp1 ({fs.Length / 1048576.0:F2} MB, pools={poolCount}, vehicles={vCount}) in {ms} ms");
                 return true;
             } catch { return false; }
+        }
+
+        private static void ValidateBufferLength(int count, bool useColors, int length)
+        {
+            var expected = (long)count * (useColors ? 16 : 12);
+            if (count < 0 || length != expected)
+                throw new InvalidDataException($"Shopfront instance buffer needs {expected} floats, found {length}.");
+        }
+
+        private static float[] ReadPoolBuffer(BinaryReader reader, CachedPoolSpec pool)
+        {
+            var length = reader.ReadInt32();
+            ValidateBufferLength(pool.Count, pool.UseCol, length);
+            var stream = reader.BaseStream;
+            if ((long)length * sizeof(float) > stream.Length - stream.Position)
+                throw new EndOfStreamException();
+            var buffer = new float[length];
+            stream.ReadExactly(MemoryMarshal.AsBytes(buffer.AsSpan()));
+            return buffer;
+        }
+
+        private static void WritePoolBuffer(BinaryWriter writer, MultiMesh mesh)
+        {
+            // The headless renderer can return an empty buffer for a populated MultiMesh.
+            // Fail the temporary snapshot before it can replace a usable rendered cache.
+            var buffer = mesh.Buffer;
+            ValidateBufferLength(mesh.InstanceCount, mesh.UseColors, buffer.Length);
+            writer.Write(buffer.Length);
+            writer.Write(MemoryMarshal.AsBytes(buffer.AsSpan()));
         }
 
         private static void HydratePayload(Node3D root, Texture2D[] wordTex, CachedShopPayload p, out List<CachedShopVehicle> vehicles, out string shopLog)
@@ -214,7 +248,7 @@ namespace Zombera.GodotSpike
                         bw.Write(a.R); bw.Write(a.G); bw.Write(a.B); bw.Write(a.A); bw.Write(m.Roughness); bw.Write(m.Metallic); bw.Write(m.MetallicSpecular);
                         bw.Write(m.VertexColorUseAsAlbedo); bw.Write(m.EmissionEnabled); bw.Write(e.R); bw.Write(e.G); bw.Write(e.B); bw.Write(e.A); bw.Write(m.EmissionEnergyMultiplier);
                         bw.Write((int)m.Transparency); bw.Write((int)m.DepthDrawMode); bw.Write((int)m.TextureFilter); bw.Write(p.WordIdx);
-                        var buf = p.Mm.Buffer; bw.Write(buf.Length); if (buf.Length > 0) bw.Write(MemoryMarshal.AsBytes(buf.AsSpan()));
+                        WritePoolBuffer(bw, p.Mm);
                     }
                     bw.Write(vehicles.Count); foreach (var v in vehicles) { bw.Write(v.ProtoName ?? ""); bw.Write(v.X); bw.Write(v.Y); bw.Write(v.Z); bw.Write(v.Yaw); bw.Write(v.Sx); bw.Write(v.Sy); bw.Write(v.Sz); }
                     bw.Write(EndMagic); bw.Flush(); bytes = fs.Length;

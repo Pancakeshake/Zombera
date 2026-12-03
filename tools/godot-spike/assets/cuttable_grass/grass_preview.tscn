@@ -1,0 +1,65 @@
+[gd_scene load_steps=6 format=3]
+
+[ext_resource type="Script" path="res://assets/cuttable_grass/grass_preview.gd" id="Preview"]
+[ext_resource type="PackedScene" path="res://assets/cuttable_grass/grass_verge_patch.tscn" id="Patch"]
+[ext_resource type="Material" path="res://assets/shared_surface_library/Ground/grass/grass_ground.tres" id="Ground"]
+
+[sub_resource type="Environment" id="Environment"]
+background_mode = 1
+background_color = Color(0.135, 0.157, 0.153, 1)
+ambient_light_source = 2
+ambient_light_color = Color(0.79, 0.84, 0.9, 1)
+ambient_light_energy = 0.58
+tonemap_mode = 2
+ssao_enabled = true
+ssao_radius = 0.42
+ssao_intensity = 2.5
+
+[sub_resource type="PlaneMesh" id="Floor"]
+material = ExtResource("Ground")
+size = Vector2(200, 200)
+
+[node name="CuttableGrassPreview" type="Node3D"]
+script = ExtResource("Preview")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment")
+
+[node name="KeyLight" type="DirectionalLight3D" parent="."]
+rotation = Vector3(-0.81, 1.05, 0.0)
+light_color = Color(1, 0.9, 0.72, 1)
+light_energy = 1.45
+light_angular_distance = 1.8
+shadow_enabled = true
+directional_shadow_max_distance = 12.0
+
+[node name="EdgeLight" type="DirectionalLight3D" parent="."]
+rotation = Vector3(-0.62, -1.8, 0.0)
+light_color = Color(0.89, 0.95, 1, 1)
+light_energy = 0.48
+
+[node name="Ground" type="MeshInstance3D" parent="."]
+position = Vector3(0, -0.003, 0)
+mesh = SubResource("Floor")
+
+[node name="GrassVergePatch" parent="." instance=ExtResource("Patch")]
+
+[node name="InteractionOrigin" type="Marker3D" parent="."]
+position = Vector3(0, 0, -0.8)
+
+[node name="Camera3D" type="Camera3D" parent="."]
+current = true
+fov = 35.0
+near = 0.04
+
+[node name="Controls" type="CanvasLayer" parent="."]
+
+[node name="Instructions" type="Label" parent="Controls"]
+offset_left = 28.0
+offset_top = 22.0
+theme_override_colors/font_color = Color(0.88, 0.9, 0.86, 1)
+theme_override_colors/font_shadow_color = Color(0.04, 0.05, 0.04, 0.9)
+theme_override_constants/shadow_offset_y = 1
+theme_override_font_sizes/font_size = 18
+text = "Point at grass and press E to cut    ·    Right-drag to orbit    ·    Wheel to zoom"
+mouse_filter = 2

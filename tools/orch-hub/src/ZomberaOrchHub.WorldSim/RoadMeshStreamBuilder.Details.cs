@@ -198,6 +198,11 @@ namespace ZomberaOrchHub.WorldSim
             var cyPlane = float.IsFinite(jp.PlaneC0) ? jp.PlaneC0 : (float.IsFinite(jp.Y) ? jp.Y : tyC + 0.18f);
             var cy = MathF.Max(cyPlane, tyC + 0.16f);
             var planeLift = MathF.Max(0f, cy - cyPlane);
+            if (jp.DirtOnly)
+            {
+                EmitDirtJunction(verts, jp, cy, terrain);
+                return;
+            }
 
             // 1. Exact plane-fitted arm-mouth fan triangles with shared upward normal — 0mm seam gap, zero shading ridges!
             for (var k = 0; k < jp.Arms.Count; k++)

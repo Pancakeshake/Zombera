@@ -39,6 +39,7 @@ namespace Zombera.Combat.Melee.Actions
         public int EnemiesAlive;
         public int EnemiesTotal;
         public int FriendlyBladeHits;
+        public int FriendlyProjectileHits;
         public int AllyOverlapTicks;
         public float MinAllySepM;
         public float FormationRmsDriftM;
@@ -203,6 +204,7 @@ namespace Zombera.Combat.Melee.Actions
                 OutOfBoundsCount = _outOfBoundsCount,
                 NaNCount = _nanCount,
                 FriendlyBladeHits = _friendlyBladeHits,
+                FriendlyProjectileHits = FriendlyProjectileHits,
                 AllyOverlapTicks = _allyOverlapTicks,
                 MinAllySepM = _minAllySepM < 999f ? _minAllySepM : 0f,
                 FormationRmsDriftM = _formationDriftSamples > 0

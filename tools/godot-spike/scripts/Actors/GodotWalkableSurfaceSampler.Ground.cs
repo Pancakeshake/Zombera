@@ -57,6 +57,8 @@ namespace Zombera.GodotSpike
         private int _cachedTerrainChildCount = -1, _terrainScanTick, _apronScanTick;
         private ulong _cachedApronSig;
 
+        internal event Action<Rect2> TerrainTileIndexed;
+
         public int IndexedTerrainTileCount => _terrainByRid.Count;
 
         public float SampleWalkableGroundY(WorldTerrainSampler terrain, float x, float z, bool allowPhysicsRaycast = false)
@@ -107,10 +109,27 @@ namespace Zombera.GodotSpike
             return found;
         }
 
+        internal GodotWorldSceneData CrossingData => (_hostMain?.Subsystems?.WorldBuilder as ZomberaSceneBuilder)?.SceneData;
+        private Func<float, float, (float Height, float Delta)> _walkableTerrainEdits;
+
+        internal void SetModifiedTerrainSampler(Func<float, float, float> height,
+            Func<float, float, (float Height, float Delta)> edits)
+        {
+            _modifiedTerrainSampler = height;
+            _walkableTerrainEdits = edits;
+        }
+
         private float SampleEffectiveTerrainY(WorldTerrainSampler terrain, float x, float z, bool allowLotPadFallback)
         {
             var rawY = terrain != null ? terrain.Sample(x, z) : 0f;
-            var sculptDelta = _modifiedTerrainSampler != null ? _modifiedTerrainSampler(x, z) - rawY : 0f;
+            float modifiedY, sculptDelta;
+            if (_walkableTerrainEdits != null)
+                (modifiedY, sculptDelta) = _walkableTerrainEdits(x, z);
+            else
+            {
+                modifiedY = _modifiedTerrainSampler?.Invoke(x, z) ?? rawY;
+                sculptDelta = modifiedY - rawY;
+            }
 
             if (TrySampleRenderedTerrainY(x, z, out var tileY, out var isGraded))
             {
@@ -120,8 +139,8 @@ namespace Zombera.GodotSpike
             }
 
             if (allowLotPadFallback && TrySampleLotPadApronY(x, z, rawY, out var fallbackPadY))
-                return MathF.Max(rawY, fallbackPadY) + sculptDelta;
-            return rawY + sculptDelta;
+                return MathF.Max(modifiedY, fallbackPadY + sculptDelta);
+            return modifiedY;
         }
 
         private void SyncRenderedTerrain(Node3D worldRoot)
@@ -177,6 +196,7 @@ namespace Zombera.GodotSpike
             {
                 _fallbackTerrainTiles.Add(tile);
             }
+            TerrainTileIndexed?.Invoke(new Rect2(tile.OriginX, tile.OriginZ, spanX, spanZ));
         }
 
         private static TerrainTileGrid BuildTerrainTileGrid(Mesh mesh, Transform3D xform, bool isGraded)
@@ -218,7 +238,7 @@ namespace Zombera.GodotSpike
             };
         }
 
-        private bool TrySampleRenderedTerrainY(float x, float z, out float y, out bool isGraded)
+        internal bool TrySampleRenderedTerrainY(float x, float z, out float y, out bool isGraded)
         {
             if (_terrainTileLookup.Count > 0)
             {

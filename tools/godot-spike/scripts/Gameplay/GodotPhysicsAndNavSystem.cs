@@ -10,7 +10,7 @@ using ZomberaOrchHub.WorldSim;
 
 namespace Zombera.GodotSpike
 {
-    public sealed class GodotPhysicsAndNavSystem
+    public sealed partial class GodotPhysicsAndNavSystem
     {
         private const int HeightGridSize = 129;
         private const float HeightCellStep = 3.5f;
@@ -80,6 +80,9 @@ namespace Zombera.GodotSpike
             _editableTerrainColliderCount = 0;
             _navRebakePending = false;
             StairLinkCount = 0;
+            _kitLinks.Clear();
+            _enabledKitLinks = 0;
+            _buildingKits = ((parent as ZomberaMain)?.Subsystems?.WorldBuilder as ZomberaSceneBuilder)?.BuildingKits;
 
             _root = new Node3D { Name = "PhysicsAndNavRoot" };
             parent.AddChild(_root);
@@ -125,6 +128,7 @@ namespace Zombera.GodotSpike
                 return;
             }
             _navCenterXZ = focusXZ;
+            BuildMultiStoreyStairLinks(_scene, focusXZ);
             BeginAsyncNavigationBake(_scene, focusXZ);
         }
 
@@ -165,7 +169,7 @@ namespace Zombera.GodotSpike
             return false;
         }
 
-        public NavigationObstacle3D AddBarricadeObstacle(Vector3 pos, Vector3 size, float yawRad = 0f)
+        public NavigationObstacle3D AddBarricadeObstacle(Vector3 pos, Vector3 size, float yawRad = 0f, CoverMaterialKind material = CoverMaterialKind.None)
         {
             if (_root == null) return null;
 
@@ -176,6 +180,7 @@ namespace Zombera.GodotSpike
                 CollisionLayer = 1, CollisionMask = 1,
                 Transform = new Transform3D(rot, pos + new Vector3(0f, size.Y * 0.5f, 0f))
             };
+            body.SetMeta("ballistic_material", (int)material);
             body.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = size } });
             body.AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = size }, MaterialOverride = _barricadeMat });
             _root.AddChild(body);
@@ -411,22 +416,6 @@ namespace Zombera.GodotSpike
         {
             f[k++] = a; f[k++] = b; f[k++] = c;
             f[k++] = a; f[k++] = c; f[k++] = d;
-        }
-
-        private void BuildMultiStoreyStairLinks(LoadedWorldSimScene scene, Vector2 focusXZ)
-        {
-            if (scene?.Buildings == null) return;
-            var r2 = 110f * 110f;
-            for (var i = 0; i < scene.Buildings.Count && StairLinkCount < MaxStairLinks; i++)
-            {
-                var b = scene.Buildings[i];
-                if (b.Height < 5.5f) continue;
-                var dx = b.X - focusXZ.X; var dz = b.Z - focusXZ.Y;
-                if (dx * dx + dz * dz > r2) continue;
-
-                var groundY = SampleHeight(scene.Terrain, b.X, b.Z);
-                AddStairLink(new Vector3(b.X, groundY + 0.15f, b.Z), new Vector3(b.X + 1.8f, groundY + 3.15f, b.Z), true);
-            }
         }
 
         private bool TryPhysicsRaycast(

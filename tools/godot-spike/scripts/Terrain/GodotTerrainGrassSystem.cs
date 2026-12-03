@@ -14,21 +14,31 @@ namespace Zombera.GodotSpike
         bool Pass, int HeroMeshTris, int MeadowMeshTris, int HeroInstances, int MeadowInstances,
         int RoadViolations, int BuildingViolations, int WaterOrSlopeViolations, bool DeterministicOk)
     {
+        public int WaysideNear { get; init; }
+        public int WaysideFar { get; init; }
+        public bool WaysideValid { get; init; }
+        public bool CutHandoffValid { get; init; }
+        public bool GroundingValid { get; init; }
         public string FormatSmokeLine() =>
             $"[TerrainGrass] SelfTest={(Pass ? "PASS" : "FAIL")} HeroTris={HeroMeshTris} MeadowTris={MeadowMeshTris} " +
-            $"Hero={HeroInstances} Meadow={MeadowInstances} RoadViol={RoadViolations} BldgViol={BuildingViolations} " +
-            $"WaterSlopeViol={WaterOrSlopeViolations} Deterministic={DeterministicOk}";
+            $"Hero={HeroInstances} Meadow={MeadowInstances} WaysideNear={WaysideNear} WaysideFar={WaysideFar} WaysideValid={WaysideValid} RoadViol={RoadViolations} BldgViol={BuildingViolations} " +
+            $"WaterSlopeViol={WaterOrSlopeViolations} Deterministic={DeterministicOk} Grounding={GroundingValid} CutHandoff={CutHandoffValid}";
     }
 
-    public sealed class GodotTerrainGrassSystem
+    public sealed partial class GodotTerrainGrassSystem
     {
         private const string ShaderPath = "res://shaders/terrain_grass_blades.gdshader";
+        private static readonly StringName FocusParam = "focus_pos", PlayerParam = "player_pos",
+            DogParam = "k9_pos", VehicleParam = "vehicle_pos", WindParam = "wind_strength",
+            WindSpeedParam = "wind_speed", WetnessParam = "wetness";
         private const int MaxHeroInstances = 5200;
         private const int MaxMeadowInstances = 4800;
 
         private const float HeroRadiusM = 30f;
         private const float HeroStepM = 0.88f;
-        private const float MeadowInnerM = 26f;
+        private const float MeadowFadeStart = 22f;
+        private const float MeadowFadeEnd = HeroRadiusM - ShiftThresholdM;
+        private const float MeadowInnerM = MeadowFadeStart - ShiftThresholdM;
         private const float MeadowOuterM = 60f;
         private const float MeadowStepM = 1.75f;
 
@@ -40,7 +50,8 @@ namespace Zombera.GodotSpike
         private const float BuildingClearPadM = 2.15f;
         private const float CommercialApronPadM = 4.80f;
         private const float MinTerrainHeightM = 1.75f;
-        private const float MaxTerrainHeightM = 135f;
+        // Gently sloping grassland continues into the terrain shader's lower alpine transition.
+        private const float MaxTerrainHeightM = 185f;
         private const float MaxGrassSlope = 0.50f;
 
         // Sunlit warm grass palette matched to post-clover terrain_splat.gdshader in linear Forward+ lighting
@@ -56,10 +67,16 @@ namespace Zombera.GodotSpike
 
         private ZomberaMain _host;
         private LoadedWorldSimScene _scene;
+        private GodotWalkableSurfaceSampler _groundSurface;
+        private GodotTerrainContactMap _terrainTiles;
+        private bool _groundChanged;
         private Node3D _root;
         private MultiMeshInstance3D _heroNode, _meadowNode;
         private MultiMesh _heroMm, _meadowMm;
-        private ShaderMaterial _heroMat, _meadowMat;
+        private ShaderMaterial _heroMat, _meadowMat, _waysideMat;
+        private readonly record struct BladeInputs(Vector3 Focus, Vector3 Player, Vector3 Dog, Vector3 Vehicle,
+            float WindStrength, float WindSpeed, float Wetness);
+        private BladeInputs? _lastBladeInputs;
 
         private Vector2 _lastRingCenter = new(float.NaN, float.NaN);
         private Vector2 _lastGuardCenter = new(float.NaN, float.NaN);
@@ -82,13 +99,26 @@ namespace Zombera.GodotSpike
             _host = host;
             _scene = scene;
             if (host == null) return;
+            SetGroundSurface(host);
 
             _root = new Node3D { Name = "TerrainGrass3D" };
             host.AddChild(_root);
 
             var shader = ResourceLoader.Exists(ShaderPath) ? GD.Load<Shader>(ShaderPath) : null;
-            _heroMat = CreateGrassMaterial(shader, fadeStart: 25f, fadeEnd: 34f);
-            _meadowMat = CreateGrassMaterial(shader, fadeStart: 46f, fadeEnd: 64f);
+            _heroMat = CreateGrassMaterial(shader, MeadowFadeStart, MeadowFadeEnd);
+            _meadowMat = CreateGrassMaterial(shader, 46f, MeadowOuterM - ShiftThresholdM);
+            var leaf = GD.Load<ShaderMaterial>("res://assets/shared_surface_library/Foliage/foliage_grass_blade/foliage_grass_blade.tres");
+            _waysideMat = leaf?.Duplicate() as ShaderMaterial;
+            var turf = GD.Load<Texture2D>("res://assets/shared_surface_library/Ground/grass/grass_albedo.png");
+            foreach (var material in new[] { _heroMat, _meadowMat, _waysideMat })
+            {
+                if (material == null) continue;
+                var fadeIn = material == _meadowMat ? new Vector2(MeadowFadeStart, MeadowFadeEnd) : new Vector2(UnderstoryStart, UnderstoryEnd);
+                material.SetShaderParameter("understory_range", fadeIn);
+                if (turf == null) continue;
+                material.SetShaderParameter("meadow_turf", turf);
+                material.SetShaderParameter("use_meadow_turf", true);
+            }
 
             var heroMesh = GodotTerrainGrassMeshBuilder.BuildHeroGrassTuftMesh();
             var meadowMesh = GodotTerrainGrassMeshBuilder.BuildOuterMeadowClumpMesh();
@@ -96,6 +126,7 @@ namespace Zombera.GodotSpike
             (_meadowNode, _meadowMm) = CreateRingNode("TerrainGrassMeadow", meadowMesh, _meadowMat, MaxMeadowInstances);
             _root.AddChild(_heroNode);
             _root.AddChild(_meadowNode);
+            InitializeWaysideBatches();
 
             _initialized = true;
             var initialFocus = ResolveFocusXZ();
@@ -109,7 +140,12 @@ namespace Zombera.GodotSpike
             var currentScene = _host?.WorldScene;
             if (!ReferenceEquals(currentScene, _scene))
             {
+                ClearAuthoredPatch();
+                _cutCells.Clear();
+                _cutMeadowCells.Clear();
+                _visibleTufts.Clear();
                 _scene = currentScene;
+                SetGroundSurface(_host);
                 _lastRingCenter = new Vector2(float.NaN, float.NaN);
                 _lastGuardCenter = new Vector2(float.NaN, float.NaN);
             }
@@ -123,7 +159,7 @@ namespace Zombera.GodotSpike
             if (_meadowNode != null && GodotObject.IsInstanceValid(_meadowNode)) _meadowNode.Visible = !indoorClip;
 
             var focus = ResolveFocusXZ();
-            if (float.IsNaN(_lastRingCenter.X) || focus.DistanceSquaredTo(_lastRingCenter) >= ShiftThresholdM * ShiftThresholdM)
+            if (PlaceAuthoredPatchNearPlayer(focus) || _groundChanged || float.IsNaN(_lastRingCenter.X) || focus.DistanceSquaredTo(_lastRingCenter) >= ShiftThresholdM * ShiftThresholdM)
                 RebuildAllRings(focus);
 
             SyncShaderUniforms(focus, weather, wetness01);
@@ -136,9 +172,12 @@ namespace Zombera.GodotSpike
                 RebuildClearanceIndex(focus);
 
             _lastRingCenter = focus;
+            _groundChanged = false;
+            GroundStarterPatch();
             ActiveHeroInstances = PopulateRing(_heroMm, focus, 0f, HeroRadiusM, HeroStepM, MaxHeroInstances, isHero: true);
             ActiveMeadowInstances = PopulateRing(_meadowMm, focus, MeadowInnerM, MeadowOuterM, MeadowStepM, MaxMeadowInstances, isHero: false);
             UpdateRingBounds(focus);
+            FinishWaysideBatches(focus);
         }
 
         private void UpdateRingBounds(Vector2 focus)
@@ -152,6 +191,7 @@ namespace Zombera.GodotSpike
 
         private void RebuildClearanceIndex(Vector2 center)
         {
+            _placementRevision++;
             _lastGuardCenter = center;
             _clearance.Build(_scene, center, GuardQueryRadiusM);
             _commercialAprons.Clear();
@@ -175,74 +215,53 @@ namespace Zombera.GodotSpike
             }
         }
 
-        private int PopulateRing(MultiMesh mm, Vector2 center, float minR, float maxR, float step, int cap, bool isHero)
+
+        public bool TryEvaluateGrassPlacement(WorldTerrainSampler terrain, float wx, float wz, out float wy, out float slope) =>
+            TryEvaluateGrassPlacement(terrain, wx, wz, out wy, out slope, out _, MaxTerrainHeightM);
+
+        private bool TryEvaluateGrassPlacement(WorldTerrainSampler terrain, float wx, float wz, out float wy, out float slope,
+            out Vector3 up, float maximumHeight) =>
+            TryEvaluateGrassPlacement(terrain, wx, wz, out wy, out slope, out up, maximumHeight, out _);
+
+        private bool TryEvaluateGrassPlacement(WorldTerrainSampler terrain, float wx, float wz, out float wy, out float slope,
+            out Vector3 up, float maximumHeight, out BeachGrass beach)
         {
-            if (isHero) _heroSamplePts.Clear();
-            if (mm == null || _scene?.Terrain == null) return 0;
-            var terrain = _scene.Terrain;
-            var minRSq = minR * minR;
-            var maxRSq = maxR * maxR;
-            var minCx = (int)MathF.Floor((center.X - maxR) / step);
-            var maxCx = (int)MathF.Ceiling((center.X + maxR) / step);
-            var minCz = (int)MathF.Floor((center.Y - maxR) / step);
-            var maxCz = (int)MathF.Ceiling((center.Y + maxR) / step);
-
-            var count = 0;
-            for (var cz = minCz; cz <= maxCz && count < cap; cz++)
-            {
-                for (var cx = minCx; cx <= maxCx && count < cap; cx++)
-                {
-                    var h0 = HashCell(cx, cz, isHero ? 17u : 53u);
-                    var h1 = HashCell(cx, cz, isHero ? 89u : 131u);
-                    var wx = (cx + 0.12f + h0 * 0.76f) * step;
-                    var wz = (cz + 0.12f + h1 * 0.76f) * step;
-
-                    var dx = wx - center.X; var dz = wz - center.Y;
-                    var dSq = dx * dx + dz * dz;
-                    if (dSq < minRSq || dSq > maxRSq) continue;
-
-                    var clump = 0.5f + 0.5f * MathF.Sin(wx * 0.085f + MathF.Cos(wz * 0.092f));
-                    var h2 = HashCell(cx, cz, 211u);
-                    if (h2 > 0.72f + clump * 0.28f) continue;
-
-                    if (!TryEvaluateGrassPlacement(terrain, wx, wz, out var wy, out var slope)) continue;
-
-                    var h3 = HashCell(cx, cz, 307u);
-                    var isYard = !_clearance.IsClearOfBuildings(wx, wz, 9.5f);
-                    var scaleH = (isYard ? 0.58f + h2 * 0.28f : 0.88f + h2 * 0.48f) * (1f - slope * 0.42f);
-                    var scaleW = (isYard ? 0.86f + h3 * 0.26f : 0.98f + h3 * 0.36f);
-                    var yaw = h3 * Mathf.Tau;
-                    var basis = new Basis(Vector3.Up, yaw) * Basis.FromScale(new Vector3(scaleW, scaleH, scaleW));
-
-                    var pos = new Vector3(wx, wy, wz);
-                    mm.SetInstanceTransform(count, new Transform3D(basis, pos));
-                    mm.SetInstanceColor(count, ComputeBiomeGrassColor(wx, wz, wy, isYard, h2).SrgbToLinear());
-                    if (isHero && _heroSamplePts.Count < 250) _heroSamplePts.Add(pos);
-                    count++;
-                }
-            }
-
-            mm.VisibleInstanceCount = count;
-            return count;
-        }
-
-        public bool TryEvaluateGrassPlacement(WorldTerrainSampler terrain, float wx, float wz, out float wy, out float slope)
-        {
-            wy = 0f; slope = 0f;
-            if (terrain == null) return false;
-            wy = terrain.Sample(wx, wz);
-            if (wy < MinTerrainHeightM || wy > MaxTerrainHeightM) return false;
-
-            var hx = terrain.Sample(wx + 1.0f, wz) - terrain.Sample(wx - 1.0f, wz);
-            var hz = terrain.Sample(wx, wz + 1.0f) - terrain.Sample(wx, wz - 1.0f);
-            slope = MathF.Sqrt(hx * hx + hz * hz) * 0.5f;
+            slope = 0f;
+            beach = default;
+            if (!TrySampleTurf(terrain, wx, wz, out wy, out up)) return false;
+            if (wy > maximumHeight || up.Y <= 0f) return false;
+            slope = MathF.Sqrt(up.X * up.X + up.Z * up.Z) / up.Y;
             if (slope > MaxGrassSlope) return false;
+            if (wy < 30f && (_terrainTiles?.Bluffs?.Rock(wx,wz) ?? 0f) > 0.35f) return false;
+            beach = BeachHabitat(wx, wz, wy, slope);
+            if (beach.Influence > 0f ? beach.Cover <= 0f : wy < MinTerrainHeightM) return false;
 
+            var crossings = (_host?.Subsystems?.WorldBuilder as ZomberaSceneBuilder)?.SceneData;
+            var point = new Vector2(wx, wz);
+            if (crossings?.TunnelDisplacesGrass(point, wy) == true) return false;
+            if (crossings?.ResidentialAccess?.Contains(point, 0.45f) == true || crossings?.InTransitStop(point, 0.45f) == true) return false;
             if (!_clearance.IsClearOfRoads(wx, wz, RoadClearPadM)) return false;
             if (!_clearance.IsClearOfBuildings(wx, wz, BuildingClearPadM)) return false;
             if (IsInsideCommercialApron(wx, wz)) return false;
             return true;
         }
+
+        private bool TrySampleTurf(WorldTerrainSampler terrain, float x, float z, out float height, out Vector3 up)
+        {
+            if (_terrainTiles != null)
+                return _terrainTiles.TrySampleTurf(x, z, out height, out up, out var disturbed) && disturbed < 0.4f;
+            up = Vector3.Up;
+            height = 0f;
+            if (terrain == null) return false;
+            height = FallbackGroundY(terrain, x, z);
+            var dx = FallbackGroundY(terrain, x + 1f, z) - FallbackGroundY(terrain, x - 1f, z);
+            var dz = FallbackGroundY(terrain, x, z + 1f) - FallbackGroundY(terrain, x, z - 1f);
+            up = new Vector3(-dx, 2f, -dz).Normalized();
+            return true;
+        }
+
+        private float FallbackGroundY(WorldTerrainSampler terrain, float x, float z) =>
+            _groundSurface != null && _groundSurface.TrySampleRenderedTerrainY(x, z, out var y, out _) ? y : terrain.Sample(x, z);
 
         private Color ComputeBiomeGrassColor(float wx, float wz, float wy, bool isYard, float rand01)
         {
@@ -269,7 +288,7 @@ namespace Zombera.GodotSpike
                 _ => 0.65f
             };
             var windSpd = weather == WeatherPreset.Storm ? 2.35f : 1.45f;
-            var focus3 = new Vector3(focus.X, _scene?.Terrain?.Sample(focus.X, focus.Y) ?? 0f, focus.Y);
+            var focus3 = new Vector3(focus.X, 0f, focus.Y);
 
             var playerRoot = _host?.Subsystems?.ActorSystem?.PlayerRoot;
             var playerPos = playerRoot != null && GodotObject.IsInstanceValid(playerRoot) ? playerRoot.GlobalPosition : new Vector3(0f, -999f, 0f);
@@ -278,21 +297,24 @@ namespace Zombera.GodotSpike
             var drv = (_host?.Subsystems?.GameplaySystem as GodotPlaytestController)?.DriveController;
             var vehPos = drv != null && drv.IsActive ? drv.Position : new Vector3(0f, -999f, 0f);
 
-            ApplyMaterialUniforms(_heroMat, focus3, playerPos, k9Pos, vehPos, windStr, windSpd, wetness01);
-            ApplyMaterialUniforms(_meadowMat, focus3, playerPos, k9Pos, vehPos, windStr * 0.85f, windSpd, wetness01);
+            var inputs = new BladeInputs(focus3, playerPos, k9Pos, vehPos, windStr, windSpd, Mathf.Clamp(wetness01, 0f, 1f));
+            if (_lastBladeInputs == inputs) return;
+            _lastBladeInputs = inputs;
+            ApplyMaterialUniforms(_heroMat, inputs, 1f);
+            ApplyMaterialUniforms(_meadowMat, inputs, 0.85f);
+            ApplyMaterialUniforms(_waysideMat, inputs, 1f);
         }
 
-        private static void ApplyMaterialUniforms(
-            ShaderMaterial mat, Vector3 focus, Vector3 player, Vector3 k9, Vector3 veh, float windStr, float windSpd, float wet)
+        private static void ApplyMaterialUniforms(ShaderMaterial mat, in BladeInputs inputs, float windScale)
         {
             if (mat == null) return;
-            mat.SetShaderParameter("focus_pos", focus);
-            mat.SetShaderParameter("player_pos", player);
-            mat.SetShaderParameter("k9_pos", k9);
-            mat.SetShaderParameter("vehicle_pos", veh);
-            mat.SetShaderParameter("wind_strength", windStr);
-            mat.SetShaderParameter("wind_speed", windSpd);
-            mat.SetShaderParameter("wetness", Math.Clamp(wet, 0f, 1f));
+            mat.SetShaderParameter(FocusParam, inputs.Focus);
+            mat.SetShaderParameter(PlayerParam, inputs.Player);
+            mat.SetShaderParameter(DogParam, inputs.Dog);
+            mat.SetShaderParameter(VehicleParam, inputs.Vehicle);
+            mat.SetShaderParameter(WindParam, inputs.WindStrength * windScale);
+            mat.SetShaderParameter(WindSpeedParam, inputs.WindSpeed);
+            mat.SetShaderParameter(WetnessParam, inputs.Wetness);
         }
 
         private Vector2 ResolveFocusXZ()
@@ -409,8 +431,9 @@ namespace Zombera.GodotSpike
             if (_scene?.Terrain != null) RebuildAllRings(focus);
             var hBefore = ActiveHeroInstances;
             var mBefore = ActiveMeadowInstances;
+            var waysideBefore = WaysideFingerprint();
             if (_scene?.Terrain != null) RebuildAllRings(focus);
-            var deterministicOk = (hBefore == ActiveHeroInstances) && (mBefore == ActiveMeadowInstances);
+            var deterministicOk = hBefore == ActiveHeroInstances && mBefore == ActiveMeadowInstances && waysideBefore == WaysideFingerprint();
 
             int roadViol = 0, bldgViol = 0, waterSlopeViol = 0;
             if (_scene?.Terrain != null)
@@ -420,16 +443,25 @@ namespace Zombera.GodotSpike
                     var p = _heroSamplePts[i];
                     if (!_clearance.IsClearOfRoads(p.X, p.Z, RoadClearPadM * 0.95f)) roadViol++;
                     if (!_clearance.IsClearOfBuildings(p.X, p.Z, BuildingClearPadM * 0.95f) || IsInsideCommercialApron(p.X, p.Z)) bldgViol++;
-                    if (p.Y < MinTerrainHeightM - 0.02f || p.Y > MaxTerrainHeightM + 0.02f) waterSlopeViol++;
+                    bool belowMeadow = p.Y < MinTerrainHeightM - 0.02f && BeachHabitat(p.X, p.Z, p.Y, 0f).Cover <= 0f;
+                    if (belowMeadow || p.Y > MaxTerrainHeightM + 0.02f) waterSlopeViol++;
                 }
             }
 
-            var pass = heroTris >= 14 && meadowTris >= 8 && ActiveHeroInstances > 0 && roadViol == 0 && bldgViol == 0 && waterSlopeViol == 0 && deterministicOk;
-            return new TerrainGrassSelfTestResult(pass, heroTris, meadowTris, ActiveHeroInstances, ActiveMeadowInstances, roadViol, bldgViol, waterSlopeViol, deterministicOk);
+            var waysideOk = CheckWaysideBatches();
+            var groundingOk = CheckGroundLifecycle();
+            bool cutHandoffOk = waysideOk && CheckCutHandoff(focus);
+            var pass = heroTris >= 14 && meadowTris >= 8 && ActiveHeroInstances > 0 && roadViol == 0 && bldgViol == 0 && waterSlopeViol == 0 && deterministicOk && waysideOk && groundingOk && cutHandoffOk;
+            return new TerrainGrassSelfTestResult(pass, heroTris, meadowTris, ActiveHeroInstances, ActiveMeadowInstances, roadViol, bldgViol, waterSlopeViol, deterministicOk)
+                { WaysideNear = _nearCount, WaysideFar = _farCount, WaysideValid = waysideOk, GroundingValid = groundingOk, CutHandoffValid = cutHandoffOk };
         }
 
         public void Dispose()
         {
+            ClearAuthoredPatch();
+            _cutCells.Clear();
+            _cutMeadowCells.Clear();
+            _visibleTufts.Clear();
             _initialized = false;
             ActiveHeroInstances = 0; ActiveMeadowInstances = 0;
             _lastRingCenter = new Vector2(float.NaN, float.NaN);
@@ -437,7 +469,9 @@ namespace Zombera.GodotSpike
             _clearance.Clear(); _commercialAprons.Clear(); _apronGrid.Clear(); _heroSamplePts.Clear();
             if (_root != null && GodotObject.IsInstanceValid(_root)) _root.QueueFree();
             _root = null; _heroNode = null; _meadowNode = null; _heroMm = null; _meadowMm = null;
-            _heroMat = null; _meadowMat = null;
+            SetGroundSurface(null);
+            _heroMat = null; _meadowMat = null; _waysideMat = null;
+            _lastBladeInputs = null;
         }
     }
 }

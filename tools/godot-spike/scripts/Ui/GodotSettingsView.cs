@@ -1,5 +1,5 @@
 // GodotSettingsView.cs — Crimson Containment 6-Tab Settings screen (docs/agents/ui-toolkit-crimson.md §1.4):
-// full-bleed MainMenu/main_peace.jpg backdrop + left scrim keeping survivor/campfire open on the right,
+// full-bleed workbench backdrop and left scrim,
 // left-anchored smoked-glass frame (66% width), 6 tabs (GENERAL, GRAPHICS, AUDIO, CONTROLS, GAMEPLAY,
 // ACCESSIBILITY), interactive controls mapped to GodotSettingsState, and RESET / BACK / APPLY footer.
 
@@ -100,7 +100,7 @@ namespace Zombera.GodotSpike
         {
             if (_artLoaded) return;
             _artLoaded = true;
-            if (_backdrop != null) _backdrop.Texture = GodotCrimsonTheme.LoadArt(_repoRoot, "MainMenu/main_peace.jpg");
+            if (_backdrop != null) _backdrop.Texture = GodotCrimsonTheme.LoadArt(_repoRoot, "Pause/settings_workbench.jpg");
         }
 
         private void BuildBackdrop(string repoRoot)

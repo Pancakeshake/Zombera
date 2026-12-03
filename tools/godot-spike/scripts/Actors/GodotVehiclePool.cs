@@ -437,6 +437,8 @@ namespace Zombera.GodotSpike
             // Sim moves cars along (sin Yaw, cos Yaw) at raw (X,Z); forward-facing needs +Yaw, not -Yaw.
             var fx = MathF.Sin(yaw); var fz = MathF.Cos(yaw);
             var rx = MathF.Cos(yaw); var rz = -MathF.Sin(yaw);
+            if (surface?.CrossingData?.TryTunnelCarPose(new Vector2(x, z), y, new Vector2(fx, fz), out var laneY, out var pitch) == true)
+                return new Transform3D(Basis.FromEuler(new Vector3(pitch, yaw, 0f)), new Vector3(x, laneY - pool.BottomY + GroundLiftBias, z));
 
             if (terrain == null && surface == null)
                 return new Transform3D(Basis.FromEuler(new Vector3(0f, yaw, 0f)), new Vector3(x, y - pool.BottomY + GroundLiftBias, z));

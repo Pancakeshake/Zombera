@@ -16,7 +16,7 @@ namespace Zombera.GodotSpike
         public float Cz => RectZ + D * 0.5f;
     }
 
-    public sealed class GodotWorldSceneData
+    public sealed partial class GodotWorldSceneData
     {
         public SceneBuildingRec[] Buildings = Array.Empty<SceneBuildingRec>();
         public byte[] WaterMask;
@@ -24,6 +24,8 @@ namespace Zombera.GodotSpike
         public List<float[]> LotOutlines = new();
         public int GridW, GridH;
         public float Cell = 15f, OriginX, OriginZ;
+
+        internal ResidentialStreetAccess ResidentialAccess { get; set; }
 
         public bool HasWater => WaterMask != null && WaterMask.Length == GridW * GridH;
 
@@ -43,8 +45,16 @@ namespace Zombera.GodotSpike
                 Buffer.BlockCopy(surf, 0, data.WaterSurface, 0, surf.Length);
             }
             data.ReadLots(root);
+            data.ReadInlandWater(root);
+            data.ReadCrossings(root);
+            data.ReadRail(root);
+            data.ReadTransit(root);
             return data;
         }
+
+        partial void ReadInlandWater(JsonElement root);
+        partial void ReadCrossings(JsonElement root);
+        partial void ReadRail(JsonElement root);
 
         public int CellIndex(float x, float z)
         {

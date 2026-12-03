@@ -17,7 +17,7 @@ namespace Zombera.GodotSpike.Wildlife
             public int Id, PoolSlot;
             public WildlifeDef Def;
             public Vector3 Pos, Home;
-            public float Heading, VisualYaw, Hp, WanderTimer, StridePhase, IdlePhase, LungeTimer;
+            public float Heading, VisualYaw, Hp, WanderTimer, StridePhase, IdlePhase, LungeTimer, NextFeatherTime;
             public WildState State;
             public bool Dead, Butchered, Visible = true;
         }
@@ -58,6 +58,7 @@ namespace Zombera.GodotSpike.Wildlife
         public void Initialize(Node3D owner, WorldTerrainSampler terrain, ZomberaAssetPaths paths = null)
         {
             _terrain = terrain;
+            _natureGround = Ground;
             _root = new Node3D { Name = "G43_Wildlife" };
             owner.AddChild(_root);
             var worldAabb = new Aabb(new Vector3(-20000f, -500f, -20000f), new Vector3(40000f, 3000f, 40000f));
@@ -151,11 +152,13 @@ namespace Zombera.GodotSpike.Wildlife
 
         public void Tick(Vector2 focus, float dt)
         {
+            if (NaturePaused() || dt <= 0f) return;
             if (!_spawned) Spawn(focus);
+            _interactionFocus = focus;
             var cdt = Math.Clamp(dt, 0f, 0.1f);
             _visualClock += cdt;
             if (_alarmTimer > 0f) _alarmTimer -= cdt;
-            if (_fishing && !_biteReady) { _biteTimer -= cdt; if (_biteTimer <= 0f) _biteReady = true; }
+            AdvanceBite(cdt);
 
             var cars = _host?.LastFrame?.Cars;
             for (var i = 0; i < _agents.Count; i++)
@@ -163,12 +166,16 @@ namespace Zombera.GodotSpike.Wildlife
             FlushVisibleSpeciesBatches(focus);
             UpdateCarcassMarkers();
             UpdateCoastalFishingVisuals(cdt);
+            _catchVfx?.Tick(cdt);
+            _feathers?.Tick(cdt, _natureGround);
         }
 
         private void StepAgent(WildAgent a, Vector2 playerXZ, IReadOnlyList<WorldSimCarDto> cars, float dt)
         {
             if (a.Dead) { if (a.Visible && a.Butchered) a.Visible = false; return; }
 
+            var before = a.State;
+            var previous = a.Pos;
             var threatPos = ResolveNearestThreatXZ(a.Pos, playerXZ, cars, out var dThreat);
             var fleeR = WildlifeCatalog.FleeTriggerM(a.Def.Species);
             var alarmed = _alarmTimer > 0f && DistSqXZ(_alarmPos.X, _alarmPos.Z, a.Pos.X, a.Pos.Z) < (fleeR * 2.0f) * (fleeR * 2.0f);
@@ -194,6 +201,7 @@ namespace Zombera.GodotSpike.Wildlife
 
             a.VisualYaw = Mathf.LerpAngle(a.VisualYaw, a.Heading, 1f - MathF.Exp(-turnRate * dt));
             a.Pos.Y = Ground(a.Pos.X, a.Pos.Z);
+            HandleChickenStartle(a, before, previous, playerXZ);
         }
 
         private Vector2 ResolveNearestThreatXZ(Vector3 agentPos, Vector2 playerXZ, IReadOnlyList<WorldSimCarDto> cars, out float distM)
@@ -316,15 +324,19 @@ namespace Zombera.GodotSpike.Wildlife
 
         // --- Coastal / river fishing ------------------------------------------------
 
-        public bool IsWater(Vector3 pos)
+        private void AdvanceBite(float dt)
         {
-            var depth = _seaLevel - Ground(pos.X, pos.Z);
-            return depth >= 0f && depth <= 2.5f;
+            if (!_fishing || _biteReady) return;
+            _biteTimer -= dt;
+            _biteReady = _biteTimer <= 0f;
         }
+
+        public bool IsWater(Vector3 pos) => TryFishingWater(pos, out _, out _);
 
         public bool CastFishingLine(Vector3 pos)
         {
-            if (!IsWater(pos)) return false;
+            if (!TryFishingWater(pos, out float level, out bool inland)) return false;
+            pos.Y = level; _castInland = inland;
             _fishing = true; _biteReady = false; _wasBiteReady = false; _fishBobberPos = pos;
             _biteTimer = WildlifeCatalog.FishTable[_fishCursor % WildlifeCatalog.FishTable.Length].BiteSeconds;
             UpdateCoastalFishingVisuals(0f);
@@ -339,6 +351,7 @@ namespace Zombera.GodotSpike.Wildlife
             if (!_biteReady) return null;
             var fish = WildlifeCatalog.FishTable[_fishCursor++ % WildlifeCatalog.FishTable.Length];
             Harvest.Add(new ButcherYield(fish.Name, 1));
+            ShowCatch(fish);
             return fish;
         }
 
@@ -393,18 +406,13 @@ namespace Zombera.GodotSpike.Wildlife
             }
             r.ButcherOk = yields.Length > 0 && meat && hide;
 
-            // Coastal fishing: find submerged shoreline point, cast, let bite elapse, reel.
-            float wx = 0f, wz = 0f; var found = false;
-            for (var i = 0; i < 64 && !found; i++)
-            {
-                float a = i * 0.5f, rr = 40f + i * 6f, tx = Mathf.Cos(a) * rr, tz = Mathf.Sin(a) * rr;
-                if (IsWater(new Vector3(tx, 0f, tz))) { wx = tx; wz = tz; found = true; }
-            }
-            if (found && CastFishingLine(new Vector3(wx, 0f, wz)))
-            {
-                for (var step = 0; step < 40; step++) Tick(new Vector2(wx, wz), 0.1f);
-                r.FishingOk = ReelFish().HasValue;
-            }
+            // Probe the same cast, clock and award methods without depending on this seed's coastline near the origin.
+            var fishTest = new GodotWildlifeAndFishingSystem { _seaLevel = .4f, _spawned = true };
+            fishTest.CastFishingLine(Vector3.Zero);
+            bool premature = fishTest.ReelFish().HasValue;
+            fishTest.CastFishingLine(Vector3.Zero);
+            for (int i = 0; i < 30; i++) fishTest.AdvanceBite(.1f);
+            r.FishingOk = !premature && fishTest.ReelFish().HasValue && !fishTest.ReelFish().HasValue && fishTest.Harvest.Count == 1;
 
             var orchPass = r.OrchAnimalsOk && r.PreyFleeOk;
             GD.Print($"[Wildlife] OrchAnimalsSelfTest={(orchPass ? "PASS" : "FAIL")} Species=9 SpeciesGlbs={loaded}/9 Discovered={disc}/9 GroundingOk={groundOk} FleeOk={r.PreyFleeOk}");
@@ -412,6 +420,6 @@ namespace Zombera.GodotSpike.Wildlife
             return r;
         }
 
-        public void Dispose() { _root?.QueueFree(); _root = null; _agents.Clear(); }
+        public void Dispose() { ClearNatureEffects(); _root?.QueueFree(); _root = null; _agents.Clear(); }
     }
 }

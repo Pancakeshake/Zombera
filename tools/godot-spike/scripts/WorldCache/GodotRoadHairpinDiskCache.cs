@@ -50,6 +50,7 @@ namespace Zombera.GodotSpike
         public static string ComputeFingerprint(LoadedWorldSimScene scene, string worldDir, out int srcCount)
         {
             srcCount = 0; using var sha = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+            GodotWorldSceneData.AppendCoastalGrade(sha, scene);
             sha.AppendData(Encoding.UTF8.GetBytes($"ZHP1-v{FormatVersion}|seed={scene?.Seed ?? 0}|r={scene?.Polylines?.Count ?? 0}|b={scene?.Buildings?.Count ?? 0}|c={scene?.Cities?.Count ?? 0}|dig={ComputeSceneDigest(scene?.Polylines):x16}\n"));
             if (!string.IsNullOrEmpty(worldDir) && Directory.Exists(worldDir))
             {
@@ -176,10 +177,11 @@ namespace Zombera.GodotSpike
         {
             var roads = scene.Polylines; var lens = new float[roads.Count]; var grid = new Dictionary<long, List<int>>(roads.Count * 2);
             for (var i = 0; i < roads.Count; i++) { lens[i] = RawLength(roads[i]); if (lens[i] >= LegMinM) IndexEndpoints(grid, roads[i], i); }
+            var branches = RoadHairpinFilletPass.FindBranchRoads(roads);
             var cands = new List<int>(16); var fixes = 0;
             for (var si = 0; si < roads.Count; si++)
             {
-                var s = roads[si]; var sp = s?.pointsXZ; if (sp == null || sp.Count < 2 || lens[si] > StubMaxM) continue;
+                var s = roads[si]; var sp = s?.pointsXZ; if (sp == null || sp.Count < 2 || branches.Contains(si) || lens[si] > StubMaxM) continue;
                 Vector2 s0 = new(sp[0].x, sp[0].y), s1 = new(sp[^1].x, sp[^1].y);
                 if (!FindBridgeLegFast(roads, grid, lens, cands, si, s0, out var ai, out var aEnd)) continue;
                 if (!FindBridgeLegFast(roads, grid, lens, cands, si, s1, out var bi, out var bEnd) || ai == bi) continue;

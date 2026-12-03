@@ -1,0 +1,36 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://shaders/road_asphalt.gdshader" id="road"]
+[ext_resource type="Texture2D" path="res://assets/shared_surface_library/Ground/asphalt/asphalt_albedo.png" id="asphalt_albedo"]
+[ext_resource type="Texture2D" path="res://assets/shared_surface_library/Ground/asphalt/asphalt_mask.png" id="asphalt_mask"]
+[ext_resource type="Texture2D" path="res://assets/shared_surface_library/Ground/asphalt/asphalt_normal.png" id="asphalt_normal"]
+[ext_resource type="Texture2D" path="res://assets/shared_surface_library/Ground/mud/mud_albedo.png" id="mud_albedo"]
+[ext_resource type="Texture2D" path="res://assets/shared_surface_library/Ground/mud/mud_mask.png" id="mud_mask"]
+[ext_resource type="Texture2D" path="res://assets/shared_surface_library/Ground/mud/mud_normal.png" id="mud_normal"]
+[ext_resource type="Texture2D" path="res://assets/shared_surface_library/Ground/gravel/gravel_albedo.png" id="gravel_albedo"]
+[ext_resource type="Texture2D" path="res://assets/shared_surface_library/Ground/gravel/gravel_mask.png" id="gravel_mask"]
+[ext_resource type="Texture2D" path="res://assets/shared_surface_library/Ground/gravel/gravel_normal.png" id="gravel_normal"]
+[ext_resource type="Texture2D" path="res://assets/shared_surface_library/Ground/grass/grass_albedo.png" id="verge_albedo"]
+[ext_resource type="Texture2D" path="res://assets/shared_surface_library/Ground/grass/grass_mask.png" id="verge_mask"]
+[ext_resource type="Texture2D" path="res://assets/shared_surface_library/Ground/grass/grass_normal.png" id="verge_normal"]
+[ext_resource type="Texture2D" path="res://assets/shared_surface_library/Ground/sidewalk_concrete/sidewalk_concrete_albedo.png" id="walk_albedo"]
+[ext_resource type="Texture2D" path="res://assets/shared_surface_library/Ground/sidewalk_concrete/sidewalk_concrete_mask.png" id="walk_mask"]
+[ext_resource type="Texture2D" path="res://assets/shared_surface_library/Ground/sidewalk_concrete/sidewalk_concrete_normal.png" id="walk_normal"]
+
+[resource]
+shader = ExtResource("road")
+shader_parameter/asphalt_albedo = ExtResource("asphalt_albedo")
+shader_parameter/asphalt_mask = ExtResource("asphalt_mask")
+shader_parameter/asphalt_normal = ExtResource("asphalt_normal")
+shader_parameter/mud_albedo = ExtResource("mud_albedo")
+shader_parameter/mud_mask = ExtResource("mud_mask")
+shader_parameter/mud_normal = ExtResource("mud_normal")
+shader_parameter/gravel_albedo = ExtResource("gravel_albedo")
+shader_parameter/gravel_mask = ExtResource("gravel_mask")
+shader_parameter/gravel_normal = ExtResource("gravel_normal")
+shader_parameter/verge_albedo = ExtResource("verge_albedo")
+shader_parameter/verge_mask = ExtResource("verge_mask")
+shader_parameter/verge_normal = ExtResource("verge_normal")
+shader_parameter/walk_albedo = ExtResource("walk_albedo")
+shader_parameter/walk_mask = ExtResource("walk_mask")
+shader_parameter/walk_normal = ExtResource("walk_normal")

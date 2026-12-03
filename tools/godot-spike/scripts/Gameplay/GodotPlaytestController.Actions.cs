@@ -54,8 +54,11 @@ namespace Zombera.GodotSpike
                 };
 
                 TriggerAudioForAction(rawAction, result);
+                PresentDefenseAction(rawAction, result);
                 EmitCombatFeedbackForAction(rawAction, result);
+                PresentConfirmedMeleeSplatter(result, args);
                 ApplyPlaytestActionResult(rawAction, result);
+                PresentFarmAction(rawAction, result, args);
                 return result;
             }
             finally { if (ownsShotFlag) _hasLiveShotResult = false; }
@@ -78,7 +81,7 @@ namespace Zombera.GodotSpike
             var yawDeg = ReadFloatArg(args, "yawDeg", _buildYawDeg);
             var free = ReadBoolArg(args, "free", true);
 
-            _physicsNav.AddBarricadeObstacle(new Vector3(px, py, pz), BuildPieceSizes[0], Mathf.DegToRad(yawDeg));
+            _physicsNav.AddBarricadeObstacle(new Vector3(px, py, pz), BuildPieceSizes[0], Mathf.DegToRad(yawDeg), BuildPieceImpactMaterial(pieceId));
             var merged = Args(("pieceId", pieceId), ("tier", tier), ("x", px), ("y", py), ("z", pz), ("yawDeg", yawDeg), ("free", free));
             return _simHost.ExecutePlaytestAction(new PlaytestActionRequest { Action = "build.place", Args = merged });
         }
@@ -108,8 +111,7 @@ namespace Zombera.GodotSpike
                 ownsShotFlag = true;
                 var realActors = _actors as GodotRealActorSystem;
                 var wKey = !string.IsNullOrWhiteSpace(snap?.Combat?.EquippedWeaponId) ? snap.Combat.EquippedWeaponId : (snap?.Combat?.EquippedWeaponName ?? "");
-                if (isMelee) { _meleeSwingAnimTimer = 0.42f; realActors?.TriggerCombatOneShot("melee", wKey, _meleeComboSeq++); }
-                else realActors?.TriggerCombatOneShot("fire", wKey);
+                if (!isMelee) realActors?.TriggerCombatOneShot("fire", wKey);
             }
             if (_actors?.PlayerRoot != null) _actors.PlayerRoot.Rotation = new Vector3(0f, _directVisualYaw, 0f);
 
@@ -124,20 +126,10 @@ namespace Zombera.GodotSpike
                 res = _simHost.ExecutePlaytestAction(new PlaytestActionRequest { Action = "combat.melee", Args = shotArgs });
                 isMelee = true;
             }
-            if (isMelee) TriggerLiveMeleeSlashRibbon(aimYaw);
-            else if (res.Ok) _main?.Ballistics?.FireVisualShot(_liveShotMuzzlePos, dir, Math.Clamp(dir.Length(), 4f, 48f));
+            if (!res.Ok) return res;
+            if (isMelee) PresentMeleeAttack(res, args, aimYaw);
+            else _main?.Ballistics?.FireVisualShot(_liveShotMuzzlePos, dir, Math.Clamp(dir.Length(), 4f, 48f), _liveShotSurface);
             return res;
-        }
-
-        private void TriggerLiveMeleeSlashRibbon(float aimYaw)
-        {
-            if (_main?.Subsystems?.CombatSystem is not GodotCombatVisualBridge combatBridge) return;
-            var playerPos = _actors?.PlayerRoot != null
-                ? _actors.PlayerRoot.GlobalPosition
-                : new Vector3(_directPosXZ.X, SampleWalkableGroundY(_directPosXZ.X, _directPosXZ.Y), _directPosXZ.Y);
-            var swingSeq = Math.Max(0, _meleeComboSeq - 1);
-            var clipId = combatBridge.NextPlayerMeleeArcClipId(swingSeq);
-            combatBridge.NotifyMeleeSwingStarted(clipId, playerPos, aimYaw, isHeavyOrFinisher: swingSeq % 3 != 2);
         }
 
         private PlaytestActionResult ExecuteCraftItem(Dictionary<string, JsonElement> args)
@@ -166,7 +158,7 @@ namespace Zombera.GodotSpike
                 if (nearby != null && nearby.Count > 0) instanceId = nearby[0].InstanceId;
             }
             var res = _simHost.ExecutePlaytestAction(new PlaytestActionRequest { Action = "inventory.loot", Args = Args(("instanceId", instanceId)) });
-            if (res.Ok) _worldRenderer.MarkContainerOpened(true);
+            if (res.Ok) _worldRenderer.PresentContainerPickup(instanceId);
             return res;
         }
 
@@ -272,13 +264,11 @@ namespace Zombera.GodotSpike
                     EmitCombatAttackPopup(headPos, res);
                     _unitBars.TriggerLeaderAction((_isMeleeWeaponEquipped || res.State?.Combat?.IsMelee == true) ? "STRIKE" : "FIRING", 1.8f, new Color(0.98f, 0.44f, 0.24f, 0.96f));
                     break;
-                case "combat.block":
-                    (_actors as GodotRealActorSystem)?.TriggerCombatOneShot("block", "");
+                case "combat.block" when res.State?.Combat?.IsBlocking == true:
                     _combatFeedback.SpawnDefense(headPos + new Vector3(1.5f, 0.2f, 0f), blocked: true);
                     _unitBars.TriggerLeaderAction("BLOCKING", 1.6f, new Color(0.45f, 0.78f, 0.98f, 0.96f));
                     break;
                 case "combat.dodge":
-                    (_actors as GodotRealActorSystem)?.TriggerCombatOneShot("dodge", "");
                     _combatFeedback.SpawnDefense(headPos + new Vector3(1.5f, 0.2f, 0f), blocked: false);
                     _unitBars.TriggerLeaderAction("DODGING", 1.2f, new Color(0.75f, 0.86f, 0.96f, 0.96f));
                     break;
@@ -292,7 +282,7 @@ namespace Zombera.GodotSpike
                     _unitBars.TriggerLeaderAction("BANDAGING", 2.0f, new Color(0.22f, 0.92f, 0.54f, 0.96f));
                     break;
                 case "loot_container" or "inventory.loot":
-                    _combatFeedback.SpawnLootOrCraft(headPos + new Vector3(1.4f, 0.2f, -0.8f), "+1 Bandage");
+                    _combatFeedback.SpawnLootOrCraft(headPos + new Vector3(1.4f, 0.2f, -0.8f), "SUPPLIES COLLECTED");
                     break;
                 case "craft_item" or "craft.execute":
                     _combatFeedback.SpawnLootOrCraft(headPos + new Vector3(-1.4f, 0.2f, 0.8f), "CRAFTED");
@@ -392,8 +382,18 @@ namespace Zombera.GodotSpike
         private Vector2 ResolveActionAnchorXZ() =>
             _actors?.PlayerRoot != null ? new Vector2(_actors.PlayerRoot.GlobalPosition.X, _actors.PlayerRoot.GlobalPosition.Z) : (_camera != null ? _camera.TargetXZ : Vector2.Zero);
 
-        private float SampleWalkableGroundY(float x, float z) =>
-            ResolveInteriorFloorY(x, z, (_actors as GodotRealActorSystem)?.WalkableSurface is { } s ? s.SampleGroundY(_scene?.Terrain, x, z) : (_scene?.Terrain != null ? _scene.Terrain.Sample(x, z) : 0f));
+        private float SampleWalkableGroundY(float x, float z)
+        {
+            if (_storeyWalk.TryHeight(new(x, z), out var stairY)) return stairY;
+            if (_actors?.PlayerRoot is { } player && _main?.Subsystems?.WorldBuilder is ZomberaSceneBuilder builder)
+            {
+                var previous = player.GlobalPosition;
+                var next = new Vector2(x,z);
+                if (next.DistanceSquaredTo(new(previous.X,previous.Z)) < 16f &&
+                    builder.SceneData?.TryTunnelFloor(next,previous.Y,out float floor) == true) return floor;
+            }
+            return ResolveInteriorFloorY(x, z, (_actors as GodotRealActorSystem)?.WalkableSurface is { } s ? s.SamplePlayerGroundY(_scene?.Terrain, x, z) : (_scene?.Terrain != null ? _scene.Terrain.Sample(x, z) : 0f));
+        }
 
         private static string ResolveActiveWeaponItemId(Dictionary<string, string> slots)
         {
@@ -489,7 +489,7 @@ namespace Zombera.GodotSpike
             if (bp == null) return;
             var recipe = GodotBlueprintCatalog.GetRecipe(bp.PieceId);
             _worldRenderer.AddConstructedBlueprintPiece(bp.PieceId, bp.Position, bp.YawDeg, bp.ResultQuality);
-            _physicsNav.AddBarricadeObstacle(bp.Position, recipe.Size, Mathf.DegToRad(bp.YawDeg));
+            _physicsNav.AddBarricadeObstacle(bp.Position, recipe.Size, Mathf.DegToRad(bp.YawDeg), BuildPieceImpactMaterial(bp.PieceId));
             DispatchPlaytest("build.place", Args(("pieceId", bp.PieceId), ("tier", 1), ("x", bp.Position.X), ("y", bp.Position.Y), ("z", bp.Position.Z), ("yawDeg", bp.YawDeg), ("free", true)));
         }
     }

@@ -59,6 +59,7 @@ namespace ZomberaOrchHub.WorldSim
         private readonly CrowdSimulationSettings _crowdSettings;
 
         private GameSimTuning _tuning = new();
+        private List<RoadPolyline> _trafficSourceRoads;
         private TrafficLaneGraph _trafficGraph = TrafficLaneGraph.Empty;
         private SidewalkGraph _sidewalkGraph = SidewalkGraph.Empty;
         private TrafficSimulation _traffic;
@@ -165,6 +166,17 @@ namespace ZomberaOrchHub.WorldSim
             lock (_gate) return _indoor.BuildBuildingSnapshot(buildingIdx, _simHours, _outbreak, camX, camZ, true, "interior");
         }
 
+        public void RestoreClock(int savedDay, float? savedHour)
+        {
+            lock (_gate)
+            {
+                // A running world can advance beyond the manual SetDay control's upper bound.
+                _dayNumber = Math.Max(1, savedDay);
+                if (savedHour is >= 0f and <= 24f)
+                    _simHours = Math.Min(savedHour.Value, MathF.BitDecrement(24f));
+            }
+        }
+
         public GameSimFrame Step(GameSimStepRequest req)
         {
             var sw = Stopwatch.StartNew();
@@ -242,9 +254,11 @@ namespace ZomberaOrchHub.WorldSim
             var dx = focusX - _graphCenterX; var dz = focusZ - _graphCenterZ;
             if (!force && _hasGraph && dx * dx + dz * dz <= GraphRebuildShift * GraphRebuildShift) return;
 
-            var localRoads = _scene.QueryPolylinesNear(focusX, focusZ, GraphStreamRadius);
-            _trafficGraph = TrafficLaneGraphBuilder.Build(localRoads, new TrafficLaneGraphSettings { SplitAtJunctions = true, SurfaceHeightMeters = 0f });
+            var localRoads = _scene.QuerySurfaceStreetsNear(focusX, focusZ, GraphStreamRadius);
             _sidewalkGraph = SidewalkGraphBuilder.Build(localRoads, 4.5f, 10f);
+            _scene.AddTunnelLanesNear(localRoads, focusX, focusZ, GraphStreamRadius);
+            _trafficSourceRoads = localRoads;
+            _trafficGraph = TrafficLaneGraphBuilder.Build(localRoads, new TrafficLaneGraphSettings { SplitAtJunctions = true, SurfaceHeightMeters = 0f });
             _traffic = new TrafficSimulation(_trafficGraph, localRoads, _trafficSettings, _scene.Seed, 48);
             _crowd = new CrowdSimulation(_sidewalkGraph, _crowdSettings, _scene.Seed + 17, _scene.Terrain.SampleVec2);
             _graphCenterX = focusX; _graphCenterZ = focusZ; _hasGraph = true; _warmed = false;

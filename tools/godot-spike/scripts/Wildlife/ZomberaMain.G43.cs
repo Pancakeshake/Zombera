@@ -21,11 +21,12 @@ namespace Zombera.GodotSpike
         partial void InputParityG43(InputEvent @event, bool isPlaying, ref bool handled)
         {
             if (!isPlaying || WildlifeSystem == null || @event is not InputEventKey { Pressed: true, Echo: false, Keycode: Key.O }) return;
+            if (IsSimulationPaused || (_subsystems?.GameplaySystem as GodotPlaytestController)?.IsTacticalPaused == true) return;
             var focus = G43Focus;
             var carcass = WildlifeSystem.NearestCarcass(focus);
             if (carcass >= 0) WildlifeSystem.ButcherCarcass(carcass);
-            else if (WildlifeSystem.CastFishingLine(new Vector3(focus.X, 0f, focus.Y))) { /* line cast; reel on next press */ }
-            else WildlifeSystem.ReelFish();
+            else if (WildlifeSystem.IsFishing) WildlifeSystem.ReelFish();
+            else WildlifeSystem.CastFishingLine(new Vector3(focus.X, 0f, focus.Y));
             handled = true;
         }
 

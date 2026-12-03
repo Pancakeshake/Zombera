@@ -66,8 +66,7 @@ namespace Zombera.GodotSpike
         private bool _externalSwingActive;
         private SwingTraceClip _externalSwingClip;
         private float _externalSwingElapsed;
-        private float _externalSwingPrev01;
-        private float _externalSwingDuration = LivePlayerSwingDurationSec;
+        private string _externalActorClip;
         private Vector3 _externalSwingActorPos;
         private float _externalSwingYawRad;
         private bool _externalSwingHeavy;
@@ -140,18 +139,18 @@ namespace Zombera.GodotSpike
         public string NextPlayerMeleeArcClipId(int comboSeq) =>
             PlayerMeleeArcClips[Math.Abs(comboSeq) % PlayerMeleeArcClips.Length];
 
-        public void NotifyMeleeSwingStarted(string clipId, Vector3 actorWorldPos, float actorYawRad, bool isHeavyOrFinisher)
+        public void NotifyMeleeSwingStarted(string clipId, Vector3 actorWorldPos, float actorYawRad, bool isHeavyOrFinisher,
+            bool followActor = false)
         {
             var chosenId = string.IsNullOrEmpty(clipId) ? NextPlayerMeleeArcClipId(_externalSwingSeq++) : clipId;
             _externalSwingActorPos = actorWorldPos;
             _externalSwingYawRad = actorYawRad;
             _externalSwingHeavy = isHeavyOrFinisher;
             _externalSwingElapsed = 0f;
-            _externalSwingPrev01 = 0f;
-            _externalSwingDuration = LivePlayerSwingDurationSec;
+            _externalActorClip = followActor ? clipId : null;
             _swingTraces.TryGetClip(chosenId, out _externalSwingClip);
             _externalSwingActive = _externalSwingClip != null;
-            _slashRibbon.SeedReleaseOnset(_externalSwingClip, actorWorldPos, actorYawRad, isHeavyOrFinisher);
+            _slashRibbon.Clear();
         }
 
         public SweptHitResult EvaluateSweptHit(
@@ -268,7 +267,8 @@ namespace Zombera.GodotSpike
                 TickExternalSwing(dt);
                 return;
             }
-            if (frame?.Player == null || frame.Zombies == null || frame.Zombies.Count == 0)
+            if (_host?.Subsystems?.GameplaySystem is GodotPlaytestController { IsDirectControlActive: true }
+                || frame?.Player == null || frame.Zombies == null || frame.Zombies.Count == 0)
             {
                 ResetLiveSwingState();
                 return;
@@ -337,17 +337,18 @@ namespace Zombera.GodotSpike
             var hitPos = swept.Hit ? swept.ImpactWorldPos : new Vector3(nearest.X, playerPos.Y + 1.18f, nearest.Z) - awayDir * 0.12f;
             var metallic = contact.Zone == BodyZone.Head || nearest.Health > 75f;
             var combo = TriggerMeleeImpactJuice(hitPos, awayDir, metallic, swept.SlashDirWorld);
-            _world?.TriggerVfxEvent("blood", hitPos, combo.IsFinisher ? 0.16f : 0.10f);
+            _world?.TriggerVfxEvent("blood", hitPos, combo.IsFinisher ? 0.85f : 0.55f);
         }
 
         private void TickExternalSwing(float dt)
         {
             _externalSwingElapsed += dt;
-            var cur01 = Math.Clamp(_externalSwingElapsed / MathF.Max(0.12f, _externalSwingDuration), 0f, 1f);
+            var cur01 = Math.Clamp(_externalSwingElapsed / LivePlayerSwingDurationSec, 0f, 1f);
+            if (_externalActorClip != null && _actors is GodotRealActorSystem player)
+                cur01 = player.ActiveMeleeAttackClip == _externalActorClip ? (float)player.MeleeAttackPhase : 1f;
             var livePos = _actors?.PlayerRoot != null ? _actors.PlayerRoot.GlobalPosition : _externalSwingActorPos;
-            _slashRibbon.StepActiveSweep(_externalSwingClip, _externalSwingPrev01, cur01, livePos, _externalSwingYawRad, _externalSwingHeavy, dt);
-            _externalSwingPrev01 = cur01;
-            if (_externalSwingElapsed >= _externalSwingDuration)
+            _slashRibbon.StepFromClip(_externalSwingClip, cur01, livePos, _externalSwingYawRad, _externalSwingHeavy, dt);
+            if (cur01 >= 1f)
             {
                 _externalSwingActive = false;
                 _externalSwingClip = null;

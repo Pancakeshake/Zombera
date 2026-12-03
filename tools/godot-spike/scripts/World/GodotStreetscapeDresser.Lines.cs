@@ -26,6 +26,7 @@ namespace Zombera.GodotSpike
 
         private bool InDriveway(float x, float z)
         {
+            if (_residentialAccess?.Contains(new Vector2(x,z)) == true) return true;
             for (var ox = -1; ox <= 1; ox++)
             for (var oz = -1; oz <= 1; oz++)
                 if (_driveways.TryGetValue(GridKey(x + ox * DriveCellM, z + oz * DriveCellM, DriveCellM), out var list))
@@ -36,23 +37,6 @@ namespace Zombera.GodotSpike
         private static bool InCorridor(Vector4 d, float dx, float dz) =>
             d.Z == 0f && d.W == 0f ? dx * dx + dz * dz < DrivewayHalfM * DrivewayHalfM
                 : MathF.Abs(-dx * d.W + dz * d.Z) < DrivewayHalfM && MathF.Abs(dx * d.Z + dz * d.W) < DrivewayReachM;
-
-        private void AddFences(List<RawLine> runs)
-        {
-            var cornerGrid = new Dictionary<long, List<Vector3>>(2048);
-            foreach (var run in runs)
-            {
-                var style = FenceStyle(run.Prefab);
-                if (style < 0) { Skip(run.Prefab); continue; }
-                var piece = MathF.Max(0.8f, run.Piece);
-                if (run.Points.Length == 2 && new Vector2(run.Points[1].X - run.Points[0].X, run.Points[1].Z - run.Points[0].Z).Length() < MathF.Max(2.35f, piece * 0.62f))
-                { Skip("fence-stub"); continue; }
-                var lastKept = false; var lastB = Vector3.Zero; float lastLevelY = float.MinValue;
-                for (var i = 1; i < run.Points.Length; i++)
-                    LayFenceSegment(style, SnapFenceCorner(run.Points[i - 1], cornerGrid), SnapFenceCorner(run.Points[i], cornerGrid), piece, cornerGrid, i > 1, ref lastKept, ref lastB, ref lastLevelY);
-                if (lastKept) AddCappedFencePost(style, lastB, lastLevelY, lastLevelY, cornerGrid, isCornerPier: true);
-            }
-        }
 
         private static Vector3 SnapFenceCorner(Vector3 pt, Dictionary<long, List<Vector3>> grid)
         {
@@ -67,56 +51,6 @@ namespace Zombera.GodotSpike
                 }
             }
             return pt;
-        }
-
-        private void AddCappedFencePost(int style, Vector3 groundPt, float prevLevelY, float curLevelY, Dictionary<long, List<Vector3>> grid, bool isCornerPier)
-        {
-            float maxLevel = MathF.Max(prevLevelY, curLevelY), topBaseY = maxLevel > -1e8f ? MathF.Max(groundPt.Y, maxLevel) : groundPt.Y;
-            float botY = groundPt.Y - 0.45f, topY = topBaseY + _fenceStyles[style].H + 0.10f;
-            float pw = isCornerPier ? 0.30f : 0.22f, cw = isCornerPier ? 0.34f : 0.26f;
-            AddProp(_fenceStyles[style].Post, groundPt.X, (botY + topY) * 0.5f, groundPt.Z, 0f, pw, topY - botY, pw);
-            AddProp(FencePostCapProto(), groundPt.X, topY + 0.035f, groundPt.Z, 0f, cw, 0.07f, cw);
-            var key = GridKey(groundPt.X, groundPt.Z, 2f);
-            if (!grid.TryGetValue(key, out var list)) grid[key] = list = new List<Vector3>(2);
-            if (list.Count < 4) list.Add(groundPt);
-        }
-
-        private void LayFenceSegment(int style, Vector3 a, Vector3 b, float piece, Dictionary<long, List<Vector3>> grid, bool isSegCorner, ref bool lastKept, ref Vector3 lastB, ref float lastLevelY)
-        {
-            var len = new Vector2(b.X - a.X, b.Z - a.Z).Length();
-            if (len < 1.0f) { if (lastKept) { AddCappedFencePost(style, lastB, lastLevelY, lastLevelY, grid, true); lastKept = false; lastLevelY = float.MinValue; } return; }
-            var n = Math.Max(1, (int)MathF.Round(len / MathF.Max(1.0f, piece)));
-            if (len / n < 1.0f) n = Math.Max(1, (int)MathF.Floor(len / 1.0f));
-            float panelLen = len / n, dx = (b.X - a.X) / len, dz = (b.Z - a.Z) / len, inset = MathF.Min(0.13f, panelLen * 0.18f);
-            for (var k = 0; k < n; k++)
-            {
-                var pa = a.Lerp(b, (float)k / n); var pb = a.Lerp(b, (float)(k + 1) / n);
-                float ga = _ground.Sample(pa.X, pa.Z), gb = _ground.Sample(pb.X, pb.Z);
-                var gaPt = new Vector3(pa.X, ga, pa.Z); var gbPt = new Vector3(pb.X, gb, pb.Z);
-                var keep = KeepPanel(gaPt, gbPt, panelLen);
-                if (!keep && lastKept) { AddCappedFencePost(style, lastB, lastLevelY, lastLevelY, grid, true); lastLevelY = float.MinValue; }
-                if (keep)
-                {
-                    float levelY = MathF.Min(ga, gb);
-                    AddCappedFencePost(style, gaPt, lastKept ? lastLevelY : levelY, levelY, grid, !lastKept || (k == 0 && isSegCorner));
-                    Skip("kept-fence-panel");
-                    CellAt((pa.X + pb.X) * 0.5f, (pa.Z + pb.Z) * 0.5f).Panels.Add(new Panel { Style = style, A = new Vector3(pa.X + dx * inset, ga, pa.Z + dz * inset), B = new Vector3(pb.X - dx * inset, gb, pb.Z - dz * inset) });
-                    lastLevelY = levelY;
-                }
-                lastKept = keep; lastB = gbPt;
-            }
-        }
-
-        private bool KeepPanel(Vector3 a, Vector3 b, float len)
-        {
-            if (len < 0.85f) { Skip("fence-sliver"); return false; }
-            var dy = MathF.Abs(b.Y - a.Y);
-            if (dy > FenceMaxDy || dy > FenceMaxSlope * len) { Skip("fence-slope"); return false; }
-            float mx = (a.X + b.X) * 0.5f, mz = (a.Z + b.Z) * 0.5f;
-            if (_fields.RoadEdgeDist(mx, mz) < FenceRoadPadM) { Skip("fence-road"); return false; }
-            if (InDriveway(mx, mz)) { Skip("fence-driveway"); return false; }
-            if (_fields.InsideBuilding(mx, mz, 0.25f)) { Skip("fence-building"); return false; }
-            return true;
         }
 
         private void AddHedges(List<RawLine> runs)
@@ -272,9 +206,11 @@ namespace Zombera.GodotSpike
                     float pY0 = hasProf ? road.profileY[s] : float.MinValue, pY1 = hasProf ? road.profileY[s + 1] : float.MinValue;
                     EmitRoadEdgeSegment(road, a.x, a.y, b.x, b.y, pY0, pY1, SmoothRoadRight(road, s), SmoothRoadRight(road, s + 1), hw, townAnchor, hasCrossing, in crossing, carparkDriveU, ref accumDist, fogXf, fogCol, curbXf, curbCol, grateXf, grateCol);
                 }
+                FlushRoadDrains(grateXf,grateCol);
                 if (TryEmitCulDeSacEnd(road, 0, 1, hw, hasProf ? road.profileY[0] : float.MinValue, townAnchor, fogXf, fogCol, curbXf, curbCol)) culDeSacs++;
                 if (TryEmitCulDeSacEnd(road, pts.Count - 1, pts.Count - 2, hw, hasProf ? road.profileY[^1] : float.MinValue, townAnchor, fogXf, fogCol, curbXf, curbCol)) culDeSacs++;
             }
+            GD.Print($"[StormDrainage] installed={_drainInstalled} lowerGutter={_drainLower} recovered={_drainRecovered} totalDropM={_drainTotalDrop:F2}");
             if (hasCrossing) EmitStorefrontBoulevardCrossing(in crossing, fogXf, fogCol, curbXf, curbCol, grateXf, grateCol);
             if (_hasCarpark) EmitCarparkDroppedKerbApron(carparkDriveU, curbXf, curbCol, fogXf, fogCol);
             EmitResidentialPathsAndDriveways(townAnchor, curbXf, curbCol);
@@ -402,6 +338,7 @@ namespace Zombera.GodotSpike
             for (int side = -1; side <= 1; side += 2)
             {
                 float edgeX = cx + rx * (side * hw), edgeZ = cz + rz * (side * hw);
+                if (_residentialAccess?.Contains(new Vector2(edgeX,edgeZ),stepLen*.51f+.10f)==true) continue;
                 if (_hasCarpark && IsInCarparkDrivewayMouth(edgeX, edgeZ, carparkDriveU, stepLen * 0.52f + 0.08f, 3.5f)) continue;
                 float fogOff = hw - 0.36f, fx = cx + rx * (side * fogOff), fz = cz + rz * (side * fogOff);
                 if (IsInsideIntersectingRoad(selfRoad, fx, fz)) continue;
@@ -428,9 +365,10 @@ namespace Zombera.GodotSpike
                     curbCol.Add(((k + (side > 0 ? 1 : 0)) & 1) == 0 ? colCurbA : colCurbB);
                     if (isTownCore) EmitUrbanSidewalkApron(cx, cz, rx, rz, side, hw, curbTop, k, rightVec, upVec, fwdVec, len3D, curbXf, curbCol);
                 }
-                if (drainSlot != prevDrain && (drainSlot & 1) == (side > 0 ? 1 : 0))
+                bool scheduled=drainSlot != prevDrain && (drainSlot & 1) == (side > 0 ? 1 : 0);
+                ConsiderRoadDrain(side,accumDist,scheduled,drainSlot,new(gx,gTop+.012f,gz),rightVec,upVec,fwdVec);
+                if (scheduled)
                 {
-                    EmitStormDrainGrate(gx, gTop + 0.012f, gz, rightVec, upVec, fwdVec, grateXf, grateCol);
                     EmitCurbStreetFixture(cx + rx * (side * (hw + 0.58f)), cz + rz * (side * (hw + 0.58f)), deckY, drainSlot, rightVec, upVec, fwdVec, grateXf, grateCol);
                 }
             }

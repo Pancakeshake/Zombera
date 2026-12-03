@@ -75,9 +75,14 @@ namespace Zombera.GodotSpike
             var cartAnchors = new List<Vector2>(8);
 
             int signSeq = 0;
-            for (int bIdx = 0; bIdx < _scene.Buildings.Count; bIdx++)
+            for (int bIdx = 0; bIdx < _scene.Buildings.Count; bIdx++) DressLot(bIdx);
+            GD.Print($"[SHOPFRONTS] placedSigns={buf.Plaque.Count} windows={buf.Glass.Count} upperBays={up.UpperWin.Count} produceSpheres={stock.Spheres.Count} bottles={stock.Cylinders.Count} roofs={buf.Roof.Count} abandonedVignettes={abandonedAnchors.Count}");
+            FlushShopfrontPools(buf, signQuads, tex, doorLiteXf, doorLiteCol, up, stock);
+
+            void DressLot(int bIdx)
             {
                 var b = _scene.Buildings[bIdx];
+                if (IsShopfront(b.Use) && DressAuthoredShop(bIdx, b, townX, townZ, abandonedAnchors, cartAnchors, buf)) return;
                 if (hasCut)
                 {
                     float dCutSq = (b.X - cutX) * (b.X - cutX) + (b.Z - cutZ) * (b.Z - cutZ);
@@ -85,15 +90,15 @@ namespace Zombera.GodotSpike
                     {
                         if (bIdx != cutIdx && dCutSq >= 36f)
                             TryEmitCutawayNeighborUpperRow(b, heightTiers[bIdx], townX, townZ, buf, up);
-                        continue;
+                        return;
                     }
                 }
-                if (!IsShopfront(b.Use) || b.Width < 4f || b.Depth < 4f) continue;
+                if (!IsShopfront(b.Use) || b.Width < 4f || b.Depth < 4f) return;
                 var near = ResidentialPodiumGrader.FindNearestRoad(_scene, b.X, b.Z);
-                if (near == null) continue;
+                if (near == null) return;
                 var road = near.Value;
                 float rdx = road.X - b.X, rdz = road.Z - b.Z;
-                if (rdx * rdx + rdz * rdz > 28f * 28f) continue;
+                if (rdx * rdx + rdz * rdz > 28f * 28f) return;
 
                 var walls = BuildWalls(b);
                 int door = FindRoadFacingWall(walls, rdx, rdz);
@@ -101,10 +106,13 @@ namespace Zombera.GodotSpike
                 float centerGround = _ground.Sample(b.X, b.Z);
                 float gy = Mathf.Min(b.Y != 0f ? b.Y : centerGround, centerGround + 0.62f);
 
-                for (var i = 0; i < 4; i++)
+                for (int i = 0; i < walls.Length; i++) DressWall(i);
+                AddRoofDetails(buf.Roof, b);
+
+                void DressWall(int i)
                 {
                     var w = walls[i];
-                    if (w.wide < 3f) continue;
+                    if (w.wide < 3f) return;
                     float nx = w.nx, nz = w.nz;
                     float cx = b.X + nx * w.half, cz = b.Z + nz * w.half;
                     var wRight = new Vector3(nz, 0f, -nx);
@@ -116,7 +124,7 @@ namespace Zombera.GodotSpike
                     float upperBaseY = Mathf.Min(gy, centerGround);
                     if (!(isFront && word == 3))
                         TryEmitGroundedUpperWindowRow(b, heightTiers[bIdx], cx, upperBaseY, cz, w.wide, wRight, wOut, isFront, townX, townZ, buf, up);
-                    if (!isFront && !isSide) { if (w.wide >= bigWide * 0.5f) EmitSideServiceStoop(cx, gy, cz, wRight, wOut, buf); continue; }
+                    if (!isFront && !isSide) { if (w.wide >= bigWide * 0.5f) EmitSideServiceStoop(cx, gy, cz, wRight, wOut, buf); return; }
 
                     ref readonly var arch = ref BusinessArchetypes[word % BusinessArchetypes.Length];
                     float h1 = Hash2(b.X + i * 1.3f, b.Z - i * 1.7f);
@@ -136,7 +144,7 @@ namespace Zombera.GodotSpike
                     float awnAttachY = Mathf.Min(2.74f, signY - signH * 0.5f - 0.16f);
                     EmitSlopedAwning(cx, gy, cz, wRight, wOut, signW + 0.24f, awnDepth, awnAttachY, in arch, buf);
                     if (isSide) EmitSideServiceStoop(cx, gy, cz, wRight, wOut, buf);
-                    if (!isFront) continue;
+                    if (!isFront) return;
 
                     EmitBusinessEntrance(cx, gy, cz, wRight, wOut, word, in arch, buf);
                     EmitBrightEntranceOverlay(cx, gy, cz, wRight, wOut, in arch, buf, doorLiteXf, doorLiteCol);
@@ -148,11 +156,7 @@ namespace Zombera.GodotSpike
                     EmitLowSidewalkAndStairs(cx, gy, cz, w.wide, wallToRoadEdge, wRight, wOut, word, in arch, buf);
                     TryStageAbandonedCurbsideVignette(cx, cz, w.wide, wallToRoadEdge, road.HalfWidth, wRight, wOut, word, townX, townZ, abandonedAnchors, cartAnchors, buf);
                 }
-                AddRoofDetails(buf.Roof, b);
             }
-
-            GD.Print($"[SHOPFRONTS] placedSigns={buf.Plaque.Count} windows={buf.Glass.Count} upperBays={up.UpperWin.Count} produceSpheres={stock.Spheres.Count} bottles={stock.Cylinders.Count} roofs={buf.Roof.Count} abandonedVignettes={abandonedAnchors.Count}");
-            FlushShopfrontPools(buf, signQuads, tex, doorLiteXf, doorLiteCol, up, stock);
         }
 
         // R29-C4 (05 #9): crisp pale cream/aluminum door frame, mullion, amber lites, steel bars/brass levers and granite sill.

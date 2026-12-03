@@ -1,6 +1,6 @@
 // character_hair_aaa.gdshader — AAA matte strand hair: gentle Kajiya-Kay dual specular sheen,
 // vertex-color + root-to-tip depth gradient, procedural strand breakup, double-sided (cull_disabled).
-// Shared by Character Creator preview rigs and live playable rigs. Zero NORMAL_MAP / dFdx / return;.
+// Shared by Character Creator preview rigs and live playable rigs.
 shader_type spatial;
 render_mode blend_mix, depth_draw_opaque, cull_disabled, diffuse_burley, specular_schlick_ggx;
 
@@ -15,28 +15,30 @@ uniform float strand_breakup : hint_range(0.0, 2.0) = 0.65;
 uniform float hair_y_min = -26.0;
 uniform float hair_y_max = 6.0;
 
-varying vec3 v_world_pos;
+varying vec2 v_strand_coord;
+varying vec3 v_strand_view;
 varying float v_root_tip;
 varying vec3 v_hair_vc;
 
-float hash11(float p) {
-	p = fract(p * 0.1031);
-	p *= p + 33.33;
-	p *= p + p;
-	return fract(p);
-}
-
 void vertex() {
-	v_world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	// Imported and generated styles both grow from a Y-up crown, with optional UVs and no tangents.
+	float hair_height = max(hair_y_max - hair_y_min, 0.01);
+	v_strand_coord = VERTEX.xz / hair_height;
+	vec3 flow = vec3(0.0, -1.0, 0.65 * abs(NORMAL.y));
+	vec3 along_surface = flow - NORMAL * dot(flow, NORMAL);
+	if (dot(along_surface, along_surface) < 0.001) {
+		along_surface = vec3(1.0, 0.0, 0.0) - NORMAL * NORMAL.x;
+	}
+	v_strand_view = normalize(mat3(MODELVIEW_MATRIX) * along_surface);
 	// Crown (hair_y_max) -> lower tips (hair_y_min) drives natural root-to-tip shade gradient.
-	v_root_tip = clamp((hair_y_max - VERTEX.y) / max(hair_y_max - hair_y_min, 0.01), 0.0, 1.0);
+	v_root_tip = clamp((hair_y_max - VERTEX.y) / hair_height, 0.0, 1.0);
 	v_hair_vc = COLOR.rgb;
 }
 
 void fragment() {
-	// Wrap world coords to keep float32 procedural strand noise stable far from the origin.
-	vec3 wp = mod(v_world_pos, 256.0);
-	float strand = hash11(floor(wp.x * 180.0) + floor(wp.z * 180.0) * 7.0);
+	float phase = dot(v_strand_coord, vec2(29.0, 13.0)) + 0.32 * sin(v_strand_coord.y * 19.0);
+	float weight = 1.0 - smoothstep(0.16, 0.50, fwidth(phase));
+	float strand = 0.5 + 0.5 * cos(phase * TAU) * weight;
 	vec3 base_albedo = mix(hair_color.rgb, tip_color.rgb, v_root_tip * 0.65);
 	ALBEDO = base_albedo * v_hair_vc * (0.88 + strand * strand_breakup * 0.24);
 	METALLIC = 0.0;
@@ -46,7 +48,8 @@ void fragment() {
 
 void light() {
 	// Subtle matte Kajiya-Kay anisotropic strand highlight (prevents glossy plastic cap look).
-	vec3 tang = normalize(cross(NORMAL, vec3(0.0, 1.0, 0.0)) + vec3(0.0001));
+	vec3 tang = v_strand_view - NORMAL * dot(v_strand_view, NORMAL);
+	tang *= inversesqrt(max(dot(tang, tang), 0.0001));
 	vec3 half_v = normalize(VIEW + LIGHT);
 	vec3 t1 = normalize(tang + NORMAL * primary_shift);
 	vec3 t2 = normalize(tang + NORMAL * secondary_shift);
@@ -55,6 +58,6 @@ void light() {
 	float s1 = pow(sqrt(max(0.0, 1.0 - d1 * d1)), primary_exp);
 	float s2 = pow(sqrt(max(0.0, 1.0 - d2 * d2)), secondary_exp);
 	float ndl = clamp(dot(NORMAL, LIGHT), 0.0, 1.0);
-	DIFFUSE_LIGHT += ALBEDO * LIGHT_COLOR * ATTENUATION * ndl;
-	SPECULAR_LIGHT += spec_color.rgb * LIGHT_COLOR * ATTENUATION * (s1 * 0.45 + s2 * 0.25) * ndl;
+	DIFFUSE_LIGHT += LIGHT_COLOR * ATTENUATION * (ndl / PI);
+	SPECULAR_LIGHT += spec_color.rgb * LIGHT_COLOR * ATTENUATION * (s1 * 0.45 + s2 * 0.25) * ndl * SPECULAR_AMOUNT;
 }

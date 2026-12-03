@@ -15,9 +15,10 @@ namespace Zombera.GodotSpike
     {
         private readonly struct BldgObb
         {
+            public readonly int BuildingIndex;
             public readonly float X, Z, HalfW, HalfD, CosY, SinY, BoundR;
-            public BldgObb(float x, float z, float hw, float hd, float cosY, float sinY)
-            { X = x; Z = z; HalfW = hw; HalfD = hd; CosY = cosY; SinY = sinY; BoundR = MathF.Sqrt(hw * hw + hd * hd); }
+            public BldgObb(int buildingIndex, float x, float z, float hw, float hd, float cosY, float sinY)
+            { BuildingIndex = buildingIndex; X = x; Z = z; HalfW = hw; HalfD = hd; CosY = cosY; SinY = sinY; BoundR = MathF.Sqrt(hw * hw + hd * hd); }
         }
 
         private readonly struct FenceSeg
@@ -39,11 +40,34 @@ namespace Zombera.GodotSpike
         private readonly HashSet<int> _seenIdxBuf = new(32);
         private List<WorldSimBuildingMeta> _indexedBuildingsRef;
         private bool _fenceLoadAttempted;
+        private StreetFenceLayout _renderedFences;
         private float _impactAudioCooldown;
+        private Vector2 _obstacleFace;
+        private bool _hasObstacleFace;
+        private float _contactRelease;
+        private BumperContact _bumperContact;
+
+        public readonly record struct BumperContact(Vector3 Position, Vector3 Normal, float NormalSpeed);
+
+        public bool TryTakeBumperContact(out BumperContact contact)
+        {
+            contact = _bumperContact;
+            _bumperContact = default;
+            return contact.NormalSpeed > 0f;
+        }
 
         public void EnsureCollisionContext(string sceneJsonPath, List<WorldSimBuildingMeta> buildings)
         {
-            EnsureFenceSegmentsLoaded(sceneJsonPath);
+            var layout = StreetFenceLayout.For(buildings);
+            if (!ReferenceEquals(layout,_renderedFences))
+            {
+                _renderedFences = layout;
+                _fenceSegs.Clear(); _fenceGrid.Clear();
+                _fenceLoadAttempted = layout != null;
+                if (layout != null)
+                    foreach (var s in layout.Spans) AddDriveFence(s.A.X,s.A.Y,s.B.X,s.B.Y,s.HalfWidth);
+            }
+            if (layout == null) EnsureFenceSegmentsLoaded(sceneJsonPath);
             EnsureBuildingIndex(buildings);
         }
 
@@ -74,12 +98,17 @@ namespace Zombera.GodotSpike
                 float x = pt[0].GetSingle(), z = pt[2].GetSingle();
                 if (hasPrev && (x - px) * (x - px) + (z - pz) * (z - pz) > 0.01f)
                 {
-                    var idx = _fenceSegs.Count;
-                    _fenceSegs.Add(new FenceSeg(px, pz, x, z, 0.10f));
-                    AddGridItem(_fenceGrid, idx, MathF.Min(px, x), MathF.Min(pz, z), MathF.Max(px, x), MathF.Max(pz, z));
+                    AddDriveFence(px,pz,x,z,0.10f);
                 }
                 px = x; pz = z; hasPrev = true;
             }
+        }
+
+        private void AddDriveFence(float ax,float az,float bx,float bz,float width)
+        {
+            int index=_fenceSegs.Count;
+            _fenceSegs.Add(new FenceSeg(ax,az,bx,bz,width));
+            AddGridItem(_fenceGrid,index,MathF.Min(ax,bx),MathF.Min(az,bz),MathF.Max(ax,bx),MathF.Max(az,bz));
         }
 
         private void EnsureBuildingIndex(List<WorldSimBuildingMeta> buildings)
@@ -94,7 +123,7 @@ namespace Zombera.GodotSpike
                 if (b.Width < 1.2f || b.Depth < 1.2f) continue;
                 var hw = MathF.Max(2.25f, b.Width * 0.5f);
                 var hd = MathF.Max(2.25f, b.Depth * 0.5f);
-                var obb = new BldgObb(b.X, b.Z, hw, hd, MathF.Cos(b.YawRad), MathF.Sin(b.YawRad));
+                var obb = new BldgObb(i, b.X, b.Z, hw, hd, MathF.Cos(b.YawRad), MathF.Sin(b.YawRad));
                 var idx = _bldgObbs.Count;
                 _bldgObbs.Add(obb);
                 var padR = obb.BoundR + CarBldgPadM + 4f;
@@ -104,6 +133,8 @@ namespace Zombera.GodotSpike
 
         private void MoveWithObstacleCollision(float fwdX, float fwdZ, float throttle, float dt, GodotAudioBridge audio)
         {
+            _hasObstacleFace = false;
+            _contactRelease = MathF.Max(0f, _contactRelease - dt);
             var dx = fwdX * _speedMps * dt;
             var dz = fwdZ * _speedMps * dt;
             var dist = MathF.Sqrt(dx * dx + dz * dz);
@@ -123,7 +154,11 @@ namespace Zombera.GodotSpike
                 if (snb) nearBldg = true;
             }
             IsNearBuildingOrColliding = anyHit || nearBldg;
-            if (anyHit) ApplyCollisionDeflection(hitNx, hitNz, fwdX, fwdZ, throttle, dt, audio);
+            if (anyHit)
+            {
+                ApplyCollisionDeflection(hitNx, hitNz, fwdX, fwdZ, throttle, dt, audio);
+                _contactRelease = 0.25f;
+            }
         }
 
         private void ApplyCollisionDeflection(float hitNx, float hitNz, float fwdX, float fwdZ, float throttle, float dt, GodotAudioBridge audio)
@@ -133,6 +168,10 @@ namespace Zombera.GodotSpike
             float nx = hitNx / nLen, nz = hitNz / nLen;
             var into = fwdX * nx + fwdZ * nz;
             if (_speedMps * into >= 0f) return;
+            float normalSpeed = -_speedMps * into;
+            if (!_isHorse && _hasObstacleFace && _contactRelease <= 0f && normalSpeed >= 3.8f)
+                _bumperContact = new BumperContact(new Vector3(_obstacleFace.X, _posY + 0.52f, _obstacleFace.Y),
+                    new Vector3(nx, 0f, nz), normalSpeed);
 
             float tx = -nz, tz = nx;
             if (fwdX * tx + fwdZ * tz < 0f) { tx = -tx; tz = -tz; }
@@ -157,13 +196,13 @@ namespace Zombera.GodotSpike
             var hit = false;
             for (var iter = 0; iter < 2; iter++)
             {
-                if (_bldgObbs.Count > 0) ResolveBuildingHits(ref x, ref z, bldgPad, ref nx, ref nz, ref hit, ref nearBldg);
+                if (_bldgObbs.Count > 0) ResolveBuildingHits(ref x, ref z, prevX, prevZ, bldgPad, ref nx, ref nz, ref hit, ref nearBldg);
                 if (_fenceSegs.Count > 0) ResolveFenceHits(ref x, ref z, prevX, prevZ, fencePad, ref nx, ref nz, ref hit);
             }
             return hit;
         }
 
-        private void ResolveBuildingHits(ref float x, ref float z, float pad, ref float nx, ref float nz, ref bool hit, ref bool nearBldg)
+        private void ResolveBuildingHits(ref float x, ref float z, float prevX, float prevZ, float pad, ref float nx, ref float nz, ref bool hit, ref bool nearBldg)
         {
             QueryGrid(_bldgGrid, x, z, pad + 6f);
             for (var i = 0; i < _hitIdxBuf.Count; i++)
@@ -174,6 +213,7 @@ namespace Zombera.GodotSpike
                 float lx = b.CosY * dx - b.SinY * dz, lz = b.SinY * dx + b.CosY * dz;
                 float ex = b.HalfW + pad, ez = b.HalfD + pad;
                 if (MathF.Abs(lx) < ex + 3.5f && MathF.Abs(lz) < ez + 3.5f) nearBldg = true;
+                if (ResolveGarageAperture(b.BuildingIndex, ref x, ref z, prevX, prevZ, ref nx, ref nz, ref hit)) continue;
                 if (MathF.Abs(lx) >= ex || MathF.Abs(lz) >= ez) continue;
 
                 float penX = ex - MathF.Abs(lx), penZ = ez - MathF.Abs(lz), lnx = 0f, lnz = 0f;
@@ -183,6 +223,8 @@ namespace Zombera.GodotSpike
                 z = b.Z - b.SinY * lx + b.CosY * lz;
                 nx += b.CosY * lnx + b.SinY * lnz;
                 nz += -b.SinY * lnx + b.CosY * lnz;
+                _obstacleFace = new Vector2(x - (b.CosY * lnx + b.SinY * lnz) * pad, z - (-b.SinY * lnx + b.CosY * lnz) * pad);
+                _hasObstacleFace = true;
                 hit = true;
             }
         }
@@ -208,6 +250,8 @@ namespace Zombera.GodotSpike
                     x = cx + px * rad; z = cz + pz * rad;
                 }
                 nx += px; nz += pz; hit = true;
+                _obstacleFace = new Vector2(cx + px * s.HalfThick, cz + pz * s.HalfThick);
+                _hasObstacleFace = true;
             }
         }
 

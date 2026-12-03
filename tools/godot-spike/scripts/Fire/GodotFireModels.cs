@@ -36,6 +36,8 @@ namespace Zombera.GodotSpike.Fire
         public int HazardId;
         public bool CharRecorded;
         public bool IsSpreadChild;
+        internal float SpreadVisualStart = float.NegativeInfinity;
+        internal float VisibleGrowth(float clock) => Mathf.SmoothStep(0.74f, 1.26f, clock - SpreadVisualStart);
 
         public bool IsAlive => State.Phase != FirePhase.Out;
 

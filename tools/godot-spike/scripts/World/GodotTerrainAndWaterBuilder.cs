@@ -10,20 +10,24 @@ namespace Zombera.GodotSpike
     public sealed partial class GodotTerrainAndWaterBuilder
     {
         public const float TileM = 256f;
-        private const float StepM = 4f;
-        private const float FarStepM = 16f; // R41-C1: 16 m far grid resolves 75-180 m alpine crests as crisp serrated aretes (was 32 m smooth)
+        internal const float StepM = 4f;
+        private const float FarStepM = 16f;
         private const float StreamRadiusM = 1400f;
         private const int TilesPerFrame = 3;
 
         private readonly LoadedWorldSimScene _scene;
         private readonly GodotWorldSceneData _data;
-        private readonly Node3D _root;
+        private readonly GodotTerrainContactMap _root;
         private readonly ShaderMaterial _terrainMat, _farMat, _waterMat, _farWaterMat;
         private readonly GodotCellStreamer _streamer;
         private readonly Image _nearImg;
         private readonly ImageTexture _nearTex;
         private bool _nearDirty;
         private readonly GodotLotGrader _grader;
+        private readonly GodotInlandWater _inlandWater;
+        internal GodotSeaStacks SeaStacks { get; } = new();
+        internal GodotRockSurfContacts RockSurf { get; }
+        private GodotShoreRockScatter _shoreRocks;
         private System.Collections.Generic.Dictionary<long, TerrainTileCpu> _prebaked;
         private float _worldX, _worldZ;
 
@@ -33,7 +37,7 @@ namespace Zombera.GodotSpike
             _data = data;
             _grader = new GodotLotGrader(scene, data.Buildings);
             ActiveGrader = _grader;
-            _root = new Node3D { Name = "TerrainAndWater" };
+            _root = new GodotTerrainContactMap { Name = "TerrainAndWater" };
             parent.AddChild(_root);
             var worldX = data.GridW > 0 ? data.OriginX + data.GridW * data.Cell : 12000f;
             var worldZ = data.GridH > 0 ? data.OriginZ + data.GridH * data.Cell : 12000f;
@@ -41,41 +45,114 @@ namespace Zombera.GodotSpike
             var tilesZ = (int)MathF.Ceiling(worldZ / TileM);
             _nearImg = Image.CreateEmpty(tilesX, tilesZ, false, Image.Format.R8);
             _nearTex = ImageTexture.CreateFromImage(_nearImg);
-            var shoreTex = BuildShoreTexture(data);
+            _inlandWater = GodotInlandWater.Build(data, scene.Terrain, _grader);
+            _grader.Freshwater = _inlandWater;
+            var initialTerrain = scene.Terrain;
+            data.GradeCrossings(scene, _inlandWater);
+            if (scene.Terrain != initialTerrain)
+            {
+                _grader = new GodotLotGrader(scene, data.Buildings);
+                ActiveGrader = _grader;
+                _inlandWater = GodotInlandWater.Build(data, scene.Terrain, _grader);
+                _grader.Freshwater = _inlandWater;
+            }
+            data.GradeRail(new GodotRoadShoulderGround(scene.Terrain, _grader).HeightAt);
+            _root.Freshwater = _inlandWater;
+            _root.Coast = new GodotCoastField(data, scene.Terrain);
+            _grader.Bluffs = GodotCoastalBluffs.Build(data, _root.Coast, scene.Terrain, _grader);
+            _root.Bluffs = _grader.Bluffs;
+            if (_grader.Bluffs.Sites.Count > 0)
+                _root.Coast = new GodotCoastField(data, scene.Terrain, _grader.Bluffs);
+            var shoreTex = _root.Coast.CreateTexture();
+            var shoreBounds = new Vector4(data.OriginX, data.OriginZ, 1f / MathF.Max(1f, data.GridW * data.Cell), 1f / MathF.Max(1f, data.GridH * data.Cell));
 
+            var landforms = BuildLandformTexture(scene.Terrain, worldX, worldZ);
             var shader = GD.Load<Shader>("res://shaders/terrain_splat.gdshader");
             _terrainMat = new ShaderMaterial { Shader = shader };
-            _farMat = new ShaderMaterial { Shader = shader };
-            foreach (var m in new[] { _terrainMat, _farMat })
-            {
-                m.SetShaderParameter("shore_mask", shoreTex);
-                m.SetShaderParameter("shore_bounds", new Vector4(data.OriginX, data.OriginZ, 1f / MathF.Max(1f, data.GridW * data.Cell), 1f / MathF.Max(1f, data.GridH * data.Cell)));
-                m.SetShaderParameter("near_cells", _nearTex);
-                m.SetShaderParameter("near_bounds", new Vector4(0f, 0f, 1f / (tilesX * TileM), 1f / (tilesZ * TileM)));
-            }
+            data.BindTunnelProfiles(_terrainMat);
+            var turf = BindGroundLayer(_terrainMat, "grass", "meadow", "meadow_turf");
+            var soil = BindGroundLayer(_terrainMat, "mud", "soil", "soil_albedo");
+            var gravel = BindGroundLayer(_terrainMat, "gravel", "gravel", "gravel_albedo");
+            BindGroundLayer(_terrainMat, "bedrock", "bedrock", "bedrock_albedo");
+            var sand = BindGroundLayer(_terrainMat, "sand", "sand", "sand_albedo");
+            _root.BindSurfaces(shoreTex, shoreBounds, turf, soil, sand, gravel);
+            _terrainMat.SetShaderParameter("landform_map", landforms);
+            _terrainMat.SetShaderParameter("landform_uv_scale", new Vector2(1f / (landforms.GetWidth() * LandformCellM), 1f / (landforms.GetHeight() * LandformCellM)));
+            _terrainMat.SetShaderParameter("shore_mask", shoreTex);
+            _terrainMat.SetShaderParameter("shore_bounds", shoreBounds);
+            BindInlandBanks(_terrainMat, data, _inlandWater);
+            _terrainMat.SetShaderParameter("near_cells", _nearTex);
+            _terrainMat.SetShaderParameter("near_bounds", new Vector4(0f, 0f, 1f / (tilesX * TileM), 1f / (tilesZ * TileM)));
+            _farMat = (ShaderMaterial)_terrainMat.Duplicate();
             _farMat.SetShaderParameter("far_ground", true);
+            _root.BindEditableTerrain(_terrainMat, _farMat, worldX, worldZ);
             var waterShader = GD.Load<Shader>("res://shaders/water_forward_plus.gdshader");
             _waterMat = new ShaderMaterial { Shader = waterShader };
             _farWaterMat = new ShaderMaterial { Shader = waterShader };
+            foreach (var material in new[] { _waterMat, _farWaterMat })
+            {
+                material.SetShaderParameter("coast_field", shoreTex);
+                material.SetShaderParameter("coast_bounds", shoreBounds);
+            }
             _farWaterMat.SetShaderParameter("far_water", true);
             _farWaterMat.SetShaderParameter("near_cells", _nearTex);
             _farWaterMat.SetShaderParameter("near_bounds", new Vector4(0f, 0f, 1f / (tilesX * TileM), 1f / (tilesZ * TileM)));
 
             _worldX = worldX; _worldZ = worldZ;
+            var surfOrigin = new Vector2(data.OriginX, data.OriginZ);
+            RockSurf = new GodotRockSurfContacts(surfOrigin, new Vector2(worldX, worldZ) - surfOrigin,
+                _waterMat, _farWaterMat, _terrainMat, _farMat, GodotSeaStackMesh.SharedBedrock() as ShaderMaterial);
+            _root.TreeExiting += RockSurf.Dispose;
+            _inlandWater.AddMeshes(_root, _waterMat);
+            var outerOcean = _root.Coast.BuildOceanHorizon();
+            if (outerOcean != null)
+                _root.AddChild(new MeshInstance3D { Name = "OceanHorizon", Mesh = outerOcean, MaterialOverride = _waterMat,
+                    CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
+            _grader.Bluffs.BakeHorizon(scene.Terrain, _grader);
             BuildFarGround(worldX, worldZ);
+            SeaStacks.Attach(_root, GodotSeaStacks.Plan(_grader.Bluffs, _root.Coast, scene.Terrain, data, _grader), RockSurf);
+            RockSurf.Flush();
             _streamer = new GodotCellStreamer(TileM, StreamRadiusM, TilesPerFrame, new Vector2(worldX, worldZ), BuildTile, OnTileChanged);
         }
 
+        private static Texture2D BindGroundLayer(ShaderMaterial material, string slot, string prefix, string colorParameter)
+        {
+            string path = $"res://assets/shared_surface_library/Ground/{slot}/{slot}";
+            var color = GD.Load<Texture2D>($"{path}_albedo.png");
+            material.SetShaderParameter(colorParameter, color);
+            material.SetShaderParameter($"{prefix}_normal", GD.Load<Texture2D>($"{path}_normal.png"));
+            material.SetShaderParameter($"{prefix}_mask", GD.Load<Texture2D>($"{path}_mask.png"));
+            return color;
+        }
+
         public bool Busy => _streamer.Busy;
+        internal void BindRainShelter(ShaderMaterial material)
+        {
+            foreach (var key in new[] { "road_bores", "bore_tiles", "bore_grid" })
+                material.SetShaderParameter(key, _terrainMat.GetShaderParameter(key));
+        }
         public int TileCount => _streamer.LiveCount;
+        internal float SampleEntrySurface(float x, float z)
+        {
+            if (_root.TrySampleTile(x, z, out float height)) return height;
+            return SamplePendingTile(x, z);
+        }
         internal GodotLotGrader Grader => _grader;
+        internal void LoadShoreRocks(string scenePath, GodotKitLibrary kit)
+        {
+            _shoreRocks = GodotShoreRockScatter.Load(scenePath, kit);
+            _shoreRocks?.FillLakeBanks(_inlandWater, _scene.Terrain, _grader);
+            _shoreRocks?.FillCliffTalus(_grader.Bluffs, _scene.Terrain);
+        }
         internal static GodotLotGrader ActiveGrader { get; private set; }
 
         public void Update(Vector2 focus, bool buildAll = false)
         {
             if (buildAll) PrebakeMissingTilesParallel(focus);
             _streamer.Update(focus, buildAll);
+            RockSurf.Flush();
             _prebaked = null;
+            _root.RefreshContactWindow(focus);
             if (!_nearDirty) return;
             _nearDirty = false;
             _nearTex.Update(_nearImg);
@@ -83,6 +160,7 @@ namespace Zombera.GodotSpike
 
         public void SetWetness(float wetness)
         {
+            GodotTerrainContactMap.SetWetness(wetness);
             _terrainMat.SetShaderParameter("wetness", wetness);
             _farMat.SetShaderParameter("wetness", wetness);
             _waterMat.SetShaderParameter("rain", wetness);
@@ -91,6 +169,11 @@ namespace Zombera.GodotSpike
 
         private void OnTileChanged(int gx, int gz, bool loaded)
         {
+            if (!loaded)
+            {
+                _root.ForgetTile(gx, gz);
+                RockSurf.RemoveTileContours(new Vector2I(gx, gz));
+            }
             if (gx >= _nearImg.GetWidth() || gz >= _nearImg.GetHeight()) return;
             _nearImg.SetPixel(gx, gz, loaded ? Colors.White : Colors.Black);
             _nearDirty = true;
@@ -104,54 +187,65 @@ namespace Zombera.GodotSpike
             for (var gx = Math.Max(0, fgx - r); gx <= Math.Min(maxGx, fgx + r); gx++)
             for (var gz = Math.Max(0, fgz - r); gz <= Math.Min(maxGz, fgz + r); gz++)
             {
-                if (_streamer.Get(gx, gz) != null) continue;
+                if (_streamer.Get(gx, gz) != null || _entryTiles.ContainsKey(new Vector2I(gx,gz))) continue;
                 float dx = MathF.Max(0f, MathF.Max(gx * TileM - focus.X, focus.X - (gx + 1) * TileM)), dz = MathF.Max(0f, MathF.Max(gz * TileM - focus.Y, focus.Y - (gz + 1) * TileM));
                 if (dx * dx + dz * dz <= StreamRadiusM * StreamRadiusM) coords.Add((gx, gz));
             }
-            if (coords.Count > 1) _prebaked = GodotTerrainFastBuild.BuildTerrainBatchParallel(coords, _scene.Terrain, TileM, StepM, (x, z, y) => _grader.Grade(x, z, y));
+            if (coords.Count > 1) _prebaked = GodotTerrainFastBuild.BuildTerrainBatchParallel(coords, _scene.Terrain, TileM, StepM, _grader.Grade, _grader.ProtectGroundShelf);
         }
 
         private Node3D BuildTile(int gx, int gz)
         {
             float x0 = gx * TileM, z0 = gz * TileM;
+            var cpu = _entryTiles.Remove(new Vector2I(gx,gz), out var pending) ? pending :
+                _prebaked != null && _prebaked.TryGetValue(((long)gx << 32) | (uint)gz, out var pre) ? pre :
+                GodotTerrainFastBuild.BuildTerrainTileCpu(_scene.Terrain, x0, z0, TileM, StepM, 0f, _grader.Grade, _grader.ProtectGroundShelf);
+            _root.RememberTile(gx, gz, cpu.Verts, cpu.Normals);
+            RockSurf.ReplaceCliffEdges(new Vector2I(gx, gz), GodotCliffSurfEdges.FromTile(gx, gz, cpu.Verts, _grader.Bluffs));
             var tile = new MeshInstance3D
             {
                 Name = $"Terrain_{gx}_{gz}",
-                Mesh = (_prebaked != null && _prebaked.TryGetValue(((long)gx << 32) | (uint)gz, out var pre)) ? MakeMesh(pre.Verts, pre.Normals, pre.Indices) : BuildTerrainGrid(_scene.Terrain, x0, z0, TileM, StepM, 0f, _grader),
+                Mesh = MakeMesh(cpu.Verts, cpu.Normals, cpu.Indices, bluffs:
+                    _grader.Bluffs.Touches(x0,z0,x0+TileM,z0+TileM) ? _grader.Bluffs : null),
                 MaterialOverride = _terrainMat,
             };
             _root.AddChild(tile);
+            _shoreRocks?.Attach(tile, new Vector2I(gx, gz), _root, this);
+            _data.MarkTunnelTile(tile, new Rect2(x0, z0, TileM, TileM));
             if (!_data.HasWater) return tile;
             var water = BuildWaterQuads(x0, z0, TileM);
             if (water == null) return tile;
-            tile.AddChild(new MeshInstance3D
+            var waterNode = new MeshInstance3D
             {
                 Name = "Water", Mesh = water, MaterialOverride = _waterMat,
                 CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
-            });
+            };
+            waterNode.SetInstanceShaderParameter("water_tile_bounds", new Vector4(x0, z0, x0 + TileM, z0 + TileM));
+            tile.AddChild(waterNode);
             return tile;
-        }
-
-        private (float, float) TownCenter(float worldX, float worldZ)
-        {
-            var b = _data.Buildings;
-            if (b.Length == 0) return (worldX * 0.5f, worldZ * 0.5f);
-            double sx = 0, sz = 0;
-            foreach (var r in b) { sx += r.Cx; sz += r.Cz; }
-            return ((float)(sx / b.Length), (float)(sz / b.Length));
         }
 
         private void BuildFarGround(float worldX, float worldZ)
         {
-            var size = MathF.Max(worldX, worldZ);
-            var (townX, townZ) = TownCenter(worldX, worldZ);
-            _root.AddChild(new MeshInstance3D
+            // Separate bounds let Godot cull distant terrain outside the camera frustum.
+            const int patchCells = 64;
+            int gridX = (int)MathF.Ceiling(worldX / FarStepM), gridZ = (int)MathF.Ceiling(worldZ / FarStepM);
+            var horizon = new Node3D { Name = "FarGround" };
+            _root.AddChild(horizon);
+            for (var z = 0; z < gridZ; z += patchCells)
+            for (var x = 0; x < gridX; x += patchCells)
             {
-                Name = "FarGround",
-                Mesh = SculptFarPeaks(BuildTerrainGrid(_scene.Terrain, 0f, 0f, MathF.Ceiling(size / FarStepM) * FarStepM, FarStepM, -0.35f), townX, townZ),
-                MaterialOverride = _farMat,
-                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
-            });
+                var patch = new MeshInstance3D
+                {
+                    Name = $"Ridge_{x}_{z}",
+                    Mesh = BuildFarCoastalTerrainMesh(_scene.Terrain, x * FarStepM, z * FarStepM,
+                        Math.Min(patchCells, gridX - x), Math.Min(patchCells, gridZ - z), _grader.Bluffs),
+                    MaterialOverride = _farMat,
+                    CastShadow = GeometryInstance3D.ShadowCastingSetting.Off
+                };
+                horizon.AddChild(patch);
+                _data.MarkTunnelTile(patch, new Rect2(x * FarStepM, z * FarStepM, patchCells * FarStepM, patchCells * FarStepM));
+            }
             var farWater = _data.HasWater ? BuildFarWater(4) : null;
             if (farWater == null) return;
             _root.AddChild(new MeshInstance3D
@@ -161,78 +255,5 @@ namespace Zombera.GodotSpike
             });
         }
 
-        // Water mask dilated by one cell: the terrain shader reads it (linear filtered) as the wet-sand shore band.
-        private static ImageTexture BuildShoreTexture(GodotWorldSceneData d)
-        {
-            if (!d.HasWater) return ImageTexture.CreateFromImage(Image.CreateEmpty(1, 1, false, Image.Format.R8));
-            int w = d.GridW, h = d.GridH;
-            var bytes = GodotTerrainFastBuild.BlurShoreMaskParallel(d.WaterMask, w, h);
-            return ImageTexture.CreateFromImage(Image.CreateFromData(w, h, false, Image.Format.R8, bytes));
-        }
-
-        // R34-C1: sculpt dramatic multi-scale geological relief into the far-ground mountain skyline only.
-        // An asymmetric secondary shoulder/spur ridge plus broad eroded radial gullies break the smooth dome
-        // silhouette. Displacement fades to 0 below 210 m via smoothstep(210,290) so lowland towns, roads and
-        // valleys never shift; only moved verts get recomputed normals, leaving lowland shading untouched.
-        private static ArrayMesh SculptFarPeaks(ArrayMesh src, float cx, float cz)
-        {
-            var arrays = src.SurfaceGetArrays(0);
-            var verts = arrays[(int)Mesh.ArrayType.Vertex].AsVector3Array();
-            var normals = arrays[(int)Mesh.ArrayType.Normal].AsVector3Array();
-            var indices = arrays[(int)Mesh.ArrayType.Index].AsInt32Array();
-            var moved = new bool[verts.Length];
-            for (var i = 0; i < verts.Length; i++)
-            {
-                float t = Math.Clamp((verts[i].Y - 135f) / 70f, 0f, 1f);
-                float w = t * t * (3f - 2f * t);
-                float ddx = verts[i].X - cx, ddz = verts[i].Z - cz;
-                if (w <= 0f || ddx * ddx + ddz * ddz < 810000f) continue; // 900 m guard: town, roads, near hills untouched
-                float y = verts[i].Y;
-                if (y > 210f) y = 210f + (y - 210f) * 0.5f; // tame the oversized smooth sugarloaf cone before serrating
-                verts[i].Y = y + ShoulderGully(verts[i].X, verts[i].Z) * w;
-                moved[i] = true;
-            }
-            var acc = new Vector3[verts.Length];
-            for (var i = 0; i < indices.Length; i += 3)
-            {
-                int a = indices[i], b = indices[i + 1], c = indices[i + 2];
-                var n = (verts[b] - verts[a]).Cross(verts[c] - verts[a]);
-                acc[a] += n; acc[b] += n; acc[c] += n;
-            }
-            for (var i = 0; i < verts.Length; i++)
-                if (moved[i] && acc[i].LengthSquared() > 0f) normals[i] = acc[i].Normalized();
-            return MakeMesh(verts, normals, indices);
-        }
-
-        // Sharp ridged arete at wavelength wl: 1-|2n-1| gives a crest line, squared tightens it to a knife edge.
-        private static float Ridged(float a, float b, float wl)
-        {
-            float r = 1f - MathF.Abs(Noise2(a * (1f / wl), b * (1f / wl)) * 2f - 1f);
-            return r * r;
-        }
-
-        // Asymmetric serrated multi-peak relief on high far crags: broad horns, a deep V-notch col, multi-octave
-        // short-wavelength crags (now resolved by the 16 m far grid), and stepped cliff ledges.
-        private static float ShoulderGully(float x, float z)
-        {
-            float sa = x * 0.50f - z * 0.866f;
-            float ca = -x * 0.866f + z * 0.50f;
-            float shoulder = (Noise2(sa * (1f / 820f), (x + z) * (1f / 1050f)) - 0.42f) * 50f;
-            float g0 = 1f - MathF.Abs(Noise2(x * (1f / 300f), z * (1f / 300f)) * 2f - 1f);
-            float gully = -(g0 * g0) * 24f;
-            // Deep V-notch col: cross two near-perpendicular saddle axes, keep the deeper notch, cube to sharpen.
-            float crestA = 1f - MathF.Abs(Noise2(sa * (1f / 430f), (x - z) * (1f / 480f)) * 2f - 1f);
-            float crestB = 1f - MathF.Abs(Noise2(ca * (1f / 330f), (x + z) * (1f / 560f)) * 2f - 1f);
-            float crest = MathF.Min(crestA, crestB);
-            float summitSaddle = (crest * crest * crest - 0.45f) * 110f;
-            // R41-C1 Defect #11: multi-octave ridged crags at 180/135/90 m serrate the sugarloaf into
-            // asymmetric twin/triple crags with knife-edge aretes, lit faces and crisp shaded gullies.
-            float crag = Ridged(sa, x + z, 180f) * 0.5f + Ridged(x, z, 135f) * 0.32f + Ridged(ca, x - z, 90f) * 0.18f;
-            float crags = (crag - 0.42f) * 70f;
-            // Stepped cliff ledges jutting camera-left: floor() gives crisp buttress steps for the low sun.
-            float spurAxis = x * 0.866f + z * 0.50f;
-            float ledges = MathF.Floor(MathF.Max(0f, Noise2(spurAxis * (1f / 360f), (x + z) * (1f / 900f)) - 0.46f) * 6f) * FarStepM;
-            return shoulder + gully + summitSaddle + crags + ledges;
-        }
     }
 }

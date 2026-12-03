@@ -52,6 +52,9 @@ namespace Zombera.GodotSpike
         private readonly GodotTerrainSculptTool _sculptTool = new();
 
         private GodotPhysicsAndNavSystem _physicsNav;
+        private Node3D _effectsParent;
+        private GodotEarthworkVfx _soilEffects;
+        private float _soilWetness;
         private GodotWalkableSurfaceSampler _walkableSurface;
         private WorldTerrainSampler _baseTerrain;
         private bool _initialized, _lastRoundTripOk, _lastUndoRedoOk, _lastBunkerOk, _lastFortifyOk, _lastBunkerHatchOk, _lastTrenchSeamOk;
@@ -67,19 +70,29 @@ namespace Zombera.GodotSpike
             GodotPhysicsAndNavSystem physicsNav, GodotWalkableSurfaceSampler walkableSurface)
         {
             _physicsNav = physicsNav;
+            _effectsParent = parent;
             _walkableSurface = walkableSurface;
             _baseTerrain = scene?.Terrain;
             _adapter.Initialize(parent, _baseTerrain, scene?.Seed ?? 1);
             _adapter.NavRebakeRequested += OnNavRebakeRequested;
 
-            _walkableSurface?.SetModifiedTerrainSampler(SampleModifiedHeight);
+            _walkableSurface?.SetModifiedTerrainSampler(SampleModifiedHeight, _adapter.SampleWalkableEdit);
             _physicsNav?.SetModifiedTerrainSampler(SampleModifiedHeight);
             _sculptTool.Initialize(parent, this, camera, physicsNav);
             _initialized = true;
         }
 
         public float SampleModifiedHeight(float x, float z) => _adapter.SampleModifiedHeight(x, z);
-        public void SetRainWetness(float wetness) => GodotEditableTerrainChunk.SetRainWetness(wetness);
+        public void SetRainWetness(float wetness)
+        {
+            _soilWetness = Mathf.Clamp(wetness, 0f, 1f);
+            GodotEditableTerrainChunk.SetRainWetness(wetness);
+        }
+        internal void TickSoilEffects(float dt, bool inMenu)
+        {
+            if (inMenu) _soilEffects?.Clear();
+            else _soilEffects?.Tick(dt);
+        }
         public void Update(Vector2 cameraFocusXZ, float cameraDist) { if (_initialized) _adapter.UpdateBunkerProximityCutaway(cameraFocusXZ, cameraDist); }
         public bool HandleInput(InputEvent ev, bool isPlayingState) => _initialized && _sculptTool.HandleInput(ev, isPlayingState);
 
@@ -88,6 +101,12 @@ namespace Zombera.GodotSpike
             if (!_initialized)
                 return new TerrainEditOutcome(false, op ?? "", "landscaping not initialized", 0f, 0f, 0f, 0f, 0.0, 0);
             var res = _adapter.ApplyEdit(op, x, z, radius, depth, yawDeg);
+            if (res.Op == "reset") _soilEffects?.Clear();
+            else if (res.Ok && res.MovedM3 >= 0.005f && _effectsParent != null)
+            {
+                _soilEffects ??= new GodotEarthworkVfx(_effectsParent, SampleModifiedHeight);
+                _soilEffects.Emit(new Vector2(x, z), radius, res.CutM3, res.FillM3, _soilWetness);
+            }
             _sculptTool.RefreshUi();
             return res;
         }
@@ -119,13 +138,19 @@ namespace Zombera.GodotSpike
 
         public void SetBunkerRoofCutaway(bool open) { if (_initialized) _adapter.SetBunkerRoofCutaway(open); }
 
-        public bool Undo() { var ok = _initialized && _adapter.Undo(); if (ok) _sculptTool.RefreshUi(); return ok; }
-        public bool Redo() { var ok = _initialized && _adapter.Redo(); if (ok) _sculptTool.RefreshUi(); return ok; }
+        public bool Undo() => RefreshHistory(_initialized && _adapter.Undo());
+        public bool Redo() => RefreshHistory(_initialized && _adapter.Redo());
+        private bool RefreshHistory(bool changed)
+        {
+            if (changed) { _soilEffects?.Clear(); _sculptTool.RefreshUi(); }
+            return changed;
+        }
         public string GetTerrainEditsJson() => _adapter.GetTerrainEditsJson();
 
         public bool ApplyTerrainEditsJson(string json)
         {
             _lastRoundTripOk = _adapter.ApplyTerrainEditsJson(json);
+            if (_lastRoundTripOk) _soilEffects?.Clear();
             _sculptTool.RefreshUi();
             return _lastRoundTripOk;
         }

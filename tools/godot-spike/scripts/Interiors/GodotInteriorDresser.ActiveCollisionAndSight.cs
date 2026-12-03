@@ -21,10 +21,21 @@ namespace Zombera.GodotSpike
         public bool TryGetActiveInteriorFloorY(float wx, float wz, out float floorTopY)
         {
             floorTopY = 0f;
+            if (IsInspectingOtherStorey)
+            {
+                floorTopY = _walkedDeck;
+                return WalkedRoomAt(wx, wz) >= 0;
+            }
             if (ActiveCutawayBuildingIndex < 0 && _activeRooms.Count == 0) return false;
             if (!_hasKitBounds && (_activeW <= 0.5f || _activeD <= 0.5f)) return false;
             WorldToActiveLocalXZ(wx, wz, out var lx, out var lz);
-            if (!IsInsideActiveOuterBounds(lx, lz, 0.35f)) return false;
+            EnterableBuildingProxy proxy = _selectedUpperProxy;
+            if (proxy == null) _host?.EnterableBuildings?.TryGetActiveProxy(ActiveCutawayBuildingIndex, out proxy);
+            if (proxy?.Perimeter != null)
+            {
+                if (!proxy.ContainsXZ(new Vector2(wx, wz), 0.35f)) return false;
+            }
+            else if (!IsInsideActiveOuterBounds(lx, lz, 0.35f)) return false;
             floorTopY = _activeGroundOrigin.Y + GetRoomFloorSurfaceY();
             return true;
         }
@@ -32,6 +43,7 @@ namespace Zombera.GodotSpike
         public bool TryGetActiveRoomIndexAtWorldXZ(float wx, float wz, out int roomIndex)
         {
             roomIndex = -1;
+            if (IsInspectingOtherStorey) { roomIndex = WalkedRoomAt(wx, wz); return roomIndex >= 0; }
             if (!HasActiveCutawayFrame) return false;
             WorldToActiveLocalXZ(wx, wz, out var lx, out var lz);
             if (!IsInsideActiveOuterBounds(lx, lz, 0.35f)) return false;
@@ -49,7 +61,7 @@ namespace Zombera.GodotSpike
 
         public void CollectNearbyInteractiveDoors(Vector3 observerWorld, float maxRadiusM, List<InteractiveDoorInfo> dest)
         {
-            if (dest == null || maxRadiusM <= 0f || !HasActiveCutawayFrame) return;
+            if (dest == null || maxRadiusM <= 0f || !HasActiveCutawayFrame || IsInspectingOtherStorey) return;
             var maxD2 = maxRadiusM * maxRadiusM;
             for (var i = 0; i < _activeInteriorDoors.Count; i++)
             {
@@ -69,7 +81,7 @@ namespace Zombera.GodotSpike
         public bool TryAutoOpenInteriorDoorOnApproach(Vector3 playerWorld, Vector2 moveDirXZ, out string toast)
         {
             toast = "";
-            if (!HasActiveCutawayFrame || _activeInteriorDoors.Count == 0) return false;
+            if (!HasActiveCutawayFrame || _activeInteriorDoors.Count == 0 || IsInspectingOtherStorey) return false;
             var moveLenSq = moveDirXZ.LengthSquared();
             if (moveLenSq < 1e-4f) return false;
             var dir = moveDirXZ / MathF.Sqrt(moveLenSq);
@@ -144,6 +156,7 @@ namespace Zombera.GodotSpike
         public void CollectSightBlockers(List<SightBlockerSegment> dest)
         {
             if (dest == null || !HasActiveCutawayFrame) return;
+            if (IsInspectingOtherStorey) { if (HasWalkedSnapshot) dest.AddRange(_walkedSight); return; }
             EnterableBuildingProxy proxy = null;
             _host?.EnterableBuildings?.TryGetActiveProxy(ActiveCutawayBuildingIndex, out proxy);
             PopulateActiveSightBlockers(proxy, dest);
@@ -163,6 +176,7 @@ namespace Zombera.GodotSpike
 
         public float FindNearestInteriorDoorDistSq(Vector3 worldPos, float maxDistM)
         {
+            if (IsInspectingOtherStorey) return float.MaxValue;
             var best = float.MaxValue;
             var maxD2 = maxDistM * maxDistM;
             for (var i = 0; i < _activeInteriorDoors.Count; i++)
@@ -177,6 +191,7 @@ namespace Zombera.GodotSpike
         public bool TryToggleNearestInteriorDoor(Vector3 worldPos, float maxDistM, out string toast)
         {
             toast = "";
+            if (IsInspectingOtherStorey) return false;
             var bestIdx = -1;
             var bestD2 = maxDistM * maxDistM;
             for (var i = 0; i < _activeInteriorDoors.Count; i++)
@@ -217,37 +232,22 @@ namespace Zombera.GodotSpike
         internal bool IsRoomVisible(int roomIndex) =>
             roomIndex >= 0 && roomIndex < _activeRooms.Count && _activeRooms[roomIndex].IsVisible;
 
-        private void SavePersistedInteriorDoors(int bIdx)
-        {
-            if (bIdx < 0 || _activeInteriorDoors.Count == 0) return;
-            var arr = new bool[_activeInteriorDoors.Count];
-            for (var i = 0; i < arr.Length; i++) arr[i] = _activeInteriorDoors[i].IsOpen;
-            _persistedInteriorDoors[bIdx] = arr;
-        }
-
         public void AppendActiveBuildingWallSegments(EnterableBuildingProxy proxy, List<WallCollisionSegment> outWalls)
         {
             if (outWalls == null || !HasActiveCutawayFrame) return;
+            if (IsInspectingOtherStorey) { if (HasWalkedSnapshot) outWalls.AddRange(_walkedWalls); else proxy?.Perimeter?.AppendWalls(proxy, outWalls); return; }
             float minX = _hasKitBounds ? _kitMinX : -_activeW * 0.5f, maxX = _hasKitBounds ? _kitMaxX : _activeW * 0.5f;
             float minZ = _hasKitBounds ? _kitMinZ : -_activeD * 0.5f, maxZ = _hasKitBounds ? _kitMaxZ : _activeD * 0.5f;
             float c = MathF.Cos(_activeYawRad), s = MathF.Sin(_activeYawRad);
             var invRot = Basis.FromEuler(new Vector3(0f, -_activeYawRad, 0f));
 
-            AppendActiveExteriorFaceWall(proxy, invRot, _activeGroundOrigin.X, _activeGroundOrigin.Z, c, s, minX, maxX, minZ, alongX: true, defaultHasDoor: true, outWalls);
-            AppendActiveExteriorFaceWall(proxy, invRot, _activeGroundOrigin.X, _activeGroundOrigin.Z, c, s, minX, maxX, maxZ, alongX: true, defaultHasDoor: _activeD >= 7.5f, outWalls);
-            AppendActiveExteriorFaceWall(proxy, invRot, _activeGroundOrigin.X, _activeGroundOrigin.Z, c, s, minZ, maxZ, minX, alongX: false, defaultHasDoor: false, outWalls);
-            AppendActiveExteriorFaceWall(proxy, invRot, _activeGroundOrigin.X, _activeGroundOrigin.Z, c, s, minZ, maxZ, maxX, alongX: false, defaultHasDoor: false, outWalls);
+            proxy = _selectedUpperProxy ?? proxy;
+            if (proxy?.Perimeter != null)
+                proxy.Perimeter.AppendWalls(proxy, outWalls);
+            else
+                AppendFallbackExteriorWalls(proxy, invRot, c, s, minX, maxX, minZ, maxZ, outWalls);
 
-            var intDoorW = MathF.Max(1.24f, GodotResidentialLayoutScaler.ResolveInteriorDoorwayWidth(_activeBuildingIsResidential));
-            for (var i = 0; i < _activeInteriorWalls.Count; i++)
-            {
-                var w = _activeInteriorWalls[i];
-                ResolveInteriorWallDoorSplit(in w, intDoorW, out var doorPos01, out var doorW, out var isOpen);
-                BuildingWallSegmentBuilder.AppendSplitWallSegment(
-                    _activeGroundOrigin.X, _activeGroundOrigin.Z, c, s,
-                    w.Line.Ax, w.Line.Az, w.Line.Bx, w.Line.Bz,
-                    doorPos01, doorW, BuildingWallSegmentBuilder.InteriorWallHalfThickM, isOpen, outWalls);
-            }
+            AppendActiveInteriorSegments(c, s, outWalls);
         }
 
         private void ResolveInteriorWallDoorSplit(
@@ -303,6 +303,8 @@ namespace Zombera.GodotSpike
         internal void PopulateActiveSightBlockers(EnterableBuildingProxy proxy, List<SightBlockerSegment> dst)
         {
             if (dst == null || !HasActiveCutawayFrame) return;
+            if (IsInspectingOtherStorey && HasWalkedSnapshot) { dst.AddRange(_walkedSight); return; }
+            proxy = _selectedUpperProxy ?? proxy;
             float minX = _hasKitBounds ? _kitMinX : -_activeW * 0.5f, maxX = _hasKitBounds ? _kitMaxX : _activeW * 0.5f;
             float minZ = _hasKitBounds ? _kitMinZ : -_activeD * 0.5f, maxZ = _hasKitBounds ? _kitMaxZ : _activeD * 0.5f;
             GodotEnterableBuildingSystem.AppendProxyExteriorSightBlockers(proxy, minX, maxX, minZ, maxZ, _activeGroundOrigin, _activeYawRad, dst);
@@ -366,7 +368,7 @@ namespace Zombera.GodotSpike
                 var pCur = 0;
                 var det = new DetectedDoor { MinX = -0.60f, MaxX = 0.60f, MinZ = -0.08f, MaxZ = 0.08f, MinY = FloorTopY, MaxY = FloorTopY + FullArchitecturalDoorHeightM };
                 EmitSingleArchitecturalDoor(ref pCur, Basis.Identity, Vector3.Zero, in det, FloorTopY, swingAjar: true, swingSide: 1f, lowerForCam: false);
-                var openDoorClear = pCur >= 6 && !AnyCapturedBoxOverlaps(capture, -0.44f, 0.44f, FloorTopY + 0.05f, FloorTopY + 2.04f, -0.14f, 0.14f);
+                var openDoorClear = capture.Count >= 6 && !AnyCapturedBoxOverlaps(capture, -0.44f, 0.44f, FloorTopY + 0.05f, FloorTopY + 2.04f, -0.14f, 0.14f);
                 _propMesh.VisibleInstanceCount = 0;
                 _slabMesh.VisibleInstanceCount = 0;
 

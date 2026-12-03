@@ -15,16 +15,16 @@ namespace Zombera.GodotSpike
     {
         private const float FullArchitecturalDoorHeightM = 2.08f;
         private static readonly Color DoorCasingCream = new(0.86f, 0.83f, 0.76f);
-        private static readonly Color DoorLeafOak = new(0.46f, 0.30f, 0.18f);
-        private static readonly Color DoorPanelRecess = new(0.27f, 0.16f, 0.10f);
-        private static readonly Color DoorBrassLever = new(0.92f, 0.77f, 0.34f);
-        private static readonly Color DoorBrassPlate = new(0.76f, 0.62f, 0.26f);
+        private HouseDoorLeafBatch _movingDoors;
+        private int _movingDoorCount;
         private static readonly Color DoorThresholdOak = new(0.58f, 0.42f, 0.26f);
         private static readonly Color DoorThresholdMetal = new(0.70f, 0.72f, 0.74f);
 
         private struct DetectedDoor
         {
             public float MinX, MaxX, MinZ, MaxZ, MinY, MaxY;
+            public HouseDoorLeafAsset AuthoredLeaf;
+            public float? LocalYaw;
             public float CenterX => 0.5f * (MinX + MaxX);
             public float CenterZ => 0.5f * (MinZ + MaxZ);
             public float SpanX => MaxX - MinX;
@@ -42,8 +42,11 @@ namespace Zombera.GodotSpike
             ref int pCount, Basis invRot, Basis bRot, Vector3 origin, float w, float d,
             IReadOnlyDictionary<string, InteriorRectXZ[]> rects, Vector2 centerXZ, MeshInstance3D knownCut = null)
         {
+            _movingDoors ??= new HouseDoorLeafBatch(_interiorsRoot, MaxRenderedProps);
+            _movingDoorCount = 0;
+            _movingDoors.Show(0);
             var floorY = GetRoomFloorSurfaceY();
-            var cut = knownCut ?? FindCutawayMeshNode(_interiorsRoot?.GetParent());
+            var cut = knownCut ?? (ActiveCutawayBuildingIndex >= 0 ? FindCutawayMeshNode(_interiorsRoot?.GetParent()) : null);
             ScanOrReuseKitInteriorDoors(ActiveCutawayBuildingIndex, cut, invRot, origin, w, d, floorY);
 
             if (_activeInteriorDoors.Count > 0)
@@ -57,6 +60,7 @@ namespace Zombera.GodotSpike
                     var swingSide = (dRec.Index & 1) == 0 ? 1f : -1f;
                     EmitSingleArchitecturalDoor(ref pCount, bRot, origin, in det, floorY, dRec.IsOpen, swingSide, lower);
                 }
+                _movingDoors.Show(_movingDoorCount);
                 return;
             }
 
@@ -72,6 +76,7 @@ namespace Zombera.GodotSpike
                 EmitSingleArchitecturalDoor(ref pCount, bRot, origin, in door, floorY, swingAjar, (i & 1) == 0 ? 1f : -1f, lowerForCam: false);
                 if (swingAjar) ajarEmitted++;
             }
+            _movingDoors.Show(_movingDoorCount);
         }
 
         private bool ScanOrReuseKitInteriorDoors(
@@ -99,7 +104,8 @@ namespace Zombera.GodotSpike
 
             var scanMesh = ResolveSourceMeshForDoorScan(cut, cache);
             if (scanMesh == null) return false;
-            DetectKitInteriorDoors(cut, scanMesh, invRot, origin, w, d, floorY);
+            if (!ReadAuthoredInteriorDoors(cut, scanMesh, invRot, origin, floorY))
+                DetectKitInteriorDoors(cut, scanMesh, invRot, origin, w, d, floorY);
             _cachedKitDoors.Clear();
             _cachedKitDoors.AddRange(_detectedDoors);
             _cachedDoorScanCutId = cutId;
@@ -126,12 +132,12 @@ namespace Zombera.GodotSpike
         private void PopulateActiveKitInteriorDoors(
             int buildingIdx, Vector3 groundOrigin, Basis bRot, float bMinX, float bMaxX, float bMinZ, float bMaxZ, float floorY)
         {
-            _persistedInteriorDoors.TryGetValue(buildingIdx, out var savedOpen);
+            _persistedInteriorDoors.TryGetValue((buildingIdx, ActiveStoreyIndex), out var savedOpen);
             for (var i = 0; i < _detectedDoors.Count; i++)
             {
                 var det = _detectedDoors[i];
                 var doorIdx = _activeInteriorDoors.Count;
-                var widthM = Math.Clamp(det.Width, 0.78f, 1.80f);
+                var widthM = det.Width;
                 ResolveKitDoorRoomPair(in det, out var roomA, out var roomB);
                 var isOpen = savedOpen != null && doorIdx < savedOpen.Length && savedOpen[doorIdx];
                 var label = PickKitDoorLabel(roomA, roomB);
@@ -140,6 +146,8 @@ namespace Zombera.GodotSpike
                     Index = doorIdx, RoomA = roomA, RoomB = roomB,
                     LocalX = det.CenterX, LocalZ = det.CenterZ, WidthM = widthM,
                     AlongX = det.AlongX, IsOpen = isOpen, Label = label,
+                    HeightM = det.MaxY - det.MinY, AuthoredBaseY = det.LocalYaw.HasValue ? det.MinY : null,
+                    LocalYaw = det.LocalYaw, AuthoredLeaf = det.AuthoredLeaf,
                     WorldPos = groundOrigin + bRot * new Vector3(det.CenterX, floorY, det.CenterZ)
                 });
                 var wallLine = ResolveKitDoorWallLine(in det, widthM, bMinX, bMaxX, bMinZ, bMaxZ);
@@ -149,6 +157,7 @@ namespace Zombera.GodotSpike
 
         private void ResolveKitDoorRoomPair(in DetectedDoor det, out int roomA, out int roomB)
         {
+            if (TryGetAuthoredDoorRoomPair(det.CenterX, det.CenterZ, out roomA, out roomB)) return;
             roomA = -1; roomB = -1;
             if (_activeRooms.Count == 0) return;
             const float nearStep = 0.60f;
@@ -250,9 +259,13 @@ namespace Zombera.GodotSpike
         private static DetectedDoor BuildDetectedFromActiveDoor(in CutawayInteriorDoor d, float floorY)
         {
             var hw = d.WidthM * 0.5f;
-            return d.AlongX
-                ? new DetectedDoor { MinX = d.LocalX - hw, MaxX = d.LocalX + hw, MinZ = d.LocalZ - 0.08f, MaxZ = d.LocalZ + 0.08f, MinY = floorY, MaxY = floorY + FullArchitecturalDoorHeightM }
-                : new DetectedDoor { MinX = d.LocalX - 0.08f, MaxX = d.LocalX + 0.08f, MinZ = d.LocalZ - hw, MaxZ = d.LocalZ + hw, MinY = floorY, MaxY = floorY + FullArchitecturalDoorHeightM };
+            Vector2 extent = d.AlongX ? new(hw, 0.08f) : new(0.08f, hw);
+            float y = d.AuthoredBaseY ?? floorY;
+            return new DetectedDoor {
+                MinX = d.LocalX - extent.X, MaxX = d.LocalX + extent.X, MinZ = d.LocalZ - extent.Y, MaxZ = d.LocalZ + extent.Y,
+                MinY = y, MaxY = y + (d.HeightM > 0 ? d.HeightM : FullArchitecturalDoorHeightM),
+                LocalYaw = d.LocalYaw, AuthoredLeaf = d.AuthoredLeaf
+            };
         }
 
         private void DetectKitInteriorDoors(
@@ -275,6 +288,8 @@ namespace Zombera.GodotSpike
                 var verts = arr[(int)Mesh.ArrayType.Vertex].AsVector3Array();
                 var cols = arr[(int)Mesh.ArrayType.Color].AsColorArray();
                 if (verts == null || cols == null || verts.Length < 3 || cols.Length != verts.Length) continue;
+                var keys = arr[(int)Mesh.ArrayType.TexUV2].VariantType == Variant.Type.PackedVector2Array
+                    ? arr[(int)Mesh.ArrayType.TexUV2].AsVector2Array() : null;
                 var idx = arr.Count > (int)Mesh.ArrayType.Index ? arr[(int)Mesh.ArrayType.Index].AsInt32Array() : null;
                 var hasIdx = idx != null && idx.Length >= 3;
                 var triCount = hasIdx ? idx.Length / 3 : verts.Length / 3;
@@ -285,7 +300,8 @@ namespace Zombera.GodotSpike
                     var i1 = hasIdx ? idx[t * 3 + 1] : t * 3 + 1;
                     var i2 = hasIdx ? idx[t * 3 + 2] : t * 3 + 2;
                     if ((uint)i0 >= (uint)verts.Length || (uint)i1 >= (uint)verts.Length || (uint)i2 >= (uint)verts.Length) continue;
-                    if (!IsKitDoorColor(cols[i0])) continue;
+                    int role = keys == null ? 0 : Mathf.RoundToInt(keys[i0].Y);
+                    if (role != 11 && (role != 0 && role != 5 || !IsKitDoorColor(cols[i0]))) continue;
 
                     var a = invRot * ((isId ? verts[i0] : xf * verts[i0]) - origin);
                     var b = invRot * ((isId ? verts[i1] : xf * verts[i1]) - origin);
@@ -415,14 +431,36 @@ namespace Zombera.GodotSpike
         private void EmitSingleArchitecturalDoor(
             ref int pCount, Basis bRot, Vector3 origin, in DetectedDoor door, float floorY, bool swingAjar, float swingSide, bool lowerForCam)
         {
-            var doorW = Math.Clamp(door.Width, 0.78f, 1.80f);
-            var doorH = lowerForCam ? ForegroundCutawaySillM : FullArchitecturalDoorHeightM;
+            var doorW = MathF.Max(0.30f, door.Width);
+            var fullHeight = MathF.Max(0.5f, door.MaxY - door.MinY);
+            var doorH = lowerForCam ? ForegroundCutawaySillM : fullHeight;
             var wallT = MathF.Max(0.14f, door.Thickness);
-            var frameDepth = wallT + 0.095f;
-            var doorYaw = door.AlongX ? 0f : Mathf.Pi * 0.5f;
+            var doorYaw = door.LocalYaw ?? (door.AlongX ? 0f : Mathf.Pi * 0.5f);
             var doorBasis = bRot * Basis.FromEuler(new Vector3(0f, doorYaw, 0f));
-            var baseWorld = origin + bRot * new Vector3(door.CenterX, floorY, door.CenterZ);
+            var baseWorld = origin + bRot * new Vector3(door.CenterX, door.LocalYaw.HasValue ? door.MinY : floorY, door.CenterZ);
 
+            if (door.AuthoredLeaf == null)
+                EmitFallbackCasing(ref pCount, doorBasis, baseWorld, doorW, doorH, wallT, lowerForCam);
+
+            float width = door.AuthoredLeaf == null ? doorW - 0.06f : doorW;
+            var hinge = baseWorld + doorBasis * new Vector3(-width * 0.5f, 0f, swingSide * wallT * 0.5f);
+            var swing = swingAjar ? new Basis(Vector3.Up, -swingSide * 1.536f) : Basis.Identity;
+            var placement = HouseDoorLeafBatch.Place(doorBasis * swing, hinge, width);
+            var opening = door.AuthoredLeaf != null ? baseWorld : baseWorld + doorBasis.Z * (swingSide * wallT * 0.5f);
+            _movingDoors?.Opening(ref _movingDoorCount, _activeBuildingIsResidential, lowerForCam, doorBasis, opening,
+                width, fullHeight, swingAjar ? -swingSide * 1.536f : 0f, door.AuthoredLeaf);
+            if (_selfTestBoxCapture != null)
+            {
+                var mesh = HouseDoorLeafBatch.MeshFor(_activeBuildingIsResidential, lowerForCam);
+                var bounds = mesh.GetAabb();
+                _selfTestBoxCapture.Add(new(placement.Basis.ScaledLocal(bounds.Size), placement * bounds.GetCenter()));
+            }
+        }
+
+        private void EmitFallbackCasing(ref int pCount, Basis doorBasis, Vector3 baseWorld,
+            float doorW, float doorH, float wallT, bool lowerForCam)
+        {
+            var frameDepth = wallT + 0.095f;
             // 1. Contrasting pale cream painted side door jambs (+ header architrave on full-height walls).
             const float jambW = 0.095f;
             EmitDoorBox(ref pCount, doorBasis, baseWorld, new Vector3(-(doorW * 0.5f + jambW * 0.36f), doorH * 0.5f, 0f), new Vector3(jambW, doorH, frameDepth), DoorCasingCream);
@@ -433,50 +471,6 @@ namespace Zombera.GodotSpike
             // 2. Grounded oak + brushed-steel floor threshold saddle strip across the doorway.
             EmitDoorBox(ref pCount, doorBasis, baseWorld, new Vector3(0f, 0.011f, 0f), new Vector3(doorW + 0.06f, 0.020f, wallT + 0.30f), DoorThresholdOak);
             EmitDoorBox(ref pCount, doorBasis, baseWorld, new Vector3(0f, 0.018f, 0f), new Vector3(doorW - 0.04f, 0.010f, 0.075f), DoorThresholdMetal);
-
-            // 3. Closed oak door leaf (both faces + recessed molding + brass levers), OR swung ~88 deg open
-            // around its hinge jamb leaving the doorway opening 100% empty and walkable (fixes Red-Pen 051625).
-            var faceZ = wallT * 0.5f + 0.014f;
-            var leafH = MathF.Max(0.45f, doorH - 0.02f);
-            var panelW = MathF.Max(0.42f, doorW - 0.24f);
-            var handleY = MathF.Min(0.95f, leafH * 0.52f);
-            if (!swingAjar)
-            {
-                for (var s = -1; s <= 1; s += 2)
-                {
-                    var fz = s * faceZ;
-                    EmitDoorBox(ref pCount, doorBasis, baseWorld, new Vector3(0f, leafH * 0.50f, fz), new Vector3(doorW - 0.06f, leafH, 0.018f), DoorLeafOak);
-                    EmitDoorBox(ref pCount, doorBasis, baseWorld, new Vector3(0f, leafH * 0.38f, fz + s * 0.010f), new Vector3(panelW, leafH * 0.52f, 0.012f), DoorPanelRecess);
-                    if (!lowerForCam) EmitDoorHandlePair(ref pCount, doorBasis, baseWorld, doorW * 0.36f, handleY, fz + s * 0.018f, s);
-                }
-            }
-            else
-            {
-                EmitAjarSwungDoorLeaf(ref pCount, doorBasis, baseWorld, doorW, leafH, wallT, swingSide, lowerForCam);
-            }
-        }
-
-        private void EmitAjarSwungDoorLeaf(
-            ref int pCount, Basis doorBasis, Vector3 baseWorld, float doorW, float leafH, float wallT, float swingSide, bool lowerForCam)
-        {
-            var leafW = MathF.Min(0.94f, doorW - 0.06f);
-            var hingeLocal = new Vector3(-doorW * 0.48f, 0f, swingSide * (wallT * 0.5f + 0.02f));
-            var hingeWorld = baseWorld + doorBasis * hingeLocal;
-            var swingBasis = doorBasis * Basis.FromEuler(new Vector3(0f, -swingSide * 1.536f, 0f)); // ~88 deg open: leaf flat to wall, passage clear
-            EmitDoorBox(ref pCount, swingBasis, hingeWorld, new Vector3(leafW * 0.5f, leafH * 0.50f, 0f), new Vector3(leafW, leafH, 0.052f), DoorLeafOak);
-            EmitDoorBox(ref pCount, swingBasis, hingeWorld, new Vector3(leafW * 0.5f, leafH * 0.38f, swingSide * 0.026f), new Vector3(leafW * 0.72f, leafH * 0.50f, 0.012f), DoorPanelRecess);
-            if (!lowerForCam)
-            {
-                EmitDoorHandlePair(ref pCount, swingBasis, hingeWorld, leafW * 0.84f, 0.95f, swingSide * 0.036f, swingSide);
-                EmitDoorHandlePair(ref pCount, swingBasis, hingeWorld, leafW * 0.84f, 0.95f, -swingSide * 0.036f, -swingSide);
-            }
-        }
-
-        private void EmitDoorHandlePair(
-            ref int pCount, Basis basis, Vector3 origin, float x, float y, float z, float outSign)
-        {
-            EmitDoorBox(ref pCount, basis, origin, new Vector3(x, y, z), new Vector3(0.056f, 0.22f, 0.020f), DoorBrassPlate);
-            EmitDoorBox(ref pCount, basis, origin, new Vector3(x - 0.055f, y + 0.02f, z + outSign * 0.034f), new Vector3(0.145f, 0.036f, 0.042f), DoorBrassLever);
         }
 
         private void EmitDoorBox(ref int pCount, Basis basis, Vector3 origin, Vector3 localOffset, Vector3 size, Color col)

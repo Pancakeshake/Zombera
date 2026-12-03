@@ -1,8 +1,4 @@
-// GodotBallisticsPenetrationVfx.cs — Milestone G35 (Lane A18):
-// Zero-GC pooled cover-penetration VFX emitting surface-matched wood splinters, concrete dust puffs,
-// and ricochet/pierce metal sparks on both entry & exit cover faces (1-draw MultiMesh, CastShadow=Off,
-// .SrgbToLinear() inline).
-
+// Draws contact dust, tumbling fragments and hot metal streaks from the same bounded particle pool.
 using System;
 using Godot;
 
@@ -12,211 +8,244 @@ namespace Zombera.GodotSpike
     {
         public const int MaxDebrisParticles = 160;
 
-        private static readonly Color WoodSplinterLight = new(0.68f, 0.49f, 0.28f, 0.96f);
-        private static readonly Color WoodSplinterDark = new(0.45f, 0.30f, 0.16f, 0.92f);
-        private static readonly Color ConcreteDustLight = new(0.74f, 0.73f, 0.70f, 0.74f);
-        private static readonly Color ConcreteChipDark = new(0.42f, 0.42f, 0.44f, 0.92f);
-        private static readonly Color MetalSparkHot = new(1.00f, 0.88f, 0.44f, 0.98f);
-        private static readonly Color MetalSparkAmber = new(1.00f, 0.46f, 0.12f, 0.92f);
+        private enum ParticleKind { Chip, Dust, Spark }
 
-        private struct PenetrationDebrisParticle
+        private struct Particle
         {
             public bool Active;
-            public Vector3 Pos;
-            public Vector3 Vel;
-            public Vector3 BaseScale;
-            public float SpinYaw;
-            public float SpinRate;
-            public float AgeSec;
-            public float MaxAgeSec;
-            public float GravityMul;
-            public bool ExpandAsDust;
+            public ParticleKind Kind;
+            public Vector3 Position, Velocity, Size;
+            public Basis Orientation;
             public Color Color;
+            public float Age, Lifetime, Seed, Spin;
         }
 
-        private readonly PenetrationDebrisParticle[] _particles = new PenetrationDebrisParticle[MaxDebrisParticles];
-        private MultiMesh _debrisMm;
-        private MultiMeshInstance3D _debrisNode;
+        private static readonly Color ConcreteChip = Color.FromHtml("847f7a").SrgbToLinear();
+        private static readonly Color ConcreteDust = Color.FromHtml("c4bfb1").SrgbToLinear();
+        private static readonly Color TimberEndGrain = Color.FromHtml("bea06e").SrgbToLinear();
+        private static readonly Color TimberBark = Color.FromHtml("957558").SrgbToLinear();
+        private static readonly Color TimberDust = Color.FromHtml("c2a98a").SrgbToLinear();
+        private static readonly Vector3 TumbleAxis = new Vector3(0.71f, 0.66f, 0.24f).Normalized();
+
+        private readonly Particle[] _particles = new Particle[MaxDebrisParticles];
+        private MultiMeshInstance3D _chips, _dust, _sparks;
         private int _cursor;
+        private bool _needsUpdate;
+        private uint _randomState = 0x2B831A3Bu;
 
         public int ActiveDebrisCount { get; private set; }
         public int TotalPenetrationBursts { get; private set; }
-        public bool IsShadowless => _debrisNode == null || _debrisNode.CastShadow == GeometryInstance3D.ShadowCastingSetting.Off;
+        public bool IsShadowless => _chips == null ||
+            (_chips.CastShadow == GeometryInstance3D.ShadowCastingSetting.Off &&
+             _dust.CastShadow == GeometryInstance3D.ShadowCastingSetting.Off &&
+             _sparks.CastShadow == GeometryInstance3D.ShadowCastingSetting.Off);
 
         public void Initialize(Node3D parent)
         {
-            if (parent == null || _debrisNode != null) return;
-            _debrisMm = new MultiMesh
-            {
-                TransformFormat = MultiMesh.TransformFormatEnum.Transform3D,
-                UseColors = true,
-                InstanceCount = MaxDebrisParticles,
-                VisibleInstanceCount = 0,
-                Mesh = new BoxMesh { Size = Vector3.One }
-            };
-            var mat = new StandardMaterial3D
-            {
-                VertexColorUseAsAlbedo = true,
-                Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
-                ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
-                DepthDrawMode = BaseMaterial3D.DepthDrawModeEnum.Disabled,
-                CullMode = BaseMaterial3D.CullModeEnum.Disabled
-            };
-            _debrisNode = new MultiMeshInstance3D
-            {
-                Name = "BallisticsCoverPenetrationDebris",
-                Multimesh = _debrisMm,
-                MaterialOverride = mat,
-                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off
-            };
-            parent.AddChild(_debrisNode);
+            if (parent == null || _chips != null) return;
+            var stoneAndWood = new StandardMaterial3D { VertexColorUseAsAlbedo = true, Roughness = 0.91f };
+            _chips = AddBatch(parent, "BallisticsCoverPenetrationDebris", GodotDebrisGeometry.BuildShard(), stoneAndWood, true, false);
+            var quad = new QuadMesh { Size = Vector2.One, CustomAabb = new Aabb(-0.5f, -0.5f, -0.5f, 1f, 1f, 1f) };
+            _dust = AddBatch(parent, "BallisticsImpactDust", quad,
+                GD.Load<ShaderMaterial>("res://assets/vfx/impact_dust.tres"), true, true);
+            _sparks = AddBatch(parent, "BallisticsImpactSparks", quad,
+                GD.Load<ShaderMaterial>("res://assets/vfx/impact_spark.tres"), false, true);
         }
 
-        public void SpawnCoverBurst(
-            Vector3 hitPos,
-            Vector3 entryNormal,
-            Vector3 bulletDir,
-            CoverMaterialKind material,
-            bool penetrated)
+        private static MultiMeshInstance3D AddBatch(Node3D parent, string name, Mesh mesh, Material material,
+            bool colors, bool customData)
+        {
+            var batch = new MultiMeshInstance3D
+            {
+                Name = name, MaterialOverride = material, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+                PhysicsInterpolationMode = Node.PhysicsInterpolationModeEnum.Off,
+                Multimesh = new MultiMesh
+                {
+                    TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseColors = colors,
+                    UseCustomData = customData, Mesh = mesh, InstanceCount = MaxDebrisParticles, VisibleInstanceCount = 0
+                }
+            };
+            parent.AddChild(batch);
+            return batch;
+        }
+
+        public void SpawnCoverBurst(Vector3 hitPos, Vector3 entryNormal, Vector3 bulletDir,
+            CoverMaterialKind material, bool penetrated)
         {
             if (material == CoverMaterialKind.None) return;
-            var n = entryNormal.LengthSquared() > 1e-4f ? entryNormal.Normalized() : Vector3.Up;
-            var dir = bulletDir.LengthSquared() > 1e-4f ? bulletDir.Normalized() : -n;
-
-            // Entry-side burst back along impact normal
-            EmitMaterialSpray(hitPos + n * 0.04f, n, material, count: 6, exitBoost: 1.0f);
-            // Exit-side penetration plume blowing forward along bullet trajectory!
-            if (penetrated)
-                EmitMaterialSpray(hitPos + dir * 0.24f, dir, material, count: 8, exitBoost: 1.38f);
+            var normal = entryNormal.LengthSquared() > 0.0001f ? entryNormal.Normalized() : Vector3.Up;
+            var travel = bulletDir.LengthSquared() > 0.0001f ? bulletDir.Normalized() : -normal;
+            var axis = material == CoverMaterialKind.SheetMetal
+                ? (normal + travel.Bounce(normal) * 0.75f).Normalized() : normal;
+            EmitSpray(hitPos + normal * 0.025f, axis, material, false);
+            if (penetrated) EmitSpray(hitPos + travel * 0.24f, travel, material, true);
             TotalPenetrationBursts++;
+            _needsUpdate = true;
+        }
+
+        private void EmitSpray(Vector3 origin, Vector3 axis, CoverMaterialKind material, bool exit)
+        {
+            var frame = AlignForward(axis);
+            var phase = Random01() * Mathf.Tau;
+            var count = material == CoverMaterialKind.SheetMetal ? 9 : 10;
+            for (var i = 0; i < count; i++)
+            {
+                var angle = phase + 2.39996f * i + (Random01() - 0.5f) * 0.62f;
+                var side = frame.X * MathF.Cos(angle) + frame.Y * MathF.Sin(angle);
+                ref var particle = ref _particles[_cursor];
+                _cursor = (_cursor + 1) % MaxDebrisParticles;
+                particle = MakeParticle(material, i, out var speed);
+                particle.Active = true;
+                particle.Seed = Random01();
+                particle.Spin = (Random01() - 0.5f) * 26f;
+                var spread = Mathf.Lerp(0.18f, exit ? 0.82f : 1.65f, Random01());
+                var direction = (axis + side * spread).Normalized();
+                particle.Position = origin + direction * (Random01() * 0.045f);
+                particle.Orientation = AlignForward(direction) * new Basis(Vector3.Back, angle);
+                particle.Velocity = direction * speed * (exit ? 1.18f : 1f);
+            }
+        }
+
+        private Particle MakeParticle(CoverMaterialKind material, int index, out float speed)
+        {
+            var variation = Random01();
+            if (material == CoverMaterialKind.SheetMetal)
+            {
+                speed = index == 0 ? 1.1f : Mathf.Lerp(2.6f, 7.8f, variation);
+                return new Particle
+                {
+                    Kind = ParticleKind.Spark,
+                    Lifetime = index == 0 ? 0.045f : Mathf.Lerp(0.105f, 0.245f, Random01())
+                };
+            }
+
+            var wood = material == CoverMaterialKind.WoodFence;
+            if (index < (wood ? 2 : 5))
+            {
+                var width = Mathf.Lerp(0.22f, wood ? 0.35f : 0.51f, variation);
+                speed = Mathf.Lerp(0.55f, 2.1f, Random01());
+                return new Particle
+                {
+                    Kind = ParticleKind.Dust,
+                    Size = new Vector3(width, width * (0.72f + Random01() * 0.24f), 1f),
+                    Color = wood ? TimberDust : ConcreteDust,
+                    Lifetime = Mathf.Lerp(0.34f, wood ? 0.51f : 0.69f, variation)
+                };
+            }
+
+            speed = Mathf.Lerp(1.6f, 4.4f, Random01());
+            var size = wood ? new Vector3(0.039f, 0.026f, 0.175f) : new Vector3(0.072f, 0.051f, 0.085f);
+            return new Particle
+            {
+                Kind = ParticleKind.Chip,
+                Size = size * Mathf.Lerp(0.47f, 1.23f, variation),
+                Color = wood ? TimberBark.Darkened(0.23f).Lerp(TimberEndGrain, variation * variation) : ConcreteChip.Lightened(variation * 0.10f),
+                Lifetime = Mathf.Lerp(0.26f, 0.51f, Random01())
+            };
         }
 
         public void Tick(float dt)
         {
-            if (_debrisMm == null || dt <= 0f) return;
-            var vis = 0;
-            for (var i = 0; i < MaxDebrisParticles; i++)
+            if (!_needsUpdate || _chips == null || dt <= 0f) return;
+            var chipBatch = _chips.Multimesh;
+            var dustBatch = _dust.Multimesh;
+            var sparkBatch = _sparks.Multimesh;
+            var chips = 0;
+            var dust = 0;
+            var sparks = 0;
+            for (var i = 0; i < _particles.Length; i++)
             {
-                if (!_particles[i].Active) continue;
                 ref var p = ref _particles[i];
-                p.AgeSec += dt;
-                if (p.AgeSec >= p.MaxAgeSec) { p.Active = false; continue; }
-
-                p.Vel.Y -= 9.81f * p.GravityMul * dt;
-                if (p.ExpandAsDust) p.Vel *= MathF.Max(0.4f, 1f - dt * 3.4f);
-                p.Pos += p.Vel * dt;
-                p.SpinYaw += p.SpinRate * dt;
-
-                var t = Math.Clamp(p.AgeSec / p.MaxAgeSec, 0f, 1f);
-                var sc = p.ExpandAsDust ? p.BaseScale * (1f + t * 2.25f) : p.BaseScale * (1f - t * 0.35f);
-                var rot = p.ExpandAsDust
-                    ? new Basis(Vector3.Up, p.SpinYaw)
-                    : AlignForward(p.Vel) * new Basis(Vector3.Forward, p.SpinYaw);
-                var col = new Color(p.Color.R, p.Color.G, p.Color.B, p.Color.A * (1f - t * t));
-
-                _debrisMm.SetInstanceTransform(vis, new Transform3D(rot * Basis.FromScale(sc), p.Pos));
-                _debrisMm.SetInstanceColor(vis, col.SrgbToLinear());
-                vis++;
+                if (!p.Active) continue;
+                var t = p.Age / p.Lifetime;
+                switch (p.Kind)
+                {
+                    case ParticleKind.Dust: WriteDust(dustBatch, dust++, in p, t); break;
+                    case ParticleKind.Spark: WriteSpark(sparkBatch, sparks++, in p, t); break;
+                    default: WriteChip(chipBatch, chips++, in p, t); break;
+                }
+                Advance(ref p, dt);
             }
-            ActiveDebrisCount = vis;
-            _debrisMm.VisibleInstanceCount = vis;
+            chipBatch.VisibleInstanceCount = chips;
+            dustBatch.VisibleInstanceCount = dust;
+            sparkBatch.VisibleInstanceCount = sparks;
+            ActiveDebrisCount = chips + dust + sparks;
+            _needsUpdate = ActiveDebrisCount > 0;
+        }
+
+        private static void Advance(ref Particle p, float dt)
+        {
+            p.Age += dt;
+            p.Active = p.Age < p.Lifetime;
+            if (!p.Active) return;
+            if (p.Kind == ParticleKind.Dust)
+            {
+                p.Velocity *= MathF.Exp(-4.8f * dt);
+                p.Velocity.Y += 0.28f * dt;
+            }
+            else p.Velocity.Y -= 9.81f * dt;
+            p.Position += p.Velocity * dt;
+        }
+
+        private static void WriteChip(MultiMesh batch, int i, in Particle p, float t)
+        {
+            var size = p.Size * (1f - Mathf.SmoothStep(0.64f, 1f, t));
+            var spin = p.Orientation * new Basis(TumbleAxis, p.Spin * p.Age);
+            batch.SetInstanceTransform(i, new Transform3D(spin * Basis.FromScale(size), p.Position));
+            batch.SetInstanceColor(i, p.Color); // Chip colours come from the linear material palette.
+        }
+
+        private static void WriteDust(MultiMesh batch, int i, in Particle p, float t)
+        {
+            var size = p.Size * (0.68f + 1.44f * MathF.Sqrt(t));
+            var linearColor = p.Color;
+            linearColor.A = (0.86f - 0.22f * p.Seed) * (1f - Mathf.SmoothStep(0.10f, 1f, t));
+            batch.SetInstanceTransform(i, new Transform3D(Basis.FromScale(size), p.Position));
+            batch.SetInstanceColor(i, linearColor);
+            batch.SetInstanceCustomData(i, new Color(p.Seed, t, 0f, 1f));
+        }
+
+        private static void WriteSpark(MultiMesh batch, int i, in Particle p, float t)
+        {
+            var speed = p.Velocity.Length();
+            var dir = p.Velocity / MathF.Max(0.001f, speed);
+            var length = Mathf.Clamp(speed * 0.038f, 0.046f, 0.28f) * (1f - t * 0.63f);
+            var basis = AlignForward(dir) * Basis.FromScale(new Vector3(1f, 1f, length));
+            var middle = p.Position - dir * (length * 0.5f);
+            batch.SetInstanceTransform(i, new Transform3D(basis, middle));
+            batch.SetInstanceCustomData(i, new Color((1f - t * t) * (0.81f + 0.19f * p.Seed), 0f, 0f, 1f));
         }
 
         public void Clear()
         {
-            Array.Clear(_particles, 0, MaxDebrisParticles);
+            Array.Clear(_particles);
             ActiveDebrisCount = 0;
-            if (_debrisMm != null) _debrisMm.VisibleInstanceCount = 0;
+            _needsUpdate = false;
+            if (_chips == null) return;
+            _chips.Multimesh.VisibleInstanceCount = _dust.Multimesh.VisibleInstanceCount = _sparks.Multimesh.VisibleInstanceCount = 0;
         }
 
         public void Dispose()
         {
-            if (_debrisNode != null && GodotObject.IsInstanceValid(_debrisNode)) _debrisNode.QueueFree();
-            _debrisNode = null;
-            _debrisMm = null;
+            if (GodotObject.IsInstanceValid(_chips)) _chips.QueueFree();
+            if (GodotObject.IsInstanceValid(_dust)) _dust.QueueFree();
+            if (GodotObject.IsInstanceValid(_sparks)) _sparks.QueueFree();
+            _chips = _dust = _sparks = null;
+            Clear();
         }
 
-        private void EmitMaterialSpray(Vector3 origin, Vector3 axis, CoverMaterialKind mat, int count, float exitBoost)
+        private float Random01()
         {
-            var right = (MathF.Abs(axis.Y) < 0.92f ? Vector3.Up : Vector3.Right).Cross(axis).Normalized();
-            var up = right.Cross(axis).Normalized();
-
-            for (var k = 0; k < count; k++)
-            {
-                var idx = _cursor;
-                _cursor = (_cursor + 1) % MaxDebrisParticles;
-                var ang = idx * 2.39996f + k * 0.9f;
-                var lateral = right * MathF.Cos(ang) + up * MathF.Sin(ang);
-                var spread = 0.45f + ((k % 4) * 0.28f);
-
-                _particles[idx] = mat switch
-                {
-                    CoverMaterialKind.WoodFence => MakeWoodSplinter(origin, axis, lateral, spread, exitBoost, k),
-                    CoverMaterialKind.SheetMetal => MakeMetalSpark(origin, axis, lateral, spread, exitBoost, k),
-                    _ => MakeConcreteDust(origin, axis, lateral, spread, exitBoost, k)
-                };
-            }
+            _randomState ^= _randomState << 13;
+            _randomState ^= _randomState >> 17;
+            _randomState ^= _randomState << 5;
+            return (_randomState >> 8) * (1f / 16777216f);
         }
 
-        private static PenetrationDebrisParticle MakeWoodSplinter(
-            Vector3 origin, Vector3 axis, Vector3 lateral, float spread, float boost, int k)
+        private static Basis AlignForward(Vector3 z)
         {
-            var isDust = k % 3 == 2;
-            return new PenetrationDebrisParticle
-            {
-                Active = true,
-                Pos = origin,
-                Vel = (axis * (3.2f + (k % 3) * 1.1f) + lateral * spread * 2.4f + new Vector3(0f, 1.3f, 0f)) * boost,
-                BaseScale = isDust ? new Vector3(0.11f, 0.11f, 0.11f) : new Vector3(0.028f, 0.022f, 0.22f),
-                SpinYaw = k * 0.8f,
-                SpinRate = isDust ? 2.5f : 14f,
-                MaxAgeSec = isDust ? 0.36f : 0.48f,
-                GravityMul = isDust ? 0.18f : 0.95f,
-                ExpandAsDust = isDust,
-                Color = isDust ? new Color(0.72f, 0.58f, 0.38f, 0.58f) : ((k & 1) == 0 ? WoodSplinterLight : WoodSplinterDark)
-            };
-        }
-
-        private static PenetrationDebrisParticle MakeConcreteDust(
-            Vector3 origin, Vector3 axis, Vector3 lateral, float spread, float boost, int k)
-        {
-            var isCloud = k % 3 != 0;
-            return new PenetrationDebrisParticle
-            {
-                Active = true,
-                Pos = origin,
-                Vel = (axis * (isCloud ? 2.1f : 4.2f) + lateral * spread * (isCloud ? 1.8f : 2.6f) + new Vector3(0f, isCloud ? 0.7f : 1.6f, 0f)) * boost,
-                BaseScale = isCloud ? new Vector3(0.15f, 0.15f, 0.15f) : new Vector3(0.05f, 0.04f, 0.06f),
-                SpinYaw = k * 1.1f,
-                SpinRate = isCloud ? 1.8f : 12f,
-                MaxAgeSec = isCloud ? 0.52f : 0.42f,
-                GravityMul = isCloud ? 0.08f : 1.05f,
-                ExpandAsDust = isCloud,
-                Color = isCloud ? ConcreteDustLight : ConcreteChipDark
-            };
-        }
-
-        private static PenetrationDebrisParticle MakeMetalSpark(
-            Vector3 origin, Vector3 axis, Vector3 lateral, float spread, float boost, int k) =>
-            new()
-            {
-                Active = true,
-                Pos = origin,
-                Vel = (axis * (5.6f + (k % 3) * 1.8f) + lateral * spread * 3.8f + new Vector3(0f, 1.8f, 0f)) * boost,
-                BaseScale = new Vector3(0.020f, 0.020f, 0.28f),
-                SpinYaw = k * 0.6f,
-                SpinRate = 8f,
-                MaxAgeSec = 0.26f + (k % 3) * 0.05f,
-                GravityMul = 0.72f,
-                ExpandAsDust = false,
-                Color = (k & 1) == 0 ? MetalSparkHot : MetalSparkAmber
-            };
-
-        private static Basis AlignForward(Vector3 vel)
-        {
-            var z = vel.LengthSquared() > 1e-5f ? vel.Normalized() : Vector3.Forward;
             var x = (MathF.Abs(z.Y) < 0.92f ? Vector3.Up : Vector3.Right).Cross(z).Normalized();
-            return new Basis(x, z.Cross(x).Normalized(), z);
+            return new Basis(x, z.Cross(x), z);
         }
     }
 }

@@ -276,8 +276,8 @@ namespace Zombera.GodotSpike
             EmitOrientedSubBox(ref pCount, basis, pos, new Vector3(0f, h * 0.94f, 0f), new Vector3(sx, 0.06f, sz), WoodOak, local);
         }
 
-        private static bool IsUpperFloorRoom(string roomId) =>
-            roomId != null && (roomId.StartsWith("l1", StringComparison.OrdinalIgnoreCase) || roomId.StartsWith("l2", StringComparison.OrdinalIgnoreCase));
+        private bool IsUpperFloorRoom(string roomId) =>
+            _authoredKitId.Length == 0 && roomId != null && (roomId.StartsWith("l1", StringComparison.OrdinalIgnoreCase) || roomId.StartsWith("l2", StringComparison.OrdinalIgnoreCase));
 
         private static RoomFunction ClassifyRoomFunction(string roomId, float rw, float rd, string archetype, int index, bool isShop)
         {
@@ -385,7 +385,7 @@ namespace Zombera.GodotSpike
             var groundY = SampleFootprintMaxTerrain(bx, bz, w * 0.5f, d * 0.5f);
             if (useKit && kb.Origin.Y > groundY) groundY = kb.Origin.Y;
 
-            cut = knownCut ?? (_world != null && _world.LoadedKitCount > 0 ? FindCutawayMeshNode(_interiorsRoot?.GetParent()) : null);
+            cut = knownCut ?? FindCutawayMeshNodeForBuilding(buildingIdx);
             if (cut != null && !cut.IsQueuedForDeletion())
             {
                 var cp = cut.GlobalPosition;

@@ -19,10 +19,13 @@ namespace Zombera.GodotSpike
             {
                 ("WASD / RMB", "Move Survivor · RTS Squad Move Order"),
                 ("LMB / SPACE", "Attack / Fire · Tactical Pause (|| / 1x)"),
-                ("C / Q / G", "Stealth Crouch · Melee Block · Dodge"),
+                ("C / Q / G", "Crouch · Hold Q to block · Dodge"),
+                ("RMB (DIRECT)", "Hold to guard with melee or aim with a firearm"),
                 ("R / 1 – 5", "Reload Weapon · Select Squad & Hotbar"),
                 ("CTRL + M", "6-Zone Body Medical & Survival Needs"),
-                ("CTRL + L", "Orch Combat Arena Dojo & Kenshi Stance")
+                ("CTRL + L", "Run selected combat dojo preset"),
+                ("CTRL + ALT + L", "Watch or leave the NPC battle rotation"),
+                ("CTRL + ALT + N", "Skip to the next NPC battle")
             }),
             new("VEHICLES, BOATS & COMPANIONS", new[]
             {
@@ -36,6 +39,7 @@ namespace Zombera.GodotSpike
             new("BASE, POWER, FARMING & ENTERABLES", new[]
             {
                 ("B", "Base Build Mode (1–4 Pieces, R Rotate)"),
+                ("CTRL + M", "Building Floor Plan and Exit Routes"),
                 ("F", "Open Door · Loot Container · Supply Drop"),
                 ("SHIFT + F", "Barricade Door or Window with Planks"),
                 ("G", "Smash Glass Window · Vault / Climb"),

@@ -24,6 +24,7 @@ namespace Zombera.GodotSpike
 
     public sealed class GodotWaypointSystem
     {
+        internal const string CornerShopLabel = "Corner Shop & Bungalow";
         private readonly List<WaypointQuickTarget> _quickTargets = new(24);
         private ZomberaMain _host;
 
@@ -81,6 +82,7 @@ namespace Zombera.GodotSpike
                 }
             }
             if (_quickTargets.Count == 0) RefreshDefaultQuickTargets();
+            else AppendCornerShop();
         }
 
         public bool TrySelectPreset(string categoryOrKeyword, Vector2 fromXZ, out WaypointQuickTarget chosen)
@@ -199,6 +201,7 @@ namespace Zombera.GodotSpike
         {
             _quickTargets.Clear();
             TryAppendSafehouseTarget();
+            AppendCornerShop();
             var cities = _host?.WorldScene?.Cities;
             if (cities == null) return;
             for (var i = 0; i < cities.Count && _quickTargets.Count < 10; i++)
@@ -208,6 +211,13 @@ namespace Zombera.GodotSpike
                 var y = SampleSafeGroundY(s.CenterX, s.CenterZ);
                 _quickTargets.Add(new WaypointQuickTarget(s.Name.Replace('_', ' '), "Settlement", new Vector3(s.CenterX, y, s.CenterZ)));
             }
+        }
+
+        private void AppendCornerShop()
+        {
+            if (_host?.Subsystems?.WorldBuilder is ZomberaSceneBuilder world &&
+                world.BuildingKits != null && world.BuildingKits.TryGetDecayShopApproach(out var pavement))
+                _quickTargets.Add(new WaypointQuickTarget(CornerShopLabel, "Landmark", pavement));
         }
 
         private void TryAppendSafehouseTarget()

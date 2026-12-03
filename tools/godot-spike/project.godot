@@ -20,6 +20,7 @@ config/features=PackedStringArray("4.7", "C#", "Forward Plus")
 
 window/size/viewport_width=1600
 window/size/viewport_height=900
+window/size/mode=3
 window/vsync/vsync_mode=1
 
 [dotnet]
@@ -43,3 +44,46 @@ environment/ssao/quality=1
 environment/ssao/half_size=true
 environment/volumetric_fog/volume_depth=64
 mesh_lod/lod_change/threshold_pixels=2.0
+
+[shader_globals]
+
+world_surface_exposure={
+"type": "float",
+"value": 0.0
+}
+contact_ground_map={
+"type": "sampler2D",
+"value": ""
+}
+contact_ground_bounds={
+"type": "vec4",
+"value": Vector4(0, 0, 1, 0)
+}
+contact_ground_wetness={
+"type": "float",
+"value": 0.0
+}
+contact_meadow_turf={
+"type": "sampler2D",
+"value": ""
+}
+contact_soil_albedo={
+"type": "sampler2D",
+"value": ""
+}
+contact_sand_albedo={
+"type": "sampler2D",
+"value": ""
+}
+contact_gravel_albedo={
+"type": "sampler2D",
+"value": ""
+}
+contact_shore_map={
+"type": "sampler2D",
+"value": ""
+}
+contact_shore_bounds={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}

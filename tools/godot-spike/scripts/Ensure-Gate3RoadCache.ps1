@@ -256,14 +256,14 @@ if (Test-Path -LiteralPath $full) {
 
         private void BuildKitBuildings(
 '@.Replace("`r`n", "`n").TrimEnd("`n")
-    if ($norm -notmatch 'WarmKitExteriorDiskCache' -and $norm.Contains($buildKitsOld) -and $norm.Contains('        private void BuildKitBuildings(')) {
+    if ($norm -notmatch 'WarmKitExteriorDiskCache|new KitExteriorDiskCache' -and $norm.Contains($buildKitsOld) -and $norm.Contains('        private void BuildKitBuildings(')) {
         $norm = $norm.Replace($buildKitsOld, $buildKitsNew).Replace('        private void BuildKitBuildings(', $kitHelpers)
         if ($norm.Contains($buildWorldOld)) { $norm = $norm.Replace($buildWorldOld, $buildWorldNew) }
         $updOld = "            _kits.Update(focusXZ);`n            RenderedBuildingCount = _kits.RenderedCount;"
         $updNew = "            _kits.Update(focusXZ);`n            if (_kits.LoadedKitCount > _savedKitMeshCount && _kitLib != null) { SaveKitExteriorDiskCache(_kitLib, _kitIndexPath, _kitMeshCacheDir, _kitLibSrcSig); _savedKitMeshCount = _kits.LoadedKitCount; }`n            RenderedBuildingCount = _kits.RenderedCount;"
         if ($norm.Contains($updOld)) { $norm = $norm.Replace($updOld, $updNew) }
     }
-    $kitMeshCachePatched = ($norm -match 'WarmKitExteriorDiskCache') -and ($norm -match 'SaveKitExteriorDiskCache') -and ($norm -match 'kit-mesh-res')
+    $kitMeshCachePatched = ($norm -match 'new KitExteriorDiskCache') -or (($norm -match 'WarmKitExteriorDiskCache') -and ($norm -match 'SaveKitExteriorDiskCache') -and ($norm -match 'kit-mesh-res'))
     $roadGeomFingerprintPatched = ($norm -match 'ComputeRoadGeomOnlyFingerprint') -and ($norm -match 'ZRD1-GEOM-v3') -and ($norm -notmatch 'GodotRoadMeshDiskCache\.ComputeFingerprint')
     if ($norm -match 'GodotRoadHairpinDiskCache' -and $norm -notmatch '\[ROAD_PROFILE\]') {
         $norm = $norm.Replace("            var arrays = new Godot.Collections.Array();", "            var rdDataMs = rdSw.ElapsedMilliseconds; rdSw.Restart();`n            var arrays = new Godot.Collections.Array();")

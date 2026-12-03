@@ -1,6 +1,5 @@
 // RoadHairpinFilletPass.cs — Detects acute road hairpin bends at interior vertices (single-vertex folds and
-// multi-edge U-turns that double back within ~28 m) and at endpoint joins (degree-2 and acute branch pairs of
-// degree>=3 junctions), replacing pointed miter wedges with cubic-Bezier rounded U-curves so edges wrap cleanly.
+// multi-edge U-turns that double back within ~28 m) and at degree-two endpoint joins, replacing pointed miter wedges with cubic-Bezier rounded U-curves so edges wrap cleanly.
 
 using System;
 using System.Collections.Generic;
@@ -46,34 +45,30 @@ namespace Zombera.GodotSpike
             return total;
         }
 
-        // Fillets the single most acute fold-back branch pair in each endpoint cluster, covering both plain degree-2
-        // joins and degree>=3 junctions where two incident branches double back onto each other.
+        // Only a degree-two corner can move its shared endpoint with both incident roads.
         private static int FilletAcuteJoins(LoadedWorldSimScene scene)
         {
             var roads = scene.Polylines;
-            var clusters = BuildEndpointClusters(roads);
             var fixedJoins = 0;
-
-            foreach (var cluster in clusters)
+            foreach (var cluster in BuildEndpointClusters(roads))
             {
-                if (cluster.Count < 2) continue;
-                var bestDot = AcuteDotThreshold;
-                int bi = -1, bj = -1;
-                for (var x = 0; x < cluster.Count; x++)
-                for (var y = x + 1; y < cluster.Count; y++)
-                {
-                    if (cluster[x].RoadIdx == cluster[y].RoadIdx) continue;
-                    // Incoming along x is -x.OutDir; outgoing along y is +y.OutDir — fold-back => dot below threshold.
-                    var dot = (-cluster[x].OutDir).Dot(cluster[y].OutDir);
-                    if (dot < bestDot) { bestDot = dot; bi = x; bj = y; }
-                }
-                if (bi < 0) continue;
-                var a = cluster[bi];
-                var b = cluster[bj];
+                if (cluster.Count != 2) continue;
+                var a = cluster[0]; var b = cluster[1];
+                if (a.RoadIdx == b.RoadIdx || (-a.OutDir).Dot(b.OutDir) >= AcuteDotThreshold) continue;
                 if (TryFilletDeg2Pair(roads[a.RoadIdx], a.AtEnd, roads[b.RoadIdx], b.AtEnd, scene.Terrain))
                     fixedJoins++;
             }
             return fixedJoins;
+        }
+
+        // A short link that touches a fork must keep its end there when rounding nearby bends.
+        internal static HashSet<int> FindBranchRoads(IReadOnlyList<Zombera.World.Roads.RoadPolyline> roads)
+        {
+            var anchors = new HashSet<int>();
+            foreach (var cluster in BuildEndpointClusters(roads))
+                if (cluster.Count > 2)
+                    foreach (var end in cluster) anchors.Add(end.RoadIdx);
+            return anchors;
         }
 
         private static List<List<EndpointRef>> BuildEndpointClusters(IReadOnlyList<Zombera.World.Roads.RoadPolyline> roads)

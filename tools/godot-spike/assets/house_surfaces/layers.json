@@ -1,0 +1,354 @@
+{
+  "library": "Condran_Material_Texture/Shared_Surface_Library",
+  "catalog": "slots.json",
+  "tilePixels": 1024,
+  "normal": "OpenGL tangent space (+Y)",
+  "maskRGBA": [
+    "metallic",
+    "ao",
+    "tint",
+    "smoothness"
+  ],
+  "layers": [
+    {
+      "layer": 0,
+      "slot": "plaster_painted",
+      "librarySlice": 0,
+      "sourceId": "SH-002",
+      "tileMetres": 2.0,
+      "files": {
+        "albedo": "slots/Walls/plaster_painted/plaster_painted_albedo.png",
+        "normal": "slots/Walls/plaster_painted/plaster_painted_normal.png",
+        "mask": "slots/Walls/plaster_painted/plaster_painted_mask.png"
+      },
+      "sha256": {
+        "albedo": "c64df9799caa44d5a604035e644603f42f264c138cce80c58ff96f732f61ce4b",
+        "normal": "e9b676bbe02502c03ba03c8bbc19ca618d76de86d338491e3e16dd0f72f8bde7",
+        "mask": "c47445055acb0eb099273f0c566423c6601be09803c69a5d802a5e08f1ceb09c"
+      }
+    },
+    {
+      "layer": 1,
+      "slot": "brick_common",
+      "librarySlice": 3,
+      "sourceId": "BR-18",
+      "tileMetres": 2.0,
+      "files": {
+        "albedo": "slots/Walls/brick_common/brick_common_albedo.png",
+        "normal": "slots/Walls/brick_common/brick_common_normal.png",
+        "mask": "slots/Walls/brick_common/brick_common_mask.png"
+      },
+      "sha256": {
+        "albedo": "e9ad20dc83ea354d726d7b2c409f2acae3a3f393eb27e3d48f7bebdf66d61f0f",
+        "normal": "0bd0565ee8dd0f41ab52abb3cd526ba477af62b077873da493483ae40b76ac59",
+        "mask": "83f6fc202e386a7bb348398836b225ed9b82079427726ba2449a498ec17aec51"
+      }
+    },
+    {
+      "layer": 2,
+      "slot": "stucco",
+      "librarySlice": 6,
+      "sourceId": "CO-56",
+      "tileMetres": 2.0,
+      "files": {
+        "albedo": "slots/Walls/stucco/stucco_albedo.png",
+        "normal": "slots/Walls/stucco/stucco_normal.png",
+        "mask": "slots/Walls/stucco/stucco_mask.png"
+      },
+      "sha256": {
+        "albedo": "c55acbe8a6d9cc6a246079295c6acea7cd585cd3a5a2f27a927500b5247c2390",
+        "normal": "98fdaf7422d35755a1ec8a9f329b019daa4c1aef92763cdbe89c8541872cd7f6",
+        "mask": "06962cce735395c807edcea922a4721849f56d15bc36740ad0a9c14be26c5527"
+      }
+    },
+    {
+      "layer": 3,
+      "slot": "concrete_wall",
+      "librarySlice": 7,
+      "sourceId": "SH-088",
+      "tileMetres": 2.0,
+      "files": {
+        "albedo": "slots/Walls/concrete_wall/concrete_wall_albedo.png",
+        "normal": "slots/Walls/concrete_wall/concrete_wall_normal.png",
+        "mask": "slots/Walls/concrete_wall/concrete_wall_mask.png"
+      },
+      "sha256": {
+        "albedo": "7e9ad9329592930403eba5383387aacf1e7361fb18fca110fa8a594e927b8396",
+        "normal": "80cf71d2e3a9d93012cbe8fd92035d2ac25800414503238876725871d573d3dc",
+        "mask": "16d0978366928e84b174c8a2cce173f0abea962e5de5676e38ed5fcfa45d6c85"
+      }
+    },
+    {
+      "layer": 4,
+      "slot": "wood_floor",
+      "librarySlice": 17,
+      "sourceId": "SH-147",
+      "tileMetres": 2.0,
+      "files": {
+        "albedo": "slots/Floors/wood_floor/wood_floor_albedo.png",
+        "normal": "slots/Floors/wood_floor/wood_floor_normal.png",
+        "mask": "slots/Floors/wood_floor/wood_floor_mask.png"
+      },
+      "sha256": {
+        "albedo": "14339985c1451220d2037de6c97edb1f395641ecf926bc2e53651882e3142729",
+        "normal": "a65665d31e8df6a79c0eccc202bf8ff27c3e54f393920398c852646f012f0bd5",
+        "mask": "6de6f22dc4c36521f1cc435275dd7e6f54b73c98e71627c6f15fd3bf53fdac4b"
+      }
+    },
+    {
+      "layer": 5,
+      "slot": "roof_tin_rusty",
+      "librarySlice": 41,
+      "sourceId": "RF-06",
+      "tileMetres": 4.0,
+      "files": {
+        "albedo": "slots/Roofing/roof_tin_rusty/roof_tin_rusty_albedo.png",
+        "normal": "slots/Roofing/roof_tin_rusty/roof_tin_rusty_normal.png",
+        "mask": "slots/Roofing/roof_tin_rusty/roof_tin_rusty_mask.png"
+      },
+      "sha256": {
+        "albedo": "f8b61ff9d89739e34bc3db9380f9b0c058c8295a9bcd88596974d45215ca68f7",
+        "normal": "47a42bf3c3164d1962919cb254d02d0934a0887bb3ecbc9b8aea3f102c6d7adf",
+        "mask": "4fb4db84720994462c7e7ba0515311d82ee4786512c811d1449b465125b043fe"
+      }
+    },
+    {
+      "layer": 6,
+      "slot": "roof_tiles_clay",
+      "librarySlice": 42,
+      "sourceId": "CC-78",
+      "tileMetres": 4.0,
+      "files": {
+        "albedo": "slots/Roofing/roof_tiles_clay/roof_tiles_clay_albedo.png",
+        "normal": "slots/Roofing/roof_tiles_clay/roof_tiles_clay_normal.png",
+        "mask": "slots/Roofing/roof_tiles_clay/roof_tiles_clay_mask.png"
+      },
+      "sha256": {
+        "albedo": "1f647299fc680abf54c839e5d68713194a77f9ef169533075ba31e16bfae1062",
+        "normal": "2af0f5367a1996c728e8f8997158caee8b08cfb35f5e2914e343f2d61ae30717",
+        "mask": "97e1a3141aa13502a5362a8740fb9771c316f4f730a9c7644a254acd7212b611"
+      }
+    },
+    {
+      "layer": 7,
+      "slot": "roof_slate",
+      "librarySlice": 43,
+      "sourceId": "ST-95",
+      "tileMetres": 4.0,
+      "files": {
+        "albedo": "slots/Roofing/roof_slate/roof_slate_albedo.png",
+        "normal": "slots/Roofing/roof_slate/roof_slate_normal.png",
+        "mask": "slots/Roofing/roof_slate/roof_slate_mask.png"
+      },
+      "sha256": {
+        "albedo": "aad24f6132f8f81d59b94765d61ec76b5a379a96560d7b09736ecd98a11926f5",
+        "normal": "3e623bf326fc8d4844207ca94743ff95c1161de58a41741f473366943c7bfc70",
+        "mask": "e53ddfe15a08e1eb23f013b4f924b2e8047aa809be7a9fcac88f21bb08fd2f13"
+      }
+    },
+    {
+      "layer": 8,
+      "slot": "planks_weathered",
+      "librarySlice": 44,
+      "sourceId": "SH-143",
+      "tileMetres": 2.0,
+      "files": {
+        "albedo": "slots/Timber/planks_weathered/planks_weathered_albedo.png",
+        "normal": "slots/Timber/planks_weathered/planks_weathered_normal.png",
+        "mask": "slots/Timber/planks_weathered/planks_weathered_mask.png"
+      },
+      "sha256": {
+        "albedo": "41254dac51ba85cb3c3723dbcd62fa37c004e886cec74f78ac0590d8bd2c7d89",
+        "normal": "c0b0106d0875fb2925b129eee0065cf84c18ddab9dc7777f6e29d4aa19af46f1",
+        "mask": "f4a64da32bd4e673acf3c8a922fe6fd6f914504438b9a843c046a3df4a9f8ef0"
+      }
+    },
+    {
+      "layer": 9,
+      "slot": "wood_deck",
+      "librarySlice": 49,
+      "sourceId": "SH-148",
+      "tileMetres": 2.0,
+      "files": {
+        "albedo": "slots/Timber/wood_deck/wood_deck_albedo.png",
+        "normal": "slots/Timber/wood_deck/wood_deck_normal.png",
+        "mask": "slots/Timber/wood_deck/wood_deck_mask.png"
+      },
+      "sha256": {
+        "albedo": "14339985c1451220d2037de6c97edb1f395641ecf926bc2e53651882e3142729",
+        "normal": "a65665d31e8df6a79c0eccc202bf8ff27c3e54f393920398c852646f012f0bd5",
+        "mask": "2bbaa52d18a97401938df16022f38e74a190560eccbee1c2ab2510a302fb6a16"
+      }
+    },
+    {
+      "layer": 10,
+      "slot": "glass",
+      "librarySlice": 51,
+      "sourceId": "SH-046",
+      "tileMetres": 2.0,
+      "files": {
+        "albedo": "slots/Other/glass/glass_albedo.png",
+        "normal": "slots/Other/glass/glass_normal.png",
+        "mask": "slots/Other/glass/glass_mask.png"
+      },
+      "sha256": {
+        "albedo": "c9a5b425b974ab5883868ef1b533c515c929b45f0b8439a1f0a193930bed23b0",
+        "normal": "9f434a0f8f97d5cd291c118eceb20bcaff796e8ba49034620802353fdbf77242",
+        "mask": "cd1bb048aa325040a8ddbc15f2536bd225ab31ead1150c4f91359c54a7f4f32a"
+      }
+    },
+    {
+      "layer": 11,
+      "slot": "painted_metal",
+      "librarySlice": 36,
+      "sourceId": "SH-118",
+      "tileMetres": 2.0,
+      "files": {
+        "albedo": "slots/Metal/painted_metal/painted_metal_albedo.png",
+        "normal": "slots/Metal/painted_metal/painted_metal_normal.png",
+        "mask": "slots/Metal/painted_metal/painted_metal_mask.png"
+      },
+      "sha256": {
+        "albedo": "f0551e45f1c923154c333b41c46c5adbd877aca7d1705d3b3a16c30b540572a3",
+        "normal": "ba3870f1325abcebc6a1582560a386b34a25cdfba5ebbbbde77768114ebc8f6c",
+        "mask": "cef663848eb38195a8704944e744042e07ceb3b424c1a3ae30cb42e91c46dcd9"
+      }
+    },
+    {
+      "layer": 12,
+      "slot": "planks_painted_old",
+      "librarySlice": 45,
+      "sourceId": "WO-164",
+      "tileMetres": 2.0,
+      "files": {
+        "albedo": "slots/Timber/planks_painted_old/planks_painted_old_albedo.png",
+        "normal": "slots/Timber/planks_painted_old/planks_painted_old_normal.png",
+        "mask": "slots/Timber/planks_painted_old/planks_painted_old_mask.png"
+      },
+      "sha256": {
+        "albedo": "afedab36e7b03f908eed21aa6ebc2be40316236ff864f9bf685132bb6f8b9906",
+        "normal": "5beeb697f57241e27f35dc62ea1af983765c839fc6233e1d95e8c5c569eaaee8",
+        "mask": "994ccfb46104faa9e65d1e0e8c926ecbbfbc3c45378ad45928cd2ddc9fc6aff0"
+      }
+    },
+    {
+      "layer": 13,
+      "slot": "tiles_interior",
+      "librarySlice": 12,
+      "sourceId": "SH-005",
+      "tileMetres": 2.0,
+      "files": {
+        "albedo": "slots/Floors/tiles_interior/tiles_interior_albedo.png",
+        "normal": "slots/Floors/tiles_interior/tiles_interior_normal.png",
+        "mask": "slots/Floors/tiles_interior/tiles_interior_mask.png"
+      },
+      "sha256": {
+        "albedo": "5cc010a84207efc54990a9d204c89eb59961a162ef326277dc76907374506a58",
+        "normal": "f01e73fc16e15c0419d96dc943732ae494b861eebf9f04dbedad004db0e70207",
+        "mask": "6eff10a45518d6b4bf8060234c5a94f9ba3fd789fdee3c238c50a1cc2a8dcfdb"
+      }
+    },
+    {
+      "layer": 14,
+      "slot": "galvanised",
+      "librarySlice": 31,
+      "sourceId": "galvanised",
+      "tileMetres": 2.0,
+      "files": {
+        "albedo": "slots/Metal/galvanised/galvanised_albedo.png",
+        "normal": "slots/Metal/galvanised/galvanised_normal.png",
+        "mask": "slots/Metal/galvanised/galvanised_mask.png"
+      },
+      "sha256": {
+        "albedo": "01216ab0397426fd4ccdf43ec8fb43b30727cbaec08ccd38c0e3f874cbd66061",
+        "normal": "c2a5b4a6179635dfbaf4f08faf1acb15d51ad0f55719e2c2454428a1ec3d945c",
+        "mask": "2df5cf61f1b871a7a5549e7159f7a78a757f9937d96302a6f6a2a5a00b85eec1"
+      }
+    },
+    {
+      "layer": 15,
+      "slot": "flat_paint",
+      "librarySlice": 55,
+      "sourceId": "flat_paint",
+      "tileMetres": 2.0,
+      "files": {
+        "albedo": "slots/Metal/flat_paint/flat_paint_albedo.png",
+        "normal": "slots/Metal/flat_paint/flat_paint_normal.png",
+        "mask": "slots/Metal/flat_paint/flat_paint_mask.png"
+      },
+      "sha256": {
+        "albedo": "ce1f1ca9ad568b85bd0985c728d2ac842254abf044e706969d26cb0002b5d270",
+        "normal": "c2a5b4a6179635dfbaf4f08faf1acb15d51ad0f55719e2c2454428a1ec3d945c",
+        "mask": "8bd1c8b09970ce95ee1003126c220df9ac145aacf5f683c3bbe3002e7f5e39bf"
+      }
+    },
+    {
+      "layer": 16,
+      "slot": "corrugated_sheet",
+      "librarySlice": 32,
+      "sourceId": "SH-020",
+      "tileMetres": 2.0,
+      "files": {
+        "albedo": "slots/Metal/corrugated_sheet/corrugated_sheet_albedo.png",
+        "normal": "slots/Metal/corrugated_sheet/corrugated_sheet_normal.png",
+        "mask": "slots/Metal/corrugated_sheet/corrugated_sheet_mask.png"
+      },
+      "sha256": {
+        "albedo": "750c7fe150f8003dc2ca0b0a5c18e4ef46746cd8470e291b62dff138cf36baf3",
+        "normal": "468dd03cc04814dd83909c913e34d1e15fea7f39049c6936b6de7e5af1374838",
+        "mask": "aadede6a418e5ce319071d515eacc21b3cbeceb53ec9cec552cde58c55531adc"
+      }
+    },
+    {
+      "layer": 17,
+      "slot": "laminate",
+      "librarySlice": 16,
+      "sourceId": "SH-050",
+      "tileMetres": 2.0,
+      "files": {
+        "albedo": "slots/Floors/laminate/laminate_albedo.png",
+        "normal": "slots/Floors/laminate/laminate_normal.png",
+        "mask": "slots/Floors/laminate/laminate_mask.png"
+      },
+      "sha256": {
+        "albedo": "7cc0a775a0e67af4b64853043a10a9a8e386d9a3a6b4f40f8315956609b6dee1",
+        "normal": "872f9853b2fbd37c376b02660cb85e675cb38ed0927ca8deef898057dfd6011c",
+        "mask": "ccbd91213ad8c841360790c81f13621c2270c071f1ca038ae90999daf6a9a429"
+      }
+    },
+    {
+      "layer": 18,
+      "slot": "concrete_floor_worn",
+      "librarySlice": 10,
+      "sourceId": "SH-001",
+      "tileMetres": 2.0,
+      "files": {
+        "albedo": "slots/Floors/concrete_floor_worn/concrete_floor_worn_albedo.png",
+        "normal": "slots/Floors/concrete_floor_worn/concrete_floor_worn_normal.png",
+        "mask": "slots/Floors/concrete_floor_worn/concrete_floor_worn_mask.png"
+      },
+      "sha256": {
+        "albedo": "c1126764fb7600689871c783e7a0fde2aa9ef26f599ab4dbb8a2a6fd16983658",
+        "normal": "cb9d76e0428d8c9eee3d1012e93e5aa1cbbd99f814dc7bfe005b52f81584dcdb",
+        "mask": "f6a537f0bf8c230c618872265f0f8696127735f6746e2a03f1e88597453f01a1"
+      }
+    },
+    {
+      "layer": 19,
+      "slot": "flat_paint_metallic",
+      "librarySlice": 56,
+      "sourceId": "flat_paint_metallic",
+      "tileMetres": 2.0,
+      "files": {
+        "albedo": "slots/Metal/flat_paint_metallic/flat_paint_metallic_albedo.png",
+        "normal": "slots/Metal/flat_paint_metallic/flat_paint_metallic_normal.png",
+        "mask": "slots/Metal/flat_paint_metallic/flat_paint_metallic_mask.png"
+      },
+      "sha256": {
+        "albedo": "ce1f1ca9ad568b85bd0985c728d2ac842254abf044e706969d26cb0002b5d270",
+        "normal": "c2a5b4a6179635dfbaf4f08faf1acb15d51ad0f55719e2c2454428a1ec3d945c",
+        "mask": "73c7fc586913003cd90490e29b8e07da6a3f363004d0ae969a1f0f380810471f"
+      }
+    }
+  ]
+}

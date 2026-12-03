@@ -212,6 +212,15 @@ namespace Zombera.GodotSpike
                     result = new PlaytestActionResult { Ok = ok, Action = rawAction, Summary = ok ? "Hotwire triggered/surged" : "No locked vehicle in range" };
                     return true;
                 }
+                case "watch_npc_duel":
+                {
+                    var started = !IsMenuActive && _main?.CombatDojo?.StartNpcDuel(
+                        (ulong)Math.Max(0L, ReadLongArg(args, "seed", (long)GodotCombatDojoAndLanceSystem.NpcDuelSeed)),
+                        ReadStrArg(args, "scenario", "1v1_human_duel")) == true;
+                    result = new PlaytestActionResult { Ok = started, Action = rawAction,
+                        Summary = started ? "NPC battle rotation started" : "Check the scenario and deploy onto open ground" };
+                    return true;
+                }
                 case "dojo_duel":
                 {
                     var dojo = _main?.CombatDojo;

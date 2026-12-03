@@ -11,7 +11,7 @@ using ZomberaOrchHub.WorldSim;
 
 namespace Zombera.GodotSpike
 {
-    public sealed class GodotAutonomousTrafficSystem
+    public sealed partial class GodotAutonomousTrafficSystem
     {
         public const int MaxTrafficAgents = 24;
         private const float LightCycleSec = 18.0f, GreenSec = 9.5f, YellowSec = 1.5f;
@@ -26,6 +26,7 @@ namespace Zombera.GodotSpike
 
         private sealed class RoadLaneTrack
         {
+            public IReadOnlyList<float> TunnelGrade;
             public int RoadId; public Vector2[] Points; public float WidthM, SpeedLimitMps, TotalLengthM; public bool IsEastWest;
             public readonly List<(int RoadIdx, bool AtStart)> StartLinks = new(4), EndLinks = new(4);
         }
@@ -80,7 +81,7 @@ namespace Zombera.GodotSpike
         private Vector2 PickDistantRoadFocus(Vector2 origin)
         {
             var polys = _host?.WorldScene?.Polylines; if (polys == null) return origin + new Vector2(320f, 140f);
-            for (var i = 0; i < polys.Count; i++) { var p = polys[i]; if (p?.pointsXZ == null || p.pointsXZ.Count < 2 || p.isServiceLane) continue; var mid = p.pointsXZ[p.pointsXZ.Count / 2]; var cand = new Vector2(mid.x, mid.y); var dSq = cand.DistanceSquaredTo(origin); if (dSq > 70225f && dSq < 3240000f) return cand; }
+            for (var i = 0; i < polys.Count; i++) { var p = polys[i]; if (p?.pointsXZ == null || p.pointsXZ.Count < 2 || p.isServiceLane || p.isDirtTrack) continue; var mid = p.pointsXZ[p.pointsXZ.Count / 2]; var cand = new Vector2(mid.x, mid.y); var dSq = cand.DistanceSquaredTo(origin); if (dSq > 70225f && dSq < 3240000f) return cand; }
             return origin + new Vector2(320f, 140f);
         }
 
@@ -118,7 +119,11 @@ namespace Zombera.GodotSpike
         {
             _suppressRemainingSec = 0f; var terrain = _host?.WorldScene?.Terrain; var frame = _host?.LastFrame;
             var nearIdx = FindPreferredBoulevardTrack(focusXZ, out var nearDistSq);
-            if (_tracks.Count == 0 || nearIdx < 0 || nearDistSq > 1600f) { ExtractRoadTracks(_host?.WorldScene, focusXZ); if (_agents.Count == 0) SpawnInitialAgents(terrain, focusXZ, frame); nearIdx = FindPreferredBoulevardTrack(focusXZ, out nearDistSq); }
+            if (_tracks.Count == 0 || nearIdx < 0 || nearDistSq > 1600f)
+            {
+                RehomeAll(focusXZ, terrain, frame);
+                nearIdx = FindPreferredBoulevardTrack(focusXZ, out nearDistSq);
+            }
             if (nearIdx < 0 || nearDistSq > 2500f) return 0;
             EnsureVisibleCorridorCore(nearIdx, focusXZ, forwardDirXZ, terrain, frame);
             _homedFocusXZ = focusXZ; _hasHomedFocus = true; _rehomeCooldownSec = 0.65f;
@@ -172,31 +177,6 @@ namespace Zombera.GodotSpike
         private int CountAgentsWithin(Vector2 focusXZ, float radiusM)
         { var rSq = radiusM * radiusM; var c = 0; for (var i = 0; i < _agents.Count; i++) if (new Vector2(_agents[i].X, _agents[i].Z).DistanceSquaredTo(focusXZ) <= rSq) c++; return c; }
 
-        private void ExtractRoadTracks(LoadedWorldSimScene scene, Vector2 focusXZ)
-        {
-            _tracks.Clear(); _intersections.Clear();
-            var polys = scene?.QueryPolylinesNear(focusXZ.X, focusXZ.Y, 440f);
-            if (polys == null || polys.Count == 0) polys = scene?.Polylines;
-            if (polys != null)
-            {
-                var scored = new List<(RoadLaneTrack Track, float Score)>(Math.Min(polys.Count, 128));
-                for (var i = 0; i < polys.Count; i++)
-                {
-                    var p = polys[i]; if (p?.pointsXZ == null || p.pointsXZ.Count < 2 || p.isServiceLane) continue;
-                    var pts = new Vector2[p.pointsXZ.Count]; for (var k = 0; k < p.pointsXZ.Count; k++) pts[k] = new Vector2(p.pointsXZ[k].x, p.pointsXZ[k].y);
-                    var len = ComputePolylineLength(pts); if (len < 18f) continue;
-                    var span = pts[pts.Length - 1] - pts[0]; var width = Math.Clamp(p.widthMeters > 1f ? p.widthMeters : 7.5f, 5.5f, 14f);
-                    ProjectPointOnPolyline(pts, focusXZ, out _, out var minDistSq, out _); var distM = MathF.Sqrt(minDistSq);
-                    var bonus = (distM < 16f ? 140f : (distM < 45f ? 75f : 0f)) + (width >= 9.0f ? 28f : (width >= 7.5f ? 10f : 0f));
-                    scored.Add((new RoadLaneTrack { RoadId = p.id, Points = pts, WidthM = width, TotalLengthM = len, SpeedLimitMps = width >= 9.0f ? 10.5f : 9.2f, IsEastWest = MathF.Abs(span.X) >= MathF.Abs(span.Y) }, distM - bonus - MathF.Min(len, 160f) * 0.08f));
-                }
-                scored.Sort((a, b) => a.Score.CompareTo(b.Score));
-                for (var i = 0; i < scored.Count && _tracks.Count < 48; i++) _tracks.Add(scored[i].Track);
-            }
-            if (_tracks.Count == 0) BuildSyntheticIntersectionTracks(focusXZ);
-            BuildConnectivityAndIntersections();
-        }
-
         private void BuildSyntheticIntersectionTracks(Vector2 center)
         {
             _tracks.Add(new RoadLaneTrack { RoadId = 9001, WidthM = 11.0f, TotalLengthM = 220f, SpeedLimitMps = 12.8f, IsEastWest = true, Points = new[] { center + new Vector2(-110f, 0f), center, center + new Vector2(110f, 0f) } });
@@ -219,7 +199,8 @@ namespace Zombera.GodotSpike
 
         private void SpawnInitialAgents(WorldTerrainSampler terrain, Vector2 focusXZ, GameSimFrame frame)
         {
-            _agents.Clear(); if (_tracks.Count == 0) return;
+            _agents.Clear();
+            if (_tracks.Count == 0) { SyncMultiMeshes(); return; }
             var count = Math.Min(MaxTrafficAgents, Math.Max(8, _tracks.Count * 2));
             ProjectPointOnPolyline(_tracks[0].Points, focusXZ, out var focusDistM, out var primaryDistSq, out var segTan);
             var camFwd = _host?.CameraController?.ForwardXZ ?? Vector2.Zero; var alongSign = (camFwd.LengthSquared() > 0.01f && segTan.Dot(camFwd) < 0f) ? -1 : 1;
@@ -429,6 +410,14 @@ namespace Zombera.GodotSpike
         {
             ComputeSegmentPose(track, a.WaypointIndex, a.SegmentT, a.Direction, a.LaneOffsetM + a.SwerveOffsetM, out var pos, out var yaw);
             a.X = pos.X; a.Z = pos.Y; a.YawRad = yaw; var dir = new Vector2(MathF.Sin(yaw), MathF.Cos(yaw));
+            if (track.TunnelGrade != null)
+            {
+                int k=a.WaypointIndex;
+                a.Y=Mathf.Lerp(track.TunnelGrade[k],track.TunnelGrade[k+1],Mathf.Clamp(a.SegmentT,0f,1f));
+                a.PitchRad=-a.Direction*Mathf.Atan2(track.TunnelGrade[k+1]-track.TunnelGrade[k],track.Points[k].DistanceTo(track.Points[k+1]));
+                a.RollRad=0f;
+                return;
+            }
             var surface = (_host?.Subsystems?.ActorSystem as GodotRealActorSystem)?.WalkableSurface;
             var yc = SampleRoadY(terrain, surface, a.X, a.Z);
             var yf = SampleRoadY(terrain, surface, a.X + dir.X * 1.5f, a.Z + dir.Y * 1.5f);

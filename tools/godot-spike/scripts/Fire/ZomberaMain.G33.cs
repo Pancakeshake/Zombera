@@ -19,12 +19,16 @@ namespace Zombera.GodotSpike
 
         partial void TickParityG33(float dt)
         {
+            if (FireClockPaused()) return;
             _fireSystem.Update(dt, _lastFrame, _weather, _camera.TargetXZ);
         }
 
+        private bool FireClockPaused() => _paused || _subsystems?.GameplaySystem is GodotPlaytestController
+            { IsMenuActive: true } or GodotPlaytestController { IsTacticalPaused: true };
+
         partial void InputParityG33(InputEvent @event, bool isPlaying, ref bool handled)
         {
-            if (!isPlaying || @event is not InputEventKey key || !key.Pressed || key.Echo || !key.ShiftPressed)
+            if (!isPlaying || FireClockPaused() || @event is not InputEventKey key || !key.Pressed || key.Echo || !key.ShiftPressed)
                 return;
 
             var targetXZ = _camera.TargetXZ;

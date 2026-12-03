@@ -17,6 +17,7 @@ namespace Zombera.GodotSpike
         private static readonly ConstraintLimits DefaultLimits = new(6.0f, 6.0f, LandscapeConstants.MaxSlopeDegrees, 2);
 
         private readonly Dictionary<(int, int), GodotLandscapingTileSurface> _tiles = new();
+        private GodotTerrainContactMap _contactMap;
         private readonly Dictionary<(int, int), GodotEditableTerrainChunk> _chunks = new();
         private readonly List<LandscapeTileRecord> _recordScratch = new(8);
         private readonly GodotUndergroundBunkerCarver _bunkers = new();
@@ -50,6 +51,7 @@ namespace Zombera.GodotSpike
         public void Initialize(Node3D parent, WorldTerrainSampler baseTerrain, int worldSeed)
         {
             _hostRoot = parent; _baseTerrain = baseTerrain; _worldSeed = worldSeed;
+            _contactMap = parent.GetNodeOrNull("TerrainAndWater") as GodotTerrainContactMap;
             _fingerprint = $"zmb-terrain-{worldSeed}";
             _chunksRoot = new Node3D { Name = "EditableTerrainChunks" };
             parent.AddChild(_chunksRoot);
@@ -73,6 +75,15 @@ namespace Zombera.GodotSpike
         public void RequestRegionRebake(WorldAabb bounds) { NavRebakeCount++; NavRebakeRequested?.Invoke(bounds); }
         public float SampleModifiedHeight(float worldX, float worldZ) =>
             _bunkers.TrySampleBunkerWalkHeight(worldX, worldZ, out var by) ? by : SampleSurface(worldX, worldZ).Height;
+        internal (float Height, float Delta) SampleWalkableEdit(float x, float z)
+        {
+            var surface = SampleSurface(x, z);
+            // The streamed terrain already includes the grade. Only carry edits onto that surface.
+            if (_bunkers.TrySampleBunkerWalkHeight(x, z, out var floor))
+                return (floor, floor - (surface.Height - surface.Delta));
+            return (surface.Height, surface.Delta);
+        }
+
         public (float Height, float Delta, byte Dirt) SampleSurfaceDetail(float worldX, float worldZ) => SampleSurface(worldX, worldZ);
 
         public bool TryGetChunkAt(float worldX, float worldZ, out GodotEditableTerrainChunk chunk) =>
@@ -102,8 +113,9 @@ namespace Zombera.GodotSpike
         public void ResetAll(bool triggerNavRebake)
         {
             foreach (var kv in _chunks) kv.Value.DisposeNodes();
+            _contactMap?.ClearEdits();
             _chunks.Clear(); _tiles.Clear(); _tileRegistry?.Clear(); _bunkers.ClearAll(); _fortifier.ClearAll();
-            GodotEditableTerrainChunk.SyncBaseTerrainCutouts(_hostRoot, _chunks.Values);
+            if (_contactMap == null) GodotEditableTerrainChunk.SyncBaseTerrainCutouts(_hostRoot, _chunks.Values);
             TotalCutM3 = TotalFillM3 = MinDeltaY = MaxDeltaY = 0f; LastRebuildMs = 0.0;
             if (triggerNavRebake) RequestRegionRebake(new WorldAabb(-32f, -10f, -32f, 32f, 40f, 32f));
         }
@@ -280,13 +292,14 @@ namespace Zombera.GodotSpike
                     if (!_chunks.TryGetValue((cx, cz), out var chunk))
                     {
                         chunk = new GodotEditableTerrainChunk(cx, cz);
-                        chunk.Initialize(_chunksRoot, SampleSurface);
+                        chunk.Initialize(_chunksRoot, SampleSurface, _contactMap);
                         _chunks[(cx, cz)] = chunk;
                         LastRebuildMs += chunk.LastRebuildMs;
                     }
                     else LastRebuildMs += chunk.RebuildDirtyWorldRect(pMinX, pMinZ, pMaxX, pMaxZ, SampleSurface);
+                    _contactMap?.RefreshEdit(chunk);
                 }
-            GodotEditableTerrainChunk.SyncBaseTerrainCutouts(_hostRoot, _chunks.Values);
+            if (_contactMap == null) GodotEditableTerrainChunk.SyncBaseTerrainCutouts(_hostRoot, _chunks.Values);
         }
 
         private (float Height, float Delta, byte Dirt) SampleSurface(float worldX, float worldZ)
@@ -295,9 +308,12 @@ namespace Zombera.GodotSpike
             var ix = (int)MathF.Floor(sx); var iz = (int)MathF.Floor(sz);
             WorldSampleGrid.WorldToTile(ix, out var tx, out var lx);
             WorldSampleGrid.WorldToTile(iz, out var tz, out var lz);
-            return _tiles.TryGetValue((tx, tz), out var tile)
+            var sample = _tiles.TryGetValue((tx, tz), out var tile)
                 ? tile.SampleBilinear(lx + (sx - ix), lz + (sz - iz), worldX, worldZ)
-                : (SampleBase(worldX, worldZ), 0f, (byte)0);
+                : (Height: SampleBase(worldX, worldZ), Delta: 0f, Dirt: (byte)0);
+            if (_contactMap != null && _contactMap.TrySampleTile(worldX, worldZ, out var rendered))
+                return (rendered + sample.Delta, sample.Delta, sample.Dirt);
+            return sample;
         }
 
         private void FillBaselinePatch(HeightPatch patch)

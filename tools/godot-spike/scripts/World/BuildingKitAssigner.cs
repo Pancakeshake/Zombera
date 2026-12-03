@@ -25,7 +25,7 @@ namespace Zombera.GodotSpike
 
     public static class BuildingKitAssigner
     {
-        public const string KitAssignCacheSalt = "w11-a1b-res-scale-pitched-v3";
+        public const string KitAssignCacheSalt = "residential-hillside-footprints-v4";
         private const float RoadCorridorOutsideAsphaltM = 2.61f;
         private const float ForecourtPullbackM = 3.80f;
         // Bold 1-storey infill (0.58x), 2-storey retail (1.14x), and 3-storey corner anchor (1.85x) skyline stepping.
@@ -54,7 +54,7 @@ namespace Zombera.GodotSpike
         {
             var kitSigs = new string[kits.Count + 1];
             for (var ki = 0; ki < kits.Count; ki++) kitSigs[ki] = $"{kits[ki].Name}|{kits[ki].Width:F2}|{kits[ki].Depth:F2}";
-            kitSigs[kits.Count] = "__srcsha__:" + ComputeKitSourceContentHash();
+            kitSigs[kits.Count] = KitAssignCacheSalt + ":" + ComputeKitSourceContentHash();
             var kCacheDir = GodotKitAssignDiskCache.ResolveCacheDirectory();
             var kFp = GodotKitAssignDiskCache.ComputeFingerprint(buildings.Length, kitSigs, scene, out var kFpSum);
             if (GodotKitAssignDiskCache.TryLoad(kCacheDir, kFp, buildings.Length, out var kCached, out var kHitMs))
@@ -118,7 +118,7 @@ namespace Zombera.GodotSpike
         private static string ComputeKitSourceContentHash()
         {
             using var sha = System.Security.Cryptography.IncrementalHash.CreateHash(System.Security.Cryptography.HashAlgorithmName.SHA256);
-            string[] names = { "BuildingKitAssigner.cs", "BuildingKitMatcher.cs", "BuildingKitMatcher.Tables.cs", "ResidentialPodiumGrader.cs", "GodotKitBuildingStreamer.RoofDetails.cs" };
+            string[] names = { "BuildingKitAssigner.cs", "BuildingKitMatcher.cs", "BuildingKitMatcher.Tables.cs", "ResidentialKitScalePolicy.cs", "ResidentialPodiumGrader.cs", "GodotKitBuildingStreamer.RoofDetails.cs" };
             var hashed = 0;
             foreach (var name in names)
             {

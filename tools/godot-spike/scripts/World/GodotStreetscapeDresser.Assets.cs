@@ -26,6 +26,8 @@ namespace Zombera.GodotSpike
             public float H;
             public Mesh Panel;
             public int Post;
+            public float PostWidth = 0.22f, PierWidth = 0.30f, Thickness = 0.18f;
+            public bool SeparateCap = true, Stepped;
         }
 
         // Placement prefabs with no edge-kit GLB of the same name.
@@ -347,8 +349,12 @@ namespace Zombera.GodotSpike
         {
             for (var i = 0; i < _fenceStyles.Count; i++)
                 if (_fenceStyles[i].Name == prefab) return i;
-            var (h, col, alpha) = prefab.Contains("Chainlink") ? (1.5f, new Color(0.55f, 0.57f, 0.58f), 0.42f)
-                : prefab.Contains("Paling") ? (1.18f, new Color(0.30f, 0.27f, 0.21f), 1f)
+            if (prefab.Contains("Chainlink", StringComparison.OrdinalIgnoreCase))
+                return AddWireBoundary(prefab);
+            if (prefab.StartsWith("BoundaryColorbond", StringComparison.Ordinal)) return AddSheetBoundary(prefab);
+            if (prefab.StartsWith("BoundaryBrick", StringComparison.Ordinal)) return AddBrickBoundary(prefab);
+            if (prefab.StartsWith("BoundaryPalisade", StringComparison.Ordinal)) return AddPalisadeBoundary(prefab);
+            var (h, col, alpha) = prefab.Contains("Paling") ? (1.18f, new Color(0.30f, 0.27f, 0.21f), 1f)
                 : (1.8f, new Color(0.30f, 0.27f, 0.21f), 1f);  // weathered dark olive-cedar: no pale hillside stripes, still frames lots (06 #12)
             var panelMat = new StandardMaterial3D { AlbedoColor = new Color(col.R, col.G, col.B, alpha), Roughness = 0.8f, CullMode = alpha < 1f ? BaseMaterial3D.CullModeEnum.Disabled : BaseMaterial3D.CullModeEnum.Back };
             if (alpha < 1f) panelMat.Transparency = BaseMaterial3D.TransparencyEnum.AlphaDepthPrePass;
@@ -356,13 +362,6 @@ namespace Zombera.GodotSpike
             var post = AddProto(new ProtoMesh { Name = "FencePost_" + prefab, Mesh = new BoxMesh { Size = Vector3.One, Material = postMat }, VisibleM = 460f, BaseH = 1f });
             _fenceStyles.Add(new FenceStyleDef { Name = prefab, H = h, Panel = CapPanelMesh(panelMat), Post = post });
             return _fenceStyles.Count - 1;
-        }
-
-        private void AddPost(int style, Vector3 at)
-        {
-            var h = _fenceStyles[style].H + 0.1f;
-            AddProp(_fenceStyles[style].Post, at.X, at.Y + h * 0.5f, at.Z, 0f, 0.22f, h, 0.22f);
-            AddProp(FencePostCapProto(), at.X, at.Y + h + 0.035f, at.Z, 0f, 0.26f, 0.07f, 0.26f);
         }
 
         // Pale weathered-sandstone square cap on every fence post so ends read as a solid cap, not a tapering black spike.
@@ -418,14 +417,21 @@ namespace Zombera.GodotSpike
                 foreach (var p in panels)
                 {
                     if (p.Style != s) continue;
-                    var run = p.B - p.A;
-                    var side = new Vector3(run.Z, 0f, -run.X).Normalized() * 0.18f;
-                    var basis = new Basis(side, new Vector3(0f, def.H, 0f), run);
-                    WriteRow(buf, j++ * 12, basis, (p.A + p.B) * 0.5f + new Vector3(0f, def.H * 0.5f, 0f));
+                    var panel = PanelTransform(p, def);
+                    WriteRow(buf, j++ * 12, panel.Basis, panel.Origin);
                 }
                 var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, Mesh = def.Panel, InstanceCount = count, Buffer = buf };
                 node.AddChild(NewPool("Fence_" + def.Name, mm, new ProtoMesh { VisibleM = 380f }));
             }
+        }
+
+        private static Transform3D PanelTransform(Panel panel, FenceStyleDef style)
+        {
+            var run = panel.B - panel.A;
+            var side = new Vector3(run.Z, 0f, -run.X).Normalized() * style.Thickness;
+            var center = (panel.A + panel.B) * 0.5f;
+            if (style.Stepped) { run.Y = 0f; center.Y = MathF.Min(panel.A.Y, panel.B.Y) - 0.06f; }
+            return new Transform3D(new Basis(side, Vector3.Up * style.H, run), center + Vector3.Up * (style.H * 0.5f));
         }
 
         // shortcut: wires are 1 px line primitives; thin ribbons would anti-alias better if the critic flags them.

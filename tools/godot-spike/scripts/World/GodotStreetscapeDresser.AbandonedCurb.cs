@@ -10,6 +10,8 @@ namespace Zombera.GodotSpike
 {
     public sealed partial class GodotStreetscapeDresser
     {
+        private const float AbandonedCurbRadius = 185f;
+
         private void TryStageAbandonedCurbsideVignette(
             float cx, float cz, float wide, float wallToRoadEdge, float roadHalfW,
             Vector3 wRight, Vector3 wOut, int wordIdx, float townX, float townZ,
@@ -18,7 +20,7 @@ namespace Zombera.GodotSpike
             if (!_avenueOverviewStaged) StageMainAvenueOverviewClusters(townX, townZ, vehicleAnchors, buf); // 01 #3: seed avenues before the cap drains
             float dtx = cx - townX, dtz = cz - townZ;
             float dTownSq = dtx * dtx + dtz * dtz;
-            if (dTownSq < 12f * 12f || dTownSq > 185f * 185f) return;
+            if (dTownSq < 12f * 12f || dTownSq > AbandonedCurbRadius * AbandonedCurbRadius) return;
 
             // Guaranteed foreground market life (07 #16 & 02): 3 angled wire shopping carts + spilled slatted crates on sidewalk
             if (wordIdx == 0 && wide >= 5.5f && wallToRoadEdge >= 1.5f && cartAnchors.Count < 6)

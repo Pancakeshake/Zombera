@@ -28,9 +28,20 @@ namespace Zombera.GodotSpike
         {
             if (!isPlaying || handled || @event is not InputEventKey { Pressed: true, Echo: false } key)
                 return;
+            if (key.Keycode == Key.N && key.CtrlPressed && key.AltPressed && _combatDojo.HasNpcDuel)
+            {
+                _combatDojo.NextNpcBattle();
+                handled = true;
+                return;
+            }
             if (key.Keycode == Key.L && key.CtrlPressed)
             {
-                if (key.ShiftPressed)
+                if (key.AltPressed)
+                {
+                    if (_combatDojo.HasNpcDuel) _combatDojo.StopNpcDuel();
+                    else _combatDojo.StartNpcDuel();
+                }
+                else if (key.ShiftPressed)
                 {
                     var next = _combatDojo.CyclePreset();
                     GD.Print($"[CombatDojo] SelectedPreset={next.PresetId} ({next.DisplayName})");
@@ -49,6 +60,7 @@ namespace Zombera.GodotSpike
             var res = _combatDojo.RunHeadlessSelfTest();
             GD.Print(res.FormatSmokeLine());
             allOk &= res.Ok;
+            allOk &= _combatDojo.RunNpcDuelSmoke();
         }
 
         partial void DisposeParityG56()

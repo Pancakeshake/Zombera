@@ -18,18 +18,16 @@ namespace Zombera.GodotSpike
         private const int MaxCorpses = 6;
         private const int CorpseParts = 6; // torso, head, 2 arms, 2 legs
         private const float BloodSprayLifeSec = 0.65f;
-        private const float BloodPoolLifeSec = 45.0f;
         private const float CorpseLifeSec = 18.0f;
 
         private static readonly Color ColBloodFresh = new(0.34f, 0.020f, 0.024f, 0.84f);
         private static readonly Color ColBloodCoag = new(0.24f, 0.015f, 0.018f, 0.80f);   // rich dark coagulated arterial blood
-        private static readonly Color ColBloodRing = new(0.22f, 0.014f, 0.016f, 0.42f);   // softer translucent feathered outer ring
-        private static readonly Color ColBloodSpray = new(0.72f, 0.055f, 0.065f, 0.96f);
+        private static readonly Color ColBloodSpray = new(0.46f, 0.045f, 0.052f, 0.96f);
         private static readonly Color ColCorpseJacket = new(0.19f, 0.20f, 0.16f, 1.0f);   // charcoal-olive jacket torso, lifted for silhouette contrast over the near-black pool
         private static readonly Color ColCorpseJeans = new(0.20f, 0.26f, 0.38f, 1.0f);    // slate-blue jeans legs
         private static readonly Color ColCorpseSkin = new(0.62f, 0.64f, 0.56f, 1.0f);     // pale zombie head & bare arms
 
-        private struct GroundBloodPool { public bool Active; public Vector3 Pos; public float StartR, TargetR, ExpandSec, Age, Yaw; }
+        private struct GroundBloodPool { public Transform3D Placement; public float StartR, TargetR, ExpandSec, Age; }
         private struct BloodSprayDrop { public bool Active; public Vector3 Pos, Vel; public float GroundY, Radius, Age; }
         private struct FallenCorpse { public bool Active; public Vector3 Pos; public float Yaw, Age; }
 
@@ -40,6 +38,7 @@ namespace Zombera.GodotSpike
         private readonly HashSet<int> _visualDeadZombieIds = new(32);
 
         private MultiMesh _bloodPoolMm, _bloodSprayMm, _corpseMm;
+        private Func<float, float, float> _bloodSurfaceHeight;
         private int _bloodPoolCursor, _bloodSprayCursor, _corpseCursor;
 
         public int ActiveBloodPoolCount { get; private set; }
@@ -50,14 +49,14 @@ namespace Zombera.GodotSpike
         private void InitBloodJuicePools()
         {
             if (_juiceRoot == null) return;
+            _bloodSurfaceHeight = SampleWalkableGroundY;
             _bloodPoolMm = BuildJuicePool(
-                "BallisticsBloodPools", MaxBloodPools * 2,
-                new CylinderMesh { TopRadius = 0.5f, BottomRadius = 0.54f, Height = 0.022f, RadialSegments = 16 },
-                unshaded: false, alpha: true, metallic: 0.08f, rough: 0.16f);
+                "BallisticsBloodPools", MaxBloodPools, GD.Load<PlaneMesh>(GodotBloodSplatter.MeshPath),
+                unshaded: false, alpha: true, metallic: 0f, rough: 0.3f);
             _bloodSprayMm = BuildJuicePool(
                 "BallisticsBloodSprays", MaxBloodSprays,
-                new SphereMesh { Radius = 0.030f, Height = 0.060f, RadialSegments = 6, Rings = 3 },
-                unshaded: true, alpha: false, metallic: 0f, rough: 0.20f);
+                new SphereMesh { Radius = 0.5f, Height = 1f, RadialSegments = 8, Rings = 3 },
+                unshaded: false, alpha: false, metallic: 0f, rough: 0.38f);
             _corpseMm = BuildJuicePool(
                 "BallisticsFallenCorpses", MaxCorpses * CorpseParts,
                 new CapsuleMesh { Radius = 0.11f, Height = 0.5f, RadialSegments = 6, Rings = 2 },
@@ -76,16 +75,14 @@ namespace Zombera.GodotSpike
             _visualZombieHp[zombieId] = nextHp;
             var lethal = nextHp <= 0.01f;
 
-            var groundY = SampleGroundY(hitPos.X, hitPos.Z);
+            var groundY = SampleWalkableGroundY(hitPos.X, hitPos.Z);
             var feetPos = new Vector3(hitPos.X, groundY, hitPos.Z);
-            SpawnBloodSprayBurst(hitPos, dirNorm, groundY, lethal ? 4 : 2);
-            SpawnGroundBloodPool(feetPos, lethal ? 1.22f : 0.62f, lethal ? 1.2f : 0.8f);
-            if (lethal) SpawnGroundBloodPool(feetPos + dirNorm * 0.55f, 0.95f, 1.4f);
+            SpawnBloodSprayBurst(hitPos, dirNorm, groundY, lethal ? 7 : 4);
+            SpawnGroundBloodPool(feetPos, dirNorm, lethal ? 1.22f : 0.76f, lethal ? 1.2f : 0.8f);
 
             // Firearm torso hits keep the corpse intact: zone None makes canSever false, so no severed limb/head stump spawns. Lethal still ragdolls it supine.
             var goreZone = GoreZone.None;
             _host?.GoreSystem?.ApplyHitGore(zombieId, hitPos, dirNorm, MathF.Max(hitDmg, 60f), goreZone, heavyOrExplosive: true, lethal: lethal);
-            _host?.GoreSystem?.TriggerGoreBloodBurst(hitPos, dirNorm, goreZone, isSever: false);
 
             if (!lethal) return;
             VisualZombieKills++;
@@ -119,22 +116,23 @@ namespace Zombera.GodotSpike
             catch { /* Optional SimHost sync during headless teardown */ }
         }
 
-        private void SpawnGroundBloodPool(Vector3 feetPos, float targetRadius, float expandSec)
+        private void SpawnGroundBloodPool(Vector3 feetPos, Vector3 direction, float targetRadius, float expandSec)
         {
             var slot = _bloodPoolCursor; _bloodPoolCursor = (_bloodPoolCursor + 1) % MaxBloodPools;
             var clamped = Math.Clamp(targetRadius, 0.35f, 1.45f);
-            // Sample the walkable surface (not raw terrain) so the pool rests on raised asphalt decks, not sunk under them.
-            var surfaceY = SampleWalkableGroundY(feetPos.X, feetPos.Z);
+            var heading = new Vector2(direction.X, direction.Z);
+            var yaw = heading.LengthSquared() < 0.0001f ? NextJuiceFloat() * Mathf.Tau : Mathf.Atan2(heading.X, heading.Y);
+            yaw += (NextJuiceFloat() - 0.5f) * 0.32f;
+            var center = feetPos + new Vector3(Mathf.Sin(yaw), 0f, Mathf.Cos(yaw)) * (clamped * 1.05f);
             _bloodPools[slot] = new GroundBloodPool
             {
-                Active = true,
-                Pos = new Vector3(feetPos.X, surfaceY + 0.028f, feetPos.Z),
-                StartR = clamped * 0.42f,
+                Placement = GodotBloodSplatter.OnSurface(center, yaw, clamped, _bloodSurfaceHeight),
+                StartR = clamped * 0.86f,
                 TargetR = clamped,
                 ExpandSec = MathF.Max(0.25f, expandSec),
-                Age = 0f,
-                Yaw = NextJuiceFloat() * Mathf.Tau
+                Age = 0f
             };
+            ActiveBloodPoolCount = Math.Min(ActiveBloodPoolCount + 1, MaxBloodPools);
         }
 
         private void SpawnBloodSprayBurst(Vector3 hitPos, Vector3 dirNorm, float groundY, int count)
@@ -154,7 +152,7 @@ namespace Zombera.GodotSpike
                     Pos = hitPos + new Vector3(0f, (NextJuiceFloat() - 0.5f) * 0.25f, 0f),
                     Vel = dirNorm * spd + right * spreadX + Vector3.Up * spreadY,
                     GroundY = groundY + 0.03f,
-                    Radius = 0.025f + NextJuiceFloat() * 0.030f,
+                    Radius = 0.015f + NextJuiceFloat() * 0.020f,
                     Age = 0f
                 };
             }
@@ -163,7 +161,7 @@ namespace Zombera.GodotSpike
         private void TickBloodJuice(float dt)
         {
             PruneDeadFrameZombies();
-            if (_bloodPoolMm != null) TickBloodPools(dt);
+            if (_bloodPoolMm != null && (_inSelfTest || _host?.StainTimersPaused != true)) TickBloodPools(dt);
             if (_bloodSprayMm != null) TickBloodSprays(dt);
             if (_corpseMm != null) TickCorpses(dt);
         }
@@ -238,28 +236,20 @@ namespace Zombera.GodotSpike
 
         private void TickBloodPools(float dt)
         {
-            var vis = 0; var pools = 0;
-            for (var i = 0; i < MaxBloodPools; i++)
+            for (var i = 0; i < ActiveBloodPoolCount; i++)
             {
-                if (!_bloodPools[i].Active) continue;
                 ref var p = ref _bloodPools[i];
-                p.Age += dt;
-                if (p.Age >= BloodPoolLifeSec) { p.Active = false; continue; }
+                if (p.Age >= GodotBloodSplatter.DryAfterSeconds) continue;
+                p.Age = MathF.Min(GodotBloodSplatter.DryAfterSeconds, p.Age + dt);
                 var t = Math.Clamp(p.Age / p.ExpandSec, 0f, 1f);
                 var eased = 1f - (1f - t) * (1f - t);
                 var rad = Mathf.Lerp(p.StartR, p.TargetR, eased);
-                var col = ColBloodFresh.Lerp(ColBloodCoag, Math.Clamp(p.Age / 6.0f, 0f, 1f));
-                // Feathered translucent outer ring (slightly lower, wider) so asphalt grain & lane markings read through the edge.
-                var ringBasis = new Basis(Vector3.Up, p.Yaw) * Basis.FromScale(new Vector3(rad * 2.36f, 1f, rad * 2.18f));
-                _bloodPoolMm.SetInstanceTransform(vis, new Transform3D(ringBasis, new Vector3(p.Pos.X, p.Pos.Y - 0.004f, p.Pos.Z)));
-                _bloodPoolMm.SetInstanceColor(vis++, ColBloodRing.SrgbToLinear());
-                var basis = new Basis(Vector3.Up, p.Yaw) * Basis.FromScale(new Vector3(rad * 2f, 1f, rad * 1.85f));
-                _bloodPoolMm.SetInstanceTransform(vis, new Transform3D(basis, p.Pos));
-                _bloodPoolMm.SetInstanceColor(vis++, col.SrgbToLinear());
-                pools++;
+                var col = ColBloodFresh.Lerp(ColBloodCoag, p.Age / GodotBloodSplatter.DryAfterSeconds);
+                var basis = p.Placement.Basis * Basis.FromScale(new Vector3(rad * 1.75f, 1f, rad * 2.45f));
+                _bloodPoolMm.SetInstanceTransform(i, new Transform3D(basis, p.Placement.Origin));
+                _bloodPoolMm.SetInstanceColor(i, col.SrgbToLinear());
             }
-            ActiveBloodPoolCount = pools;
-            _bloodPoolMm.VisibleInstanceCount = vis;
+            _bloodPoolMm.VisibleInstanceCount = ActiveBloodPoolCount;
         }
 
         private void TickBloodSprays(float dt)
@@ -275,7 +265,9 @@ namespace Zombera.GodotSpike
                 s.Pos += s.Vel * dt;
                 if (s.Pos.Y <= s.GroundY) { s.Active = false; continue; }
                 var sc = s.Radius * (1f - (s.Age / BloodSprayLifeSec) * 0.45f);
-                _bloodSprayMm.SetInstanceTransform(vis, new Transform3D(Basis.FromScale(Vector3.One * sc), s.Pos));
+                var stretch = 1f + Mathf.Min(s.Vel.Length() * 0.38f, 1.9f);
+                var basis = BuildAlignedBasis(s.Vel) * Basis.FromScale(new Vector3(sc, sc, sc * stretch));
+                _bloodSprayMm.SetInstanceTransform(vis, new Transform3D(basis, s.Pos));
                 _bloodSprayMm.SetInstanceColor(vis++, ColBloodSpray.SrgbToLinear());
             }
             ActiveBloodSprayCount = vis;
@@ -289,6 +281,7 @@ namespace Zombera.GodotSpike
             Array.Clear(_corpses, 0, MaxCorpses);
             _visualZombieHp.Clear();
             _visualDeadZombieIds.Clear();
+            _bloodPoolCursor = 0;
             ActiveBloodPoolCount = ActiveBloodSprayCount = ActiveCorpseCount = 0;
             if (_bloodPoolMm != null) _bloodPoolMm.VisibleInstanceCount = 0;
             if (_bloodSprayMm != null) _bloodSprayMm.VisibleInstanceCount = 0;

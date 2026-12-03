@@ -48,7 +48,10 @@ namespace Zombera.GodotSpike
         public int ActiveBrassCasingCount { get; private set; }
         public int TotalMuzzleBursts { get; private set; }
 
-        public void FireVisualShot(Vector3 muzzlePos, Vector3 aimDir, float rangeM = 32f)
+        public void FireVisualShot(Vector3 muzzlePos, Vector3 aimDir, float rangeM = 32f) =>
+            FireVisualShot(muzzlePos, aimDir, rangeM, null);
+
+        internal void FireVisualShot(Vector3 muzzlePos, Vector3 aimDir, float rangeM, BallisticSurfaceContact? surface)
         {
             if (_slots == null) return;
             var slot = _slots[_equippedIdx];
@@ -56,21 +59,22 @@ namespace Zombera.GodotSpike
             var dirNorm = aimDir.LengthSquared() > 1e-6f ? aimDir.Normalized() : Vector3.Forward;
             var maxRange = Math.Clamp(rangeM, 2f, 64f);
             var exactMuzzle = ResolveLiveMuzzleOrigin(muzzlePos, dirNorm);
-            ReactCivilians(exactMuzzle, dirNorm);
+            ReactCivilians(exactMuzzle, dirNorm, surface?.Position.DistanceTo(exactMuzzle) ?? p.MaxRangeM);
 
             Vector3 endPos;
-            if (TryResolveVisualZombieHit(exactMuzzle, ref dirNorm, maxRange, out var hitPos, out var zombieId, out var liveZombie))
+            if (surface is { } contact)
+            {
+                endPos = contact.Position;
+                dirNorm = exactMuzzle.DirectionTo(endPos);
+                _vfx.ScheduleCoverHit(contact, dirNorm, exactMuzzle.DistanceTo(endPos));
+            }
+            else if (TryResolveVisualZombieHit(exactMuzzle, ref dirNorm, maxRange, out var hitPos, out var zombieId, out var liveZombie))
             {
                 endPos = hitPos;
                 TotalZombieHits++; LastHitDamage = MathF.Max(p.BaseDamage, 45f); LastHitZone = HitZoneKind.Torso;
                 _vfx.SpawnHitmarker();
                 _vfx.SpawnImpactBurst(hitPos, -dirNorm, CoverMaterialKind.None);
                 ApplyVisualZombieDamageAndGore(zombieId, hitPos, dirNorm, p.BaseDamage, liveZombie);
-            }
-            else if (TryResolveVisualCoverOrBuildingHit(exactMuzzle, dirNorm, maxRange, out var coverPos, out var coverNorm, out var coverMat))
-            {
-                endPos = coverPos;
-                _vfx.SpawnImpactBurst(coverPos, coverNorm, coverMat);
             }
             else
             {
@@ -129,29 +133,42 @@ namespace Zombera.GodotSpike
             aimXZ = aimXZ.Normalized();
 
             float bestScore = float.MaxValue, capRange = MathF.Min(maxRange, 36f);
+            FindAlignedLiveZombie(muzzlePos, aimXZ, capRange, ref bestScore, ref hitPos, ref zombieId, ref liveZombie);
+            FindAlignedSyntheticZombie(muzzlePos, aimXZ, capRange, ref bestScore, ref hitPos, ref zombieId, ref liveZombie);
+
+            if (bestScore >= float.MaxValue * 0.5f && !TryPickFrontHemisphereZombie(muzzlePos, aimXZ, MathF.Min(maxRange, 36f), out hitPos, out zombieId, out liveZombie))
+                return false;
+            if (liveZombie != null && _host?.Subsystems?.ActorSystem is GodotRealActorSystem actors &&
+                actors.Characters.TryGetRenderedZombieTorso(zombieId, out var torso))
+                hitPos = torso;
+            var delta = hitPos - muzzlePos;
+            if (delta.LengthSquared() > 1e-6f) dirNorm = delta.Normalized();
+            return true;
+        }
+
+        private void FindAlignedLiveZombie(Vector3 muzzlePos, Vector2 aimXZ, float capRange, ref float bestScore,
+            ref Vector3 hitPos, ref int zombieId, ref ZomberaOrchHub.WorldSim.GameSimZombieDto liveZombie)
+        {
             var zombies = _host?.LastFrame?.Zombies;
-            if (zombies != null)
+            if (zombies == null) return;
+            for (var i = 0; i < zombies.Count; i++)
             {
-                for (var i = 0; i < zombies.Count; i++)
-                {
-                    var z = zombies[i];
-                    if (z.Health <= 0f || IsVisuallyDeadZombie(z.Id) || string.Equals(z.State, "dead", StringComparison.OrdinalIgnoreCase)) continue;
-                    if (EvaluateZombieCandidate(muzzlePos, aimXZ, capRange, z.X, SampleGroundY(z.X, z.Z) + ZombieAimHeightM, z.Z, ref bestScore, out var candPos))
-                    { hitPos = candPos; zombieId = z.Id; liveZombie = z; }
-                }
+                var z = zombies[i];
+                if (z.Health <= 0f || IsVisuallyDeadZombie(z.Id) || string.Equals(z.State, "dead", StringComparison.OrdinalIgnoreCase)) continue;
+                if (EvaluateZombieCandidate(muzzlePos, aimXZ, capRange, z.X, SampleGroundY(z.X, z.Z) + ZombieAimHeightM, z.Z, ref bestScore, out var candPos))
+                { hitPos = candPos; zombieId = z.Id; liveZombie = z; }
             }
+        }
+
+        private void FindAlignedSyntheticZombie(Vector3 muzzlePos, Vector2 aimXZ, float capRange, ref float bestScore,
+            ref Vector3 hitPos, ref int zombieId, ref ZomberaOrchHub.WorldSim.GameSimZombieDto liveZombie)
+        {
             for (var i = 0; i < _syntheticZombies.Count; i++)
             {
                 var z = _syntheticZombies[i];
                 if (EvaluateZombieCandidate(muzzlePos, aimXZ, capRange, z.X, z.Y + ZombieAimHeightM, z.Z, ref bestScore, out var candPos))
                 { hitPos = candPos; zombieId = -(i + 2); liveZombie = null; }
             }
-
-            if (bestScore >= float.MaxValue * 0.5f && !TryPickFrontHemisphereZombie(muzzlePos, aimXZ, MathF.Min(maxRange, 36f), out hitPos, out zombieId, out liveZombie))
-                return false;
-            var delta = hitPos - muzzlePos;
-            if (delta.LengthSquared() > 1e-6f) dirNorm = delta.Normalized();
-            return true;
         }
 
         private bool TryPickFrontHemisphereZombie(
@@ -191,32 +208,6 @@ namespace Zombera.GodotSpike
             bestScore = score;
             hitPos = new Vector3(zx, zy, zz);
             return true;
-        }
-
-        private bool TryResolveVisualCoverOrBuildingHit(
-            Vector3 origin, Vector3 dir, float maxRange, out Vector3 hitPos, out Vector3 normal, out CoverMaterialKind material)
-        {
-            hitPos = Vector3.Zero; normal = Vector3.Up; material = CoverMaterialKind.None;
-            var bestT = maxRange;
-            for (var i = 0; i < _coverSlabs.Count; i++)
-            {
-                var s = _coverSlabs[i];
-                if (IntersectSegmentAabb(origin, dir, bestT, s.Center - s.HalfExtents, s.Center + s.HalfExtents, out var t, out var n) && t < bestT)
-                { bestT = t; hitPos = origin + dir * t; normal = n; material = s.Material; }
-            }
-            var bldgs = _coverSlabs.Count == 0 ? _host?.LastFrame?.NearbyBuildings : null;
-            if (bldgs != null)
-            {
-                for (var i = 0; i < bldgs.Count; i++)
-                {
-                    var b = bldgs[i];
-                    var half = new Vector3(MathF.Max(1.5f, b.Width * 0.5f), MathF.Max(1.5f, b.Height * 0.5f), MathF.Max(1.5f, b.Depth * 0.5f));
-                    var ctr = new Vector3(b.X, b.Y + half.Y, b.Z);
-                    if (IntersectSegmentAabb(origin, dir, bestT, ctr - half, ctr + half, out var t, out var n) && t < bestT)
-                    { bestT = t; hitPos = origin + dir * t; normal = n; material = CoverMaterialKind.ConcreteWall; }
-                }
-            }
-            return material != CoverMaterialKind.None;
         }
 
         private void InitShotJuicePools(Node3D parent)
@@ -347,7 +338,7 @@ namespace Zombera.GodotSpike
         private MultiMesh BuildJuicePool(string name, int cap, Mesh mesh, bool unshaded, bool alpha, float metallic, float rough)
         {
             var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseColors = true, InstanceCount = cap, VisibleInstanceCount = 0, Mesh = mesh };
-            var mat = new StandardMaterial3D
+            var mat = (mesh as PrimitiveMesh)?.Material ?? new StandardMaterial3D
             {
                 VertexColorUseAsAlbedo = true, Roughness = rough, Metallic = metallic,
                 ShadingMode = unshaded ? BaseMaterial3D.ShadingModeEnum.Unshaded : BaseMaterial3D.ShadingModeEnum.PerPixel,

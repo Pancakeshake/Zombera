@@ -1,0 +1,9 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/Main.tscn" id="main"]
+[ext_resource type="Script" path="res://scripts/Qa/BuildingStairCityReview.cs" id="review"]
+
+[node name="Main" instance=ExtResource("main")]
+
+[node name="WalkReview" type="Node" parent="."]
+script = ExtResource("review")

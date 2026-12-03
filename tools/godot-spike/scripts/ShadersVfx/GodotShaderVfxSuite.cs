@@ -51,6 +51,7 @@ namespace Zombera.GodotSpike.ShadersVfx
         private static readonly StringName ParamAlbedoTex = new("albedo_tex");
         private static readonly StringName ParamUseAlbedoTex = new("use_albedo_tex");
         private static readonly StringName ParamFlipbookTex = new("flipbook_tex");
+        private static readonly StringName ParamHasSourceTexture = new("has_source_texture");
 
         private readonly GodotVfxAssetCatalog _catalog = new();
         private readonly Dictionary<ProShaderSlot, Shader> _shaders = new();
@@ -153,7 +154,14 @@ namespace Zombera.GodotSpike.ShadersVfx
         public ShaderMaterial CreateVefectsFlipbookMaterial(string effectKind)
         {
             var preset = GodotVfxAssetCatalog.ResolveFlipbookPreset(effectKind);
-            var mat = BuildMaterial(ProShaderSlot.VefectsFlipbook);
+            var shaderPath = preset.Category switch
+            {
+                "fire" => "res://shaders/fire_flame.gdshader",
+                "smoke" => "res://shaders/fire_smoke.gdshader",
+                "muzzleflash" => "res://shaders/muzzle_flash.gdshader",
+                _ => null,
+            };
+            var mat = BuildMaterial(ProShaderSlot.VefectsFlipbook, shaderPath);
             mat.SetShaderParameter(ParamCols, preset.Cols);
             mat.SetShaderParameter(ParamRows, preset.Rows);
             mat.SetShaderParameter(ParamFps, preset.Fps);
@@ -162,12 +170,10 @@ namespace Zombera.GodotSpike.ShadersVfx
             mat.SetShaderParameter(ParamSoftFadeDist, preset.SoftFade);
 
             var texPath = _catalog.PickEffectTexture(preset.Category);
-            if (!string.IsNullOrEmpty(texPath))
-            {
-                mat.SetMeta("source_texture", texPath);
-                var tex = _catalog.TryLoadTexture(texPath);
-                if (tex != null) mat.SetShaderParameter(ParamFlipbookTex, tex);
-            }
+            if (!string.IsNullOrEmpty(texPath)) mat.SetMeta("source_texture", texPath);
+            var tex = _catalog.TryLoadTexture(texPath);
+            if (tex != null) mat.SetShaderParameter(ParamFlipbookTex, tex);
+            if (shaderPath != null) mat.SetShaderParameter(ParamHasSourceTexture, tex != null);
             return mat;
         }
 
@@ -333,9 +339,31 @@ namespace Zombera.GodotSpike.ShadersVfx
                 var mat = CreateVefectsFlipbookMaterial(category);
                 if (mat.Shader == null || mat.GetShaderParameter(ParamFps).AsSingle() <= 0f) return false;
                 var path = mat.HasMeta("source_texture") ? mat.GetMeta("source_texture").AsString() : "";
+                if (!VerifySpriteSource(category, mat, path)) return false;
                 if (!string.IsNullOrEmpty(path) && File.Exists(path)) validCount++;
             }
-            return validCount >= 4;
+            return validCount >= 4 && GodotVfxAssetCatalog.RejectsUnrelatedFireAndSmokeSources();
+        }
+
+        private bool VerifySpriteSource(string category, ShaderMaterial mat, string path) => category switch
+        {
+            "fire" => MatchesSpriteSource(mat, path, _catalog.WarFxTextures, GodotVfxAssetCatalog.FireTextureName, 2),
+            "smoke" => MatchesSpriteSource(mat, path, _catalog.VefectsTextures, GodotVfxAssetCatalog.SmokeTextureName, 1),
+            "muzzleflash" => MatchesSpriteSource(mat, path, _catalog.WarFxTextures, GodotVfxAssetCatalog.MuzzleTextureName, 1),
+            _ => true
+        };
+
+        private static bool MatchesSpriteSource(ShaderMaterial mat, string path, IReadOnlyList<string> files, string name, int tiles)
+        {
+            var expectedPath = "";
+            foreach (var file in files)
+            {
+                if (!name.Equals(Path.GetFileName(file), StringComparison.OrdinalIgnoreCase)) continue;
+                expectedPath = file;
+                break;
+            }
+            return path == expectedPath && mat.GetShaderParameter(ParamCols).AsInt32() == tiles &&
+                   mat.GetShaderParameter(ParamRows).AsInt32() == tiles;
         }
 
         private void LoadAllShaders()
@@ -384,10 +412,10 @@ namespace Zombera.GodotSpike.ShadersVfx
             return depth == 0;
         }
 
-        private ShaderMaterial BuildMaterial(ProShaderSlot slot)
+        private ShaderMaterial BuildMaterial(ProShaderSlot slot, string shaderPath = null)
         {
-            var mat = new ShaderMaterial();
-            if (_shaders.TryGetValue(slot, out var shader)) mat.Shader = shader;
+            var shader = shaderPath == null ? GetShader(slot) : ResourceLoader.Load<Shader>(shaderPath);
+            var mat = new ShaderMaterial { Shader = shader };
             SyncMaterialUniforms(mat, slot, true, true, true, true);
             _tracked.Add((slot, new WeakReference<ShaderMaterial>(mat)));
             return mat;

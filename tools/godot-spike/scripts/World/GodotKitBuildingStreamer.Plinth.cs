@@ -15,7 +15,6 @@ namespace Zombera.GodotSpike
         private const float FoundationInsetM = 0.04f;
         private const float FoundationSlopeDropM = 1.80f;
         private const float MinFoundationHeightM = 0.90f;
-        private const float MaxFoundationHeightM = 9.50f;
 
         private static readonly Color[] ResFoundationTones =
         {
@@ -25,8 +24,7 @@ namespace Zombera.GodotSpike
         };
         private static readonly Color CommFoundationTone = new(0.44f, 0.43f, 0.40f);
 
-        private readonly List<Transform3D> _plinths = new(1024);
-        private readonly List<Color> _plinthColors = new(1024);
+        private readonly List<BuildingPartInstance> _plinths = new(1024);
         private MultiMeshInstance3D _plinthPool;
         private WorldTerrainSampler _ground;
 
@@ -56,17 +54,10 @@ namespace Zombera.GodotSpike
         {
             if (_ground == null) return;
             _plinths.Clear();
-            _plinthColors.Clear();
             foreach (var list in _perKit)
                 foreach (var i in list) AddPlinth(i);
             foreach (var i in _shell) AddPlinth(i);
-            var mm = _plinthPool.Multimesh;
-            mm.InstanceCount = _plinths.Count;
-            for (var k = 0; k < _plinths.Count; k++)
-            {
-                mm.SetInstanceTransform(k, _plinths[k]);
-                mm.SetInstanceColor(k, _plinthColors[k].SrgbToLinear());
-            }
+            WriteBuildingParts(_plinthPool.Multimesh, _plinths);
         }
 
         private void AddPlinth(int i)
@@ -103,11 +94,11 @@ namespace Zombera.GodotSpike
             float minGround = SampleLowestCornerGround(center, rot, w * 0.5f, d * 0.5f);
             float top = a.FloorY + 0.03f;
             float bot = MathF.Min(a.FloorY - MinFoundationHeightM, minGround - FoundationSlopeDropM);
-            float h = Math.Clamp(top - bot, MinFoundationHeightM, MaxFoundationHeightM);
+            float h = MathF.Max(top - bot, MinFoundationHeightM);
 
             var basis = rot * Basis.FromScale(new Vector3(w, h, d));
-            _plinths.Add(new Transform3D(basis, new Vector3(center.X, top - h * 0.5f, center.Z)));
-            _plinthColors.Add(isResidential ? PickResidentialFoundationColor(b.Cx, b.Cz, a.Tint) : CommFoundationTone);
+            var transform = new Transform3D(basis, new Vector3(center.X, top - h * 0.5f, center.Z));
+            _plinths.Add(new(transform, isResidential ? PickResidentialFoundationColor(b.Cx, b.Cz, a.Tint) : CommFoundationTone));
         }
 
         private float SampleLowestCornerGround(Vector3 center, Basis rot, float hw, float hd)
@@ -116,6 +107,7 @@ namespace Zombera.GodotSpike
             float SampleY(float lx, float lz)
             {
                 var p = center + rot * new Vector3(lx, 0f, lz);
+                if (_entryGround != null) return _entryGround(p.X, p.Z);
                 float raw = _ground.Sample(p.X, p.Z);
                 return grader == null ? raw : MathF.Min(raw, grader.Grade(p.X, p.Z, raw));
             }

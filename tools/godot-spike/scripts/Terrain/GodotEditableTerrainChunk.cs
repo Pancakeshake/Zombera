@@ -33,6 +33,8 @@ namespace Zombera.GodotSpike
         private ArrayMesh _arrayMesh;
         private StaticBody3D _body;
         private HeightMapShape3D _heightShape;
+        private GodotTerrainContactMap _streamedGround;
+        private Func<float, float, (float Height, float Delta, byte Dirt)> _meshSampler;
 
         public int ChunkX { get; }
         public int ChunkZ { get; }
@@ -64,9 +66,14 @@ namespace Zombera.GodotSpike
                 HoleUniformBuf[i] = i < _holeCount ? holes[i] : Vector4.Zero;
                 HoleDepthBuf[i] = (i < _holeCount && depths != null && i < depths.Count) ? MathF.Max(2.4f, depths[i]) : 3.0f;
             }
-            if (_terrainShaderMat == null) return;
-            _terrainShaderMat.SetShaderParameter("hole_rects", HoleUniformBuf);
-            _terrainShaderMat.SetShaderParameter("hole_count", _holeCount);
+            ApplyHoleUniforms(_terrainShaderMat);
+            ApplyHoleUniforms(GodotTerrainContactMap.ActiveEditableMaterial);
+        }
+
+        internal static void ApplyHoleUniforms(ShaderMaterial material)
+        {
+            material?.SetShaderParameter("hole_rects", HoleUniformBuf);
+            material?.SetShaderParameter("hole_count", _holeCount);
         }
 
         public static void SyncBaseTerrainCutouts(Node3D hostRoot, IEnumerable<GodotEditableTerrainChunk> chunks)
@@ -86,9 +93,16 @@ namespace Zombera.GodotSpike
         }
 
         public void Initialize(Node3D parent, Func<float, float, (float Height, float Delta, byte Dirt)> sampler)
+            => Initialize(parent, sampler, null);
+
+        internal void Initialize(Node3D parent, Func<float, float, (float Height, float Delta, byte Dirt)> sampler,
+            GodotTerrainContactMap streamedGround)
         {
             var sw = Stopwatch.StartNew();
-            EnsureSharedMaterial();
+            _meshSampler = sampler;
+            _streamedGround = streamedGround;
+            var streamedTerrain = streamedGround?.EditableMaterial;
+            if (streamedTerrain == null) EnsureSharedMaterial();
 
             _root = new Node3D { Name = $"EditableTerrainChunk_{ChunkX}_{ChunkZ}" };
             parent.AddChild(_root);
@@ -96,10 +110,11 @@ namespace Zombera.GodotSpike
             _arrayMesh = new ArrayMesh();
             _meshNode = new MeshInstance3D
             {
-                Name = "ChunkMesh", Mesh = _arrayMesh, MaterialOverride = _sharedMat,
+                Name = "ChunkMesh", Mesh = _arrayMesh, MaterialOverride = streamedTerrain ?? _sharedMat,
                 CastShadow = GeometryInstance3D.ShadowCastingSetting.On
             };
             _root.AddChild(_meshNode);
+            if (streamedTerrain != null) _meshNode.SetInstanceShaderParameter("landscaped_chunk", true);
 
             _heightShape = new HeightMapShape3D { MapWidth = VertexSide, MapDepth = VertexSide };
             _body = new StaticBody3D
@@ -120,6 +135,9 @@ namespace Zombera.GodotSpike
             sw.Stop();
             LastRebuildMs = sw.Elapsed.TotalMilliseconds;
         }
+
+        internal void RebaseOnStreamedTile(Rect2 tile) =>
+            RebuildDirtyWorldRect(tile.Position.X, tile.Position.Y, tile.End.X, tile.End.Y, _meshSampler);
 
         public double RebuildDirtyWorldRect(
             float minWorldX, float minWorldZ, float maxWorldX, float maxWorldZ,
@@ -144,6 +162,21 @@ namespace Zombera.GodotSpike
         public Vector3 GetVertexNormal(int gx, int gz) => _normals[Math.Clamp(gz, 0, CellsPerSide) * VertexSide + Math.Clamp(gx, 0, CellsPerSide)];
         public Color GetVertexColor(int gx, int gz) => _colors[Math.Clamp(gz, 0, CellsPerSide) * VertexSide + Math.Clamp(gx, 0, CellsPerSide)];
         public float GetColliderHeight(int gx, int gz) => _colliderHeights[Math.Clamp(gz, 0, CellsPerSide) * VertexSide + Math.Clamp(gx, 0, CellsPerSide)];
+
+        // Match the triangulated vertex colours used to expose soil and the exact shader opening.
+        internal void SampleTurf(float worldX, float worldZ, out float height, out Vector3 normal, out float disturbed)
+        {
+            float u = (worldX - OriginX) / CellStepMeters, v = (worldZ - OriginZ) / CellStepMeters;
+            int x = Math.Clamp((int)u, 0, CellsPerSide - 1), z = Math.Clamp((int)v, 0, CellsPerSide - 1);
+            float fx = u - x, fz = v - z;
+            int cell = z * VertexSide + x, right = cell + 1, back = cell + VertexSide;
+            bool lower = fx + fz <= 1f;
+            int anchor = lower ? cell : back + 1;
+            float wx = lower ? fx : 1f - fz, wz = lower ? fz : 1f - fx, wa = 1f - wx - wz;
+            height = wa * _heights[anchor] + wx * _heights[right] + wz * _heights[back];
+            normal = (wa * _normals[anchor] + wx * _normals[right] + wz * _normals[back]).Normalized();
+            disturbed = TryGetHoleDepth(worldX, worldZ, out _) ? 1f : wa * _colors[anchor].B + wx * _colors[right].B + wz * _colors[back].B;
+        }
 
         public bool TrySampleHeight(float worldX, float worldZ, out float height)
         {
@@ -190,23 +223,29 @@ namespace Zombera.GodotSpike
             int minGx, int minGz, int maxGx, int maxGz,
             Func<float, float, (float Height, float Delta, byte Dirt)> sampler)
         {
-            const float invTwoStep = 1f / (2f * CellStepMeters);
             for (var gz = minGz; gz <= maxGz; gz++)
+            for (var gx = minGx; gx <= maxGx; gx++)
+                _normals[gz * VertexSide + gx] = VertexNormal(gx, gz, sampler);
+        }
+
+        private Vector3 VertexNormal(int x, int z, Func<float, float, (float Height, float Delta, byte Dirt)> sampler)
+        {
+            var wx = OriginX + x * CellStepMeters;
+            var wz = OriginZ + z * CellStepMeters;
+            var basis = Vector3.Up;
+            var relative = _streamedGround != null && _streamedGround.TrySampleTile(wx, wz, out _, out basis);
+            var data = relative ? _deltas : _heights;
+            var index = z * VertexSide + x;
+            float At(float px, float pz)
             {
-                var wz = OriginZ + gz * CellStepMeters;
-                var row = gz * VertexSide;
-                for (var gx = minGx; gx <= maxGx; gx++)
-                {
-                    var wx = OriginX + gx * CellStepMeters;
-                    var hL = gx > 0 ? _heights[row + gx - 1] : sampler(wx - CellStepMeters, wz).Height;
-                    var hR = gx < CellsPerSide ? _heights[row + gx + 1] : sampler(wx + CellStepMeters, wz).Height;
-                    var hU = gz > 0 ? _heights[(gz - 1) * VertexSide + gx] : sampler(wx, wz - CellStepMeters).Height;
-                    var hD = gz < CellsPerSide ? _heights[(gz + 1) * VertexSide + gx] : sampler(wx, wz + CellStepMeters).Height;
-                    var nx = -(hR - hL) * invTwoStep;
-                    var nz = -(hD - hU) * invTwoStep;
-                    _normals[row + gx] = new Vector3(nx, 1f, nz).Normalized();
-                }
+                var sample = sampler(px, pz);
+                return relative ? sample.Delta : sample.Height;
             }
+            var left = x > 0 ? data[index - 1] : At(wx - CellStepMeters, wz);
+            var right = x < CellsPerSide ? data[index + 1] : At(wx + CellStepMeters, wz);
+            var back = z > 0 ? data[index - VertexSide] : At(wx, wz - CellStepMeters);
+            var front = z < CellsPerSide ? data[index + VertexSide] : At(wx, wz + CellStepMeters);
+            return (basis + new Vector3(left - right, 0f, back - front) * (basis.Y / (2f * CellStepMeters))).Normalized();
         }
 
         private void UploadMeshAndCollider()

@@ -53,7 +53,7 @@ namespace Zombera.GodotSpike
 
         public int IndexedTriangleCount => _tris.Count + _paintStrips.Count;
 
-        public void SetModifiedTerrainSampler(Func<float, float, float> sampler) => _modifiedTerrainSampler = sampler;
+        public void SetModifiedTerrainSampler(Func<float, float, float> sampler) => SetModifiedTerrainSampler(sampler, null);
 
         public float SampleModifiedHeight(WorldTerrainSampler terrain, float x, float z) =>
             _modifiedTerrainSampler != null ? _modifiedTerrainSampler(x, z) : (terrain != null ? terrain.Sample(x, z) : 0f);
@@ -72,6 +72,7 @@ namespace Zombera.GodotSpike
 
         public float SampleGroundY(WorldTerrainSampler terrain, float x, float z)
         {
+            if (TryGetEntryAccessY(x, z, true, out var rampY) || TryGetOpenBayFloor(x,z,out rampY)) return rampY;
             var roadY = SampleRoadOnlyY(terrain, x, z);
             if (TrySampleStripTopY(x, z, 0.08f, roadY - 0.05f, roadY + 0.08f, sidewalksOnly: false, out var py) && py + 0.010f > roadY)
                 return py + 0.010f;
@@ -80,6 +81,7 @@ namespace Zombera.GodotSpike
 
         public float SampleActorGroundY(WorldTerrainSampler terrain, float x, float z)
         {
+            if (TryGetEntryAccessY(x, z, false, out var entryY)) return entryY;
             var roadY = SampleRoadOnlyY(terrain, x, z);
             var bestY = roadY;
             if (TrySampleStripTopY(x, z, 0.42f, roadY - 0.06f, roadY + 0.55f, sidewalksOnly: false, out var py) && py + 0.014f > bestY)
@@ -190,7 +192,8 @@ namespace Zombera.GodotSpike
         {
             var hitRoad = TrySampleRoadTriangleY(x, z, out var roadTriY);
             var baseY = SampleEffectiveTerrainY(terrain, x, z, allowLotPadFallback: !hitRoad);
-            return hitRoad && roadTriY > baseY ? roadTriY : baseY;
+            float ground = hitRoad && roadTriY > baseY ? roadTriY : baseY;
+            return (_hostMain?.Subsystems?.WorldBuilder as ZomberaSceneBuilder)?.SceneData?.WithStreetDecks(x,z,ground) ?? ground;
         }
 
         private bool TrySampleStripTopY(float x, float z, float pad, float minY, float maxY, bool sidewalksOnly, out float bestY)

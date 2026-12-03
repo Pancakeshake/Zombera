@@ -259,6 +259,9 @@ namespace Zombera.Combat.Melee.Actions
                 BodyZone.None, SwingDirection.Thrust, spec.Damage, muzzle, 0f, self.ActiveClip, 0.25f));
         }
 
+        public static int CurrentMeleeTargetId(ArenaFighterState self, IReadOnlyList<ArenaFighterState> fighters) =>
+            self.HasFormationSlot ? self.EngagedTargetId : PickPriorityMeleeTarget(self, fighters, out _, out _, out _)?.Id ?? -1;
+
         private static ArenaFighterState PickPriorityMeleeTarget(
             ArenaFighterState self,
             IReadOnlyList<ArenaFighterState> fighters,

@@ -39,10 +39,10 @@ namespace Zombera.GodotSpike
             var hd = rd * 0.5f - 0.04f;
             if (hw < 0.35f || hd < 0.35f) return;
 
-            EmitClampedFloorSlab(ref cursor, bRot, origin, cx, by, cz - hd, rw - 0.06f, bh, bt, BaseboardDark, limX, limZ);
-            EmitClampedFloorSlab(ref cursor, bRot, origin, cx, by, cz + hd, rw - 0.06f, bh, bt, BaseboardDark, limX, limZ);
-            EmitClampedFloorSlab(ref cursor, bRot, origin, cx - hw, by, cz, bt, bh, rd - 0.06f, BaseboardDark, limX, limZ);
-            EmitClampedFloorSlab(ref cursor, bRot, origin, cx + hw, by, cz, bt, bh, rd - 0.06f, BaseboardDark, limX, limZ);
+            EmitClampedFloorSlab(ref cursor, bRot, origin, cx, by, cz - hd, rw - 0.06f, bh, bt, BaseboardDark, limX, limZ, GodotKitLibrary.Finish.FlatPaint);
+            EmitClampedFloorSlab(ref cursor, bRot, origin, cx, by, cz + hd, rw - 0.06f, bh, bt, BaseboardDark, limX, limZ, GodotKitLibrary.Finish.FlatPaint);
+            EmitClampedFloorSlab(ref cursor, bRot, origin, cx - hw, by, cz, bt, bh, rd - 0.06f, BaseboardDark, limX, limZ, GodotKitLibrary.Finish.FlatPaint);
+            EmitClampedFloorSlab(ref cursor, bRot, origin, cx + hw, by, cz, bt, bh, rd - 0.06f, BaseboardDark, limX, limZ, GodotKitLibrary.Finish.FlatPaint);
         }
 
         private void EmitEntranceWelcomeMatDetail(
@@ -206,6 +206,9 @@ namespace Zombera.GodotSpike
             foreach (var kv in _loader.Props)
                 if (!string.IsNullOrWhiteSpace(kv.Value?.PropId)) ids.Add(kv.Value.PropId);
             foreach (var key in RetailShelfKeys) ids.Add(_loader.ResolvePropId(key));
+            ids.Add(BreadDisplay);
+            ids.Add(DispensaryDisplay);
+            ids.Add(OtcGondola);
             _propLibrary.RegisterWarmupPropIds(ids);
         }
 
@@ -229,7 +232,7 @@ namespace Zombera.GodotSpike
             for (var i = 0; i < _activeSockets.Count; i++)
             {
                 var sock = _activeSockets[i];
-                if (sock == null || sock.FloorLevel > _forcedMaxFloor) continue;
+                if (sock == null || sock.FloorLevel > _forcedMaxFloor || _fittedHomeSockets.Contains(sock)) continue;
                 var loc = invRot * (sock.WorldPosition - groundOrigin);
                 float lx = Math.Clamp(loc.X, bMinX, bMaxX), lz = Math.Clamp(loc.Z, bMinZ, bMaxZ);
                 if (_kitFloorTris.Count > 0 && !IsFootprintInsideKitFloor(lx, lz, 0.22f, 0.22f))

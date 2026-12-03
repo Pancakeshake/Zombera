@@ -120,6 +120,7 @@ namespace Zombera.GodotSpike
 
             ApplyRealTownNames();
             BuildDerivedRailAndMaritimeNetworks();
+            BuildMapRoadBatches();
             UpdateCountsText();
             ResetView();
             if (_sites.Count > 0) { SelectedSiteName = _sites[0].Name; SelectedNormXZ = new Vector2(_sites[0].NormX, _sites[0].NormZ); }
@@ -137,6 +138,7 @@ namespace Zombera.GodotSpike
                 BuildFromLiveWorldScene(scene);
                 ApplyRealTownNames();
                 BuildDerivedRailAndMaritimeNetworks();
+                BuildMapRoadBatches();
                 UpdateCountsText();
                 if (_sites.Count > 0) { SelectedSiteName = _sites[0].Name; SelectedNormXZ = new Vector2(_sites[0].NormX, _sites[0].NormZ); }
             }

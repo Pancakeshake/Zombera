@@ -17,6 +17,7 @@ namespace Zombera.GodotSpike
             public Vector3 Vel;
             public float Radius;
             public float Age;
+            public float GroundY;
             public Color Tint;
         }
 
@@ -34,13 +35,12 @@ namespace Zombera.GodotSpike
         private struct BloodDecal
         {
             public bool Active;
-            public Vector3 Pos;
+            public Transform3D Surface;
             public float StartRadius;
             public float TargetRadius;
             public float Radius;
             public float ExpandSec;
             public float AgeSec;
-            public float Yaw;
             public Color FreshTint;
             public Color CoagTint;
         }
@@ -75,15 +75,15 @@ namespace Zombera.GodotSpike
             _stumpBoneMm = CreateBatchedPool(root, "GoreStumpBoneCoresMM", MaxStumpMarkers,
                 new CylinderMesh { TopRadius = 0.44f, BottomRadius = 0.48f, Height = 0.18f, RadialSegments = 8 }, 0.48f, 0.02f);
             _decalMm = CreateBatchedPool(root, "GoreBloodDecalsMM", MaxBloodDecals,
-                new CylinderMesh { TopRadius = 0.5f, BottomRadius = 0.55f, Height = 0.016f, RadialSegments = 14 }, 0.14f, 0.08f);
+                GD.Load<PlaneMesh>(GodotBloodSplatter.MeshPath), 0.14f, 0f);
             _sprayMm = CreateBatchedPool(root, "GoreArterialSprayMM", MaxSprayDroplets,
-                new CapsuleMesh { Radius = 0.42f, Height = 1.6f, RadialSegments = 6, Rings = 2 }, 0.16f, 0.05f);
+                new SphereMesh { Radius = 0.5f, Height = 1f, RadialSegments = 8, Rings = 4 }, 0.38f, 0f);
             _ragdollMm = CreateBatchedPool(root, "GoreRagdollPartsMM", MaxActiveRagdolls * ArticulatedRagdoll.PartCount,
                 new BoxMesh { Size = Vector3.One }, 0.74f, 0.03f);
         }
 
         private static MultiMesh CreateBatchedPool(
-            Node3D parent, string name, int capacity, Mesh mesh, float roughness, float metallic)
+            Node3D parent, string name, int capacity, PrimitiveMesh mesh, float roughness, float metallic)
         {
             var mm = new MultiMesh
             {
@@ -99,7 +99,8 @@ namespace Zombera.GodotSpike
                 Name = name, Multimesh = mm, CustomAabb = WorldBoundsAabb,
                 ExtraCullMargin = 16384f, IgnoreOcclusionCulling = true,
                 CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
-                MaterialOverride = new StandardMaterial3D { VertexColorUseAsAlbedo = true, Roughness = roughness, Metallic = metallic }
+                MaterialOverride = mesh?.Material ?? new StandardMaterial3D
+                    { VertexColorUseAsAlbedo = true, Roughness = roughness, Metallic = metallic }
             });
             return mm;
         }
@@ -109,6 +110,7 @@ namespace Zombera.GodotSpike
             var dir = hitDir.LengthSquared() > 1e-4f ? hitDir.Normalized() : Vector3.Forward;
             var n = Math.Clamp(count, 4, 24);
             var speedMul = ResolveBurstSpeedScale(kind);
+            var groundY = SampleSplatterGroundY(origin.X, origin.Z);
             var coneSpread = kind == GoreBurstKind.Explosive ? 2.4f : (kind == GoreBurstKind.Decapitation ? 1.85f : 1.45f);
             for (var i = 0; i < n; i++)
             {
@@ -122,8 +124,9 @@ namespace Zombera.GodotSpike
                     Active = true,
                     Pos = origin + new Vector3(0f, 0.05f, 0f),
                     Vel = (dir * (2.6f + (i % 3) * 0.9f) + spread) * speedMul,
-                    Radius = 0.026f + (i % 3) * 0.013f,
+                    Radius = 0.008f + (i % 5) * 0.0025f,
                     Age = 0f,
+                    GroundY = groundY,
                     Tint = tint
                 };
             }
@@ -145,7 +148,8 @@ namespace Zombera.GodotSpike
             var slot = _sprayCursor++ % MaxSprayDroplets;
             _sprays[slot] = new SprayDroplet
             {
-                Active = true, Pos = origin, Vel = vel, Radius = 0.026f, Age = 0f, Tint = DarkSprayRed
+                Active = true, Pos = origin, Vel = vel, Radius = 0.026f, Age = 0f,
+                GroundY = SampleSplatterGroundY(origin.X, origin.Z), Tint = DarkSprayRed
             };
             _spraysDirty = true;
         }
@@ -184,24 +188,31 @@ namespace Zombera.GodotSpike
             if (any) _stumpsDirty = true;
         }
 
-        private void RecordBloodDecal(Vector3 worldPos, float targetRadius, float expandSec = 1.4f)
+        internal void EmitMeleeSplatter(Vector3 contact, Vector3 direction, float damage)
+        {
+            var intensity = Mathf.Clamp(damage / 50f, 0f, 1f);
+            SpawnArterialBurst(contact, direction, 4 + Mathf.RoundToInt(intensity * 5f));
+            RecordBloodDecal(contact, Mathf.Lerp(0.34f, 0.72f, intensity), 0.32f, direction);
+        }
+
+        private void RecordBloodDecal(Vector3 worldPos, float targetRadius, float expandSec = 1.4f, Vector3 direction = default)
         {
             var slot = _decalCursor % MaxBloodDecals;
             if (!_decals[slot].Active) _activeDecalCount = Math.Min(MaxBloodDecals, _activeDecalCount + 1);
-            var gy = SampleGroundY(worldPos.X, worldPos.Z);
             var shade = 0.86f + (_decalCursor % 4) * 0.06f;
-            var clampedTarget = Math.Clamp(targetRadius, 0.24f, 1.25f);
+            var clampedTarget = Math.Clamp(targetRadius, 0.065f, 1.25f);
             var startRad = clampedTarget * 0.36f;
+            var yaw = direction.X * direction.X + direction.Z * direction.Z > 1e-5f
+                ? MathF.Atan2(direction.X, direction.Z) : (_decalCursor * 1.37f) % Mathf.Tau;
             _decals[slot] = new BloodDecal
             {
                 Active = true,
-                Pos = new Vector3(worldPos.X, gy + 0.022f, worldPos.Z),
+                Surface = GodotBloodSplatter.OnSurface(worldPos, yaw, clampedTarget, _splatterGroundSampler),
                 StartRadius = startRad,
                 TargetRadius = clampedTarget,
                 Radius = startRad,
                 ExpandSec = MathF.Max(0.25f, expandSec),
                 AgeSec = 0f,
-                Yaw = (_decalCursor * 1.37f) % Mathf.Tau,
                 FreshTint = new Color(FreshBloodPool.R * shade, FreshBloodPool.G * shade, FreshBloodPool.B * shade),
                 CoagTint = new Color(DarkBloodPool.R * shade, DarkBloodPool.G * shade, DarkBloodPool.B * shade)
             };
@@ -214,11 +225,12 @@ namespace Zombera.GodotSpike
             var any = false;
             for (var i = 0; i < _decals.Length; i++)
             {
-                if (!_decals[i].Active || _decals[i].AgeSec >= _decals[i].ExpandSec) continue;
-                _decals[i].AgeSec = MathF.Min(_decals[i].ExpandSec, _decals[i].AgeSec + dt);
-                var t = _decals[i].AgeSec / _decals[i].ExpandSec;
+                ref var decal = ref _decals[i];
+                if (!decal.Active || decal.AgeSec >= GodotBloodSplatter.DryAfterSeconds) continue;
+                decal.AgeSec = MathF.Min(GodotBloodSplatter.DryAfterSeconds, decal.AgeSec + dt);
+                var t = MathF.Min(1f, decal.AgeSec / decal.ExpandSec);
                 var eased = 1f - (1f - t) * (1f - t);
-                _decals[i].Radius = Mathf.Lerp(_decals[i].StartRadius, _decals[i].TargetRadius, eased);
+                decal.Radius = Mathf.Lerp(decal.StartRadius, decal.TargetRadius, eased);
                 any = true;
             }
             if (any) _decalsDirty = true;
@@ -231,16 +243,17 @@ namespace Zombera.GodotSpike
             {
                 if (!_sprays[i].Active) continue;
                 any = true;
-                _sprays[i].Age += dt;
-                _sprays[i].Vel.Y -= SeveredLimbPiece.GravityMps2 * dt;
-                _sprays[i].Pos += _sprays[i].Vel * dt;
-                var gy = SampleGroundY(_sprays[i].Pos.X, _sprays[i].Pos.Z);
-                if (_sprays[i].Pos.Y <= gy + 0.02f || _sprays[i].Age >= 1.35f)
-                {
-                    if ((i & 3) == 0 && _sprays[i].Pos.Y <= gy + 0.04f)
-                        RecordBloodDecal(_sprays[i].Pos, 0.30f, expandSec: 0.9f);
-                    _sprays[i].Active = false;
-                }
+                ref var drop = ref _sprays[i];
+                drop.Age += dt;
+                drop.Vel.Y -= SeveredLimbPiece.GravityMps2 * dt;
+                drop.Pos += drop.Vel * dt;
+                // Resolve the walkable deck at contact, keeping flying droplets off the surface-query path.
+                if (drop.Pos.Y <= drop.GroundY + 0.10f)
+                    drop.GroundY = SampleSplatterGroundY(drop.Pos.X, drop.Pos.Z);
+                if (drop.Pos.Y > drop.GroundY + 0.02f && drop.Age < 1.35f) continue;
+                if ((i & 3) == 0 && drop.Pos.Y <= drop.GroundY + 0.04f)
+                    RecordBloodDecal(drop.Pos, drop.Radius * 5f, 0.28f, drop.Vel);
+                drop.Active = false;
             }
             if (any) _spraysDirty = true;
         }
@@ -315,14 +328,21 @@ namespace Zombera.GodotSpike
             {
                 if (!_decals[i].Active) continue;
                 var d = _decals[i];
-                var t = d.ExpandSec > 0.01f ? Math.Clamp(d.AgeSec / d.ExpandSec, 0f, 1f) : 1f;
+                var t = d.AgeSec / GodotBloodSplatter.DryAfterSeconds;
                 var tint = d.FreshTint.Lerp(d.CoagTint, t * (1f - _currentWetness * 0.35f));
-                var basis = Basis.FromEuler(new Vector3(0f, d.Yaw, 0f)) * Basis.FromScale(new Vector3(d.Radius * 2f, 1f, d.Radius * 2.15f));
-                _decalMm.SetInstanceTransform(n, new Transform3D(basis, d.Pos));
+                var basis = d.Surface.Basis * Basis.FromScale(new Vector3(d.Radius * 2f, 1f, d.Radius * 2.15f));
+                _decalMm.SetInstanceTransform(n, new Transform3D(basis, d.Surface.Origin));
                 _decalMm.SetInstanceColor(n, tint.SrgbToLinear());
                 n++;
             }
             _decalMm.VisibleInstanceCount = n;
+        }
+
+        private bool UsesSharedSplatterMaterial()
+        {
+            var batch = _root?.GetNodeOrNull<MultiMeshInstance3D>("GoreBloodDecalsMM");
+            return _decalMm?.Mesh is PlaneMesh mesh && mesh.ResourcePath == GodotBloodSplatter.MeshPath
+                && mesh.Material is ShaderMaterial && batch?.MaterialOverride == mesh.Material;
         }
 
         private void UploadSprays()

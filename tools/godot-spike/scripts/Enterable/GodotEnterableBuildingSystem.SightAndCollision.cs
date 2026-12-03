@@ -162,11 +162,22 @@ namespace Zombera.GodotSpike
             var bRot = Basis.FromEuler(new Vector3(0f, yawRad, 0f));
             var invRot = Basis.FromEuler(new Vector3(0f, -yawRad, 0f));
             var openings = new List<(float T0, float T1, bool IsOpenDoor, bool IsWindowPortal)>(8);
-
+            if (proxy?.Perimeter is { HasWindowAnchors: true } perimeter)
+            {
+                perimeter.AppendSight(proxy, dst);
+                return;
+            }
             EmitFaceSightSegments(proxy, origin, bRot, invRot, minX, maxX, minZ, alongX: true, openings, dst);
             EmitFaceSightSegments(proxy, origin, bRot, invRot, minX, maxX, maxZ, alongX: true, openings, dst);
             EmitFaceSightSegments(proxy, origin, bRot, invRot, minZ, maxZ, minX, alongX: false, openings, dst);
             EmitFaceSightSegments(proxy, origin, bRot, invRot, minZ, maxZ, maxX, alongX: false, openings, dst);
+        }
+
+        private static void AddFallbackWindows(EnterableBuildingProxy proxy, float w, float d)
+        {
+            AddWindow(proxy, 0, new Vector3(-w * 0.5f, 0f, -d * 0.18f), Mathf.Pi * 0.5f);
+            AddWindow(proxy, 1, new Vector3(w * 0.5f, 0f, -d * 0.18f), -Mathf.Pi * 0.5f);
+            if (w >= 8f) { AddWindow(proxy, 2, new Vector3(-w * 0.28f, 0f, -d * 0.5f), 0f); AddWindow(proxy, 3, new Vector3(w * 0.28f, 0f, -d * 0.5f), 0f); }
         }
 
         private static void EmitFaceSightSegments(

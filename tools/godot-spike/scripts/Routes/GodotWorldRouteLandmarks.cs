@@ -23,7 +23,7 @@ namespace Zombera.GodotSpike
             $"Bridges={Bridges} TunnelPortals={TunnelPortals} Instances={TotalInstances} BuildMs={BuildMs}";
     }
 
-    public sealed class GodotWorldRouteLandmarks
+    public sealed partial class GodotWorldRouteLandmarks
     {
         private const int MaxInstances = 6400;
         private const float SeaLevelFallbackM = 2.0f;
@@ -37,7 +37,6 @@ namespace Zombera.GodotSpike
         private static readonly Color GravelBallast = new(0.36f, 0.34f, 0.31f);
         private static readonly Color SleeperWood = new(0.28f, 0.21f, 0.15f);
         private static readonly Color SteelRail = new(0.52f, 0.55f, 0.58f);
-        private static readonly Color TunnelVoid = new(0.06f, 0.06f, 0.07f);
         private static readonly Color[] ContainerPalette =
         {
             new(0.22f, 0.31f, 0.42f), new(0.46f, 0.24f, 0.19f),
@@ -45,12 +44,9 @@ namespace Zombera.GodotSpike
         };
 
         private readonly record struct SitePt(string Name, string Type, float X, float Z);
-        private readonly record struct SegSpec(float X1, float Z1, float X2, float Z2, bool IsBridge);
 
         private readonly List<(Transform3D Xform, Color Col)> _items = new(2048);
         private readonly List<SitePt> _sites = new(24);
-        private readonly List<SegSpec> _bridges = new(8);
-        private readonly List<SegSpec> _tunnels = new(12);
         private readonly HashSet<long> _bldgCells = new(4096);
 
         private MultiMesh _mm;
@@ -75,7 +71,7 @@ namespace Zombera.GodotSpike
             if (parent == null || scene == null) return;
             var sw = Stopwatch.StartNew();
             _scene = scene;
-            _items.Clear(); _sites.Clear(); _bridges.Clear(); _tunnels.Clear(); _bldgCells.Clear();
+            _items.Clear(); _sites.Clear(); _bldgCells.Clear();
             PortCount = PierCount = ContainerCount = RailSegmentCount = StationCount = BridgeCount = TunnelPortalCount = 0;
 
             IndexBuildingFootprints(scene);
@@ -84,8 +80,11 @@ namespace Zombera.GodotSpike
 
             var seaLevel = EstimateSeaLevel(scene.Terrain);
             BuildCoastalPorts(scene.Terrain, seaLevel);
-            BuildInterCityRailway(scene.Terrain);
-            BuildBridgesAndTunnelPortals(scene.Terrain);
+            var railway = ((parent as ZomberaMain)?.Subsystems?.WorldBuilder as ZomberaSceneBuilder)?.Railway;
+            _authoredRailway = railway;
+            if (railway == null) BuildInterCityRailway(scene.Terrain);
+            else AddAuthoredStations(parent, railway);
+            BuildBridgesAndTunnelPortals(parent, scene.Terrain);
             UploadMultiMesh(parent);
             MountWaypointChevrons(parent, scene.Terrain);
             sw.Stop();
@@ -105,7 +104,7 @@ namespace Zombera.GodotSpike
             var mmOk = _mm != null && _mmNode != null && GodotObject.IsInstanceValid(_mmNode) && _mm.VisibleInstanceCount == _items.Count;
             var chevronsOk = _waypointChevrons == null || _waypointChevrons.RunHeadlessSelfCheck(Vector2.Zero, new Vector2(85f, 65f));
             var ok = mmOk && chevronsOk && PortCount >= 2 && PierCount >= 2 && ContainerCount >= 4
-                && RailSegmentCount >= 12 && StationCount >= 2 && BridgeCount >= 3 && TunnelPortalCount >= 6;
+                && RailProfileOk() && CrossingsMatchScene();
             return new RouteLandmarksSelfTestResult(
                 ok, PortCount, PierCount, ContainerCount, RailSegmentCount,
                 StationCount, BridgeCount, TunnelPortalCount, _items.Count, _buildMs);
@@ -122,12 +121,7 @@ namespace Zombera.GodotSpike
                 if (r.TryGetProperty("sites", out var sitesEl))
                     foreach (var s in sitesEl.EnumerateArray())
                         _sites.Add(new SitePt(ReadStr(s, "n", "Site"), ReadStr(s, "t", "Town"), ReadF(s, "x", 0f), ReadF(s, "z", 0f)));
-                if (r.TryGetProperty("crossings", out var crEl))
-                    foreach (var c in crEl.EnumerateArray())
-                        _bridges.Add(new SegSpec(ReadF(c, "x1", 0f), ReadF(c, "z1", 0f), ReadF(c, "x2", 0f), ReadF(c, "z2", 0f), true));
-                if (r.TryGetProperty("tunnels", out var tnEl))
-                    foreach (var t in tnEl.EnumerateArray())
-                        _tunnels.Add(new SegSpec(ReadF(t, "x1", 0f), ReadF(t, "z1", 0f), ReadF(t, "x2", 0f), ReadF(t, "z2", 0f), false));
+
             }
             catch { /* Gracefully fall back to LoadedWorldSimScene cities */ }
         }
@@ -318,6 +312,11 @@ namespace Zombera.GodotSpike
         {
             var p = pos + right * 3.8f;
             var y = SampleY(terrain, p.X, p.Y);
+            AddStationPlatform(p, dir, rot, y);
+        }
+
+        private void AddStationPlatform(Vector2 p, Vector2 dir, Basis rot, float y)
+        {
             AddBox(rot, new Vector3(p.X, y + 0.35f, p.Y), new Vector3(4.2f, 1.15f, 24f), ConcreteDeck);
             AddBox(rot, new Vector3(p.X, y + 3.45f, p.Y), new Vector3(3.8f, 0.18f, 14f), ConcreteDark);
             for (var s = -5f; s <= 5f; s += 5f)
@@ -326,58 +325,6 @@ namespace Zombera.GodotSpike
                 AddBox(rot, new Vector3(c.X, y + 2.15f, c.Y), new Vector3(0.24f, 2.5f, 0.24f), BollardIron);
             }
             StationCount++;
-        }
-
-        private void BuildBridgesAndTunnelPortals(WorldTerrainSampler terrain)
-        {
-            for (var i = 0; i < _bridges.Count; i++)
-            {
-                var br = _bridges[i];
-                var d = new Vector2(br.X2 - br.X1, br.Z2 - br.Z1);
-                var len = MathF.Max(14f, d.Length());
-                var dir = d.LengthSquared() > 1f ? d.Normalized() : Vector2.Down;
-                var right = new Vector2(-dir.Y, dir.X);
-                var rot = Basis.FromEuler(new Vector3(0f, MathF.Atan2(dir.X, dir.Y), 0f));
-                var mid = new Vector2((br.X1 + br.X2) * 0.5f, (br.Z1 + br.Z2) * 0.5f);
-                var deckY = MathF.Max(SampleY(terrain, br.X1, br.Z1), SampleY(terrain, br.X2, br.Z2)) + 0.45f;
-
-                for (var side = -1; side <= 1; side += 2)
-                {
-                    var railPos = mid + right * (side * 5.2f);
-                    AddBox(rot, new Vector3(railPos.X, deckY + 0.65f, railPos.Y), new Vector3(0.38f, 1.25f, len + 2f), ConcreteDeck);
-                    for (var p = -len * 0.5f; p <= len * 0.5f + 0.1f; p += MathF.Max(6f, len * 0.25f))
-                    {
-                        var post = railPos + dir * p;
-                        AddBox(rot, new Vector3(post.X, deckY + 0.92f, post.Y), new Vector3(0.58f, 1.75f, 0.58f), ConcreteDark);
-                    }
-                }
-                BridgeCount++;
-            }
-
-            for (var i = 0; i < _tunnels.Count; i++)
-            {
-                var tn = _tunnels[i];
-                var dir = new Vector2(tn.X2 - tn.X1, tn.Z2 - tn.Z1);
-                if (dir.LengthSquared() < 1f) continue;
-                dir = dir.Normalized();
-                EmitTunnelPortal(terrain, new Vector2(tn.X1, tn.Z1), dir);
-                EmitTunnelPortal(terrain, new Vector2(tn.X2, tn.Z2), -dir);
-            }
-        }
-
-        private void EmitTunnelPortal(WorldTerrainSampler terrain, Vector2 mouthXZ, Vector2 inwardDir)
-        {
-            var right = new Vector2(-inwardDir.Y, inwardDir.X);
-            var rot = Basis.FromEuler(new Vector3(0f, MathF.Atan2(inwardDir.X, inwardDir.Y), 0f));
-            var y = SampleY(terrain, mouthXZ.X, mouthXZ.Y);
-            // Left/right concrete piers, headwall lintel, wing retaining walls, and recessed dark portal throat
-            var lPier = mouthXZ - right * 5.6f; var rPier = mouthXZ + right * 5.6f;
-            AddBox(rot, new Vector3(lPier.X, y + 3.2f, lPier.Y), new Vector3(1.8f, 7.2f, 2.8f), ConcreteDeck);
-            AddBox(rot, new Vector3(rPier.X, y + 3.2f, rPier.Y), new Vector3(1.8f, 7.2f, 2.8f), ConcreteDeck);
-            AddBox(rot, new Vector3(mouthXZ.X, y + 6.4f, mouthXZ.Y), new Vector3(13.2f, 1.9f, 3.0f), ConcreteDark);
-            var throat = mouthXZ + inwardDir * 0.9f;
-            AddBox(rot, new Vector3(throat.X, y + 2.8f, throat.Y), new Vector3(9.4f, 5.4f, 0.9f), TunnelVoid);
-            TunnelPortalCount++;
         }
 
         private void UploadMultiMesh(Node3D parent)

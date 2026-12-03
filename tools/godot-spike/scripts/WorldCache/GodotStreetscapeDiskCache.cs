@@ -62,7 +62,8 @@ namespace Zombera.GodotSpike
             Vector2 worldMax, Rect2 carparkRect, out string fpSummary)
         {
             using var sha = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-            AppendUtf8(sha, $"ZSTR1-v{FormatVersion}\n");
+            GodotWorldSceneData.AppendCoastalGrade(sha, scene);
+            AppendUtf8(sha, $"ZSTR1-v{FormatVersion}|junction-anchors=1\n");
             AppendUtf8(sha, $"scene:{scene?.Seed ?? 0}:{scene?.Polylines?.Count ?? 0}:{scene?.Buildings?.Count ?? 0}:{scene?.Cities?.Count ?? 0}:{worldMax.X:F1}:{worldMax.Y:F1}\n");
             AppendUtf8(sha, $"carpark:{carparkRect.Position.X:F2},{carparkRect.Position.Y:F2},{carparkRect.Size.X:F2},{carparkRect.Size.Y:F2}\n");
 

@@ -28,7 +28,7 @@ namespace Zombera.GodotSpike
         private sealed class BuildingCutCache
         {
             public float RelY, W, D, StoreyH, MinX, MaxX, MinZ, MaxZ;
-            public bool HasBounds, HasDoors;
+            public bool HasBounds, HasDoors; public int Storey;
             public Vector3 GroundOrigin, FloorOrigin; public Vector2 CenterXZ;
             public Transform3D LoweredXform; public ArrayMesh LoweredMesh, SourceFullMesh;
             public List<(Vector2 A, Vector2 B, Vector2 C)> FloorTris;
@@ -107,6 +107,7 @@ namespace Zombera.GodotSpike
                     cut.Mesh = cc.LoweredMesh;
                 _externalCutawayActive = true; if (cut != null) _lastExternalCutId = cut.GetInstanceId(); if (_interiorsRoot != null) _interiorsRoot.Visible = true; return;
             }
+            if (ActiveCutawayBuildingIndex == buildingIdx) RememberWalkingFloor();
             _forcedMaxFloor = reqFloor; ApplyPinnedExternalCutaway(buildingIdx, cut);
         }
 
@@ -118,7 +119,7 @@ namespace Zombera.GodotSpike
             if (_interiorsRoot != null) _interiorsRoot.Visible = true;
             HideBaselineShellForCutaway(buildingIdx);
             RenderActiveBuildingCutaway(buildingIdx, cut);
-            _pendingExternalRetry = (cut == null && _world != null && _world.LoadedKitCount > 0) || (_realPropsMatched + _fallbackBoxProps == 0);
+            _pendingExternalRetry = (cut == null && _world != null && _world.LoadedKitCount > 0) || (_authoredKitId.Length == 0 && _realPropsMatched + _fallbackBoxProps == 0);
         }
 
         private bool UpdatePinnedExternalCutaway()
@@ -130,7 +131,7 @@ namespace Zombera.GodotSpike
             { _world.SetBuildingRoofCutaway(_pinnedExternalBuildingIdx, _forcedMaxFloor); extCut = FindCutawayMeshNodeForBuilding(_pinnedExternalBuildingIdx); }
             var extCutId = extCut != null ? extCut.GetInstanceId() : 0UL;
             var needsRender = ActiveCutawayBuildingIndex != _pinnedExternalBuildingIdx || _pendingExternalRetry
-                || (extCutId != 0UL && extCutId != _lastExternalCutId) || (_realPropsMatched + _fallbackBoxProps == 0);
+                || (extCutId != 0UL && extCutId != _lastExternalCutId) || (_authoredKitId.Length == 0 && _realPropsMatched + _fallbackBoxProps == 0);
             if (needsRender) ApplyPinnedExternalCutaway(_pinnedExternalBuildingIdx, extCut);
             else if (_interiorsRoot != null) _interiorsRoot.Visible = true;
             return true;
@@ -152,6 +153,8 @@ namespace Zombera.GodotSpike
                 var cb = _scene.Buildings[closestIdx];
                 if ((cb.X - focusXZ.X) * (cb.X - focusXZ.X) + (cb.Z - focusXZ.Y) * (cb.Z - focusXZ.Y) > 65f * 65f) closestIdx = -1;
             }
+            if (!_forceCutaway && closestIdx >= 0 && closestIdx != ActiveCutawayBuildingIndex)
+                _forcedMaxFloor = _walkedBuilding == closestIdx ? _walkedLevel : 0;
             var isExternal = false; MeshInstance3D extCut = null;
             if (closestIdx < 0 && !_forceCutaway && !_cutawaySuppressed && _restoreHoldSec <= 0f && (ActiveCutawayBuildingIndex < 0 || _externalCutawayActive)
                 && TryFindExternalCutawayBuilding(out var extIdx, out extCut))
@@ -165,7 +168,7 @@ namespace Zombera.GodotSpike
 
             if (_interiorsRoot != null) _interiorsRoot.Visible = true;
             var extCutId = isExternal && extCut != null ? extCut.GetInstanceId() : 0UL;
-            if (closestIdx != ActiveCutawayBuildingIndex || (isExternal && extCutId != _lastExternalCutId))
+            if (closestIdx != ActiveCutawayBuildingIndex || _requestedAtRender != _forcedMaxFloor || (isExternal && extCutId != _lastExternalCutId))
             {
                 ClearCutawayIfActive(); ActiveCutawayBuildingIndex = closestIdx; _externalCutawayActive = isExternal; _lastExternalCutId = extCutId;
                 if (!isExternal) { SendWorldRoofCutaway(closestIdx, _forcedMaxFloor); HideBaselineShellForCutaway(closestIdx); }
@@ -191,7 +194,8 @@ namespace Zombera.GodotSpike
         {
             _propMesh = CreateMultiMeshPool(_interiorsRoot, "InteriorFurnitureProps", MaxRenderedProps, new BoxMesh { Size = Vector3.One }, 0.62f, 0.08f, false, false);
             _propMeshNode = _interiorsRoot.GetNodeOrNull<MultiMeshInstance3D>("InteriorFurnitureProps");
-            _slabMesh = CreateMultiMeshPool(_interiorsRoot, "InteriorRoomFloorsAndWalls", MaxRenderedRoomSlabs, new BoxMesh { Size = Vector3.One }, 0.90f, 0.0f, false, false);
+            _roomFinishMaterial = GD.Load<ShaderMaterial>("res://assets/house_surfaces/interior.tres");
+            _slabMesh = CreateMultiMeshPool(_interiorsRoot, "InteriorRoomFloorsAndWalls", MaxRenderedRoomSlabs, new BoxMesh { Size = Vector3.One }, 0.90f, 0.0f, false, false, _roomFinishMaterial);
             _socketRingMesh = CreateMultiMeshPool(_interiorsRoot, "InteriorNpcSockets", MaxRenderedSockets, new CylinderMesh { TopRadius = 0.34f, BottomRadius = 0.34f, Height = 0.04f }, 0.85f, 0.0f, false, false);
             _occupantMesh = CreateMultiMeshPool(_interiorsRoot, "InteriorNpcOccupants", MaxRenderedOccupants, new CapsuleMesh { Radius = 0.24f, Height = 1.48f }, 0.82f, 0.0f, false, false);
             BuildRoomShroudPool(); BuildCutawayLightingNodes(); InitializeRealPropLibrary();
@@ -251,14 +255,15 @@ namespace Zombera.GodotSpike
             if (!_loader.TryResolveBlueprint(b.Use ?? b.Kind.ToString(), out var bp)) return;
 
             ResolveCutawayBuildingFrame(buildingIdx, b, knownCutNode, out var groundOrigin, out var yaw, out var w, out var d, out var cut);
-            _activeFloorDeckRelY = ResolveActiveFloorDeckRelY(buildingIdx, groundOrigin, yaw, cut);
-            if (_hasKitBounds) { w = Math.Clamp(_kitMaxX - _kitMinX, 4.5f, 24f); d = Math.Clamp(_kitMaxZ - _kitMinZ, 4.5f, 24f); }
+            PrepareStorey(buildingIdx, cut);
+            _activeFloorDeckRelY = _selectedUpper != null && cut != null ? ReadUpperDeck(cut, groundOrigin, yaw) : ResolveActiveFloorDeckRelY(buildingIdx, groundOrigin, yaw, cut);
+            if (_hasKitBounds) { w = MathF.Max(4.5f, _kitMaxX - _kitMinX); d = MathF.Max(4.5f, _kitMaxZ - _kitMinZ); }
             var floorOrigin = groundOrigin + new Vector3(0f, MathF.Max(FloorTopY, _activeFloorDeckRelY - 0.12f), 0f);
-            var rects = BuildRoomRectsForBuilding(b, bp.BuildingId, w, d, out var centerXZ, out var storeyH);
+            var rects = ResolveRenderedRooms(buildingIdx, cut, groundOrigin, yaw, b, bp.BuildingId, w, d, out var centerXZ, out var storeyH);
             var cache = GetOrCreateCutCache(buildingIdx);
-            if (CutawayPropsMatch(cache, w, d, floorOrigin, storeyH, centerXZ))
+            if (!ReferenceEquals(rects, _kitRoomRects) && CutawayPropsMatch(cache, w, d, floorOrigin, storeyH, centerXZ))
             { _activeProps.AddRange(cache.Props); _activeSockets.AddRange(cache.Sockets); }
-            else
+            else if (!ReferenceEquals(rects, _kitRoomRects))
             {
                 _loader.ResolveBuilding(bp, buildingIdx, floorOrigin, yaw, storeyH, rects, centerXZ, _activeProps, _activeSockets);
                 cache.W = w; cache.D = d; cache.FloorOrigin = floorOrigin; cache.StoreyH = storeyH; cache.CenterXZ = centerXZ;
@@ -266,7 +271,7 @@ namespace Zombera.GodotSpike
                 cache.Sockets = new List<GodotResolvedNpcSocket>(_activeSockets);
             }
 
-            _activeBuildingIsResidential = IsResidentialBuilding(bp.BuildingId, b.Use ?? b.Kind.ToString());
+            _activeBuildingIsResidential = IsResidentialBuilding(bp.BuildingId, b.Use ?? b.Kind.ToString(), _authoredKitId);
             BuildActiveRoomGraph(buildingIdx, groundOrigin, yaw, w, d, storeyH, rects, centerXZ, bp.BuildingId, cut);
             BuildCutawayArchitecture(groundOrigin, yaw, w, d, rects, centerXZ, bp.BuildingId);
             UploadActivePropsSocketsAndOccupants(groundOrigin, yaw, w, d, rects, centerXZ, bp.BuildingId, cut);
@@ -331,6 +336,8 @@ namespace Zombera.GodotSpike
         private MeshInstance3D FindCutawayMeshNodeForBuilding(int buildingIdx)
         {
             if (_world == null || _world.LoadedKitCount <= 0 || _scene?.Buildings == null || buildingIdx < 0 || buildingIdx >= _scene.Buildings.Count) return null;
+            if (_world is ZomberaSceneBuilder world && world.BuildingKits != null)
+                return world.BuildingKits.CutawayForBuilding(buildingIdx);
             var cut = FindCutawayMeshNode(_interiorsRoot?.GetParent()); if (cut == null) return null;
             var b = _scene.Buildings[buildingIdx]; var cp = cut.GlobalPosition;
             return (cp.X - b.X) * (cp.X - b.X) + (cp.Z - b.Z) * (cp.Z - b.Z) <= 144f ? cut : null;
@@ -338,7 +345,7 @@ namespace Zombera.GodotSpike
 
         private static bool IsLiveCutawayMesh(MeshInstance3D mi) =>
             mi != null && mi.Visible && mi.Mesh != null && !mi.IsQueuedForDeletion()
-            && mi.Name.ToString().StartsWith("Cutaway", StringComparison.OrdinalIgnoreCase);
+            && mi.Name != "CutawayRoofShadowProxy" && mi.Name.ToString().StartsWith("Cutaway", StringComparison.OrdinalIgnoreCase);
 
         private float SampleFootprintMaxTerrain(float cx, float cz, float hw, float hd)
         {
@@ -358,7 +365,7 @@ namespace Zombera.GodotSpike
             { EmitFunctionalRoomFloors(ref cursor, bRot, groundOrigin, w, d, rects, centerXZ, archetype); _slabMesh.VisibleInstanceCount = Math.Min(cursor, MaxRenderedRoomSlabs); return; }
 
             var slabCol = archetype == "clinic" ? new Color(0.54f, 0.53f, 0.50f) : new Color(0.48f, 0.44f, 0.39f);
-            EmitSlab(ref cursor, bRot, groundOrigin, new Vector3(0f, FloorTopY - MaxSlopeSkirtHeight * 0.5f, 0f), new Vector3(MathF.Max(1f, w - 0.24f), MaxSlopeSkirtHeight, MathF.Max(1f, d - 0.24f)), slabCol);
+            EmitSlab(ref cursor, bRot, groundOrigin, new Vector3(0f, FloorTopY - MaxSlopeSkirtHeight * 0.5f, 0f), new Vector3(MathF.Max(1f, w - 0.24f), MaxSlopeSkirtHeight, MathF.Max(1f, d - 0.24f)), slabCol, GodotKitLibrary.Finish.ConcreteFloor);
             EmitFunctionalRoomFloors(ref cursor, bRot, groundOrigin, w, d, rects, centerXZ, archetype);
             EmitDirectionalProceduralWalls(ref cursor, bRot, groundOrigin, w, d, _activeStoreyH, archetype);
             _slabMesh.VisibleInstanceCount = Math.Min(cursor, MaxRenderedRoomSlabs);
@@ -389,12 +396,13 @@ namespace Zombera.GodotSpike
                 EmitSolidWallSpan(ref cursor, bRot, origin, 0.5f * (ax + bx), 0.5f * (az + bz), MathF.Min(len, effDoor + 0.02f), thick, DoorwayLintelBottomY, headerH, alongX, wallCol, trimCol);
         }
 
-        private void EmitSlab(ref int cursor, Basis bRot, Vector3 origin, Vector3 localPos, Vector3 size, Color col)
+        private void EmitSlab(ref int cursor, Basis bRot, Vector3 origin, Vector3 localPos, Vector3 size, Color col, GodotKitLibrary.Finish? finish = null)
         {
             if (cursor >= MaxRenderedRoomSlabs) return;
             var xf = new Transform3D(bRot * Basis.FromScale(size), origin + bRot * localPos);
             _slabMesh.SetInstanceTransform(cursor, xf);
             _selfTestBoxCapture?.Add(xf);
+            if (_slabMesh.UseCustomData) _slabMesh.SetInstanceCustomData(cursor, new Color(finish.HasValue ? 1 + (int)finish.Value : 0, localPos.X, localPos.Y, localPos.Z));
             _slabMesh.SetInstanceColor(cursor++, col.SrgbToLinear());
         }
 
@@ -406,7 +414,7 @@ namespace Zombera.GodotSpike
             UploadActiveRealAndFallbackProps(groundOrigin, invRot, bRot, w, d, w * 0.5f - 0.36f, d * 0.5f - 0.36f, rects, centerXZ, archetype, knownCut);
             if (_activeBuildingIsResidential)
                 for (var i = _activeSockets.Count - 1; i >= 0; i--)
-                    if (_activeSockets[i].SocketType is GodotInteriorSocketType.Browse_Shelf or GodotInteriorSocketType.BehindCounter_Clerk or GodotInteriorSocketType.BehindCounter_Receptionist or GodotInteriorSocketType.FrontCounter_Customer or GodotInteriorSocketType.Bank_Queue)
+                    if (!_fittedHomeSockets.Contains(_activeSockets[i]) && _activeSockets[i].SocketType is GodotInteriorSocketType.Browse_Shelf or GodotInteriorSocketType.BehindCounter_Clerk or GodotInteriorSocketType.BehindCounter_Receptionist or GodotInteriorSocketType.FrontCounter_Customer or GodotInteriorSocketType.Bank_Queue)
                         _activeSockets.RemoveAt(i);
             ClampActiveSocketsInsideFloor(groundOrigin, invRot, bRot, w, d);
             _socketRingMesh.VisibleInstanceCount = 0; _occupantMesh.VisibleInstanceCount = 0;
@@ -460,6 +468,7 @@ namespace Zombera.GodotSpike
             if (ActiveCutawayBuildingIndex < 0) return;
             if (!_externalCutawayActive) SendWorldRoofCutaway(ActiveCutawayBuildingIndex, int.MaxValue);
             _lastSentCutIdx = -1; _lastSentCutFloor = int.MaxValue; _externalCutawayActive = false; _lastExternalCutId = 0; _cachedFloorScanCutId = 0; _cachedDoorScanCutId = 0;
+            _host?.EnterableBuildings?.ShowStoreyProxy(null);
             RestoreBaselineShellIfHidden(); ActiveCutawayBuildingIndex = -1;
             ClearRoomVisibilityState();
             _host?.EnterableBuildings?.InvalidateSightBlockers();
@@ -476,11 +485,11 @@ namespace Zombera.GodotSpike
         private Vector3 BuildingOrigin(WorldSimBuildingMeta b) => new(b.X, SampleTerrain(b.X, b.Z), b.Z);
         private float SampleTerrain(float x, float z) => _scene?.Terrain != null ? _scene.Terrain.Sample(x, z) : 0f;
 
-        private static MultiMesh CreateMultiMeshPool(Node3D parent, string name, int capacity, Mesh mesh, float roughness, float metallic, bool emissive, bool castShadow)
+        private static MultiMesh CreateMultiMeshPool(Node3D parent, string name, int capacity, Mesh mesh, float roughness, float metallic, bool emissive, bool castShadow, ShaderMaterial finishMaterial = null)
         {
-            var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseColors = true, InstanceCount = capacity, VisibleInstanceCount = 0, Mesh = mesh };
+            var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseColors = true, UseCustomData = finishMaterial != null, InstanceCount = capacity, VisibleInstanceCount = 0, Mesh = mesh };
             RenderingServer.MultimeshSetCustomAabb(mm.GetRid(), WorldBoundsAabb);
-            var mat = new StandardMaterial3D { VertexColorUseAsAlbedo = true, Roughness = roughness, Metallic = metallic, EmissionEnabled = emissive, Emission = emissive ? new Color(0.28f, 0.72f, 0.96f) : Colors.Black, EmissionEnergyMultiplier = emissive ? 1.2f : 0f };
+            Material mat = (Material)finishMaterial ?? new StandardMaterial3D { VertexColorUseAsAlbedo = true, Roughness = roughness, Metallic = metallic, EmissionEnabled = emissive, Emission = emissive ? new Color(0.28f, 0.72f, 0.96f) : Colors.Black, EmissionEnergyMultiplier = emissive ? 1.2f : 0f };
             parent.AddChild(new MultiMeshInstance3D { Name = name, Multimesh = mm, MaterialOverride = mat, CustomAabb = WorldBoundsAabb, ExtraCullMargin = 16384f, IgnoreOcclusionCulling = true, CastShadow = castShadow ? GeometryInstance3D.ShadowCastingSetting.On : GeometryInstance3D.ShadowCastingSetting.Off });
             return mm;
         }

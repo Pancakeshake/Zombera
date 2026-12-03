@@ -15,8 +15,7 @@ namespace Zombera.GodotSpike
         private const int FxPoolSize = 16;
         private const float FxLifetimeSec = 0.35f;
 
-        private sealed class PowerVisual { public Node3D Root; public MeshInstance3D LampHead; public OmniLight3D Light; public bool LastLit; }
-        private sealed class FarmVisual { public Node3D Root; public MeshInstance3D Bed, Crop; public string LastStage = ""; public float LastProgress = -1f; public bool LastWatered, LastReady; }
+        private sealed class FarmVisual { public Node3D Root; public MeshInstance3D Bed, Crop; public string LastStage = "", LastCrop = ""; public float LastProgress = -1f; public bool LastWatered, LastReady; }
         private sealed class FireVisual { public int Id; public Node3D Root; public MeshInstance3D Flame, AshDisc; public OmniLight3D Light; public bool Lit; }
         private sealed class FxSlot { public MeshInstance3D Mesh; public StandardMaterial3D Mat; public Color BaseColor; public float Remaining; }
 
@@ -26,7 +25,7 @@ namespace Zombera.GodotSpike
         private readonly Dictionary<int, FireVisual> _fireNodes = new(16);
         private readonly List<FireVisual> _fireList = new(16);
         private readonly FxSlot[] _fxPool = new FxSlot[FxPoolSize];
-        private readonly HashSet<long> _seenFxIds = new(64);
+        private long _lastFxId;
 
         private readonly HashSet<int> _keepInts = new(32);
         private readonly HashSet<string> _keepStrings = new(16, StringComparer.Ordinal);
@@ -45,11 +44,13 @@ namespace Zombera.GodotSpike
 
         public int ConstructedBlueprintCount => _constructedBlueprintCount;
 
-        private BoxMesh _unitBoxMesh, _genBoxMesh, _lampHeadMesh, _planterMesh, _fxBeamMesh;
-        private CylinderMesh _poleMesh, _cropMesh, _logMesh, _flameMesh;
+        private BoxMesh _unitBoxMesh, _genBoxMesh, _lampHeadMesh, _fxBeamMesh;
+        private CylinderMesh _poleMesh, _logMesh, _flameMesh;
+        private ArrayMesh _cropMesh, _cerealMesh, _planterMesh;
         private ImageTexture _timberPlankTex;
         private StandardMaterial3D _woodMat, _woodTrimMat, _metalMat, _genMat, _poleMat, _lampOnMat, _lampOffMat;
-        private StandardMaterial3D _soilMat, _soilWetMat, _sproutMat, _matureMat, _logMat, _flameMat;
+        private ShaderMaterial _soilMat, _soilWetMat;
+        private StandardMaterial3D _sproutMat, _matureMat, _logMat, _flameMat;
 
         public void Initialize(Node3D parent)
         {
@@ -73,7 +74,9 @@ namespace Zombera.GodotSpike
 
         public void SyncFromSnapshot(PlaytestStateSnapshot pt, LoadedWorldSimScene scene)
         {
-            if (_root == null || pt == null || !_root.Visible) return;
+            if (_root == null || pt == null) return;
+            SyncRecentFx(pt.RecentFx);
+            if (!_root.Visible) return;
             var terrain = scene?.Terrain; _terrain = terrain;
             if (pt.Base is { } b)
             {
@@ -82,12 +85,14 @@ namespace Zombera.GodotSpike
             }
             SyncLootContainer(pt.Inventory, pt.Base, terrain);
             SyncVehicleAndMountState(pt.WorldMeta, terrain);
-            SyncRecentFx(pt.RecentFx);
         }
 
-        public void Update(float dt)
+        public void Update(float dt) => Update(dt, 12f);
+
+        public void Update(float dt, float hour, bool pauseUtilities = false)
         {
             if (_root == null || !_root.Visible) return;
+            UpdateUtilityPresentation(pauseUtilities ? 0f : dt, hour);
             _flickerTime += dt;
             UpdateVehicleAndMountPose(dt);
             UpdatePropShadowCulling(dt);
@@ -118,9 +123,9 @@ namespace Zombera.GodotSpike
             _unitBoxMesh = new BoxMesh { Size = Vector3.One }; _fxBeamMesh = new BoxMesh { Size = Vector3.One };
             _genBoxMesh = new BoxMesh { Size = new Vector3(1.15f, 0.85f, 0.78f) };
             _lampHeadMesh = new BoxMesh { Size = new Vector3(0.45f, 0.16f, 0.25f) };
-            _planterMesh = new BoxMesh { Size = new Vector3(1.65f, 0.22f, 1.25f) };
+            _planterMesh = GodotUtilityParticles.BuildSeedbed();
             _poleMesh = new CylinderMesh { TopRadius = 0.06f, BottomRadius = 0.08f, Height = 3.5f, RadialSegments = 8 };
-            _cropMesh = new CylinderMesh { TopRadius = 0.14f, BottomRadius = 0.24f, Height = 0.52f, RadialSegments = 6 };
+            _cropMesh = GodotUtilityParticles.BuildCropCanopy(false); _cerealMesh = GodotUtilityParticles.BuildCropCanopy(true);
             _logMesh = new CylinderMesh { TopRadius = 0.065f, BottomRadius = 0.08f, Height = 0.75f, RadialSegments = 6 };
             _flameMesh = new CylinderMesh { TopRadius = 0.02f, BottomRadius = 0.26f, Height = 0.70f, RadialSegments = 8 };
 
@@ -129,9 +134,14 @@ namespace Zombera.GodotSpike
             _woodTrimMat = MakeTimberMat(new Color(0.24f, 0.17f, 0.11f), 0.90f, 0.02f);
             _metalMat = MakeMat(new Color(0.38f, 0.43f, 0.48f), 0.42f, 0.55f); _genMat = MakeMat(new Color(0.86f, 0.66f, 0.12f), 0.48f, 0.25f);
             _poleMat = MakeMat(new Color(0.24f, 0.27f, 0.31f), 0.52f, 0.45f); _lampOnMat = MakeEmissiveMat(new Color(1.0f, 0.88f, 0.58f), 2.4f);
-            _lampOffMat = MakeMat(new Color(0.25f, 0.27f, 0.30f), 0.35f, 0.15f); _soilMat = MakeMat(new Color(0.30f, 0.21f, 0.14f), 0.92f, 0f);
-            _soilWetMat = MakeMat(new Color(0.17f, 0.11f, 0.07f), 0.52f, 0f); _sproutMat = MakeMat(new Color(0.30f, 0.66f, 0.26f), 0.78f, 0f);
-            _matureMat = MakeMat(new Color(0.78f, 0.62f, 0.16f), 0.72f, 0f); _logMat = MakeMat(new Color(0.24f, 0.15f, 0.09f), 0.92f, 0f);
+            _lampOffMat = MakeMat(new Color(0.25f, 0.27f, 0.30f), 0.35f, 0.15f);
+            _soilMat = GD.Load<ShaderMaterial>("res://assets/vfx/earthwork_soil.tres");
+            _soilWetMat = (ShaderMaterial)_soilMat.Duplicate();
+            _soilWetMat.SetShaderParameter("tint", new Color("756b5c"));
+            _sproutMat = MakeMat(new Color(0.30f, 0.66f, 0.26f), 0.78f, 0f);
+            _sproutMat.CullMode = BaseMaterial3D.CullModeEnum.Disabled;
+            _matureMat = MakeMat(new Color(0.61f, 0.60f, 0.29f), 0.72f, 0f); _logMat = MakeMat(new Color(0.24f, 0.15f, 0.09f), 0.92f, 0f);
+            _matureMat.CullMode = BaseMaterial3D.CullModeEnum.Disabled;
             _flameMat = MakeEmissiveMat(new Color(1.0f, 0.46f, 0.10f), 3.2f);
             _flameMat.ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded;
             InitPropVisualAssets();
@@ -194,45 +204,6 @@ namespace Zombera.GodotSpike
             if (h >= 1.5f) AddBox(parent, railSz, new Vector3(0f, h * 0.52f, 0f), trimMat, shadow: false);
         }
 
-        private void SyncPowerNodes(List<PlaytestPowerNodeDto> nodes, WorldTerrainSampler terrain)
-        {
-            _keepStrings.Clear();
-            if (nodes != null)
-            {
-                for (var i = 0; i < nodes.Count; i++)
-                {
-                    var n = nodes[i];
-                    if (string.IsNullOrEmpty(n.Id)) continue;
-                    _keepStrings.Add(n.Id);
-                    if (!_powerNodes.TryGetValue(n.Id, out var vis)) { vis = CreatePowerVisual(n, terrain); _powerNodes[n.Id] = vis; }
-                    var lit = n.Online || n.Powered;
-                    if (vis.LastLit == lit) continue;
-                    vis.LastLit = lit;
-                    if (vis.Light != null) vis.Light.Visible = lit;
-                    if (vis.LampHead != null) vis.LampHead.MaterialOverride = lit ? _lampOnMat : _lampOffMat;
-                }
-            }
-            PruneRemoved(_powerNodes, _keepStrings, _removeStrings, v => v.Root.QueueFree());
-        }
-
-        private PowerVisual CreatePowerVisual(PlaytestPowerNodeDto n, WorldTerrainSampler terrain)
-        {
-            var isGen = (n.Kind != null && n.Kind.Contains("gen", StringComparison.OrdinalIgnoreCase)) || (n.Role != null && n.Role.Contains("source", StringComparison.OrdinalIgnoreCase));
-            var root = new Node3D { Name = $"PtPower_{n.Id}", Position = new Vector3(n.X, SampleY(terrain, n.X, n.Z), n.Z) };
-            _root.AddChild(root);
-            var lit = n.Online || n.Powered; MeshInstance3D lamp = null;
-            if (isGen) root.AddChild(new MeshInstance3D { Mesh = _genBoxMesh, MaterialOverride = _genMat, Position = new Vector3(0f, 0.425f, 0f), VisibilityRangeEnd = 65f });
-            else
-            {
-                root.AddChild(new MeshInstance3D { Mesh = _poleMesh, MaterialOverride = _poleMat, Position = new Vector3(0f, 1.75f, 0f), VisibilityRangeEnd = 65f });
-                lamp = new MeshInstance3D { Mesh = _lampHeadMesh, MaterialOverride = lit ? _lampOnMat : _lampOffMat, Position = new Vector3(0f, 3.55f, 0f), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, VisibilityRangeEnd = 65f };
-                root.AddChild(lamp);
-            }
-            var light = new OmniLight3D { Position = new Vector3(0f, isGen ? 1.05f : 3.35f, 0f), LightColor = isGen ? new Color(1.0f, 0.76f, 0.30f) : new Color(1.0f, 0.88f, 0.62f), LightEnergy = isGen ? 1.1f : 2.0f, OmniRange = isGen ? 5.5f : 10.5f, ShadowEnabled = false, Visible = lit };
-            root.AddChild(light);
-            return new PowerVisual { Root = root, LampHead = lamp, Light = light, LastLit = lit };
-        }
-
         private void SyncFarmPlots(List<PlaytestFarmPlotDto> plots, PlaytestBaseSnapshot baseSnap, WorldTerrainSampler terrain)
         {
             _keepLongs.Clear();
@@ -248,8 +219,8 @@ namespace Zombera.GodotSpike
                     if (!_farmNodes.TryGetValue(p.PlotId, out var vis))
                     {
                         var root = new Node3D { Name = $"PtFarm_{p.PlotId}", Position = new Vector3(px, SampleY(terrain, px, pz), pz) };
-                        var bed = new MeshInstance3D { Mesh = _planterMesh, MaterialOverride = _soilMat, Position = new Vector3(0f, 0.11f, 0f), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, VisibilityRangeEnd = 55f };
-                        var crop = new MeshInstance3D { Mesh = _cropMesh, MaterialOverride = _sproutMat, Position = new Vector3(0f, 0.38f, 0f), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, VisibilityRangeEnd = 55f, Visible = false };
+                        var bed = new MeshInstance3D { Mesh = _planterMesh, MaterialOverride = _soilMat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, VisibilityRangeEnd = 55f };
+                        var crop = new MeshInstance3D { Mesh = _cropMesh, MaterialOverride = _sproutMat, Position = new Vector3(0f, 0.075f, 0f), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, VisibilityRangeEnd = 55f, Visible = false };
                         root.AddChild(bed); root.AddChild(crop); _root.AddChild(root);
                         vis = new FarmVisual { Root = root, Bed = bed, Crop = crop };
                         _farmNodes[p.PlotId] = vis;
@@ -267,16 +238,20 @@ namespace Zombera.GodotSpike
         private void UpdateFarmVisual(FarmVisual vis, PlaytestFarmPlotDto p)
         {
             var stage = p.Stage ?? "Empty";
-            if (vis.LastStage == stage && vis.LastWatered == p.Watered && vis.LastReady == p.Ready && MathF.Abs(vis.LastProgress - p.Progress01) <= 0.01f)
+            if (vis.LastCrop == p.CropId && vis.LastStage == stage && vis.LastWatered == p.Watered && vis.LastReady == p.Ready && MathF.Abs(vis.LastProgress - p.Progress01) <= 0.01f)
                 return;
-            vis.LastStage = stage; vis.LastWatered = p.Watered; vis.LastReady = p.Ready; vis.LastProgress = p.Progress01;
+            vis.LastCrop = p.CropId; vis.LastStage = stage; vis.LastWatered = p.Watered; vis.LastReady = p.Ready; vis.LastProgress = p.Progress01;
             vis.Bed.MaterialOverride = p.Watered ? _soilWetMat : _soilMat;
-            var hasCrop = !string.Equals(stage, "Empty", StringComparison.OrdinalIgnoreCase);
+            var hasCrop = !string.Equals(stage, "Empty", StringComparison.OrdinalIgnoreCase) &&
+                !string.Equals(stage, "Planted", StringComparison.OrdinalIgnoreCase);
             vis.Crop.Visible = hasCrop;
             if (!hasCrop) return;
+            vis.Crop.Mesh = p.CropId == "corn" ? _cerealMesh : _cropMesh;
             vis.Crop.MaterialOverride = p.Ready ? _matureMat : _sproutMat;
             var s = 0.40f + Math.Clamp(p.Progress01, 0f, 1f) * 0.75f;
-            vis.Crop.Scale = new Vector3(s, s, s);
+            float emergence = string.Equals(stage, "Sprouting", StringComparison.OrdinalIgnoreCase)
+                ? MathF.Max(.10f, Mathf.SmoothStep(.065f, .34f, p.Progress01)) : 1f;
+            vis.Crop.Scale = new Vector3(s, s * emergence, s);
         }
 
         private void SyncFires(List<PlaytestFireSpotDto> fires, WorldTerrainSampler terrain)
@@ -310,36 +285,6 @@ namespace Zombera.GodotSpike
                 }
             }
             PruneRemovedFires();
-        }
-
-        private void SyncRecentFx(List<PlaytestFxEventDto> fxList)
-        {
-            if (fxList == null) return;
-            if (_seenFxIds.Count > 512) _seenFxIds.Clear();
-            for (var i = 0; i < fxList.Count; i++)
-            {
-                var ev = fxList[i];
-                if (!_seenFxIds.Add(ev.Id)) continue;
-                var slot = _fxPool[_fxCursor];
-                _fxCursor = (_fxCursor + 1) % FxPoolSize;
-
-                var p1 = new Vector3(ev.X1, ev.Y1, ev.Z1);
-                var p2 = new Vector3(ev.X2, ev.Y2, ev.Z2);
-                var diff = p2 - p1;
-                var len = MathF.Max(0.18f, diff.Length());
-                var dir = diff.LengthSquared() > 1e-5f ? diff.Normalized() : Vector3.Forward;
-                var up = MathF.Abs(dir.Y) > 0.95f ? Vector3.Right : Vector3.Up;
-                var right = up.Cross(dir).Normalized();
-                var orthoUp = dir.Cross(right).Normalized();
-
-                var isMelee = ev.Kind != null && (ev.Kind.Contains("melee", StringComparison.OrdinalIgnoreCase) || ev.Kind.Contains("slash", StringComparison.OrdinalIgnoreCase));
-                var thick = isMelee ? 0.11f : 0.02f;
-                slot.BaseColor = isMelee ? new Color(0.90f, 0.16f, 0.22f) : new Color(1.0f, 0.92f, 0.35f);
-                slot.Mat.AlbedoColor = new Color(slot.BaseColor.R, slot.BaseColor.G, slot.BaseColor.B, 0.95f);
-                slot.Mesh.Transform = new Transform3D(new Basis(right * thick, orthoUp * thick, dir * len), (p1 + p2) * 0.5f);
-                slot.Mesh.Visible = true;
-                slot.Remaining = FxLifetimeSec;
-            }
         }
 
         private Vector2 ResolveBaseAnchor(PlaytestBaseSnapshot b)

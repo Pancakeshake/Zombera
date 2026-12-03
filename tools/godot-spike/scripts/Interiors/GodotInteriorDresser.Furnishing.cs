@@ -17,7 +17,7 @@ namespace Zombera.GodotSpike
         private static readonly Color CounterSlate = new(0.28f, 0.31f, 0.35f), GondolaSteel = new(0.31f, 0.335f, 0.365f), MetalDark = new(0.30f, 0.32f, 0.36f), SteelTrim = new(0.42f, 0.45f, 0.49f);
         private static readonly Color EntryMatCharcoal = new(0.14f, 0.14f, 0.15f), TerrazzoBase = new(0.32f, 0.31f, 0.29f);
         private static readonly Color TerrazzoLight = new(0.52f, 0.51f, 0.48f), TerrazzoMid = new(0.46f, 0.45f, 0.43f);
-        private static readonly Color CorridorSlate = new(0.32f, 0.34f, 0.38f), BaseboardDark = new(0.36f, 0.35f, 0.33f), HallwayWarmOak = new(0.46f, 0.39f, 0.30f);
+        private static readonly Color CorridorSlate = new(0.32f, 0.34f, 0.38f), BaseboardDark = new(0.36f, 0.35f, 0.33f);
         private static readonly Color OfficeCarpetBlue = new(0.24f, 0.30f, 0.38f), StorageConcrete = new(0.46f, 0.45f, 0.42f), RestroomTileBlue = new(0.30f, 0.39f, 0.43f);
         private static readonly Color SofaCharcoal = new(0.34f, 0.37f, 0.42f), CushionLinen = new(0.64f, 0.59f, 0.52f), LinenWhite = new(0.62f, 0.54f, 0.44f);
         private static readonly Color DuvetNavy = new(0.18f, 0.27f, 0.39f), CoolerGlass = new(0.18f, 0.28f, 0.36f);
@@ -37,26 +37,25 @@ namespace Zombera.GodotSpike
 
         private float GetRoomFloorSurfaceY() => _activeFloorDeckRelY + 0.018f;
         private float GetPropFloorBaseY() => _activeFloorDeckRelY + 0.022f;
-        private float ResolvePropWallInsetM() => _activeBuildingIsResidential ? 0.45f : KitPropWallInsetM;
+        private float ResolvePropWallInsetM() => _authoredKitId.Length > 0 ? WallFlushGapM : _activeBuildingIsResidential ? 0.45f : KitPropWallInsetM;
 
         private static bool IsRetailArchetype(string archetype) =>
             string.Equals(archetype, "corner-shop", StringComparison.OrdinalIgnoreCase);
 
         private static bool IsResidentialBuilding(string archetype, string buildingUse, string layoutId = "")
         {
-            if (IsRetailArchetype(archetype)) return false;
-            var s = $"{buildingUse} {archetype} {layoutId}".ToLowerInvariant();
-            if (s.Contains("shop") || s.Contains("store") || s.Contains("market") || s.Contains("retail")
-                || s.Contains("clinic") || s.Contains("hospital") || s.Contains("police") || s.Contains("bank")
-                || s.Contains("prison") || s.Contains("pub") || s.Contains("cafe") || s.Contains("diner")
-                || s.Contains("restaurant") || s.Contains("hotel") || s.Contains("office") || s.Contains("warehouse")) return false;
-            return s.Contains("house") || s.Contains("resid") || s.Contains("home") || s.Contains("apart")
-                || s.Contains("cottage") || s.Contains("bungalow") || s.Contains("duplex") || s.Contains("townhouse") || string.IsNullOrWhiteSpace(s);
+            var key = !string.IsNullOrEmpty(layoutId) ? layoutId : buildingUse;
+            if (string.IsNullOrEmpty(key)) key = archetype;
+            if (key?.Contains("warehouse", StringComparison.OrdinalIgnoreCase) == true) return false;
+            return GodotInteriorBindingsLoader.IsResidentialUse(key)
+                || key?.Contains("duplex", StringComparison.OrdinalIgnoreCase) == true
+                || key?.StartsWith("semi-detached", StringComparison.OrdinalIgnoreCase) == true
+                || key?.StartsWith("terrace-", StringComparison.OrdinalIgnoreCase) == true;
         }
 
         private void EmitFunctionalRoomFloors(ref int cursor, Basis bRot, Vector3 origin, float w, float d, IReadOnlyDictionary<string, InteriorRectXZ[]> rects, Vector2 centerXZ, string archetype)
         {
-            HideSalesFloorTiledOverlays();
+            HideSalesFloors();
             ResolveEffectiveOrchRooms(w, d, archetype, rects, centerXZ, out var effRects, out var effCenter, out var roleMap, out var layoutId);
             var isRes = IsResidentialBuilding(archetype, ResolveActiveBuildingUse(), layoutId);
             float floorY = GetRoomFloorSurfaceY(), edgeInset = isRes ? 0.45f : (_hasKitBounds ? 0.32f : 0.24f), limX = w * 0.5f - edgeInset, limZ = d * 0.5f - edgeInset;
@@ -70,30 +69,11 @@ namespace Zombera.GodotSpike
                 var fn = ResolveRoomFunctionWithRole(role, kv.Key, r.Width, r.Depth, archetype, idx++, isShop);
                 float lcx = r.CenterX - effCenter.X, lcz = -(r.CenterZ - effCenter.Y), rw = MathF.Min(r.Width - 0.16f, w - 0.56f), rd = MathF.Min(r.Depth - 0.16f, d - 0.56f);
                 if (rw < 0.75f || rd < 0.75f || (isRes && (rw < 1.35f || rd < 1.35f))) continue;
-                var emitBaseboard = !(isRes && _hasKitBounds);
-                if (EmitIconicRoomFloorFinish(ref cursor, bRot, origin, lcx, lcz, rw, rd, floorY, limX, limZ, role)) continue;
-                if (isShop && rw >= 4.4f && rd >= 3.6f) { EmitSalesFloorTerrazzo(ref cursor, bRot, origin, lcx, lcz, rw, rd, floorY, limX, limZ); EmitRoomPerimeterBaseboards(ref cursor, bRot, origin, lcx, lcz, rw, rd, floorY, limX, limZ); continue; }
-                if (fn == RoomFunction.Corridor)
-                {
-                    if (isRes) EmitClampedFloorSlab(ref cursor, bRot, origin, lcx, floorY, lcz, rw, 0.014f, rd, HallwayWarmOak, limX, limZ);
-                    else { EmitCorridorLinoleum(ref cursor, bRot, origin, lcx, lcz, rw, rd, floorY, limX, limZ); EmitCorridorRunnerDetail(ref cursor, bRot, origin, lcx, lcz, rw, rd, floorY, limX, limZ); EmitRoomPerimeterBaseboards(ref cursor, bRot, origin, lcx, lcz, rw, rd, floorY, limX, limZ); }
-                    continue;
-                }
-                if (fn == RoomFunction.Restroom) { EmitRestroomBlueTiles(ref cursor, bRot, origin, lcx, lcz, rw, rd, floorY, limX, limZ); EmitRestroomMatDetail(ref cursor, bRot, origin, lcx, lcz, rw, rd, floorY, limX, limZ); if (emitBaseboard) EmitRoomPerimeterBaseboards(ref cursor, bRot, origin, lcx, lcz, rw, rd, floorY, limX, limZ); continue; }
-                if (fn == RoomFunction.Storage) { EmitClampedFloorSlab(ref cursor, bRot, origin, lcx, floorY, lcz, rw, 0.016f, rd, StorageConcrete, limX, limZ); EmitStorageTrimDetail(ref cursor, bRot, origin, lcx, lcz, rw, rd, floorY, limX, limZ); if (emitBaseboard) EmitRoomPerimeterBaseboards(ref cursor, bRot, origin, lcx, lcz, rw, rd, floorY, limX, limZ); continue; }
-                var (floorCol, carpetCol) = PickRoomFloorColors(fn);
-                EmitClampedFloorSlab(ref cursor, bRot, origin, lcx, floorY, lcz, rw, 0.016f, rd, floorCol, limX, limZ);
-                if (carpetCol.A > 0.1f && rw >= 1.8f && rd >= 1.8f)
-                {
-                    float cw = MathF.Min(rw * 0.68f, 3.4f), cd = MathF.Min(rd * 0.66f, 2.8f);
-                    EmitClampedFloorSlab(ref cursor, bRot, origin, lcx, floorY + 0.008f, lcz, cw, 0.010f, cd, carpetCol.Darkened(0.18f), limX, limZ);
-                    EmitClampedFloorSlab(ref cursor, bRot, origin, lcx, floorY + 0.013f, lcz, cw - 0.18f, 0.009f, cd - 0.18f, carpetCol, limX, limZ);
-                }
-                if (emitBaseboard) EmitRoomPerimeterBaseboards(ref cursor, bRot, origin, lcx, lcz, rw, rd, floorY, limX, limZ);
+                EmitRoomFinish(ref cursor, bRot, origin, lcx, lcz, rw, rd, floorY, limX, limZ, role, fn, isShop || role == "Sales", isRes);
             }
         }
 
-        private void EmitSalesFloorTerrazzo(ref int cursor, Basis bRot, Vector3 origin, float cx, float cz, float rw, float rd, float floorY, float limX, float limZ)
+        private void EmitRetailTileFloor(ref int cursor, Basis bRot, Vector3 origin, float cx, float cz, float rw, float rd, float floorY, float limX, float limZ)
         {
             var minX = _hasKitBounds ? MathF.Max(-limX, _kitMinX + 0.34f) : -limX + 0.08f; var maxX = _hasKitBounds ? MathF.Min(limX, _kitMaxX - 0.34f) : limX - 0.08f;
             var minZ = _hasKitBounds ? MathF.Max(-limZ, _kitMinZ + 0.34f) : -limZ + 0.08f; var maxZ = _hasKitBounds ? MathF.Min(limZ, _kitMaxZ - 0.34f) : limZ - 0.08f;
@@ -102,40 +82,35 @@ namespace Zombera.GodotSpike
             if (TryClipRectToKitFloor(ref x0, ref x1, ref z0, ref z1, rw, rd) && x1 - x0 >= 0.4f && z1 - z0 >= 0.4f)
             {
                 var midX = (x0 + x1) * 0.5f; var midZ = (z0 + z1) * 0.5f;
-                EmitSlab(ref cursor, bRot, origin, new Vector3(midX, floorY, midZ), new Vector3(x1 - x0, 0.014f, z1 - z0), TerrazzoLight);
-                PlaceSalesFloorTiledOverlay(bRot, origin, new Vector3(midX, floorY + 0.011f, midZ), x1 - x0, z1 - z0);
+                var center = new Vector3(midX, floorY + 0.011f, midZ);
+                if (!PlaceSalesFloor(bRot, origin, center, new Vector3(x1 - x0, 1f, z1 - z0)))
+                    EmitSlab(ref cursor, bRot, origin, center, new Vector3(x1 - x0, 0.014f, z1 - z0), TerrazzoLight, GodotKitLibrary.Finish.Tile);
             }
             EmitEntranceWelcomeMatDetail(ref cursor, bRot, origin, cx, cz, rw, rd, floorY, limX, limZ);
         }
 
-        private void EmitCorridorLinoleum(ref int cursor, Basis bRot, Vector3 origin, float cx, float cz, float rw, float rd, float floorY, float limX, float limZ)
+        private void EmitTiledCorridor(ref int cursor, Basis bRot, Vector3 origin, float cx, float cz, float rw, float rd, float floorY, float limX, float limZ)
         {
-            EmitClampedFloorSlab(ref cursor, bRot, origin, cx, floorY, cz, rw, 0.016f, rd, CorridorSlate, limX, limZ);
+            EmitClampedFloorSlab(ref cursor, bRot, origin, cx, floorY, cz, rw, 0.016f, rd, CorridorSlate, limX, limZ, GodotKitLibrary.Finish.Tile);
             var ox = rw >= rd ? 0f : rw * 0.46f; var oz = rw >= rd ? rd * 0.46f : 0f;
             var sw = rw >= rd ? rw : 0.10f; var sd = rw >= rd ? 0.10f : rd;
             EmitClampedFloorSlab(ref cursor, bRot, origin, cx - ox, floorY + 0.008f, cz - oz, sw, 0.010f, sd, BaseboardDark, limX, limZ);
             EmitClampedFloorSlab(ref cursor, bRot, origin, cx + ox, floorY + 0.008f, cz + oz, sw, 0.010f, sd, BaseboardDark, limX, limZ);
         }
 
-        private void EmitRestroomBlueTiles(ref int cursor, Basis bRot, Vector3 origin, float cx, float cz, float rw, float rd, float floorY, float limX, float limZ)
-        {
-            EmitClampedFloorSlab(ref cursor, bRot, origin, cx, floorY, cz, rw, 0.016f, rd, RestroomTileBlue, limX, limZ);
-            int cols = Math.Clamp((int)MathF.Round(rw / 0.85f), 2, 4), rows = Math.Clamp((int)MathF.Round(rd / 0.85f), 2, 4);
-            float tw = rw / cols, td = rd / rows;
-            for (var c = 0; c < cols; c++)
-                for (var r = 0; r < rows; r++)
-                    if (((c + r) & 1) == 0)
-                        EmitClampedFloorSlab(ref cursor, bRot, origin, cx - rw * 0.5f + (c + 0.5f) * tw, floorY + 0.007f, cz - rd * 0.5f + (r + 0.5f) * td, tw - 0.04f, 0.009f, td - 0.04f, RestroomTileBlue.Lightened(0.10f), limX, limZ);
-        }
-
-        private void EmitClampedFloorSlab(ref int cursor, Basis bRot, Vector3 origin, float lx, float ly, float lz, float sx, float sy, float sz, Color col, float limX, float limZ)
+        private void EmitClampedFloorSlab(ref int cursor, Basis bRot, Vector3 origin, float lx, float ly, float lz, float sx, float sy, float sz, Color col, float limX, float limZ, GodotKitLibrary.Finish? finish = null)
         {
             var pad = _activeBuildingIsResidential ? 0.45f : 0.30f;
             float minX = _hasKitBounds ? MathF.Max(-limX, _kitMinX + pad) : -limX, maxX = _hasKitBounds ? MathF.Min(limX, _kitMaxX - pad) : limX;
             float minZ = _hasKitBounds ? MathF.Max(-limZ, _kitMinZ + pad) : -limZ, maxZ = _hasKitBounds ? MathF.Min(limZ, _kitMaxZ - pad) : limZ;
             float x0 = MathF.Max(minX, lx - sx * 0.5f), x1 = MathF.Min(maxX, lx + sx * 0.5f), z0 = MathF.Max(minZ, lz - sz * 0.5f), z1 = MathF.Min(maxZ, lz + sz * 0.5f);
+            if (_selectedUpper != null)
+            {
+                EmitUpperFinish(ref cursor, bRot, origin, new Rect2(x0, z0, x1 - x0, z1 - z0), ly, sy, col, finish);
+                return;
+            }
             if (!TryClipRectToKitFloor(ref x0, ref x1, ref z0, ref z1, sx, sz) || x1 - x0 <= 0.02f || z1 - z0 <= 0.02f) return;
-            EmitSlab(ref cursor, bRot, origin, new Vector3((x0 + x1) * 0.5f, ly, (z0 + z1) * 0.5f), new Vector3(x1 - x0, sy, z1 - z0), col);
+            EmitSlab(ref cursor, bRot, origin, new Vector3((x0 + x1) * 0.5f, ly, (z0 + z1) * 0.5f), new Vector3(x1 - x0, sy, z1 - z0), col, finish);
         }
 
         private void EmitDetailedCanonicalProp(ref int pCount, GodotResolvedInteriorProp p, Vector3 pos, Vector3 local, bool isShop)
@@ -187,13 +162,14 @@ namespace Zombera.GodotSpike
                 var fn = ResolveRoomFunctionWithRole(role, kv.Key, r.Width, r.Depth, archetype, roomIdx++, isShop);
                 if (fn == RoomFunction.Corridor) continue;
                 float lcx = r.CenterX - effCenter.X, lcz = -(r.CenterZ - effCenter.Y), rw = MathF.Min(r.Width, w - 0.50f), rd = MathF.Min(r.Depth, d - 0.50f);
-                var roomRetail = isShop && !isRes && !layoutId.StartsWith("house", StringComparison.OrdinalIgnoreCase);
+                var roomRetail = !isRes && (isShop || (_authoredKitId.Length > 0 && role is "Sales" or "Checkout"));
 
+                if (role != "Sales" && _furnishedLogicalRooms.Contains(_logicalRoomIds.GetValueOrDefault(kv.Key, kv.Key))) { TryAppendOrchRoomSocket(bRot, origin, lcx, lcz, kv.Key, role, layoutId); continue; }
                 if (TryFurnishIconicOrchRoom(ref pCount, bRot, origin, lcx, lcz, rw, rd, maxX, maxZ, role)) { TryAppendOrchRoomSocket(bRot, origin, lcx, lcz, kv.Key, role, layoutId); continue; }
-                if (roomRetail && (role == "Sales" || (rw >= 4.4f && rd >= 3.6f)))
+                if (roomRetail && IsSalesRoom(role, rw, rd))
                 {
                     if (!TryFurnishRetailHallReal(ref pCount, canonicalCount, bRot, origin, lcx, lcz, rw, rd, maxX, maxZ)) FurnishMainRetailHall(ref pCount, canonicalCount, bRot, origin, lcx, lcz, rw, rd, maxX, maxZ);
-                    EmitRetailProduceAndEndcapCrates(ref pCount, _placedFootprintCount, bRot, origin, lcx, lcz, rw, rd, maxX, maxZ);
+                    if (_authoredKitId.Length == 0) EmitRetailProduceAndEndcapCrates(ref pCount, _placedFootprintCount, bRot, origin, lcx, lcz, rw, rd, maxX, maxZ);
                     TryAppendOrchRoomSocket(bRot, origin, lcx, lcz, kv.Key, string.IsNullOrEmpty(role) ? "Sales" : role, layoutId); continue;
                 }
                 if (r.Width < 1.35f || r.Depth < 1.35f)
@@ -403,6 +379,7 @@ namespace Zombera.GodotSpike
             out IReadOnlyDictionary<string, InteriorRectXZ[]> effRects, out Vector2 effCenter, out Dictionary<string, string> roleMap, out string layoutId)
         {
             effRects = fallbackRects; effCenter = fallbackCenter; roleMap = null; layoutId = archetype ?? "";
+            if (ReferenceEquals(fallbackRects, _kitRoomRects)) { roleMap = _kitRoomRoles; layoutId = _authoredKitId; return; }
             if (_orchLayouts.IndexedLayoutCount == 0 || (_hasKitBounds && IsRetailArchetype(archetype))) return;
             var useOrKind = ActiveCutawayBuildingIndex >= 0 && _scene?.Buildings != null && ActiveCutawayBuildingIndex < _scene.Buildings.Count
                 ? (_scene.Buildings[ActiveCutawayBuildingIndex].Use ?? _scene.Buildings[ActiveCutawayBuildingIndex].Kind.ToString()) : archetype;
@@ -416,9 +393,9 @@ namespace Zombera.GodotSpike
 
         private static RoomFunction ResolveRoomFunctionWithRole(string role, string roomId, float rw, float rd, string arch, int idx, bool isShop) => role switch
         {
-            "Hallway" => RoomFunction.Corridor, "Bathroom" => RoomFunction.Restroom, "Storage" or "Evidence" => RoomFunction.Storage,
-            "Office" or "Briefing" or "Interview" or "ExamRoom" => RoomFunction.Study, "Kitchen" or "Dining" => RoomFunction.Kitchen,
-            "Bedroom" => (idx & 1) == 0 ? RoomFunction.BedroomA : RoomFunction.BedroomB, "LivingRoom" or "Waiting" => RoomFunction.Living,
+            "Hallway" or "Entry" or "Stairwell" or "Corridor" or "Porch" => RoomFunction.Corridor, "Bathroom" => RoomFunction.Restroom, "Storage" or "Evidence" or "Stockroom" or "Utility" or "Garage" => RoomFunction.Storage,
+            "Office" or "Checkout" or "Reception" or "StaffRoom" or "Briefing" or "Interview" or "ExamRoom" => RoomFunction.Study, "Kitchen" or "Dining" => RoomFunction.Kitchen,
+            "Bedroom" => (idx & 1) == 0 ? RoomFunction.BedroomA : RoomFunction.BedroomB, "LivingRoom" or "Lounge" or "Waiting" => RoomFunction.Living,
             _ => ClassifyRoomFunction(roomId, rw, rd, arch, idx, isShop)
         };
 
@@ -431,7 +408,7 @@ namespace Zombera.GodotSpike
         private bool EmitIconicRoomFloorFinish(ref int cursor, Basis bRot, Vector3 origin, float cx, float cz, float rw, float rd, float floorY, float limX, float limZ, string role)
         {
             if (!GodotBuildingLayoutLibrary.TryGetIconicFloorColor(role, out var col)) return false;
-            EmitClampedFloorSlab(ref cursor, bRot, origin, cx, floorY, cz, rw, 0.016f, rd, col, limX, limZ);
+            EmitClampedFloorSlab(ref cursor, bRot, origin, cx, floorY, cz, rw, 0.016f, rd, col, limX, limZ, IconicFloorFinish(role));
             EmitRoomPerimeterBaseboards(ref cursor, bRot, origin, cx, cz, rw, rd, floorY, limX, limZ);
             return true;
         }
@@ -451,15 +428,15 @@ namespace Zombera.GodotSpike
 
         private void TryAppendOrchRoomSocket(Basis bRot, Vector3 origin, float cx, float cz, string roomKey, string role, string layoutId)
         {
-            if (_activeSockets.Count >= MaxRenderedSockets) return;
+            if (_activeSockets.Count >= MaxRenderedSockets || _homeSeatedRooms.Contains(roomKey)) return;
             var sockType = GodotBuildingLayoutLibrary.ResolveSocketTypeForRole(role);
             if (sockType == GodotInteriorSocketType.Unknown) return;
             var worldPos = origin + bRot * new Vector3(cx, GetPropFloorBaseY(), cz);
             for (var i = 0; i < _activeSockets.Count; i++) if (_activeSockets[i].WorldPosition.DistanceSquaredTo(worldPos) < 1.44f) return;
             _activeSockets.Add(new GodotResolvedNpcSocket
             {
-                SocketId = $"orch_{layoutId}_{roomKey}_{_activeSockets.Count}", BuildingIndex = ActiveCutawayBuildingIndex,
-                BuildingId = layoutId, RoomId = roomKey, FloorLevel = 0, SocketType = sockType, RawKind = sockType.ToString(),
+                SocketId = ActiveStoreyIndex == 0 ? $"orch_{layoutId}_{roomKey}_{_activeSockets.Count}" : $"orch_{layoutId}_L{ActiveStoreyIndex}_{roomKey}_{_activeSockets.Count}", BuildingIndex = ActiveCutawayBuildingIndex,
+                BuildingId = layoutId, RoomId = roomKey, FloorLevel = ActiveStoreyIndex, SocketType = sockType, RawKind = sockType.ToString(),
                 Sex = (_activeSockets.Count & 1) == 0 ? "male" : "female", WorldPosition = worldPos, WorldForward = (bRot * Vector3.Back).Normalized()
             });
         }
@@ -484,6 +461,21 @@ namespace Zombera.GodotSpike
             float hw = rw * 0.5f, hd = rd * 0.5f; var hits = 0;
             for (var i = 0; i < currentCount; i++) if (MathF.Abs(_placedPropLocalXZ[i].X - cx) <= hw && MathF.Abs(_placedPropLocalXZ[i].Y - cz) <= hd) hits++;
             return hits;
+        }
+
+        private List<GodotResolvedNpcSocket> FilterVisibleSockets()
+        {
+            _visibleSocketsBuf.Clear();
+            if (IsInspectingOtherStorey) return _visibleSocketsBuf;
+            var invRot = Basis.FromEuler(new Vector3(0f, -_activeYawRad, 0f));
+            for (var i = 0; i < _activeSockets.Count; i++)
+            {
+                var s = _activeSockets[i];
+                if (s == null) continue;
+                var loc = invRot * (s.WorldPosition - _activeGroundOrigin);
+                if (IsLocalPointInVisibleRoom(loc.X, loc.Z)) _visibleSocketsBuf.Add(s);
+            }
+            return _visibleSocketsBuf;
         }
     }
 }

@@ -30,6 +30,17 @@ namespace Zombera.GodotSpike
         private ZomberaMain _host;
         private double _lampTimer;
         private bool _lightsOn;
+        private GodotLampMoths _moths;
+
+        private void TickLampMoths(float dt, Vector2 focus)
+        {
+            var player = _host?.Subsystems?.GameplaySystem as GodotPlaytestController;
+            bool active = !IsDay && _weather != WeatherPreset.Storm && _lampSources.Length > 0
+                && _host?.WeatherWater?.Season.TempC >= 11f && player?.IsMenuActive == false;
+            if (active) _moths ??= new GodotLampMoths(_sceneRoot);
+            bool paused = _host?.IsSimulationPaused == true || player?.IsTacticalPaused == true;
+            _moths?.Tick(paused ? 0f : dt, _lamps, focus, active);
+        }
 
         private void InitLightPools(Node3D parent)
         {

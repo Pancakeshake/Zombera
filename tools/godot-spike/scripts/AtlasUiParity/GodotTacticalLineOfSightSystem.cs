@@ -57,7 +57,7 @@ namespace Zombera.GodotSpike.AtlasUiParity
         private Vector2 _lastRayOrigin = new(float.NaN, float.NaN);
         private int _lastCutawayIdx = -2, _lastSightVer = -1;
         private float _indoorBlend;
-        private bool _initialized, _fencesLoaded;
+        private bool _initialized;
 
         public bool IsEnabled { get; set; } = true;
         public bool IsObserverIndoors { get; private set; }
@@ -91,7 +91,8 @@ namespace Zombera.GodotSpike.AtlasUiParity
             var shader = ResourceLoader.Exists(ShaderPath) ? GD.Load<Shader>(ShaderPath) : null;
             if (shader != null)
             {
-                _overlayMat = new ShaderMaterial { Shader = shader };
+                // Shade the opaque depth buffer before transparent water and weather are composited.
+                _overlayMat = new ShaderMaterial { Shader = shader, RenderPriority = -1 };
                 _overlayMat.SetShaderParameter("polar_vis", _polarTex);
                 _overlayMat.SetShaderParameter("max_range", MaxVisionRangeM);
                 _overlayMat.SetShaderParameter("fow_strength", 1.0f);
@@ -113,6 +114,7 @@ namespace Zombera.GodotSpike.AtlasUiParity
                 _lastRayOrigin = new Vector2(float.NaN, float.NaN);
             }
 
+            TryLoadOpaqueFences();
             AttachOverlayToCamera();
             var pt = _host.Subsystems?.GameplaySystem as GodotPlaytestController;
             var qaActive = _host.Subsystems?.QaHarness?.IsActive == true;
@@ -471,6 +473,7 @@ namespace Zombera.GodotSpike.AtlasUiParity
         public void Dispose()
         {
             _initialized = false;
+            _sightFences = null;
             IsVisionFilterActive = false;
             if (_overlayQuad != null && GodotObject.IsInstanceValid(_overlayQuad)) _overlayQuad.QueueFree();
             _overlayQuad = null; _attachedCamera = null; _overlayMat = null; _polarTex = null; _polarImg = null;

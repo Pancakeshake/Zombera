@@ -2,9 +2,9 @@
 
 ## 1. Mission & Strategic Goal
 
-Build and harden **`tools/godot-spike/`** — a standalone, AI-optimised **Godot 4.7.2 (.NET 10 / C# / Forward+ / Jolt Physics)** 3D runtime wired **directly in-process** to Zombera's existing 1,079 pure `.NET` simulation files (`Zombera.Sim`, `ZomberaOrchHub.UnityCore`, `ZomberaOrchHub.WorldSim`).
+Build and harden **Zombera’s Godot game**, located under `tools/godot-spike/`. Godot 4.7.2 runs C# on .NET 10 with Forward+ rendering and Jolt physics. The runtime uses the project’s existing .NET simulation libraries in-process. The directory and project names are historical. See the root `AGENTS.md` for the active checkout and standard game launch.
 
-**Success criterion:** Prove whether Godot 4 C# can match or exceed Unity URP's visual bar + 60 FPS open-world performance (including 260-zombie horde, vehicles, buildings, weather, day/night, real GLB characters) while preserving 10x faster text-first AI iteration and zero Unity Editor parity tax.
+**Marathon target.** Measure 60 FPS open-world performance and visual quality in the integrated Godot game, including horde encounters, vehicles, buildings, weather, day/night transitions and imported character models. The inventory and timings below describe the original baseline.
 
 ---
 

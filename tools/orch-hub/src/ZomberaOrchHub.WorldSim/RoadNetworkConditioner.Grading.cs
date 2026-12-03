@@ -64,16 +64,29 @@ namespace ZomberaOrchHub.WorldSim
             var gx = (int)MathF.Floor(mid.x / 24f); var gz = (int)MathF.Floor(mid.y / 24f);
             for (var ox = -1; ox <= 1; ox++)
             for (var oz = -1; oz <= 1; oz++)
-                if (grid.TryGetValue(CellKey(gx + ox, gz + oz), out var list))
-                    for (var i = 0; i < list.Count; i++)
-                    {
-                        var s = list[i];
-                        if (MathF.Abs(Vector2.Dot(dir, s.Dir)) < 0.78f) continue;
-                        var lim = (hw + s.Hw) * 0.86f;
-                        var proj = ProjectPointOnSegment(mid, s.A, s.B, out var t);
-                        if (t >= -0.02f && t <= 1.02f && (mid - proj).sqrMagnitude < lim * lim) return true;
-                    }
+                if (grid.TryGetValue(CellKey(gx + ox, gz + oz), out var list) &&
+                    BucketOverlapsCarriageway(list, mid, dir, hw, a, b)) return true;
             return false;
+        }
+
+        private static bool BucketOverlapsCarriageway(List<(Vector2 A, Vector2 B, Vector2 Dir, float Hw)> segments,
+            Vector2 mid, Vector2 dir, float hw, Vector2 a, Vector2 b)
+        {
+            foreach (var segment in segments)
+                if (OverlapsCarriageway(mid, dir, hw, segment, a, b)) return true;
+            return false;
+        }
+
+        private static bool OverlapsCarriageway(Vector2 mid, Vector2 dir, float hw,
+            (Vector2 A, Vector2 B, Vector2 Dir, float Hw) segment, Vector2 a, Vector2 b)
+        {
+            if (MathF.Abs(Vector2.Dot(dir, segment.Dir)) < 0.78f) return false;
+            var closest = ProjectPointOnSegment(mid, segment.A, segment.B, out var t);
+            var limit = (hw + segment.Hw) * 0.86f;
+            if ((mid - closest).sqrMagnitude >= limit * limit) return false;
+            // An outward continuation may share pavement at a welded end without overlapping its neighbour.
+            if (t > 0f && t < 1f) return true;
+            return (a - closest).sqrMagnitude > 0.0025f && (b - closest).sqrMagnitude > 0.0025f;
         }
 
         private static void EmitAndIndexRun(

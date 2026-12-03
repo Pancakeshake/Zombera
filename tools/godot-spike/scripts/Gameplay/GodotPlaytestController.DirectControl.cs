@@ -22,9 +22,7 @@ namespace Zombera.GodotSpike
         private Vector2? _directMoveTargetXZ;
         private Vector3 _aimWorldPos;
         public bool IsAimingRmb => _isAimingRmb; public bool IsMeleeWeaponEquipped => _isMeleeWeaponEquipped; public Vector3 AimWorldPos => _aimWorldPos;
-        private float _directVisualYaw, _directSpeedMps, _directSimSyncAccum, _meleeSwingAnimTimer;
-        private AnimationPlayer _cachedPlayerAnim;
-        private string _directActiveClip = "";
+        private float _directVisualYaw, _directSpeedMps, _directSimSyncAccum;
         private Button _cachedCamModeBtn;
         private int _meleeComboSeq;
 
@@ -38,14 +36,21 @@ namespace Zombera.GodotSpike
         public GodotCameraControlMode ActiveCameraControlMode => _camera?.ControlMode ?? GodotCameraControlMode.RtsTactical;
         public bool IsDirectControlActive => SelectedSquadCount == 1 && _camera != null && _camera.ControlMode != GodotCameraControlMode.RtsTactical;
 
+        internal bool OwnsPlayerPose => _camera != null && !IsMenuActive && !_driveCtrl.IsActive && _directPoseInitialized;
+
         private void InitializeDirectControl(Node3D parent)
         {
             if (parent == null || _aimVisualRoot != null) return;
+            (_actors as GodotRealActorSystem)?.Characters.SetFootingController(this);
             BuildAimVisuals(parent); BuildDirectHudOverlay(parent);
         }
 
         private void OnDeployedIntoWorld(Vector2 spawnXZ)
         {
+            _blueprintBuild.ClearWorkEffects();
+            _worldRenderer.ClearUtilityPresentation();
+            ResetFootContacts();
+            CancelBufferedMelee();
             _selectedSquadMask = 1; _directPosXZ = spawnXZ; _directPoseInitialized = true;
             _directMoveTargetXZ = null; _isAimingRmb = false; _directMoving = false; _directSpeedMps = 0f;
             _isVaulting = false; _vaultIgnoredSegIdx = -1; _playerJumpOffsetY = 0f; _playerVertVel = 0f;
@@ -55,12 +60,14 @@ namespace Zombera.GodotSpike
             if (_actors?.PlayerRoot != null) { _actors.PlayerRoot.GlobalPosition = new Vector3(spawnXZ.X, SampleWalkableGroundY(spawnXZ.X, spawnXZ.Y), spawnXZ.Y); _actors.PlayerRoot.Visible = true; }
             _cachedPlaytest = TryFetchPlaytestState(); SyncActiveWeaponStateFromSnapshot(_cachedPlaytest);
             SyncCameraModeButtonLabel();
-            _lastActionToast = "3RD-PERSON DIRECT: WASD Run | Space Jump/Vault | RMB Aim | Shift+RMB Move | P Pause | V Cam";
+            _lastActionToast = "3RD-PERSON DIRECT: WASD Run | Space Jump/Vault | LMB Attack | Hold RMB Guard/Aim | Shift+RMB Move | V Cam";
         }
 
         private void CycleCameraControlMode()
         {
             if (_camera == null) return;
+            CancelBufferedMelee();
+            SetLocalGuard(false, false);
             var next = _camera.CycleControlMode(SelectedSquadCount == 1 && !_driveCtrl.IsActive, ResolveActionAnchorXZ());
             _followPlayerCamera = next != GodotCameraControlMode.RtsTactical;
             _isAimingRmb = false; SetAimVisualsVisible(false);
@@ -70,8 +77,8 @@ namespace Zombera.GodotSpike
             SyncCameraModeButtonLabel(); _audio.PlayCue("ui_click");
             _lastActionToast = next switch
             {
-                GodotCameraControlMode.DirectThirdPerson => "Camera [V] 3RD: WASD Move | Space Jump/Vault | RMB Aim | Shift+RMB Move | MMB/Q/E Orbit",
-                GodotCameraControlMode.FirstPerson => "Camera [V] 1ST: Mouse Look | WASD Move | Space Jump/Vault | RMB ADS | LMB Attack | Esc Release",
+                GodotCameraControlMode.DirectThirdPerson => "Camera [V] 3RD: WASD Move | Space Jump/Vault | Hold RMB Guard/Aim | LMB Attack | Shift+RMB Move",
+                GodotCameraControlMode.FirstPerson => "Camera [V] 1ST: Mouse Look | WASD Move | Space Jump/Vault | Hold RMB Guard/ADS | LMB Attack | Esc Release",
                 _ => "Camera [V] RTS: WASD Pan | RMB Move Squad | MMB/RMB-Drag Orbit | P Pause | ~ Select All"
             };
         }
@@ -91,7 +98,7 @@ namespace Zombera.GodotSpike
             _rtsOverlay.SelectSquadMember(idx, _crimsonUi, _audio); _squadVisuals.NotifySquadSelected(idx);
             ExitFirstPersonIfMultiSquad();
             if (SelectedSquadCount > 1) _lastActionToast = $"Squad ({SelectedSquadCount} selected): WASD Pan | RMB Move Squad | ~ Solo";
-            else if (!equippedHotbar) _lastActionToast = $"Survivor [{idx + 1}] selected: WASD Direct Move | Space Jump/Vault | RMB Aim | Shift+RMB Move";
+            else if (!equippedHotbar) _lastActionToast = $"Survivor [{idx + 1}] selected: WASD Direct Move | Space Jump/Vault | Hold RMB Guard/Aim | Shift+RMB Move";
             return true;
         }
 
@@ -102,7 +109,7 @@ namespace Zombera.GodotSpike
             var selectAll = SelectedSquadCount <= 1; _selectedSquadMask = selectAll ? ((1 << n) - 1) : 1;
             if (selectAll) { ExitFirstPersonIfMultiSquad(); _followPlayerCamera = false; _audio.PlayCue("ui_click"); _lastActionToast = $"Squad: ALL {n} Selected (RTS WASD Pan + RMB Move Order)"; return; }
             _rtsOverlay.SelectSquadMember(0, _crimsonUi, _audio); _squadVisuals.NotifySquadSelected(0);
-            _lastActionToast = "Survivor [1] Selected (Direct WASD + Space Jump/Vault + RMB Aim + Shift+RMB Move)";
+            _lastActionToast = "Survivor [1] Selected (Direct WASD + Space Jump/Vault + Hold RMB Guard/Aim + Shift+RMB Move)";
         }
 
         private void ExitFirstPersonIfMultiSquad()
@@ -114,7 +121,7 @@ namespace Zombera.GodotSpike
 
         private void HandleDirectControlInput(InputEvent ev)
         {
-            if (_crimsonUi.ActivePanelIndex >= 0 || _coopLobby.IsOpen || _diagHelp.IsControlsOpen || _lootPanel.IsOpen) { CancelTransientDirectInputs(); return; }
+            if (IsDirectInputBlockedByUi()) { CancelTransientDirectInputs(); return; }
             if (ActiveCameraControlMode == GodotCameraControlMode.FirstPerson && SelectedSquadCount == 1) { HandleFirstPersonMouseInput(ev); return; }
             if (ActiveCameraControlMode == GodotCameraControlMode.DirectThirdPerson && SelectedSquadCount == 1) { HandleThirdPersonDirectInput(ev); return; }
             HandleRtsSquadMouseInput(ev);
@@ -127,20 +134,21 @@ namespace Zombera.GodotSpike
                 if (mb.ButtonIndex == MouseButton.Right) { HandleThirdPersonRightClick(mb); return; }
                 if (mb.ButtonIndex == MouseButton.Left && mb.Pressed)
                 {
-                    Vector3? aimTarget = _isAimingRmb ? _aimWorldPos : null;
+                    Vector3? aimTarget = FacingCursor ? _aimWorldPos : null;
                     if (aimTarget.HasValue) FaceTowardWorldPoint(aimTarget.Value);
-                    ExecuteAimedCombatAttack(aimTarget);
+                    ExecuteAimedCombatAttack(aimTarget, directClick: true);
                 }
                 return;
             }
-            if (ev is InputEventMouseMotion mm && _isAimingRmb && TryPickWorldAimPoint(mm.Position, out var moveAim))
+            if (ev is InputEventMouseMotion mm && FacingCursor && TryPickWorldAimPoint(mm.Position, out var moveAim))
             {
-                _aimWorldPos = moveAim; FaceTowardWorldPoint(moveAim); UpdateAimLineVisual();
+                _aimWorldPos = moveAim; FaceTowardWorldPoint(moveAim); if (_isAimingRmb) UpdateAimLineVisual();
             }
         }
 
         private void HandleThirdPersonRightClick(InputEventMouseButton mb)
         {
+            if (HandleMeleeGuardMouse(mb, firstPerson: false)) return;
             if (mb.ShiftPressed)
             {
                 _isAimingRmb = false; SetAimVisualsVisible(false);
@@ -162,6 +170,7 @@ namespace Zombera.GodotSpike
             if (ev is not InputEventMouseButton mb) return;
             if (mb.ButtonIndex == MouseButton.Right)
             {
+                if (HandleMeleeGuardMouse(mb, firstPerson: true)) return;
                 if (mb.ShiftPressed)
                 {
                     if (_camera != null) _camera.FirstPersonAiming = false;
@@ -175,7 +184,7 @@ namespace Zombera.GodotSpike
             {
                 _camera?.SetFirstPersonMouseCapture(true);
                 var eye = _camera?.Camera?.GlobalPosition ?? new Vector3(_directPosXZ.X, SampleWalkableGroundY(_directPosXZ.X, _directPosXZ.Y) + 1.66f, _directPosXZ.Y);
-                ExecuteAimedCombatAttack(eye + (_camera?.EyeLookDirection ?? Vector3.Forward) * 18f);
+                ExecuteAimedCombatAttack(eye + (_camera?.EyeLookDirection ?? Vector3.Forward) * 18f, directClick: true);
             }
         }
 
@@ -213,13 +222,16 @@ namespace Zombera.GodotSpike
             if (uiBlocked) CancelTransientDirectInputs();
             var mode = ActiveCameraControlMode;
             var directActive = IsDirectControlActive && !_driveCtrl.IsActive;
+            UpdateBufferedMelee(directActive, uiBlocked);
+            if ((_keyGuard || _mouseGuard) && !OnFootForMelee) SetLocalGuard(false, false);
+            if (_mouseGuard && (!directActive || !_isMeleeWeaponEquipped)) SetLocalGuard(_keyGuard, false);
             if (_camera != null)
             {
                 _camera.SuppressWasdPan = _driveCtrl.IsActive || directActive || uiBlocked;
                 _camera.AllowRightDragOrbit = !directActive || mode == GodotCameraControlMode.RtsTactical;
                 _camera.DirectAimActive = _isAimingRmb && directActive && mode == GodotCameraControlMode.DirectThirdPerson;
             }
-            if (!_driveCtrl.IsActive && _directPoseInitialized)
+            if (OwnsPlayerPose)
             {
                 StepJumpAndVault(dt);
                 if (!_isVaulting)
@@ -239,21 +251,17 @@ namespace Zombera.GodotSpike
             var cdt = Math.Clamp(dt, 0.001f, 0.1f);
             var fwd = _camera != null ? _camera.ForwardXZ : new Vector2(0f, -1f);
             var right = _camera != null ? _camera.RightXZ : new Vector2(1f, 0f);
-            var move = Vector2.Zero;
-            if (Input.IsKeyPressed(Key.W) || Input.IsKeyPressed(Key.Up)) move += fwd;
-            if (Input.IsKeyPressed(Key.S) || Input.IsKeyPressed(Key.Down)) move -= fwd;
-            if (Input.IsKeyPressed(Key.D) || Input.IsKeyPressed(Key.Right)) move += right;
-            if (Input.IsKeyPressed(Key.A) || Input.IsKeyPressed(Key.Left)) move -= right;
+            var move = ReadDirectGroundInput(fwd, right);
             if (move.LengthSquared() > 0.001f)
             {
                 _directMoveTargetXZ = null;
                 var dir = move.Normalized(); var speed = (Input.IsKeyPressed(Key.Shift) ? DirectSprintSpeedMps : DirectWalkSpeedMps) * ResolveStealthSpeedMultiplier() * (_main?.Ballistics?.ActiveReloadMoveSpeedMultiplier ?? 1f);
-                AdvanceDirectPosition(dir * speed * cdt); _directSpeedMps = speed; _directMoving = true;
+                AdvanceDirectPosition(dir, speed, dt);
                 UpdateDirectFacing(dir, mode, cdt); return;
             }
-            StepAutoWalkTargetOnly(cdt);
+            StepAutoWalkTargetOnly(dt);
             if (mode == GodotCameraControlMode.FirstPerson) _directVisualYaw = MathF.Atan2(fwd.X, fwd.Y);
-            else if (_isAimingRmb) FaceTowardWorldPoint(_aimWorldPos);
+            else if (FacingCursor) FaceTowardWorldPoint(_aimWorldPos);
         }
 
         private void StepAutoWalkTargetOnly(float dt)
@@ -262,37 +270,23 @@ namespace Zombera.GodotSpike
             var delta = _directMoveTargetXZ.Value - _directPosXZ; var dist = delta.Length();
             if (dist <= 0.45f) { _directMoveTargetXZ = null; _directSpeedMps = 0f; _directMoving = false; return; }
             var dir = delta / dist; var speed = (dist > 14f ? DirectSprintSpeedMps : DirectWalkSpeedMps) * ResolveStealthSpeedMultiplier() * (_main?.Ballistics?.ActiveReloadMoveSpeedMultiplier ?? 1f);
-            var before = _directPosXZ;
-            AdvanceDirectPosition(dir * MathF.Min(dist, speed * Math.Clamp(dt, 0.001f, 0.1f)));
-            if ((_directPosXZ - before).LengthSquared() < 1e-5f) { _directMoveTargetXZ = null; _directSpeedMps = 0f; _directMoving = false; return; }
-            _directSpeedMps = speed; _directMoving = true;
-            if (!_isAimingRmb) _directVisualYaw = Mathf.LerpAngle(_directVisualYaw, MathF.Atan2(dir.X, dir.Y), 1f - MathF.Exp(-DirectTurnSmoothRate * Math.Clamp(dt, 0.001f, 0.1f)));
+            if (dt <= 0f || !float.IsFinite(dt)) return;
+            AdvanceDirectPosition(dir, speed, dt, dist);
+            if (!_directMoving) { _directMoveTargetXZ = null; return; }
+            if (!FacingCursor) _directVisualYaw = Mathf.LerpAngle(_directVisualYaw, MathF.Atan2(dir.X, dir.Y), 1f - MathF.Exp(-DirectTurnSmoothRate * Math.Clamp(dt, 0.001f, 0.1f)));
         }
-
-        private void AdvanceDirectPosition(Vector2 deltaXZ) =>
-            _directPosXZ = ResolvePlayerMovementWithCollision(_directPosXZ, _directPosXZ + deltaXZ);
 
         private void UpdateDirectFacing(Vector2 moveDir, GodotCameraControlMode mode, float dt)
         {
             if (mode == GodotCameraControlMode.FirstPerson) { var f = _camera != null ? _camera.ForwardXZ : moveDir; _directVisualYaw = MathF.Atan2(f.X, f.Y); return; }
-            if (_isAimingRmb) { FaceTowardWorldPoint(_aimWorldPos); return; }
+            if (FacingCursor) { FaceTowardWorldPoint(_aimWorldPos); return; }
             _directVisualYaw = Mathf.LerpAngle(_directVisualYaw, MathF.Atan2(moveDir.X, moveDir.Y), 1f - MathF.Exp(-DirectTurnSmoothRate * dt));
         }
 
         private void ApplyDirectPoseToWorldAndSim(GameSimFrame frame, float dt, bool activeMotion)
         {
-            if (_meleeSwingAnimTimer > 0f) _meleeSwingAnimTimer = MathF.Max(0f, _meleeSwingAnimTimer - dt);
             var y = SampleWalkableGroundY(_directPosXZ.X, _directPosXZ.Y) + _playerJumpOffsetY;
-            var pitchRad = ComputeVaultBodyPitchRad();
-            var swingYaw = 0f;
-            if (_meleeSwingAnimTimer > 0f && !_isVaulting)
-            {
-                var sw = MathF.Sin((1f - _meleeSwingAnimTimer / 0.36f) * MathF.PI);
-                pitchRad += Mathf.DegToRad(12f * sw);
-                swingYaw = Mathf.DegToRad(24f * sw);
-            }
-            var crouched = _main?.StealthAudio?.IsCrouched == true;
-            if (_actors?.PlayerRoot != null) { var hasCrouchClip = UpdateDirectPlayerAnimation(crouched); var procCrouch = crouched && !hasCrouchClip && !_isVaulting; _actors.PlayerRoot.GlobalPosition = new Vector3(_directPosXZ.X, y, _directPosXZ.Y); _actors.PlayerRoot.Rotation = new Vector3(pitchRad + (procCrouch ? Mathf.DegToRad(15f) : 0f), _directVisualYaw + swingYaw, 0f); _actors.PlayerRoot.Scale = procCrouch ? new Vector3(1.03f, 0.78f, 1.03f) : Vector3.One; }
+            ApplyDirectPlayerRig(y, ComputeVaultBodyPitchRad());
             if (frame?.Player != null) { frame.Player.X = _directPosXZ.X; frame.Player.Y = y; frame.Player.Z = _directPosXZ.Y; frame.Player.Yaw = -_directVisualYaw; frame.Player.Moving = _directMoving; frame.Player.Speed = _directSpeedMps; }
             if (!activeMotion || _simHost == null) return;
             if ((_directSimSyncAccum += dt) < DirectSimSyncIntervalSec) return;
@@ -321,6 +315,7 @@ namespace Zombera.GodotSpike
             else if (_actors?.PlayerRoot != null) liveXZ = new Vector2(_actors.PlayerRoot.GlobalPosition.X, _actors.PlayerRoot.GlobalPosition.Z);
             else return;
             if (_directPoseInitialized && (liveXZ - _directPosXZ).LengthSquared() <= 9f) return;
+            BindWalkedBuilding(-1);
             _directPosXZ = liveXZ; _directPoseInitialized = true;
             if (frame?.Player != null) _directVisualYaw = -frame.Player.Yaw;
         }
@@ -339,19 +334,22 @@ namespace Zombera.GodotSpike
             var wId = !string.IsNullOrWhiteSpace(combat?.EquippedWeaponId) ? combat.EquippedWeaponId : ResolveActiveWeaponItemId(snap?.Inventory?.EquippedSlots);
             var wName = combat?.EquippedWeaponName ?? "";
             _isMeleeWeaponEquipped = (combat?.IsMelee == true) || IsLikelyMeleeWeapon(wId, wName);
-            (_actors as GodotRealActorSystem)?.SyncEquippedWeaponVisual(!string.IsNullOrWhiteSpace(wId) ? wId : wName);
+            SyncBufferedMeleeWeapon(string.IsNullOrWhiteSpace(wId) ? wName : wId);
+            if (_actors is not GodotRealActorSystem actors) return;
+            actors.SyncEquippedWeaponVisual(!string.IsNullOrWhiteSpace(wId) ? wId : wName);
+            actors.SetMeleeGuard(combat?.IsBlocking == true && OnFootForMelee);
         }
 
-        private void ExecuteAimedCombatAttack(Vector3? aimPoint)
+        private void ExecuteAimedCombatAttack(Vector3? aimPoint, bool directClick = false)
         {
             SyncActiveWeaponStateFromSnapshot(_cachedPlaytest);
+            if (directClick && BufferDirectMeleeClick(aimPoint)) return;
             var isMelee = _isMeleeWeaponEquipped;
             ResolveLiveShotHitscan(aimPoint, isMelee);
             var dir = _liveShotImpactPos - _liveShotMuzzlePos;
             var aimYaw = dir.LengthSquared() > 1e-4f ? MathF.Atan2(dir.X, dir.Z) : _directVisualYaw;
             var realActors = _actors as GodotRealActorSystem;
-            if (isMelee) { _meleeSwingAnimTimer = 0.42f; realActors?.TriggerCombatOneShot("melee", realActors.ActiveEquippedWeaponKey, _meleeComboSeq++); }
-            else realActors?.TriggerCombatOneShot("fire", realActors.ActiveEquippedWeaponKey);
+            if (!isMelee) realActors?.TriggerCombatOneShot("fire", realActors.ActiveEquippedWeaponKey);
             var action = isMelee ? "combat.melee" : "combat.fire";
             var args = _liveShotHitEnemy
                 ? Args(("aimYaw", aimYaw), ("targetId", _liveShotHitEnemyId), ("aimX", _liveShotImpactPos.X), ("aimZ", _liveShotImpactPos.Z))
@@ -396,20 +394,6 @@ namespace Zombera.GodotSpike
             return s.GetStealthMoveSpeedMultiplier(Math.Max(1, Math.Max(sq, sm)));
         }
 
-        private bool UpdateDirectPlayerAnimation(bool crouched)
-        {
-            var realActors = _actors as GodotRealActorSystem;
-            if (realActors?.IsOneShotActionActive == true) { _directActiveClip = ""; return false; }
-            if (_cachedPlayerAnim == null || !GodotObject.IsInstanceValid(_cachedPlayerAnim)) _cachedPlayerAnim = GodotGlbMeshExtractor.FindFirst<AnimationPlayer>(_actors?.PlayerRoot);
-            if (_cachedPlayerAnim == null) return false;
-            var crouchClip = crouched ? GodotStealthAndAdaptiveAudioSystem.FindCrouchAnimClip(_cachedPlayerAnim, _directMoving) : null;
-            var aimClip = (!crouched && _isAimingRmb && !_isMeleeWeaponEquipped && !_directMoving) ? realActors?.ResolveAimAnimationClip(_cachedPlayerAnim) : "";
-            var clip = !string.IsNullOrEmpty(crouchClip) ? crouchClip : (!string.IsNullOrEmpty(aimClip) ? aimClip : (!_directMoving ? "Idle" : (_directSpeedMps > 5.0f ? "Sprint" : (_directSpeedMps > 2.4f ? "Jog" : "Walk"))));
-            if (_directActiveClip != clip && _cachedPlayerAnim.HasAnimation(clip)) { _cachedPlayerAnim.Play(clip, 0.14f); _directActiveClip = clip; }
-            else if (_directActiveClip != clip && _cachedPlayerAnim.HasAnimation("Idle") && _directActiveClip != "Idle") { _cachedPlayerAnim.Play("Idle", 0.14f); _directActiveClip = "Idle"; }
-            return crouchClip != null;
-        }
-
         private void ApplyPlayerRootVisibilityForMode(bool uiBlocked = false)
         {
             if (_actors?.PlayerRoot == null) return;
@@ -419,10 +403,13 @@ namespace Zombera.GodotSpike
         }
 
         private bool IsDirectInputBlockedByUi() =>
-            _bootFlow.IsMenuActive || _buildModeActive || _crimsonUi.ActivePanelIndex >= 0 || _coopLobby.IsOpen || _diagHelp.IsControlsOpen || _redPen.IsOpen || _lootPanel.IsOpen;
+            IsBuildingDirectoryOpen ||
+            _main?.CombatDojo?.HasNpcDuel == true || _bootFlow.IsMenuActive || _buildModeActive || _crimsonUi.ActivePanelIndex >= 0 || _coopLobby.IsOpen || _diagHelp.IsControlsOpen || _redPen.IsOpen || _lootPanel.IsOpen;
 
         private void CancelTransientDirectInputs()
         {
+            CancelBufferedMelee();
+            SetLocalGuard(false, false);
             _isAimingRmb = false; _lmbMarqueePending = false; _lmbMarqueeDragging = false;
             SetAimVisualsVisible(false); if (_marqueeRect != null) _marqueeRect.Visible = false;
             _camera?.ReleaseMouseCapture();
