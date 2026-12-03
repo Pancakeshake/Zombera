@@ -16,9 +16,9 @@ namespace Zombera.GodotSpike
     public readonly struct WorldCollisionSegment
     {
         public readonly float Ax, Az, Bx, Bz, HeightM, HalfThicknessM;
-        public readonly bool IsFence;
-        public WorldCollisionSegment(float ax, float az, float bx, float bz, float heightM, bool isFence, float halfThick = 0.06f)
-        { Ax = ax; Az = az; Bx = bx; Bz = bz; HeightM = heightM; IsFence = isFence; HalfThicknessM = halfThick; }
+        public readonly bool IsFence, IsGuardRail;
+        public WorldCollisionSegment(float ax, float az, float bx, float bz, float heightM, bool isFence, float halfThick = 0.06f, bool isGuardRail = false)
+        { Ax = ax; Az = az; Bx = bx; Bz = bz; HeightM = heightM; IsFence = isFence; HalfThicknessM = halfThick; IsGuardRail = isGuardRail; }
     }
 
     public sealed partial class GodotPlaytestController
@@ -71,14 +71,15 @@ namespace Zombera.GodotSpike
             _colSegs.Clear(); _colGrid.Clear(); _staticFenceSegmentCount = 0;
             LoadFenceSegmentsFromPlacements();
             BuildBuildingWallSegments();
+            InitializeWorldPropsAndParkour();
+            RunParkourSelfTestOnce();
             GodotCompanionVisuals.FenceClearanceSolver = ResolveK9FenceClearance;
         }
 
         private float SampleCameraGroundY(float x, float z) =>
             SampleWalkableGroundY(x, z) + (_camera?.ControlMode == GodotCameraControlMode.FirstPerson ? _playerJumpOffsetY : 0f);
 
-        private float ComputeVaultBodyPitchRad() =>
-            _isVaulting ? Mathf.DegToRad(26f * MathF.Sin(Math.Clamp(_vaultElapsed / VaultDurationSec, 0f, 1f) * MathF.PI)) : 0f;
+        private float ComputeVaultBodyPitchRad() => _isVaulting ? ComputeParkourRootPitchRad() : 0f;
 
         private void LoadFenceSegmentsFromPlacements()
         {
@@ -94,12 +95,17 @@ namespace Zombera.GodotSpike
                 {
                     if (!line.TryGetProperty("points", out var pts) || pts.ValueKind != JsonValueKind.Array) continue;
                     var prefab = line.TryGetProperty("prefab", out var pf) && pf.ValueKind == JsonValueKind.String ? pf.GetString() : "";
-                    var h = ResolveFenceHeight(prefab); bool hasPrev = false; float px = 0f, pz = 0f;
+                    var h = ResolveFenceHeight(prefab); var isRail = IsGuardRailPrefab(prefab); bool hasPrev = false; float px = 0f, pz = 0f;
                     foreach (var pt in pts.EnumerateArray())
                     {
                         if (pt.GetArrayLength() < 3) continue;
                         float x = pt[0].GetSingle(), z = pt[2].GetSingle();
-                        if (hasPrev && (x - px) * (x - px) + (z - pz) * (z - pz) > 0.01f) { AddStaticSegment(new WorldCollisionSegment(px, pz, x, z, h, true, 0.08f)); _staticFenceSegmentCount++; }
+                        if (hasPrev && (x - px) * (x - px) + (z - pz) * (z - pz) > 0.01f)
+                        {
+                            AddStaticSegment(new WorldCollisionSegment(px, pz, x, z, h, true, isRail ? 0.14f : 0.08f, isRail));
+                            _staticFenceSegmentCount++;
+                            if (isRail) _guardRailSegCount++;
+                        }
                         px = x; pz = z; hasPrev = true;
                     }
                 }
@@ -107,10 +113,14 @@ namespace Zombera.GodotSpike
             catch (Exception ex) { GD.PrintErr($"[COLLISION] fence load skipped: {ex.Message}"); }
         }
 
+        private static bool IsGuardRailPrefab(string prefab) =>
+            !string.IsNullOrEmpty(prefab) && (prefab.Contains("guard", StringComparison.OrdinalIgnoreCase) || prefab.Contains("rail", StringComparison.OrdinalIgnoreCase));
+
         private static float ResolveFenceHeight(string prefab) =>
             string.IsNullOrEmpty(prefab) ? 1.22f
-            : (prefab.Contains("chain", StringComparison.OrdinalIgnoreCase) || prefab.Contains("metal", StringComparison.OrdinalIgnoreCase) || prefab.Contains("privacy", StringComparison.OrdinalIgnoreCase) ? 1.55f
-                : (prefab.Contains("low", StringComparison.OrdinalIgnoreCase) || prefab.Contains("rail", StringComparison.OrdinalIgnoreCase) ? 0.95f : 1.22f));
+            : (prefab.Contains("sheet", StringComparison.OrdinalIgnoreCase) || prefab.Contains("chain", StringComparison.OrdinalIgnoreCase) || prefab.Contains("metal", StringComparison.OrdinalIgnoreCase) || prefab.Contains("privacy", StringComparison.OrdinalIgnoreCase) ? 1.62f
+                : (prefab.Contains("guard", StringComparison.OrdinalIgnoreCase) || prefab.Contains("rail", StringComparison.OrdinalIgnoreCase) ? 0.85f
+                    : (prefab.Contains("low", StringComparison.OrdinalIgnoreCase) ? 0.95f : 1.22f)));
 
         // Unified +YawRad transform matching GodotEnterableBuildingModels & 3D kit buildings (commit 25afa12d7).
         private void BuildBuildingWallSegments()
@@ -157,20 +167,23 @@ namespace Zombera.GodotSpike
         private Vector2 ResolvePlayerMovementWithCollision(Vector2 prevXZ, Vector2 desiredXZ)
         {
             if (!_colInitialized) InitializeWorldCollision();
+            if (!_livingStreetscapeSynced) SyncLivingStreetscapeObstacles();
             var delta = desiredXZ - prevXZ; var dist = delta.Length();
             if (dist < 1e-5f) return prevXZ;
             var steps = Math.Clamp((int)MathF.Ceiling(dist / 0.15f), 1, 64);
             var stepVec = delta / steps; var pos = prevXZ;
             var midXZ = (prevXZ + desiredXZ) * 0.5f;
+            var moveDir = delta / dist;
             QueryNearbyStaticSegments(midXZ, PlayerColRadiusM + WallMinHalfThickM + dist * 0.5f + 2.0f);
+            if (TryAutoVaultGuardRail(prevXZ, moveDir, dist)) return prevXZ;
             CollectDynamicWallSegments(midXZ, dist * 0.5f);
             Span<MovementObstacleCircle> campProps = stackalloc MovementObstacleCircle[64];
             var campCount = CollectPlayerCampPropObstacles(desiredXZ, campProps);
-            var moveDir = delta / dist;
             for (var s = 0; s < steps; s++)
             {
                 var stepPrev = pos; pos += stepVec;
                 if (campCount > 0) ApplyCampPropSlideAndClearance(ref pos, moveDir, campProps, campCount);
+                ResolveSolidWorldPropPushout(ref pos, moveDir);
                 for (var iter = 0; iter < 4; iter++)
                 {
                     for (var i = 0; i < _colQueryScratch.Count; i++)
@@ -211,7 +224,7 @@ namespace Zombera.GodotSpike
         }
 
         private bool ShouldBypassFence(in WorldCollisionSegment seg, int segIdx) =>
-            seg.IsFence && ((_isVaulting && segIdx == _vaultIgnoredSegIdx) || _playerJumpOffsetY >= seg.HeightM * 0.65f);
+            (seg.IsFence || seg.IsGuardRail || seg.HeightM <= 2.55f) && ((_isVaulting && segIdx == _vaultIgnoredSegIdx) || _playerJumpOffsetY >= seg.HeightM * 0.65f);
 
         private static void PushCircleOutOfSegment(ref Vector2 pos, Vector2 prev, in WorldCollisionSegment seg, float radius) =>
             GodotEnterableBuildingSystem.PushCircleOutOfSegmentSwept(ref pos, prev, seg.Ax, seg.Az, seg.Bx, seg.Bz, radius);
@@ -261,9 +274,11 @@ namespace Zombera.GodotSpike
 
         private void TryTriggerSpaceJumpOrVault()
         {
-            if (_buildModeActive || _driveCtrl.IsActive || IsDirectInputBlockedByUi() || _isVaulting) return;
+            if (_isPoleClimbing) { HopOffClimbingPole(); return; }
+            if ((!_hasTestStatsOverride && (_buildModeActive || _driveCtrl.IsActive || IsDirectInputBlockedByUi())) || _isVaulting) return;
             var groundY = SampleWalkableGroundY(_directPosXZ.X, _directPosXZ.Y);
             var fwd = new Vector3(MathF.Sin(_directVisualYaw), 0f, MathF.Cos(_directVisualYaw));
+            var fwd2 = new Vector2(fwd.X, fwd.Z);
             if (_main?.TraversalVehicles?.TryHandleSpaceVaultOrClimb(new Vector3(_directPosXZ.X, groundY, _directPosXZ.Y), fwd) == true)
             {
                 (_actors as GodotRealActorSystem)?.TriggerOneShotActionClip(VaultAnimClips, VaultDurationSec);
@@ -271,68 +286,28 @@ namespace Zombera.GodotSpike
                 _lastActionToast = "Traversal Vault / Climb [Space]";
                 return;
             }
-            if (TryFindFenceAhead(new Vector2(fwd.X, fwd.Z), VaultDetectRangeM, out var segIdx, out var hitPt, out var seg))
-            {
-                StartFenceVault(segIdx, hitPt, new Vector2(fwd.X, fwd.Z), in seg);
-                return;
-            }
+            if (TryFindClimbablePoleAhead(fwd2, 1.35f, out var poleIdx, out var pole)) { TryStartPoleClimb(poleIdx, in pole); return; }
+            if (TryFindVaultableObstacleAhead(fwd2, VaultDetectRangeM, out var segIdx, out var hitPt, out var seg)) { StartObstacleParkour(segIdx, hitPt, fwd2, in seg, isAutoGuardRail: false); return; }
             if (_playerJumpOffsetY > 0.04f || _playerVertVel > 0.05f) return;
             _playerVertVel = JumpInitialVelMps;
             (_actors as GodotRealActorSystem)?.TriggerOneShotActionClip(JumpAnimClips, 0.42f);
             _audio.PlayCue("ui_click");
         }
 
-        private bool TryFindFenceAhead(Vector2 fwdXZ, float rangeM, out int hitIdx, out Vector2 hitPt, out WorldCollisionSegment hitSeg)
-        {
-            hitIdx = -1; hitPt = Vector2.Zero; hitSeg = default;
-            if (!_colInitialized) InitializeWorldCollision();
-            QueryNearbyStaticSegments(_directPosXZ, rangeM + 2f);
-            var bestT = rangeM;
-            for (var i = 0; i < _colQueryScratch.Count; i++)
-            {
-                var idx = _colQueryScratch[i]; var seg = _colSegs[idx];
-                if (!seg.IsFence) continue;
-                if (TryIntersectRay2DSegment(_directPosXZ, fwdXZ, bestT, in seg, out var t)) { bestT = t; hitIdx = idx; hitPt = _directPosXZ + fwdXZ * t; hitSeg = seg; }
-            }
-            return hitIdx >= 0;
-        }
-
-        private void StartFenceVault(int segIdx, Vector2 hitPt, Vector2 fwdXZ, in WorldCollisionSegment seg)
-        {
-            float abx = seg.Bx - seg.Ax, abz = seg.Bz - seg.Az;
-            var invL = 1f / MathF.Max(0.01f, MathF.Sqrt(abx * abx + abz * abz));
-            var crossN = new Vector2(-abz * invL, abx * invL);
-            if (crossN.Dot(fwdXZ) < 0f) crossN = -crossN;
-            _vaultStartXZ = _directPosXZ;
-            var desiredEnd = hitPt + crossN * MathF.Max(1.05f, VaultClearDistM - (hitPt - _directPosXZ).Length() * 0.4f);
-            _vaultIgnoredSegIdx = segIdx;
-            _isVaulting = true; _vaultElapsed = 0f; _playerVertVel = 0f; _directMoveTargetXZ = null;
-            _vaultEndXZ = ResolvePlayerMovementWithCollision(hitPt, desiredEnd);
-            _directVisualYaw = MathF.Atan2(crossN.X, crossN.Y);
-            (_actors as GodotRealActorSystem)?.TriggerOneShotActionClip(VaultAnimClips, VaultDurationSec);
-            _audio.PlayCue("ui_click");
-            _lastActionToast = "Vaulted Fence [Space]";
-        }
-
         private void StepJumpAndVault(float dt)
         {
             var cdt = Math.Clamp(dt, 0.001f, 0.1f);
             _collisionAnimClock += cdt;
+            SyncLiveSceneObstaclesIfNeeded(cdt);
+            StepFallbackStamina(cdt);
             GodotCompanionVisuals.FenceClearanceSolver ??= ResolveK9FenceClearance;
             var liveFrame = _main?.LastFrame;
             var pXZ = _directPoseInitialized ? _directPosXZ : (liveFrame?.Player != null ? new Vector2(liveFrame.Player.X, liveFrame.Player.Z) : _directPosXZ);
             if (liveFrame != null && _squadVisuals.StabilizeEngagedZombies(liveFrame, pXZ, cdt) && liveFrame.FixedTick != _lastZombieFixTick)
             { _lastZombieFixTick = liveFrame.FixedTick; _actors?.SyncFrame(liveFrame, _scene?.Terrain, _collisionAnimClock); }
-            if (_isVaulting)
-            {
-                _vaultElapsed += cdt;
-                var u = Math.Clamp(_vaultElapsed / VaultDurationSec, 0f, 1f);
-                _directPosXZ = _vaultStartXZ.Lerp(_vaultEndXZ, u);
-                _playerJumpOffsetY = MathF.Sin(u * MathF.PI) * VaultPeakHeightM;
-                _directMoving = true; _directSpeedMps = DirectSprintSpeedMps;
-                if (u >= 1f) { _isVaulting = false; _vaultIgnoredSegIdx = -1; _playerJumpOffsetY = 0f; }
-                return;
-            }
+            if (_isPoleClimbing) { StepPoleClimb(cdt); return; }
+            if (_isVaulting) { StepActiveParkourVaultOrStumble(cdt); return; }
+            if (_parkourKind != ParkourKind.None) { _parkourKind = ParkourKind.None; ClearParkourPoseModifier(); }
             if (_playerJumpOffsetY <= 0f && _playerVertVel <= 0f) return;
             _playerVertVel += JumpGravityMps2 * cdt;
             _playerJumpOffsetY += _playerVertVel * cdt;

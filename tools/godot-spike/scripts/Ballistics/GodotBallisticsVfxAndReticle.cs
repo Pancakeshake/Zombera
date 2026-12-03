@@ -444,7 +444,7 @@ namespace Zombera.GodotSpike
                     DrawString(ThemeDB.FallbackFont, c + new Vector2(gap + 12f, 5f), _weaponTag, HorizontalAlignment.Left, -1f, 11, CT.Bone);
                 return;
             }
-            var status = _isJammed ? "JAM [R]" : _magRounds == 0 ? "EMPTY [R]" : $"{_magRounds}/{_reserve}";
+            var status = _isJammed ? "JAM [R]" : _isReloading ? "RELOAD" : _magRounds == 0 ? "EMPTY [R]" : $"{_magRounds}/{_reserve}";
             DrawString(ThemeDB.FallbackFont, c + new Vector2(gap + 14f, 5f), $"{_weaponTag} {status}", HorizontalAlignment.Left, -1f, 12, stroke);
         }
 

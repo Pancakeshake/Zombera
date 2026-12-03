@@ -76,14 +76,19 @@ namespace Zombera.GodotSpike
             };
         }
 
+        private int ResolveActiveSquadMemberCount() =>
+            Math.Clamp((_main?.GameStartApplier?.ActiveGameStart?.SquadCount ?? 0) is > 0 and var sc ? sc : (_main?.LastFrame?.Squad?.Count ?? 1), 1, 4);
+
         private bool HandleSquadSelectionKey(Key code, bool shiftHeld)
         {
             if (code == Key.Quoteleft) { ToggleSelectAllSquad(); return true; }
             if (code < Key.Key1 || code > Key.Key4) return false;
-            var idx = (int)(code - Key.Key1); var bit = 1 << idx;
+            var idx = (int)(code - Key.Key1);
+            var equippedHotbar = !shiftHeld && SelectHotbarSlot(idx);
+            if (idx >= ResolveActiveSquadMemberCount()) { _selectedSquadMask = 1; _rtsOverlay.SelectSquadMember(0, _crimsonUi, null); _squadVisuals.NotifySquadSelected(0); return true; }
+            var bit = 1 << idx;
             _selectedSquadMask = shiftHeld && (_selectedSquadMask ^ bit) != 0 ? (_selectedSquadMask ^ bit) : bit;
             _rtsOverlay.SelectSquadMember(idx, _crimsonUi, _audio); _squadVisuals.NotifySquadSelected(idx);
-            var equippedHotbar = !shiftHeld && SelectHotbarSlot(idx);
             ExitFirstPersonIfMultiSquad();
             if (SelectedSquadCount > 1) _lastActionToast = $"Squad ({SelectedSquadCount} selected): WASD Pan | RMB Move Squad | ~ Solo";
             else if (!equippedHotbar) _lastActionToast = $"Survivor [{idx + 1}] selected: WASD Direct Move | Space Jump/Vault | RMB Aim | Shift+RMB Move";
@@ -92,8 +97,10 @@ namespace Zombera.GodotSpike
 
         private void ToggleSelectAllSquad()
         {
-            var selectAll = SelectedSquadCount <= 1; _selectedSquadMask = selectAll ? 0b1111 : 1;
-            if (selectAll) { ExitFirstPersonIfMultiSquad(); _followPlayerCamera = false; _audio.PlayCue("ui_click"); _lastActionToast = "Squad: ALL 4 Selected (RTS WASD Pan + RMB Move Order)"; return; }
+            var n = ResolveActiveSquadMemberCount();
+            if (n <= 1) { _selectedSquadMask = 1; _rtsOverlay.SelectSquadMember(0, _crimsonUi, _audio); _squadVisuals.NotifySquadSelected(0); return; }
+            var selectAll = SelectedSquadCount <= 1; _selectedSquadMask = selectAll ? ((1 << n) - 1) : 1;
+            if (selectAll) { ExitFirstPersonIfMultiSquad(); _followPlayerCamera = false; _audio.PlayCue("ui_click"); _lastActionToast = $"Squad: ALL {n} Selected (RTS WASD Pan + RMB Move Order)"; return; }
             _rtsOverlay.SelectSquadMember(0, _crimsonUi, _audio); _squadVisuals.NotifySquadSelected(0);
             _lastActionToast = "Survivor [1] Selected (Direct WASD + Space Jump/Vault + RMB Aim + Shift+RMB Move)";
         }
@@ -240,7 +247,7 @@ namespace Zombera.GodotSpike
             if (move.LengthSquared() > 0.001f)
             {
                 _directMoveTargetXZ = null;
-                var dir = move.Normalized(); var speed = (Input.IsKeyPressed(Key.Shift) ? DirectSprintSpeedMps : DirectWalkSpeedMps) * ResolveStealthSpeedMultiplier();
+                var dir = move.Normalized(); var speed = (Input.IsKeyPressed(Key.Shift) ? DirectSprintSpeedMps : DirectWalkSpeedMps) * ResolveStealthSpeedMultiplier() * (_main?.Ballistics?.ActiveReloadMoveSpeedMultiplier ?? 1f);
                 AdvanceDirectPosition(dir * speed * cdt); _directSpeedMps = speed; _directMoving = true;
                 UpdateDirectFacing(dir, mode, cdt); return;
             }
@@ -254,7 +261,7 @@ namespace Zombera.GodotSpike
             if (!_directMoveTargetXZ.HasValue) { _directSpeedMps = 0f; _directMoving = false; return; }
             var delta = _directMoveTargetXZ.Value - _directPosXZ; var dist = delta.Length();
             if (dist <= 0.45f) { _directMoveTargetXZ = null; _directSpeedMps = 0f; _directMoving = false; return; }
-            var dir = delta / dist; var speed = (dist > 14f ? DirectSprintSpeedMps : DirectWalkSpeedMps) * ResolveStealthSpeedMultiplier();
+            var dir = delta / dist; var speed = (dist > 14f ? DirectSprintSpeedMps : DirectWalkSpeedMps) * ResolveStealthSpeedMultiplier() * (_main?.Ballistics?.ActiveReloadMoveSpeedMultiplier ?? 1f);
             var before = _directPosXZ;
             AdvanceDirectPosition(dir * MathF.Min(dist, speed * Math.Clamp(dt, 0.001f, 0.1f)));
             if ((_directPosXZ - before).LengthSquared() < 1e-5f) { _directMoveTargetXZ = null; _directSpeedMps = 0f; _directMoving = false; return; }
@@ -476,8 +483,7 @@ namespace Zombera.GodotSpike
         private void UpdateCrosshairOverlay(bool visible)
         {
             if (_crosshairRoot == null) return;
-            _crosshairRoot.Visible = visible;
-            if (!visible) return;
+            _crosshairRoot.Visible = visible; if (!visible) return;
             var gap = _camera?.FirstPersonAiming == true ? 3f : 6f;
             _crossTop.Position = new Vector2(-1f, -(gap + 7f)); _crossBottom.Position = new Vector2(-1f, gap);
             _crossLeft.Position = new Vector2(-(gap + 7f), -1f); _crossRight.Position = new Vector2(gap, -1f);
@@ -486,9 +492,7 @@ namespace Zombera.GodotSpike
         private void UpdateMarqueeVisual(Vector2 p0, Vector2 p1)
         {
             if (_marqueeRect == null) return;
-            _marqueeRect.Visible = true;
-            _marqueeRect.Position = new Vector2(MathF.Min(p0.X, p1.X), MathF.Min(p0.Y, p1.Y));
-            _marqueeRect.Size = new Vector2(MathF.Abs(p1.X - p0.X), MathF.Abs(p1.Y - p0.Y));
+            _marqueeRect.Visible = true; _marqueeRect.Position = new Vector2(MathF.Min(p0.X, p1.X), MathF.Min(p0.Y, p1.Y)); _marqueeRect.Size = new Vector2(MathF.Abs(p1.X - p0.X), MathF.Abs(p1.Y - p0.Y));
         }
         private static ColorRect AddPip(Control parent, float x, float y, float w, float h, Color col) { var r = new ColorRect { Position = new Vector2(x, y), Size = new Vector2(w, h), Color = col, MouseFilter = Control.MouseFilterEnum.Ignore }; parent.AddChild(r); return r; }
     }

@@ -189,13 +189,19 @@ namespace Zombera.GodotSpike.AtlasUiParity
         {
             var selCount = pt?.SelectedSquadCount ?? 1;
             var selIdx = pt?.RtsOverlay?.SelectedSquadIndex ?? 0;
+            var activeSquad = Math.Clamp(_host?.GameStartApplier?.ActiveGameStart?.SquadCount ?? frame?.Squad?.Count ?? 1, 1, 4);
             unitIdx = SelectObserverUnitIndex(selCount, selIdx);
+            if (unitIdx >= activeSquad) unitIdx = 0;
 
             if (unitIdx > 0 && frame?.Squad != null && unitIdx < frame.Squad.Count)
             {
                 var u = frame.Squad[unitIdx];
-                var sy = _scene?.Terrain?.Sample(u.X, u.Z) ?? 0f;
-                return new Vector3(u.X, sy + 1.55f, u.Z);
+                if (float.IsFinite(u.X) && float.IsFinite(u.Z) && (MathF.Abs(u.X) > 1f || MathF.Abs(u.Z) > 1f))
+                {
+                    var sy = _scene?.Terrain?.Sample(u.X, u.Z) ?? 0f;
+                    return new Vector3(u.X, sy + 1.55f, u.Z);
+                }
+                unitIdx = 0;
             }
 
             var pr = _host?.Subsystems?.ActorSystem?.PlayerRoot;

@@ -94,7 +94,7 @@ namespace Zombera.GodotSpike
             }
             for (var i = 0; i < AmbientChannels; i++)
             {
-                var a = new AudioStreamPlayer { Name = $"Ambient_{i}", Bus = ambBus, VolumeDb = -6f };
+                var a = new AudioStreamPlayer { Name = $"Ambient_{i}", Bus = ambBus, VolumeDb = -26f };
                 _root.AddChild(a);
                 _ambient[i] = a;
             }
@@ -144,7 +144,12 @@ namespace Zombera.GodotSpike
         {
             var ch = _ambient.Length > 0 ? _ambient[0] : null;
             if (ch == null || !GodotObject.IsInstanceValid(ch)) return;
-            ch.VolumeDb = indoors ? -16f : -6f;
+            ch.VolumeDb = weather switch
+            {
+                WeatherPreset.Storm => indoors ? -26f : -18f,
+                WeatherPreset.Overcast => indoors ? -29f : -22f,
+                _ => indoors ? -38f : -28f
+            };
             if (_isDummyDriver)
             {
                 _dummySuppressedPlays++;
@@ -154,7 +159,7 @@ namespace Zombera.GodotSpike
             {
                 WeatherPreset.Storm => indoors ? "Ambience.RainRoof" : "Ambience.RainHeavy",
                 WeatherPreset.Overcast => indoors ? "Ambience.RainRoof" : "Ambience.RainLight",
-                _ => "Ambience.Day",
+                _ => "Ambience.Wind",
             };
             var stream = PickStream(bank, skipLoops: false, loop: true, allowInDummy: false);
             if (stream == null) return;

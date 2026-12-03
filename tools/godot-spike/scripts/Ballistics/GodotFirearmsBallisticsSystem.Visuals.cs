@@ -23,8 +23,6 @@ namespace Zombera.GodotSpike
         private static readonly Color ColBurstOuter = new(1.00f, 0.64f, 0.18f, 1.0f);
         private static readonly Color ColSmokeWarm = new(0.68f, 0.66f, 0.63f, 0.24f);
         private static readonly Color ColBrassGold = new(0.92f, 0.74f, 0.28f, 1.0f);
-        private static readonly string[] PistolReloadAnimClips = { "combat/KI_Gun_Reload", "combat/KI_Rifle_Reload", "Reload" };
-        private static readonly string[] RifleReloadAnimClips = { "combat/KI_Rifle_Reload", "combat/KI_AR_Reload", "combat/KI_Gun_Reload", "Reload" };
 
         private struct MuzzleBurstParticle { public bool Active, Suppressed; public Vector3 Pos, Dir; public float Age, Life; }
         private struct SmokePuffParticle { public bool Active; public Vector3 Pos, Vel; public float Age, Life, StartScale; }
@@ -40,17 +38,12 @@ namespace Zombera.GodotSpike
         private Node3D _cachedMuzzleSocket;
         private int _cachedRightHandBone = -1;
         private int _burstCursor, _smokeCursor, _brassCursor;
-        private int _lastObservedOverlayMag = -1;
-        private bool _wasSimReloading;
-        private float _simReloadPollTimer;
         private uint _juiceRng = 0xB411571Cu;
 
         public Vector3 LastTracerStart { get; private set; }
         public Vector3 LastTracerEnd { get; private set; }
         public Vector3 LastHitTargetPos { get; private set; }
         public float LastTracerHitDeltaM { get; private set; }
-        public bool ReloadAnimTriggered { get; private set; }
-        public int ReloadAnimTriggerCount { get; private set; }
         public int ActiveSmokePuffCount { get; private set; }
         public int ActiveBrassCasingCount { get; private set; }
         public int TotalMuzzleBursts { get; private set; }
@@ -97,7 +90,8 @@ namespace Zombera.GodotSpike
             SpawnShotJuice(exactMuzzle, dirNorm, p.IsSuppressed, groundY);
 
             if (!slot.Magazine.IsEmpty) slot.Magazine.TryConsumeRound();
-            if (slot.Magazine.IsEmpty && slot.Magazine.Reserve > 0 && !slot.Reload.IsReloading)
+            var liveOverlay = !_inSelfTest ? _host?.LastFrame?.PlaytestOverlay : null;
+            if ((liveOverlay == null || liveOverlay.MagCapacity <= 0) && slot.Magazine.IsEmpty && slot.Magazine.Reserve > 0 && !slot.Reload.IsReloading)
                 HandleEmptyTrigger(slot, CurrentConeHalfAngleDeg);
         }
 
@@ -223,60 +217,6 @@ namespace Zombera.GodotSpike
                 }
             }
             return material != CoverMaterialKind.None;
-        }
-
-        private void NotifyReloadStarted(FirearmBallisticsProfile profile, float reloadDurationSec)
-        {
-            ReloadAnimTriggered = true;
-            ReloadAnimTriggerCount++;
-            var dur = Math.Clamp(reloadDurationSec, 1.6f, 2.0f);
-            if (_host?.Subsystems?.ActorSystem is GodotRealActorSystem realActors)
-            {
-                var isRifle = profile.FirearmClass is FirearmClass.Rifle or FirearmClass.Shotgun;
-                realActors.TriggerOneShotActionClip(isRifle ? RifleReloadAnimClips : PistolReloadAnimClips, dur);
-            }
-            if (_host?.Subsystems?.GameplaySystem is GodotPlaytestController pt)
-                pt.UnitBars?.TriggerLeaderAction("RELOADING", dur, new Color(0.98f, 0.78f, 0.24f, 0.96f));
-        }
-
-        private void SyncExternalReloadFromOverlay(WeaponSlot slot, float dt)
-        {
-            var ov = _host?.LastFrame?.PlaytestOverlay;
-            if (ov == null || ov.MagCapacity <= 0) return;
-            var curMag = ov.MagRounds;
-            var simReloading = PollSimReloading(curMag, ov.MagCapacity, dt);
-
-            if (simReloading && !_wasSimReloading)
-            {
-                var dur = Math.Clamp(slot.Profile.ReloadSec, 1.6f, 2.0f);
-                if (slot.Magazine.IsFull) slot.Magazine.TryConsumeRound();
-                if (!slot.Reload.IsReloading && slot.Magazine.Reserve > 0) slot.Reload.TryStart(_clockSec, dur);
-                NotifyReloadStarted(slot.Profile, dur);
-            }
-            else if (!simReloading && _wasSimReloading)
-            {
-                if (slot.Reload.IsReloading) slot.Reload.Tick(_clockSec + slot.Profile.ReloadSec + 0.5f);
-            }
-            else if (_lastObservedOverlayMag >= 0 && curMag > _lastObservedOverlayMag && !slot.Reload.IsReloading && !simReloading)
-            {
-                NotifyReloadStarted(slot.Profile, Math.Clamp(slot.Profile.ReloadSec, 1.6f, 2.0f));
-            }
-            else if (curMag == 0 && ov.ReserveRounds > 0 && !slot.Reload.IsReloading && !simReloading)
-            {
-                TryReload();
-            }
-
-            _wasSimReloading = simReloading;
-            _lastObservedOverlayMag = curMag;
-        }
-
-        private bool PollSimReloading(int magRounds, int magCapacity, float dt)
-        {
-            if (!_wasSimReloading && magRounds >= magCapacity) { _simReloadPollTimer = 0f; return false; }
-            _simReloadPollTimer -= dt;
-            if (_simReloadPollTimer > 0f) return _wasSimReloading;
-            _simReloadPollTimer = 0.20f;
-            return _host?.SimHost?.GetPlaytestState()?.Combat?.IsReloading == true;
         }
 
         private void InitShotJuicePools(Node3D parent)
