@@ -422,15 +422,16 @@ namespace Zombera.GodotSpike
             var len = MathF.Sqrt(dx * dx + dz * dz);
             if (len < 0.25f) return;
 
-            var effDoor = MathF.Min(doorWidthM, MathF.Max(0.85f, len - 0.50f));
-            if (len <= effDoor + 0.44f)
+            var effDoor = MathF.Min(doorWidthM, MathF.Max(0.92f, len - 0.14f));
+            if (len <= effDoor + 0.08f)
             {
                 AddLocalSeg(bx, bz, c, s, ax, az, bxL, bzL, halfThick, doorOpen, dst);
                 return;
             }
 
             var halfGap = effDoor * 0.5f;
-            var center = Math.Clamp(len * doorPos01, halfGap + 0.22f, len - halfGap - 0.22f);
+            var jambMargin = MathF.Min(0.22f, (len - effDoor) * 0.5f);
+            var center = Math.Clamp(len * doorPos01, halfGap + jambMargin, len - halfGap - jambMargin);
             var t0 = (center - halfGap) / len;
             var t1 = (center + halfGap) / len;
             var g0x = ax + dx * t0; var g0z = az + dz * t0;
@@ -470,12 +471,14 @@ namespace Zombera.GodotSpike
         bool BarricadeOk, bool WindowSmashOk, bool EvictOk,
         bool PlanksOk = true, bool ShardBurstOk = true,
         bool WallBlockOk = true, bool DoorPassOk = true,
-        bool RoomFogOk = true, bool WalkwayClearOk = true)
+        bool RoomFogOk = true, bool WalkwayClearOk = true,
+        bool DoorOpeningClearOk = true, bool InteriorFloorElevationOk = true)
     {
         public string FormatSmokeLine() =>
             $"[EnterableBldgs] SelfTest={(Ok ? "PASS" : "FAIL")} Buildings={Buildings} " +
             $"CutawayOk={CutawayOk} DoorStatesOk={DoorStatesOk} BarricadeOk={BarricadeOk} " +
             $"WindowSmashOk={WindowSmashOk} EvictOk={EvictOk} PlanksOk={PlanksOk} ShardBurstOk={ShardBurstOk} " +
-            $"WallBlockOk={WallBlockOk} DoorPassOk={DoorPassOk} RoomFogOk={RoomFogOk} WalkwayClearOk={WalkwayClearOk}";
+            $"WallBlockOk={WallBlockOk} DoorPassOk={DoorPassOk} RoomFogOk={RoomFogOk} WalkwayClearOk={WalkwayClearOk} " +
+            $"DoorOpeningClearOk={DoorOpeningClearOk} InteriorFloorElevationOk={InteriorFloorElevationOk}";
     }
 }

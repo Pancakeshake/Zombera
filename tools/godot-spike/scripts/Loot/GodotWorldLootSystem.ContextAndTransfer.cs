@@ -58,7 +58,7 @@ namespace Zombera.GodotSpike
             return -1;
         }
 
-        // Context-aware priority finder: strictly enforces <= 2.6m, indoor/outdoor match, and non-empty priority.
+        // Context-aware priority finder: strictly enforces <= 2.6m, indoor/outdoor + same-room match (no cross-wall targeting), and non-empty priority.
         public WorldLootContainer FindNearestContextContainer(
             Vector3 playerPos, float maxDist, int playerBuildingIndex, bool includeEmpty = true)
         {
@@ -72,8 +72,7 @@ namespace Zombera.GodotSpike
             for (var i = 0; i < _containers.Count; i++)
             {
                 var c = _containers[i];
-                if (c.BuildingIndex >= 0 && c.BuildingIndex != playerBuildingIndex) continue;
-                if (MathF.Abs(c.WorldPos.Y - playerPos.Y) > MaxVerticalInteractDeltaM) continue;
+                if (!IsContainerInPlayerRoomOrOutdoorScope(c, playerPos, playerBuildingIndex)) continue;
                 var dx = c.WorldPos.X - playerPos.X;
                 var dz = c.WorldPos.Z - playerPos.Z;
                 var dSq = dx * dx + dz * dz;
@@ -90,6 +89,27 @@ namespace Zombera.GodotSpike
             }
 
             return bestNonEmpty ?? bestEmpty;
+        }
+
+        // Collects hoverable/interactable containers strictly in the player's current room (when indoors) or within outdoor reach.
+        public int CollectHoverableContainers(
+            Vector3 playerPos, float maxIndoorRadiusM, float maxOutdoorRadiusM, List<WorldLootContainer> dest)
+        {
+            if (dest == null) return 0;
+            dest.Clear();
+            var playerBldgIdx = ResolvePlayerBuildingIndex(playerPos);
+            var maxDist = playerBldgIdx >= 0 ? maxIndoorRadiusM : maxOutdoorRadiusM;
+            var maxSq = maxDist * maxDist;
+
+            for (var i = 0; i < _containers.Count; i++)
+            {
+                var c = _containers[i];
+                if (!IsContainerInPlayerRoomOrOutdoorScope(c, playerPos, playerBldgIdx)) continue;
+                var dx = c.WorldPos.X - playerPos.X;
+                var dz = c.WorldPos.Z - playerPos.Z;
+                if (dx * dx + dz * dz <= maxSq) dest.Add(c);
+            }
+            return dest.Count;
         }
 
         // Fast 1-step quick-transfer: opens/generates if needed, loots high-priority essentials first, auto-closes if empty.
@@ -174,11 +194,17 @@ namespace Zombera.GodotSpike
 
         private void AutoCloseDistantOpenContainer(Vector3 focusPos)
         {
+            if (ActiveAreaLootSession != null)
+            {
+                var adx = ActiveAreaLootSession.AnchorPos.X - focusPos.X;
+                var adz = ActiveAreaLootSession.AnchorPos.Z - focusPos.Z;
+                if (adx * adx + adz * adz > 9.5f * 9.5f) ActiveAreaLootSession = null;
+            }
             if (string.IsNullOrEmpty(_openContainerId)) return;
             if (!_byId.TryGetValue(_openContainerId, out var open)) { _openContainerId = null; return; }
             var dx = open.WorldPos.X - focusPos.X;
             var dz = open.WorldPos.Z - focusPos.Z;
-            var maxOpenDist = DefaultInteractRadiusM + 0.6f;
+            var maxOpenDist = 9.0f;
             if (dx * dx + dz * dz > maxOpenDist * maxOpenDist || MathF.Abs(open.WorldPos.Y - focusPos.Y) > MaxVerticalInteractDeltaM + 0.5f)
                 _openContainerId = null;
         }

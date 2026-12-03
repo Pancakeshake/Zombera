@@ -134,13 +134,14 @@ namespace Zombera.GodotSpike
         {
             if (string.IsNullOrWhiteSpace(containerId) || !_byId.TryGetValue(containerId, out var entry)) return null;
             EnsureGenerated(entry);
+            ActiveAreaLootSession = null;
             _openContainerId = entry.Id;
             _visuals.MarkContainerOpened(entry.Id);
             PlayAudioCue("loot_open", entry.WorldPos);
             return entry;
         }
 
-        public void CloseOpenContainer() => _openContainerId = null;
+        public void CloseOpenContainer() { _openContainerId = null; ActiveAreaLootSession = null; }
 
         public bool TakeItem(string containerId, int itemIndex, out string toast)
         {

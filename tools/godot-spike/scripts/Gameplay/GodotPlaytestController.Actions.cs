@@ -393,7 +393,7 @@ namespace Zombera.GodotSpike
             _actors?.PlayerRoot != null ? new Vector2(_actors.PlayerRoot.GlobalPosition.X, _actors.PlayerRoot.GlobalPosition.Z) : (_camera != null ? _camera.TargetXZ : Vector2.Zero);
 
         private float SampleWalkableGroundY(float x, float z) =>
-            (_actors as GodotRealActorSystem)?.WalkableSurface is { } s ? s.SampleGroundY(_scene?.Terrain, x, z) : (_scene?.Terrain != null ? _scene.Terrain.Sample(x, z) : 0f);
+            ResolveInteriorFloorY(x, z, (_actors as GodotRealActorSystem)?.WalkableSurface is { } s ? s.SampleGroundY(_scene?.Terrain, x, z) : (_scene?.Terrain != null ? _scene.Terrain.Sample(x, z) : 0f));
 
         private static string ResolveActiveWeaponItemId(Dictionary<string, string> slots)
         {

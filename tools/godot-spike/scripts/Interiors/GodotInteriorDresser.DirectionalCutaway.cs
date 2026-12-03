@@ -17,12 +17,26 @@ namespace Zombera.GodotSpike
         private const float ForegroundCutawaySillM = 0.55f;
         private const float CameraWallFacingDotThreshold = 0.12f;
         private const float CameraCutawayYawStepRad = 15f * Mathf.Pi / 180f;
+        private const float KitDoorwayCarveHeightM = 2.18f;
+
+        private readonly struct DoorCutoutAperture
+        {
+            public readonly float Along, Perp, HalfW, PerpTol;
+            public readonly bool AlongX;
+            public DoorCutoutAperture(float along, float perp, float halfW, float perpTol, bool alongX)
+            { Along = along; Perp = perp; HalfW = halfW; PerpTol = perpTol; AlongX = alongX; }
+        }
+
+        private struct CutTriVert { public Vector3 W, L, N; public Vector2 Uv; public Color Col; }
 
         private readonly HashSet<ulong> _generatedDirectionalMeshIds = new();
         private readonly List<Vector3> _cutVertsBuf = new(2048);
         private readonly List<Vector3> _cutNormsBuf = new(2048);
         private readonly List<Vector2> _cutUvsBuf = new(2048);
         private readonly List<Color> _cutColsBuf = new(2048);
+        private readonly List<DoorCutoutAperture> _doorCutoutsBuf = new(32);
+        private readonly List<(CutTriVert A, CutTriVert B, CutTriVert C)> _carveTriSrc = new(16);
+        private readonly List<(CutTriVert A, CutTriVert B, CutTriVert C)> _carveTriDst = new(16);
         private float _lastCutawayCamYawRad = float.NaN;
         private bool _lastCutawayFirstPerson;
         private Vector2 _lastCutawayObsLocalXZ = new(float.NaN, float.NaN);
@@ -113,6 +127,15 @@ namespace Zombera.GodotSpike
             }
         }
 
+        private void EmitSolidWallSpan(
+            ref int cursor, Basis bRot, Vector3 origin, float mx, float mz, float spanLen, float thick,
+            float baseRelY, float height, bool alongX, Color wallCol, Color trimCol)
+        {
+            float sx = alongX ? spanLen : thick, sz = alongX ? thick : spanLen;
+            EmitSlab(ref cursor, bRot, origin, new Vector3(mx, FloorTopY + baseRelY + height * 0.5f, mz), new Vector3(sx, height, sz), wallCol);
+            EmitSlab(ref cursor, bRot, origin, new Vector3(mx, FloorTopY + baseRelY + height + 0.03f, mz), new Vector3(sx + 0.02f, 0.06f, sz + 0.02f), trimCol);
+        }
+
         private void ApplyDirectionalKitCutawayMesh(
             BuildingCutCache cache, MeshInstance3D cut, Vector3 groundOrigin, float yawRad, float w, float d, float storeyH)
         {
@@ -152,6 +175,7 @@ namespace Zombera.GodotSpike
             float floorWorldY, float sillWorldY, float fullTopY,
             Vector2 toCamLocalXZ, float camDistXZ, Vector2 obsLocalXZ, bool allowLowering)
         {
+            CollectActiveDoorwayCutouts(groundOrigin, invRot);
             var isId = xf == Transform3D.Identity;
             var invXf = isId ? Transform3D.Identity : xf.AffineInverse();
             var result = new ArrayMesh();
@@ -166,6 +190,31 @@ namespace Zombera.GodotSpike
                 if (mat != null) result.SurfaceSetMaterial(result.GetSurfaceCount() - 1, mat);
             }
             return result;
+        }
+
+        private void CollectActiveDoorwayCutouts(Vector3 groundOrigin, Basis invRot)
+        {
+            _doorCutoutsBuf.Clear();
+            for (var i = 0; i < _activeInteriorDoors.Count; i++)
+            {
+                var d = _activeInteriorDoors[i];
+                var halfW = MathF.Max(0.46f, d.WidthM * 0.48f);
+                _doorCutoutsBuf.Add(new DoorCutoutAperture(
+                    d.AlongX ? d.LocalX : d.LocalZ, d.AlongX ? d.LocalZ : d.LocalX, halfW, 0.35f, d.AlongX));
+            }
+            if (ActiveCutawayBuildingIndex >= 0 && _host?.EnterableBuildings != null
+                && _host.EnterableBuildings.TryGetActiveProxy(ActiveCutawayBuildingIndex, out var proxy) && proxy != null)
+            {
+                for (var i = 0; i < proxy.Doors.Count; i++)
+                {
+                    var ed = proxy.Doors[i];
+                    var loc = invRot * (ed.WorldPos - groundOrigin);
+                    var alongX = MathF.Abs(MathF.Cos(ed.LocalYawRad)) >= 0.7f;
+                    var halfW = MathF.Max(0.48f, ed.WidthM * 0.48f);
+                    _doorCutoutsBuf.Add(new DoorCutoutAperture(
+                        alongX ? loc.X : loc.Z, alongX ? loc.Z : loc.X, halfW, 0.42f, alongX));
+                }
+            }
         }
 
         private bool BuildDirectionalSurface(
@@ -207,12 +256,10 @@ namespace Zombera.GodotSpike
                 if (w1.Y > capY) w1.Y = capY;
                 if (w2.Y > capY) w2.Y = capY;
 
-                _cutVertsBuf.Add(isId ? w0 : invXf * w0);
-                _cutVertsBuf.Add(isId ? w1 : invXf * w1);
-                _cutVertsBuf.Add(isId ? w2 : invXf * w2);
-                if (hasNorm) { _cutNormsBuf.Add(norms[i0]); _cutNormsBuf.Add(norms[i1]); _cutNormsBuf.Add(norms[i2]); }
-                if (hasUv) { _cutUvsBuf.Add(uvs[i0]); _cutUvsBuf.Add(uvs[i1]); _cutUvsBuf.Add(uvs[i2]); }
-                if (hasCol) { _cutColsBuf.Add(cols[i0]); _cutColsBuf.Add(cols[i1]); _cutColsBuf.Add(cols[i2]); }
+                var v0 = new CutTriVert { W = w0, L = invRot * (w0 - groundOrigin), N = hasNorm ? norms[i0] : Vector3.Up, Uv = hasUv ? uvs[i0] : Vector2.Zero, Col = hasCol ? cols[i0] : Colors.White };
+                var v1 = new CutTriVert { W = w1, L = invRot * (w1 - groundOrigin), N = hasNorm ? norms[i1] : Vector3.Up, Uv = hasUv ? uvs[i1] : Vector2.Zero, Col = hasCol ? cols[i1] : Colors.White };
+                var v2 = new CutTriVert { W = w2, L = invRot * (w2 - groundOrigin), N = hasNorm ? norms[i2] : Vector3.Up, Uv = hasUv ? uvs[i2] : Vector2.Zero, Col = hasCol ? cols[i2] : Colors.White };
+                EmitKitTriangleCarvedByDoors(in v0, in v1, in v2, floorWorldY, invXf, isId, hasNorm, hasUv, hasCol);
             }
             if (_cutVertsBuf.Count < 3) return false;
             outArr = new Godot.Collections.Array();
@@ -222,6 +269,131 @@ namespace Zombera.GodotSpike
             if (hasUv) outArr[(int)Mesh.ArrayType.TexUV] = _cutUvsBuf.ToArray();
             if (hasCol) outArr[(int)Mesh.ArrayType.Color] = _cutColsBuf.ToArray();
             return true;
+        }
+
+        private void EmitKitTriangleCarvedByDoors(
+            in CutTriVert v0, in CutTriVert v1, in CutTriVert v2, float floorWorldY,
+            Transform3D invXf, bool isId, bool hasNorm, bool hasUv, bool hasCol)
+        {
+            var doorTopY = floorWorldY + KitDoorwayCarveHeightM;
+            var tMinY = MathF.Min(v0.W.Y, MathF.Min(v1.W.Y, v2.W.Y));
+            var tMaxY = MathF.Max(v0.W.Y, MathF.Max(v1.W.Y, v2.W.Y));
+            if (_doorCutoutsBuf.Count == 0 || tMaxY <= floorWorldY + 0.04f || tMinY >= doorTopY)
+            {
+                PushCutTriToOutput(in v0, in v1, in v2, invXf, isId, hasNorm, hasUv, hasCol);
+                return;
+            }
+            var n = (v1.L - v0.L).Cross(v2.L - v0.L);
+            var nLen2 = n.LengthSquared();
+            if (nLen2 < 1e-8f || MathF.Abs(n.Y) >= 0.55f * MathF.Sqrt(nLen2))
+            {
+                PushCutTriToOutput(in v0, in v1, in v2, invXf, isId, hasNorm, hasUv, hasCol);
+                return;
+            }
+
+            _carveTriSrc.Clear();
+            _carveTriSrc.Add((v0, v1, v2));
+            for (var d = 0; d < _doorCutoutsBuf.Count && _carveTriSrc.Count > 0; d++)
+            {
+                _carveTriDst.Clear();
+                CarveTriListAgainstAperture(_carveTriSrc, _doorCutoutsBuf[d], doorTopY, _carveTriDst);
+                _carveTriSrc.Clear();
+                for (var k = 0; k < _carveTriDst.Count; k++) _carveTriSrc.Add(_carveTriDst[k]);
+            }
+            for (var i = 0; i < _carveTriSrc.Count; i++)
+            {
+                var tri = _carveTriSrc[i];
+                PushCutTriToOutput(in tri.A, in tri.B, in tri.C, invXf, isId, hasNorm, hasUv, hasCol);
+            }
+        }
+
+        private static void CarveTriListAgainstAperture(
+            List<(CutTriVert A, CutTriVert B, CutTriVert C)> src, in DoorCutoutAperture ap,
+            float doorTopY, List<(CutTriVert A, CutTriVert B, CutTriVert C)> dst)
+        {
+            var axisMode = ap.AlongX ? 0 : 1;
+            float aMin = ap.Along - ap.HalfW, aMax = ap.Along + ap.HalfW;
+            Span<CutTriVert> tri = stackalloc CutTriVert[3];
+            Span<CutTriVert> bufA = stackalloc CutTriVert[8];
+            Span<CutTriVert> bufB = stackalloc CutTriVert[8];
+            for (var i = 0; i < src.Count; i++)
+            {
+                var t = src[i];
+                float a0 = ap.AlongX ? t.A.L.X : t.A.L.Z, a1 = ap.AlongX ? t.B.L.X : t.B.L.Z, a2 = ap.AlongX ? t.C.L.X : t.C.L.Z;
+                float p0 = ap.AlongX ? t.A.L.Z : t.A.L.X, p1 = ap.AlongX ? t.B.L.Z : t.B.L.X, p2 = ap.AlongX ? t.C.L.Z : t.C.L.X;
+                float minA = MathF.Min(a0, MathF.Min(a1, a2)), maxA = MathF.Max(a0, MathF.Max(a1, a2));
+                float minP = MathF.Min(p0, MathF.Min(p1, p2)), maxP = MathF.Max(p0, MathF.Max(p1, p2));
+                float cPerp = (p0 + p1 + p2) * (1f / 3f), cAlong = (a0 + a1 + a2) * (1f / 3f);
+                float cY = (t.A.W.Y + t.B.W.Y + t.C.W.Y) * (1f / 3f);
+                if (maxA <= aMin + 0.01f || minA >= aMax - 0.01f || MathF.Abs(cPerp - ap.Perp) >= ap.PerpTol)
+                { dst.Add(t); continue; }
+                if (maxP - minP >= 0.55f)
+                {
+                    if (maxP - minP <= 0.85f && maxA - minA <= ap.HalfW * 2.1f && MathF.Abs(cAlong - ap.Along) < ap.HalfW && cY < doorTopY) continue;
+                    dst.Add(t); continue;
+                }
+                tri[0] = t.A; tri[1] = t.B; tri[2] = t.C;
+                var nL = ClipPolyHalfPlane(tri, 3, bufA, axisMode, aMin, -1f);
+                AppendClippedPolyTris(bufA, nL, dst);
+                var nR = ClipPolyHalfPlane(tri, 3, bufA, axisMode, aMax, 1f);
+                AppendClippedPolyTris(bufA, nR, dst);
+                var nM = ClipPolyHalfPlane(tri, 3, bufA, axisMode, aMin, 1f);
+                nM = nM >= 3 ? ClipPolyHalfPlane(bufA, nM, bufB, axisMode, aMax, -1f) : 0;
+                nM = nM >= 3 ? ClipPolyHalfPlane(bufB, nM, bufA, 2, doorTopY, 1f) : 0;
+                AppendClippedPolyTris(bufA, nM, dst);
+            }
+        }
+
+        private static int ClipPolyHalfPlane(
+            ReadOnlySpan<CutTriVert> src, int srcCount, Span<CutTriVert> dst,
+            int axisMode, float threshold, float sign)
+        {
+            var dstCount = 0;
+            for (var i = 0; i < srcCount; i++)
+            {
+                var a = src[i];
+                var b = src[i + 1 < srcCount ? i + 1 : 0];
+                var da = (EvalCutAxis(in a, axisMode) - threshold) * sign;
+                var db = (EvalCutAxis(in b, axisMode) - threshold) * sign;
+                var inA = da >= -1e-4f;
+                var inB = db >= -1e-4f;
+                if (inA && dstCount < dst.Length) dst[dstCount++] = a;
+                if (inA != inB && dstCount < dst.Length)
+                {
+                    var denom = da - db;
+                    var t = MathF.Abs(denom) > 1e-6f ? Math.Clamp(da / denom, 0f, 1f) : 0.5f;
+                    dst[dstCount++] = LerpCutVert(in a, in b, t);
+                }
+            }
+            return dstCount;
+        }
+
+        private static void AppendClippedPolyTris(
+            ReadOnlySpan<CutTriVert> poly, int count, List<(CutTriVert A, CutTriVert B, CutTriVert C)> dst)
+        {
+            for (var k = 1; k + 1 < count; k++)
+            {
+                if ((poly[k].W - poly[0].W).Cross(poly[k + 1].W - poly[0].W).LengthSquared() < 1e-8f) continue;
+                dst.Add((poly[0], poly[k], poly[k + 1]));
+            }
+        }
+
+        private static float EvalCutAxis(in CutTriVert v, int axisMode) =>
+            axisMode == 0 ? v.L.X : (axisMode == 1 ? v.L.Z : v.W.Y);
+
+        private static CutTriVert LerpCutVert(in CutTriVert a, in CutTriVert b, float t) => new()
+        { W = a.W.Lerp(b.W, t), L = a.L.Lerp(b.L, t), N = a.N.Lerp(b.N, t), Uv = a.Uv.Lerp(b.Uv, t), Col = a.Col.Lerp(b.Col, t) };
+
+        private void PushCutTriToOutput(
+            in CutTriVert v0, in CutTriVert v1, in CutTriVert v2, Transform3D invXf,
+            bool isId, bool hasNorm, bool hasUv, bool hasCol)
+        {
+            _cutVertsBuf.Add(isId ? v0.W : invXf * v0.W);
+            _cutVertsBuf.Add(isId ? v1.W : invXf * v1.W);
+            _cutVertsBuf.Add(isId ? v2.W : invXf * v2.W);
+            if (hasNorm) { _cutNormsBuf.Add(v0.N); _cutNormsBuf.Add(v1.N); _cutNormsBuf.Add(v2.N); }
+            if (hasUv) { _cutUvsBuf.Add(v0.Uv); _cutUvsBuf.Add(v1.Uv); _cutUvsBuf.Add(v2.Uv); }
+            if (hasCol) { _cutColsBuf.Add(v0.Col); _cutColsBuf.Add(v1.Col); _cutColsBuf.Add(v2.Col); }
         }
 
         private static bool ShouldLowerKitTriangle(

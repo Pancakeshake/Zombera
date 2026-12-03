@@ -163,8 +163,10 @@ namespace Zombera.GodotSpike.AtlasUiParity
             var dx = wx - ActiveObserverXZ.X;
             var dz = wz - ActiveObserverXZ.Y;
             var distSq = dx * dx + dz * dz;
-            if (distSq <= 2.25f) return true;
-            if (distSq > (MaxVisionRangeM + gracePadM) * (MaxVisionRangeM + gracePadM)) return false;
+            var bubbleSq = IsObserverIndoors ? 0.36f : 2.25f;
+            if (distSq <= bubbleSq) return true;
+            var pad = IsObserverIndoors ? MathF.Min(gracePadM, 0.30f) : gracePadM;
+            if (distSq > (MaxVisionRangeM + pad) * (MaxVisionRangeM + pad)) return false;
 
             var dist = MathF.Sqrt(distSq);
             var u = (MathF.Atan2(dz, dx) + Mathf.Pi) / Mathf.Tau;
@@ -174,7 +176,7 @@ namespace Zombera.GodotSpike.AtlasUiParity
 
             var left = bin == 0 ? RayCount - 1 : bin - 1;
             var right = bin == RayCount - 1 ? 0 : bin + 1;
-            var allow = MathF.Max(_rayHitDist[bin], MathF.Max(_rayHitDist[left], _rayHitDist[right]) * 0.96f) + gracePadM;
+            var allow = MathF.Max(_rayHitDist[bin], MathF.Max(_rayHitDist[left], _rayHitDist[right]) * 0.96f) + pad;
             return dist <= allow;
         }
 

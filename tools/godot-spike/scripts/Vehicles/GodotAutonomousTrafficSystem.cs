@@ -33,6 +33,7 @@ namespace Zombera.GodotSpike
         private readonly List<RoadLaneTrack> _tracks = new(64);
         private readonly List<Vector2> _intersections = new(64);
         private readonly List<AutonomousTrafficAgent> _agents = new(MaxTrafficAgents);
+        private readonly List<AutonomousTrafficAgent> _visAgents = new(MaxTrafficAgents);
         private ZomberaMain _host; private Node3D _root;
         private MultiMesh _carMultiMesh, _sirenMultiMesh; private MultiMeshInstance3D _carInstance, _sirenInstance;
         private float _meshBottomY, _lightClockSec, _rehomeCooldownSec;
@@ -454,11 +455,14 @@ namespace Zombera.GodotSpike
         {
             if (_sirenMultiMesh == null) return;
             var actorSys = _host?.Subsystems?.ActorSystem as GodotRealActorSystem; var vehPool = actorSys?.Vehicles; var usePool = vehPool != null && vehPool.LoadedVehicleGlbCount > 0;
-            var count = Math.Min(_agents.Count, MaxTrafficAgents); var lightIdx = 0; var flashRed = ((int)(_lightClockSec * 7f) & 1) == 0;
-            if (usePool) { vehPool.SyncAutonomousTraffic(_agents, _host?.WorldScene?.Terrain, actorSys.WalkableSurface); if (_carMultiMesh != null) { _carMultiMesh.VisibleInstanceCount = 0; _carInstance.Visible = false; } }
+            var los = _host?.TacticalVision; var filterLos = los != null && los.IsVisionFilterActive;
+            var list = _agents;
+            if (filterLos) { _visAgents.Clear(); var pad = los.IsObserverIndoors ? 0.30f : 2.20f; for (var i = 0; i < _agents.Count; i++) if (los.IsPointVisible(_agents[i].X, _agents[i].Z, pad)) _visAgents.Add(_agents[i]); list = _visAgents; }
+            var count = Math.Min(list.Count, MaxTrafficAgents); var lightIdx = 0; var flashRed = ((int)(_lightClockSec * 7f) & 1) == 0;
+            if (usePool) { vehPool.SyncAutonomousTraffic(list, _host?.WorldScene?.Terrain, actorSys.WalkableSurface); if (_carMultiMesh != null) { _carMultiMesh.VisibleInstanceCount = 0; _carInstance.Visible = false; } }
             for (var i = 0; i < count; i++)
             {
-                var a = _agents[i]; var basis = Basis.FromEuler(new Vector3(a.PitchRad, a.YawRad, a.RollRad));
+                var a = list[i]; var basis = Basis.FromEuler(new Vector3(a.PitchRad, a.YawRad, a.RollRad));
                 var bY = _meshBottomY; var sz = _meshBoundsSize; if (usePool) vehPool.GetVehicleMesh(a.VehicleKind, out bY, out sz);
                 var origin = new Vector3(a.X, a.Y - bY + 0.02f, a.Z);
                 if (!usePool) { _carMultiMesh.SetInstanceTransform(i, new Transform3D(basis, origin)); _carMultiMesh.SetInstanceColor(i, a.BodyTint.SrgbToLinear()); }

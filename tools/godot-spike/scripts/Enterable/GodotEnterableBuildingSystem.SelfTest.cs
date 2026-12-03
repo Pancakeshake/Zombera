@@ -73,6 +73,9 @@ namespace Zombera.GodotSpike
             var doorPassOk = false;
             var roomFogOk = false;
             var walkwayClearOk = false;
+            var doorOpeningClearOk = false;
+            var interiorFloorElevationOk = false;
+            var sightWindowSealOk = true;
             if (hasProxy && proxy.Doors.Count > 0)
             {
                 interiorSpawnOk = TryResolveInteriorBedroomSpawn(probeIdx, out var bedSpawn, out var clearM)
@@ -80,12 +83,16 @@ namespace Zombera.GodotSpike
 
                 wallBlockOk = VerifyWallAndClosedDoorBlockingSelfTest(b, proxy);
                 doorPassOk = VerifyOpenDoorwayPassageSelfTest(b, proxy, out doorwayGapOk);
-                VerifySightBlockersSelfTest(proxy);
+                sightWindowSealOk = VerifySightBlockersSelfTest(proxy);
             }
 
             if (_host?.Subsystems?.InteriorSystem is GodotInteriorDresser dresser)
+            {
                 dresser.RunHouseWalkwayAndFogAudit(out roomFogOk, out walkwayClearOk);
-            else { roomFogOk = true; walkwayClearOk = true; }
+                doorOpeningClearOk = dresser.VerifyDoorOpeningClearSelfTest();
+                interiorFloorElevationOk = dresser.VerifyInteriorFloorElevationSelfTest();
+            }
+            else { roomFogOk = true; walkwayClearOk = true; doorOpeningClearOk = true; interiorFloorElevationOk = true; }
 
             RefreshProximity(insidePos + new Vector3(120f, 0f, 120f));
             var evictOk = _activeList.Count == 0 && ActiveCutawayCount == 0;
@@ -94,10 +101,11 @@ namespace Zombera.GodotSpike
             _visuals.SyncProxies(_activeList);
 
             var ok = cutawayOk && doorStatesOk && barricadeOk && windowSmashOk && evictOk && planksOk && shardBurstOk
-                && interiorSpawnOk && doorwayGapOk && wallBlockOk && doorPassOk && roomFogOk && walkwayClearOk;
+                && interiorSpawnOk && doorwayGapOk && wallBlockOk && doorPassOk && roomFogOk && walkwayClearOk
+                && sightWindowSealOk && doorOpeningClearOk && interiorFloorElevationOk;
             return new EnterableBuildingsSelfTestResult(
                 ok, buildings.Count, cutawayOk, doorStatesOk, barricadeOk, windowSmashOk, evictOk, planksOk, shardBurstOk,
-                wallBlockOk, doorPassOk, roomFogOk, walkwayClearOk);
+                wallBlockOk, doorPassOk, roomFogOk, walkwayClearOk, doorOpeningClearOk, interiorFloorElevationOk);
         }
 
         private bool VerifyWallAndClosedDoorBlockingSelfTest(WorldSimBuildingMeta b, EnterableBuildingProxy proxy)
@@ -162,16 +170,29 @@ namespace Zombera.GodotSpike
             return doorwayGapOk && openExtPassed && openIntPassed;
         }
 
-        private void VerifySightBlockersSelfTest(EnterableBuildingProxy proxy)
+        private bool VerifySightBlockersSelfTest(EnterableBuildingProxy proxy)
         {
             InvalidateSightBlockers();
             var buf = new List<SightBlockerSegment>(32);
             CollectSightBlockers(buf);
             if (buf.Count == 0 && proxy != null)
                 AppendProxyExteriorSightBlockers(proxy, -proxy.WidthM * 0.5f, proxy.WidthM * 0.5f, -proxy.DepthM * 0.5f, proxy.DepthM * 0.5f, proxy.Origin, proxy.YawRad, buf);
+            if (proxy == null || buf.Count == 0) return buf.Count > 0;
+            // Verify windowless back wall (+Z) emits zero IsWindow=true portals.
+            var invRot = Basis.FromEuler(new Vector3(0f, -proxy.YawRad, 0f));
+            var backZ = proxy.DepthM * 0.5f;
+            for (var i = 0; i < buf.Count; i++)
+            {
+                if (!buf[i].IsWindow) continue;
+                var mid = 0.5f * (buf[i].A + buf[i].B);
+                var loc = invRot * (new Vector3(mid.X, proxy.Origin.Y, mid.Y) - proxy.Origin);
+                if (MathF.Abs(loc.Z - backZ) < 0.25f) return false;
+            }
+            return true;
         }
 
-        // W11-C2: a grounded interior point in a bedroom corner, kept >= InteriorSpawnWallClearM clear of exterior walls.
+        // W11-C2: a grounded interior point in a bedroom corner, kept >= InteriorSpawnWallClearM clear of exterior walls
+        // and elevated to the building's interior floor top surface (fixes Red-Pen 051409 on sloped hillside houses).
         public bool TryResolveInteriorBedroomSpawn(int buildingIndex, out Vector3 pos, out float clearanceM)
         {
             pos = Vector3.Zero; clearanceM = 0f;
@@ -179,7 +200,13 @@ namespace Zombera.GodotSpike
             float lx = MathF.Max(0f, kb.WidthM * 0.5f - InteriorSpawnWallClearM) * 0.6f;
             float lz = MathF.Max(0f, kb.DepthM * 0.5f - InteriorSpawnWallClearM) * 0.6f;
             float cos = MathF.Cos(kb.YawRad), sin = MathF.Sin(kb.YawRad);
-            pos = new Vector3(kb.Origin.X + cos * lx + sin * lz, kb.Origin.Y, kb.Origin.Z - sin * lx + cos * lz);
+            float wx = kb.Origin.X + cos * lx + sin * lz, wz = kb.Origin.Z - sin * lx + cos * lz;
+            var terrainY = _host?.WorldScene?.Terrain?.Sample(wx, wz) ?? kb.Origin.Y;
+            var floorY = MathF.Max(terrainY, kb.Origin.Y + GodotInteriorDresser.DefaultInteriorFloorTopY);
+            if (_host?.Subsystems?.InteriorSystem is GodotInteriorDresser dresser
+                && dresser.TryGetActiveInteriorFloorY(wx, wz, out var activeFloorY))
+                floorY = MathF.Max(terrainY, activeFloorY);
+            pos = new Vector3(wx, floorY, wz);
             clearanceM = MathF.Min(kb.WidthM * 0.5f - lx, kb.DepthM * 0.5f - lz);
             return true;
         }

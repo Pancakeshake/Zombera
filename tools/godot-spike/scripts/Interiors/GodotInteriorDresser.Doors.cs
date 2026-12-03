@@ -21,7 +21,6 @@ namespace Zombera.GodotSpike
         private static readonly Color DoorBrassPlate = new(0.76f, 0.62f, 0.26f);
         private static readonly Color DoorThresholdOak = new(0.58f, 0.42f, 0.26f);
         private static readonly Color DoorThresholdMetal = new(0.70f, 0.72f, 0.74f);
-        private static readonly Color DoorOpenReveal = new(0.52f, 0.48f, 0.42f);
 
         private struct DetectedDoor
         {
@@ -246,25 +245,26 @@ namespace Zombera.GodotSpike
             EmitDoorBox(ref pCount, doorBasis, baseWorld, new Vector3(0f, 0.011f, 0f), new Vector3(doorW + 0.06f, 0.020f, wallT + 0.30f), DoorThresholdOak);
             EmitDoorBox(ref pCount, doorBasis, baseWorld, new Vector3(0f, 0.018f, 0f), new Vector3(doorW - 0.04f, 0.010f, 0.075f), DoorThresholdMetal);
 
-            // 3. Full-height (or lowered foreground) oak door leaf, recessed panel molding & brass lever handles.
+            // 3. Closed oak door leaf (both faces + recessed molding + brass levers), OR swung ~88 deg open
+            // around its hinge jamb leaving the doorway opening 100% empty and walkable (fixes Red-Pen 051625).
             var faceZ = wallT * 0.5f + 0.014f;
             var leafH = MathF.Max(0.45f, doorH - 0.02f);
             var panelW = MathF.Max(0.42f, doorW - 0.24f);
             var handleY = MathF.Min(0.95f, leafH * 0.52f);
-            for (var s = -1; s <= 1; s += 2)
+            if (!swingAjar)
             {
-                var fz = s * faceZ;
-                if (swingAjar)
+                for (var s = -1; s <= 1; s += 2)
                 {
-                    EmitDoorBox(ref pCount, doorBasis, baseWorld, new Vector3(0f, leafH * 0.50f, fz), new Vector3(doorW - 0.08f, leafH, 0.020f), DoorOpenReveal);
-                    continue;
+                    var fz = s * faceZ;
+                    EmitDoorBox(ref pCount, doorBasis, baseWorld, new Vector3(0f, leafH * 0.50f, fz), new Vector3(doorW - 0.06f, leafH, 0.018f), DoorLeafOak);
+                    EmitDoorBox(ref pCount, doorBasis, baseWorld, new Vector3(0f, leafH * 0.38f, fz + s * 0.010f), new Vector3(panelW, leafH * 0.52f, 0.012f), DoorPanelRecess);
+                    if (!lowerForCam) EmitDoorHandlePair(ref pCount, doorBasis, baseWorld, doorW * 0.36f, handleY, fz + s * 0.018f, s);
                 }
-                EmitDoorBox(ref pCount, doorBasis, baseWorld, new Vector3(0f, leafH * 0.50f, fz), new Vector3(doorW - 0.06f, leafH, 0.018f), DoorLeafOak);
-                EmitDoorBox(ref pCount, doorBasis, baseWorld, new Vector3(0f, leafH * 0.38f, fz + s * 0.010f), new Vector3(panelW, leafH * 0.52f, 0.012f), DoorPanelRecess);
-                if (!lowerForCam) EmitDoorHandlePair(ref pCount, doorBasis, baseWorld, doorW * 0.36f, handleY, fz + s * 0.018f, s);
             }
-
-            if (swingAjar) EmitAjarSwungDoorLeaf(ref pCount, doorBasis, baseWorld, doorW, leafH, wallT, swingSide, lowerForCam);
+            else
+            {
+                EmitAjarSwungDoorLeaf(ref pCount, doorBasis, baseWorld, doorW, leafH, wallT, swingSide, lowerForCam);
+            }
         }
 
         private void EmitAjarSwungDoorLeaf(
@@ -293,7 +293,9 @@ namespace Zombera.GodotSpike
         private void EmitDoorBox(ref int pCount, Basis basis, Vector3 origin, Vector3 localOffset, Vector3 size, Color col)
         {
             if (pCount >= MaxRenderedProps) return;
-            _propMesh.SetInstanceTransform(pCount, new Transform3D(basis * Basis.FromScale(size), origin + basis * localOffset));
+            var xf = new Transform3D(basis * Basis.FromScale(size), origin + basis * localOffset);
+            _propMesh.SetInstanceTransform(pCount, xf);
+            _selfTestBoxCapture?.Add(xf);
             _propMesh.SetInstanceColor(pCount, col.SrgbToLinear());
             pCount++;
         }

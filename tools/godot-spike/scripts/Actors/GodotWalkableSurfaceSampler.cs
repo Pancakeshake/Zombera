@@ -49,6 +49,7 @@ namespace Zombera.GodotSpike
         private Aabb _cachedAabb;
         private Transform3D _cachedXform;
         private Func<float, float, float> _modifiedTerrainSampler;
+        private ZomberaMain _hostMain;
 
         public int IndexedTriangleCount => _tris.Count + _paintStrips.Count;
 
@@ -60,6 +61,7 @@ namespace Zombera.GodotSpike
         public void SyncFromRoot(Node3D worldRoot)
         {
             if (worldRoot == null) return;
+            _hostMain ??= worldRoot as ZomberaMain;
             SyncRenderedTerrain(worldRoot);
             SyncWalkableAprons(worldRoot);
             SyncBuildingLotPads(worldRoot);
@@ -86,6 +88,10 @@ namespace Zombera.GodotSpike
                 bestY = sy + 0.020f;
             if (TrySampleApronTopY(x, z, roadY - 0.15f, roadY + MaxExteriorStepUpM, out var ay) && ay + 0.015f > bestY)
                 bestY = ay + 0.015f;
+            if (_hostMain?.Subsystems?.InteriorSystem is GodotInteriorDresser d && d.TryGetActiveInteriorFloorY(x, z, out var iy) && iy > bestY)
+                bestY = iy;
+            else if (_hostMain?.EnterableBuildings != null && _hostMain.EnterableBuildings.TryGetActiveBuildingFloorY(x, z, out var by) && by > bestY)
+                bestY = by;
             return bestY;
         }
 

@@ -383,6 +383,7 @@ namespace Zombera.GodotSpike
             w = Math.Clamp(useKit ? kb.WidthM : b.Width, 4.5f, 24f);
             d = Math.Clamp(useKit ? kb.DepthM : b.Depth, 4.5f, 24f);
             var groundY = SampleFootprintMaxTerrain(bx, bz, w * 0.5f, d * 0.5f);
+            if (useKit && kb.Origin.Y > groundY) groundY = kb.Origin.Y;
 
             cut = knownCut ?? (_world != null && _world.LoadedKitCount > 0 ? FindCutawayMeshNode(_interiorsRoot?.GetParent()) : null);
             if (cut != null && !cut.IsQueuedForDeletion())

@@ -34,12 +34,16 @@ void fragment() {
 	float d_r = texture(polar_vis, vec2(ang + step_u, 0.5)).r;
 	float vis_dist = max(d_c, max(d_l, d_r) * 0.96) * max_range;
 
-	float outside_bubble = smoothstep(1.10, 1.65, dist);
-	float occluded = smoothstep(vis_dist + 0.15, vis_dist + 1.15, dist) * outside_bubble;
+	float b_in = mix(1.10, 0.28, indoor_factor);
+	float b_out = mix(1.65, 0.46, indoor_factor);
+	float outside_bubble = smoothstep(b_in, b_out, dist);
+	float edge_lo = mix(0.15, 0.04, indoor_factor);
+	float edge_hi = mix(1.15, 0.38, indoor_factor);
+	float occluded = smoothstep(vis_dist + edge_lo, vis_dist + edge_hi, dist) * outside_bubble;
 	float far_fade = smoothstep(max_range - 10.0, max_range, dist);
-	float mask = max(occluded, far_fade * mix(0.35, 0.92, indoor_factor));
+	float mask = max(occluded, far_fade * mix(0.35, 1.0, indoor_factor));
 
-	float max_alpha = mix(0.68, 0.94, indoor_factor);
-	ALBEDO = mix(vec3(0.025, 0.032, 0.048), vec3(0.012, 0.015, 0.022), indoor_factor);
-	ALPHA = clamp(mask * max_alpha * fow_strength * has_geo, 0.0, 0.95);
+	float max_alpha = mix(0.68, 1.0, indoor_factor);
+	ALBEDO = mix(vec3(0.025, 0.032, 0.048), vec3(0.008, 0.010, 0.015), indoor_factor);
+	ALPHA = clamp(mask * max_alpha * fow_strength * has_geo, 0.0, 1.0);
 }
