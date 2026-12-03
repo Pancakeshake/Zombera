@@ -139,6 +139,7 @@ namespace Zombera.GodotSpike
             if (built != null && built.GetSurfaceCount() > 0)
             {
                 cut.Mesh = built;
+                cut.SetInstanceShaderParameter("clip_y", fullTopY + 0.15f);
                 _generatedDirectionalMeshIds.Add(built.GetInstanceId());
                 cache.LoweredMesh = built;
                 cache.LoweredXform = cut.GlobalTransform;
