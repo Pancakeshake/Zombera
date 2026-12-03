@@ -23,14 +23,14 @@ namespace Zombera.GodotSpike
     public sealed class GodotTerrainGrassSystem
     {
         private const string ShaderPath = "res://shaders/terrain_grass_blades.gdshader";
-        private const int MaxHeroInstances = 7500;
-        private const int MaxMeadowInstances = 7500;
+        private const int MaxHeroInstances = 5200;
+        private const int MaxMeadowInstances = 4800;
 
-        private const float HeroRadiusM = 32f;
-        private const float HeroStepM = 0.72f;
-        private const float MeadowInnerM = 27f;
-        private const float MeadowOuterM = 64f;
-        private const float MeadowStepM = 1.55f;
+        private const float HeroRadiusM = 30f;
+        private const float HeroStepM = 0.88f;
+        private const float MeadowInnerM = 26f;
+        private const float MeadowOuterM = 60f;
+        private const float MeadowStepM = 1.75f;
 
         private const float ShiftThresholdM = 3.5f;
         private const float GuardRebuildDistM = 480f;

@@ -53,19 +53,19 @@ void vertex() {
 		dot(m[2], world_offset) / max(dot(m[2], m[2]), 0.0001)
 	);
 	VERTEX += local_offset;
-	NORMAL = normalize(mix(vec3(0.0, 1.0, 0.0), NORMAL, 0.42));
+	NORMAL = vec3(0.0, 1.0, 0.0);
 }
 
 void fragment() {
 	float tip = clamp(v_tip, 0.0, 1.0);
-	vec3 root_col = COLOR.rgb * 0.52;
-	vec3 tip_col = COLOR.rgb * 1.24;
-	vec3 blade = mix(root_col, tip_col, smoothstep(0.0, 0.92, tip));
+	vec3 root_col = COLOR.rgb * 0.84;
+	vec3 tip_col = COLOR.rgb * 1.18;
+	vec3 blade = mix(root_col, tip_col, smoothstep(0.0, 0.90, tip));
 	blade *= mix(1.0, 0.80, wetness * 0.65);
 
 	ALBEDO = blade;
-	ROUGHNESS = mix(0.84, 0.46, wetness * 0.75);
+	ROUGHNESS = mix(0.88, 0.48, wetness * 0.75);
 	METALLIC = 0.0;
-	SPECULAR = mix(0.18, 0.42, wetness * 0.6);
-	BACKLIGHT = blade * (0.28 * tip);
+	SPECULAR = mix(0.14, 0.38, wetness * 0.6);
+	BACKLIGHT = blade * (0.24 * tip);
 }

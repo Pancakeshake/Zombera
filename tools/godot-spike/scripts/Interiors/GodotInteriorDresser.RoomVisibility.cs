@@ -230,9 +230,10 @@ namespace Zombera.GodotSpike
 
             if (insideRoom >= 0) MarkRoomVisible(insideRoom, ref tail);
             else if (TryFindPeeredEntryRoom(obsWorld, proxy, out var entryRoom)) MarkRoomVisible(entryRoom, ref tail);
-            else if ((_pinnedExternalBuildingIdx >= 0 || _forceCutaway) && obsLocXZ.LengthSquared() > 25f * 25f)
+            else if (_pinnedExternalBuildingIdx >= 0 || _forceCutaway)
             {
-                var qaEntry = FindNearestRoomLocalXZ(0f, -_activeD * 0.35f);
+                var qaEntry = FindNearestRoomLocalXZ(obsLocXZ.X, obsLocXZ.Y);
+                if (qaEntry < 0) qaEntry = FindNearestRoomLocalXZ(0f, -_activeD * 0.35f);
                 if (qaEntry >= 0) MarkRoomVisible(qaEntry, ref tail);
             }
 
@@ -342,14 +343,15 @@ namespace Zombera.GodotSpike
             {
                 var r = _activeRooms[i];
                 if (r.IsVisible) continue;
-                var sx = MathF.Max(0.4f, r.Width - 0.04f);
-                var sz = MathF.Max(0.4f, r.Depth - 0.04f);
-                var corePos = _activeGroundOrigin + bRot * new Vector3(r.CenterX, floorY + shroudH * 0.5f + 0.02f, r.CenterZ);
-                _roomShroudMesh.SetInstanceTransform(cur, new Transform3D(bRot * Basis.FromScale(new Vector3(sx, shroudH, sz)), corePos));
+                var sx = MathF.Max(0.35f, r.Width - 0.34f);
+                var sz = MathF.Max(0.35f, r.Depth - 0.34f);
+                var capH = MathF.Max(0.6f, shroudH - 0.16f);
+                var corePos = _activeGroundOrigin + bRot * new Vector3(r.CenterX, floorY + capH * 0.5f + 0.02f, r.CenterZ);
+                _roomShroudMesh.SetInstanceTransform(cur, new Transform3D(bRot * Basis.FromScale(new Vector3(sx, capH, sz)), corePos));
                 _roomShroudMesh.SetInstanceColor(cur++, ShroudCoreCol.SrgbToLinear());
 
-                var rimPos = _activeGroundOrigin + bRot * new Vector3(r.CenterX, floorY + shroudH + 0.04f, r.CenterZ);
-                _roomShroudMesh.SetInstanceTransform(cur, new Transform3D(bRot * Basis.FromScale(new Vector3(sx + 0.02f, 0.04f, sz + 0.02f)), rimPos));
+                var rimPos = _activeGroundOrigin + bRot * new Vector3(r.CenterX, floorY + capH + 0.03f, r.CenterZ);
+                _roomShroudMesh.SetInstanceTransform(cur, new Transform3D(bRot * Basis.FromScale(new Vector3(sx + 0.02f, 0.03f, sz + 0.02f)), rimPos));
                 _roomShroudMesh.SetInstanceColor(cur++, ShroudRimCol.SrgbToLinear());
             }
             _roomShroudMesh.VisibleInstanceCount = cur;

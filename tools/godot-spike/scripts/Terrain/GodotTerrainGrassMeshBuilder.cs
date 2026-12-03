@@ -20,31 +20,31 @@ namespace Zombera.GodotSpike
             }
         }
 
-        // 9 varied fanned blades (~36 triangles, ~0.52m spread) for lush close-up sunlit lawns & meadows (0..32m).
+        // 9 varied slender fanned blades (~27 triangles, ~0.56m spread) for silky close-up lawns & meadows (0..32m).
         private static readonly BladeSpec[] HeroBlades =
         {
-            new( 0.00f,  0.00f,   8f, 0.31f, 0.064f, 0.095f),
-            new( 0.14f,  0.09f,  58f, 0.26f, 0.060f, 0.115f),
-            new(-0.13f,  0.11f, 118f, 0.29f, 0.062f, 0.105f),
-            new(-0.17f, -0.08f, 184f, 0.23f, 0.058f, 0.120f),
-            new( 0.11f, -0.15f, 248f, 0.28f, 0.060f, 0.100f),
-            new( 0.23f, -0.02f, 308f, 0.21f, 0.056f, 0.118f),
-            new(-0.04f, -0.21f,  34f, 0.24f, 0.058f, 0.095f),
-            new( 0.05f,  0.22f, 152f, 0.22f, 0.056f, 0.110f),
-            new(-0.22f,  0.03f, 282f, 0.25f, 0.058f, 0.108f),
+            new( 0.00f,  0.00f,   8f, 0.24f, 0.048f, 0.085f),
+            new( 0.15f,  0.09f,  58f, 0.20f, 0.044f, 0.098f),
+            new(-0.14f,  0.12f, 118f, 0.23f, 0.046f, 0.092f),
+            new(-0.18f, -0.09f, 184f, 0.18f, 0.042f, 0.105f),
+            new( 0.12f, -0.16f, 248f, 0.22f, 0.045f, 0.090f),
+            new( 0.25f, -0.02f, 308f, 0.17f, 0.042f, 0.102f),
+            new(-0.04f, -0.23f,  34f, 0.19f, 0.044f, 0.082f),
+            new( 0.05f,  0.24f, 152f, 0.17f, 0.042f, 0.096f),
+            new(-0.24f,  0.03f, 282f, 0.20f, 0.044f, 0.094f),
         };
 
-        // 5 broader blades (~15 triangles, ~0.76m spread) for rolling mid-distance meadows (27..64m).
+        // 5 broader blades (~15 triangles, ~0.78m spread) for rolling mid-distance meadows (27..64m).
         private static readonly BladeSpec[] MeadowBlades =
         {
-            new( 0.00f,  0.00f,  15f, 0.40f, 0.105f, 0.140f),
-            new( 0.24f,  0.16f,  92f, 0.34f, 0.098f, 0.150f),
-            new(-0.23f,  0.14f, 174f, 0.38f, 0.102f, 0.135f),
-            new(-0.12f, -0.24f, 252f, 0.32f, 0.096f, 0.145f),
-            new( 0.21f, -0.18f, 324f, 0.35f, 0.098f, 0.142f),
+            new( 0.00f,  0.00f,  15f, 0.30f, 0.078f, 0.120f),
+            new( 0.25f,  0.16f,  92f, 0.26f, 0.072f, 0.130f),
+            new(-0.24f,  0.14f, 174f, 0.28f, 0.075f, 0.118f),
+            new(-0.12f, -0.25f, 252f, 0.24f, 0.070f, 0.126f),
+            new( 0.22f, -0.18f, 324f, 0.27f, 0.074f, 0.122f),
         };
 
-        public static ArrayMesh BuildHeroGrassTuftMesh() => BuildClumpMesh(HeroBlades, segments: 2);
+        public static ArrayMesh BuildHeroGrassTuftMesh() => BuildClumpMesh(HeroBlades, segments: 1);
 
         public static ArrayMesh BuildOuterMeadowClumpMesh() => BuildClumpMesh(MeadowBlades, segments: 1);
 
