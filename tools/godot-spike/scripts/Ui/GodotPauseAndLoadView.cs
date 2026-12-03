@@ -108,14 +108,16 @@ namespace Zombera.GodotSpike
             RebuildBrowserEntries();
         }
 
-        public void ShowLoading(string title, string stageText, float progress01)
+        public void BeginLoading(string title, string stageText, Texture2D scenarioArt)
         {
             SetActiveSubView(_loadingView);
-            if (_loadingArt != null && _artCatalog != null && progress01 <= 0.20f)
-            {
-                var tex = _artCatalog.TryLoadRandomLoadingTexture();
-                if (tex != null) _loadingArt.Texture = tex;
-            }
+            _loadingArt.Texture = scenarioArt ?? _artCatalog?.TryLoadRandomLoadingTexture()
+                ?? GodotCrimsonTheme.LoadArt(_repoRoot, "MainMenu/main_peace.jpg");
+            ShowLoading(title, stageText, 0.15f);
+        }
+
+        public void ShowLoading(string title, string stageText, float progress01)
+        {
             var pct = Math.Clamp(progress01, 0f, 1f);
             _loadingTitleLabel.Text = string.IsNullOrWhiteSpace(title) ? "DEPLOYING WORLD" : title.ToUpperInvariant();
             _loadingStageLabel.Text = string.IsNullOrWhiteSpace(stageText) ? "Initializing world systems..." : stageText;
@@ -217,10 +219,8 @@ namespace Zombera.GodotSpike
             if (_artLoaded) return;
             _artLoaded = true;
             var safehouseTex = GodotCrimsonTheme.LoadArt(_repoRoot, "Pause/pause_01_safehouse.jpg");
-            var peaceTex = GodotCrimsonTheme.LoadArt(_repoRoot, "MainMenu/main_peace.jpg");
             if (_pauseArt != null) _pauseArt.Texture = safehouseTex;
             if (_loadArt != null) _loadArt.Texture = safehouseTex;
-            if (_loadingArt != null) _loadingArt.Texture = peaceTex;
         }
 
         private void SetActiveSubView(Control target)
@@ -302,7 +302,7 @@ namespace Zombera.GodotSpike
             fill.SetAnchorsPreset(LayoutPreset.FullRect);
             _loadingView.AddChild(fill);
             _loadingArt = GodotCrimsonTheme.CreateFullBleedBackdrop(_loadingView, peaceTex, "LoadingArt");
-            _loadingArt.Modulate = new Color(0.25f, 0.25f, 0.28f, 1f);
+            GodotCrimsonTheme.CreateLeftScrim(_loadingView);
 
             var block = new VBoxContainer { Name = "LoadingProgressBlock", AnchorLeft = 0f, AnchorRight = 0.56f, AnchorTop = 1f, AnchorBottom = 1f, OffsetLeft = 64f, OffsetTop = -146f, OffsetBottom = -48f };
             block.AddThemeConstantOverride("separation", 8);

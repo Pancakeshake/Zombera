@@ -297,8 +297,11 @@ namespace Zombera.GodotSpike
         {
             if (_artLoaded) return;
             _artLoaded = true;
-            _backdrop.Texture = GodotCrimsonTheme.LoadArt(_repoRoot, $"Scenarios/{Scenarios[_selectedScenario].ArtFile}");
+            _backdrop.Texture = GetSelectedArt();
         }
+
+        public Texture2D GetSelectedArt() =>
+            GodotCrimsonTheme.LoadArt(_repoRoot, $"Scenarios/{Scenarios[_selectedScenario].ArtFile}");
 
         private void SelectScenario(int idx)
         {
@@ -309,7 +312,7 @@ namespace Zombera.GodotSpike
             for (var i = 0; i < _scenarioBtns.Length; i++)
                 GodotCrimsonTheme.ApplyButtonTheme(_scenarioBtns[i], i == _selectedScenario, 13, 12, 6);
 
-            if (_artLoaded) _backdrop.Texture = GodotCrimsonTheme.LoadArt(_repoRoot, $"Scenarios/{s.ArtFile}");
+            if (_artLoaded) _backdrop.Texture = GetSelectedArt();
             RebuildHouseholdForScenario(s);
             RefreshHeroCopy();
         }

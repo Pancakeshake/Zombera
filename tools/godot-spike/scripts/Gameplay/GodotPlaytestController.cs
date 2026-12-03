@@ -146,7 +146,8 @@ namespace Zombera.GodotSpike
                 ApplyPlayerRootVisibilityForMode(uiBlocked: true);
                 UpdateCrosshairOverlay(false);
                 _audio.Spatial3D?.UpdateEngine(false, false, Vector3.Zero, 0f, dt);
-                _combatFeedback.SetHidden(true); _squadVisuals.SetHidden(true); _unitBars.SetHidden(true); _interactContext.SetHidden();
+                _combatFeedback.SetHidden(true); _squadVisuals.SetHidden(true); _unitBars.SetHidden(true);
+                _interactContext.SetHidden(); _lootPanel.UpdateProximity(Vector3.Zero, canShowPrompt: false);
                 return;
             }
 

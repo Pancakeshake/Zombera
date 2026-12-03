@@ -225,7 +225,7 @@ namespace Zombera.GodotSpike
                 ApplyPlayerDraftFromConfig(cfg);
                 var applied = _host?.ApplyNewWorldGameStart(cfg);
                 _pendingDeployedSpawnXZ = applied != null ? new Vector2(applied.SpawnX, applied.SpawnZ) : null;
-                BeginDeployIntoWorld($"Deploying {cfg.ScenarioTitle} into {cfg.SpawnPinName} ({cfg.SeedId})...");
+                BeginDeployIntoWorld($"Deploying {cfg.ScenarioTitle} into {cfg.SpawnPinName} ({cfg.SeedId})...", _scenarioView.GetSelectedArt());
             };
 
             _pauseAndLoad.ResumeRequested += () => TransitionTo(GodotGameScreen.Playing);
@@ -355,10 +355,10 @@ namespace Zombera.GodotSpike
             if (_host != null && !inMenu) _host.SetHudVisible(_settings.ShowDebugTelemetry);
         }
 
-        private void BeginDeployIntoWorld(string subtitle)
+        private void BeginDeployIntoWorld(string subtitle, Texture2D scenarioArt = null)
         {
             _loadingClock = 0f; _isLoading = true;
-            _pauseAndLoad.ShowLoading("DEPLOYING SURVIVAL SECTOR", subtitle, 0.15f);
+            _pauseAndLoad.BeginLoading("DEPLOYING SURVIVAL SECTOR", subtitle, scenarioArt);
             TransitionTo(GodotGameScreen.LoadingWorld);
         }
 
