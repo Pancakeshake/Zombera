@@ -20,13 +20,12 @@ namespace Zombera.GodotSpike
     {
         public const int MoodCount = 4;
         public const float SilentDb = -60f;
-        private const int SampleRateHz = 11025;
         private const float DeescalateHoldSec = 2.2f;
         private const float ActiveThresholdDb = -57.5f;
 
         private static readonly string[] MoodNames = { "CalmDay", "EerieNight", "OutbreakAlert", "CombatTension" };
-        private static readonly float[] LayerMaxDb = { -34.0f, -32.0f, -28.5f, -26.0f };
-        private static readonly string[] RealClipBanks = { "Ambience.Day", "Ambience.Night", null, null };
+        private static readonly float[] LayerMaxDb = { -16.5f, -15.5f, -13.0f, -11.0f };
+        private static readonly string[] RealClipBanks = { null, null, null, null }; // Always play clean zero-chatter musical score (never street chatter!)
 
         private readonly AudioStreamPlayer[] _players = new AudioStreamPlayer[MoodCount];
         private readonly AudioStream[] _streams = new AudioStream[MoodCount];
@@ -281,49 +280,7 @@ namespace Zombera.GodotSpike
                 || string.Equals(phase, "collapse", StringComparison.OrdinalIgnoreCase);
         }
 
-        private static AudioStreamWav BuildFallbackBed(SoundscapeMood mood)
-        {
-            var (baseHz, fifthRatio, pulseHz, noiseAmt, seed) = mood switch
-            {
-                SoundscapeMood.CalmDay => (110.0f, 1.50f, 0.25f, 0.14f, 4101),
-                SoundscapeMood.EerieNight => (82.4f, 1.414f, 0.42f, 0.20f, 4102),
-                SoundscapeMood.OutbreakAlert => (65.4f, 1.334f, 1.25f, 0.12f, 4103),
-                _ => (73.4f, 1.50f, 2.50f, 0.10f, 4104)
-            };
-
-            const float sec = 2.0f;
-            var count = (int)(SampleRateHz * sec);
-            var pcm = new byte[count * 2];
-            var rng = new Random(seed);
-            var lp = 0f;
-            var fade = Math.Min(512, count / 8);
-
-            for (var i = 0; i < count; i++)
-            {
-                var t = i / (float)SampleRateHz;
-                var lfo = 0.62f + 0.38f * MathF.Sin(Mathf.Tau * pulseHz * t);
-                var pad = MathF.Sin(Mathf.Tau * baseHz * t) * 0.58f
-                        + MathF.Sin(Mathf.Tau * baseHz * fifthRatio * t) * 0.26f;
-                var white = (float)rng.NextDouble() * 2f - 1f;
-                lp = lp * 0.985f + white * 0.015f; // gentle LP: kill harsh hiss on the ambient bed
-                var val = (pad * lfo + lp * noiseAmt) * 0.22f;
-                if (i < fade) val *= i / (float)fade;
-                else if (i >= count - fade) val *= (count - 1 - i) / (float)fade;
-                var s = (short)Math.Clamp((int)(val * 32767f), short.MinValue, short.MaxValue);
-                pcm[i * 2] = (byte)(s & 0xFF);
-                pcm[i * 2 + 1] = (byte)((s >> 8) & 0xFF);
-            }
-
-            return new AudioStreamWav
-            {
-                Format = AudioStreamWav.FormatEnum.Format16Bits,
-                MixRate = SampleRateHz,
-                Stereo = false,
-                LoopMode = AudioStreamWav.LoopModeEnum.Forward,
-                LoopBegin = 0,
-                LoopEnd = count,
-                Data = pcm
-            };
-        }
+        private static AudioStreamWav BuildFallbackBed(SoundscapeMood mood) =>
+            GodotSoundscapeComposer.ComposeMoodTrack(mood);
     }
 }

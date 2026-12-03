@@ -13,6 +13,7 @@ namespace Zombera.GodotSpike
         private const int SampleRateHz = 22050;
         private const int SfxPoolSize = 6;
         private const int UiPoolSize = 2;
+        private const float AmbienceMasterScaleLinear = 0.50f; // Gentle musical score + whisper-quiet light weather beds
 
         private static readonly string[] RequiredBuses = { "Master", "SFX", "Ambience", "UI" };
 
@@ -114,7 +115,7 @@ namespace Zombera.GodotSpike
             if (settings == null) return;
             GodotAudioDriverGuard.SetBusLinearVolumeSafe("Master", settings.MasterVolume);
             GodotAudioDriverGuard.SetBusLinearVolumeSafe("SFX", settings.SfxVolume);
-            GodotAudioDriverGuard.SetBusLinearVolumeSafe("Ambience", settings.MusicVolume);
+            GodotAudioDriverGuard.SetBusLinearVolumeSafe("Ambience", settings.MusicVolume * AmbienceMasterScaleLinear);
             GodotAudioDriverGuard.SetBusLinearVolumeSafe("UI", Math.Clamp(settings.SfxVolume * 0.9f, 0f, 1f));
         }
 
@@ -231,6 +232,7 @@ namespace Zombera.GodotSpike
         {
             GodotAudioDriverGuard.EnsureBusSafe("SFX", "Master");
             GodotAudioDriverGuard.EnsureBusSafe("Ambience", "Master");
+            GodotAudioDriverGuard.SetBusLinearVolumeSafe("Ambience", AmbienceMasterScaleLinear);
             GodotAudioDriverGuard.EnsureBusSafe("UI", "Master");
         }
 

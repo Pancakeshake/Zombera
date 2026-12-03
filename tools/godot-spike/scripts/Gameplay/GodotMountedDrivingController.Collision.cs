@@ -215,17 +215,20 @@ namespace Zombera.GodotSpike
         {
             float rx = MathF.Cos(yaw), rz = -MathF.Sin(yaw), fx = MathF.Sin(yaw), fz = MathF.Cos(yaw);
             ReadOnlySpan<Vector2> offsets = stackalloc Vector2[]
-            { new(rx * 1.65f, rz * 1.65f), new(-rx * 1.65f, -rz * 1.65f), new(-fx * 2.4f, -fz * 2.4f) };
+            { new(-rx * 1.80f, -rz * 1.80f), new(rx * 1.80f, rz * 1.80f), new(-fx * 2.95f, -fz * 2.95f) };
             for (var i = 0; i < offsets.Length; i++)
             {
                 float ex = carX + offsets[i].X, ez = carZ + offsets[i].Y;
                 if (!ResolveObstaclesAt(ref ex, ref ez, carX, carZ, 0.55f, 0.45f, out _, out _, out _))
                     return new Vector3(ex, carY, ez);
             }
-            float fbX = carX + rx * 1.65f, fbZ = carZ + rz * 1.65f;
+            float fbX = carX - rx * 1.80f, fbZ = carZ - rz * 1.80f;
             ResolveObstaclesAt(ref fbX, ref fbZ, carX, carZ, 0.55f, 0.45f, out _, out _, out _);
             return new Vector3(fbX, carY, fbZ);
         }
+
+        private bool ResolveObstaclesForPoint(ref float x, ref float z, float prevX, float prevZ, float pad = 0.52f) =>
+            ResolveObstaclesAt(ref x, ref z, prevX, prevZ, pad, pad * 0.85f, out _, out _, out _);
 
         private static void AddGridItem(Dictionary<long, List<int>> grid, int idx, float minX, float minZ, float maxX, float maxZ)
         {

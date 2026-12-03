@@ -37,7 +37,8 @@ namespace Zombera.GodotSpike
         private string _activeWeaponKey = "";
         private AnimationPlayer _oneShotAnim;
         private string _oneShotClipName = "";
-        private float _oneShotRemainingSec;
+        private float _oneShotRemainingSec, _lastPlayerSpeedMps;
+        private bool _oneShotIsReload;
 
         private static readonly string[][] MeleeComboClips =
         {
@@ -59,7 +60,7 @@ namespace Zombera.GodotSpike
         public int LoadedVehicleGlbCount => _vehicles.LoadedVehicleGlbCount;
         public Node3D PlayerRoot => _characters.PlayerRoot;
         public string ActiveEquippedWeaponKey => _activeWeaponKey;
-        public bool IsOneShotActionActive => _oneShotRemainingSec > 0f;
+        public bool IsOneShotActionActive => _oneShotRemainingSec > 0f && !(_oneShotIsReload && _lastPlayerSpeedMps > 0.35f);
 
         public GodotVehiclePool Vehicles => _vehicles;
         public GodotCharacterRigPool Characters => _characters;
@@ -112,6 +113,8 @@ namespace Zombera.GodotSpike
             if (filterLos) FilterFrameByTacticalVision(frame, los);
             try
             {
+                _lastPlayerSpeedMps = frame.Player?.Speed ?? 0f;
+                if (_oneShotIsReload && _lastPlayerSpeedMps > 0.35f) ClearOneShotAction();
                 _characters.SyncAll(frame, terrain, _walkableSurface, _host?.WorldScene?.Buildings, timeSec, ExtraStressZombies, dt, playerCrouched, IsOneShotActionActive);
                 _crowdPerfGuard.ApplyPostSync(_host?.CameraController?.Camera, frame.FocusX, frame.FocusZ, ExtraStressZombies);
                 TickOneShotActionProtection(dt);
@@ -329,11 +332,13 @@ namespace Zombera.GodotSpike
             {
                 case "melee": TriggerOneShotActionClip(MeleeComboClips[Math.Abs(comboIndex) % MeleeComboClips.Length], 0.58f); break;
                 case "fire": TriggerOneShotActionClip(isBow ? BowShootClips : (isRifle ? RifleShootClips : PistolShootClips), 0.9f); break;
-                case "reload": TriggerOneShotActionClip(isRifle ? RifleReloadClips : PistolReloadClips, 1.10f); break;
+                case "reload": var rDur = _host?.Ballistics?.LastReloadDurationSec ?? 0f; TriggerOneShotActionClip(isRifle ? RifleReloadClips : PistolReloadClips, rDur > 0.3f ? rDur : 1.10f); break;
                 case "dodge": TriggerOneShotActionClip(DodgeClips, 0.52f); break;
                 case "block": TriggerOneShotActionClip(BlockClips, 0.48f); break;
             }
         }
+
+        public void ClearReloadOneShot() { if (_oneShotIsReload) ClearOneShotAction(); }
 
         public string ResolveAimAnimationClip(AnimationPlayer anim, string weaponIdOrName = "")
         {
@@ -350,29 +355,29 @@ namespace Zombera.GodotSpike
         public void TriggerOneShotActionClip(string[] preferredClipNames, float durationSec = 0.55f)
         {
             if (preferredClipNames == null || preferredClipNames.Length == 0 || PlayerRoot == null) return;
-            if (_oneShotAnim == null || !GodotObject.IsInstanceValid(_oneShotAnim))
-                _oneShotAnim = GodotGlbMeshExtractor.FindFirst<AnimationPlayer>(PlayerRoot);
+            if (_oneShotAnim == null || !GodotObject.IsInstanceValid(_oneShotAnim)) _oneShotAnim = GodotGlbMeshExtractor.FindFirst<AnimationPlayer>(PlayerRoot);
             if (_oneShotAnim == null) return;
-
             var matched = ResolveBestClipName(_oneShotAnim, preferredClipNames);
             if (string.IsNullOrEmpty(matched)) return;
-            _oneShotClipName = matched;
-            _oneShotRemainingSec = Math.Clamp(durationSec, 0.14f, 2.0f);
-            _oneShotAnim.SpeedScale = 1.15f;
+            var isReload = matched.Contains("Reload", StringComparison.OrdinalIgnoreCase);
+            if (isReload && (_lastPlayerSpeedMps > 0.35f || (_oneShotIsReload && _oneShotRemainingSec > 0f))) return;
+            var clip = _oneShotAnim.GetAnimation(matched);
+            if (clip != null && isReload) clip.LoopMode = Animation.LoopModeEnum.None;
+            var dur = Math.Clamp(durationSec, 0.14f, 2.5f);
+            _oneShotClipName = matched; _oneShotIsReload = isReload; _oneShotRemainingSec = dur;
+            _oneShotAnim.SpeedScale = isReload && clip != null && clip.Length > 0.1f ? (float)Math.Clamp(clip.Length / dur, 0.55f, 1.85f) : 1.15f;
             _oneShotAnim.Play(matched, 0.08f);
         }
+
+        private void ClearOneShotAction() { _oneShotRemainingSec = 0f; _oneShotClipName = ""; _oneShotIsReload = false; if (_oneShotAnim != null && GodotObject.IsInstanceValid(_oneShotAnim)) _oneShotAnim.SpeedScale = 1f; }
 
         private void TickOneShotActionProtection(float dt)
         {
             if (_oneShotRemainingSec <= 0f) return;
             _oneShotRemainingSec -= dt;
-            if (_oneShotAnim == null || !GodotObject.IsInstanceValid(_oneShotAnim)) { _oneShotRemainingSec = 0f; return; }
-            if (_oneShotRemainingSec <= 0f) { _oneShotClipName = ""; _oneShotAnim.SpeedScale = 1f; return; }
-            if (!string.IsNullOrEmpty(_oneShotClipName) && _oneShotAnim.CurrentAnimation != _oneShotClipName && _oneShotAnim.HasAnimation(_oneShotClipName))
-            {
-                _oneShotAnim.SpeedScale = 1.15f;
-                _oneShotAnim.Play(_oneShotClipName, 0.05f);
-            }
+            if (_oneShotAnim == null || !GodotObject.IsInstanceValid(_oneShotAnim) || _oneShotRemainingSec <= 0f) { ClearOneShotAction(); return; }
+            if (_oneShotIsReload) { if (_lastPlayerSpeedMps > 0.35f || _oneShotAnim.CurrentAnimation != _oneShotClipName || !_oneShotAnim.IsPlaying()) ClearOneShotAction(); return; }
+            if (!string.IsNullOrEmpty(_oneShotClipName) && _oneShotAnim.CurrentAnimation != _oneShotClipName && _oneShotAnim.HasAnimation(_oneShotClipName)) { _oneShotAnim.SpeedScale = 1.15f; _oneShotAnim.Play(_oneShotClipName, 0.05f); }
         }
 
         private Node3D EnsurePlayerHandMount(Skeleton3D skel, bool isOffhand)

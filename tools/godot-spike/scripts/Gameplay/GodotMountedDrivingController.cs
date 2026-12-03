@@ -74,24 +74,26 @@ namespace Zombera.GodotSpike
         public bool JustExitedVehicle { get; private set; }
         public Vector3 LastExitPosition { get; private set; }
 
-        public void RegisterParkedVehicle(Vector3 worldPos, float yawRad)
-        {
-            _hasRegisteredVehicle = true;
-            _registeredVehiclePos = worldPos;
-            _registeredVehicleYawRad = yawRad;
-            if (!_active) { _initialized = false; _chaseFocusXZ = new Vector2(worldPos.X, worldPos.Z); }
-        }
+        public void RegisterParkedVehicle(Vector3 worldPos, float yawRad) =>
+            RegisterOwnedParkedVehicle(worldPos, yawRad, ActiveVehicleKind, ActiveVehicleDisplayName, ActiveFuelPct, isPrimary: true);
 
         public void ClearRegisteredVehicle()
         {
             _hasRegisteredVehicle = false;
             _initialized = false;
             _speedMps = 0f;
+            ClearParkedVehiclesRegistry();
             if (!_active) _registeredVehiclePos = Vector3.Zero;
         }
 
         public bool TryFindNearestDrivableVehicle(Vector3 playerPos, float maxDistM, out Vector3 vehPos, out float vehYaw)
         {
+            if (TryFindNearestEnterableVehicle(new Vector2(playerPos.X, playerPos.Z), playerPos.Y, maxDistM, null, null, null, out var cand))
+            {
+                vehPos = cand.Position;
+                vehYaw = cand.YawRad;
+                return true;
+            }
             if (_hasRegisteredVehicle && maxDistM > 0f)
             {
                 var dx = _registeredVehiclePos.X - playerPos.X;
@@ -125,9 +127,10 @@ namespace Zombera.GodotSpike
             _lastAnchorXZ = anchorXZ;
             _hasLastAnchor = true;
 
-            if (nowActive && (!_active || !_initialized || anchorTeleported))
+            if (nowActive && (!_active || !_initialized || anchorTeleported || _entryPreparedForMount))
             {
-                var useReg = inVeh && _hasRegisteredVehicle && IsWithinRegisteredVehicleRange(anchorXZ, 12f);
+                var useReg = inVeh && _hasRegisteredVehicle && (_entryPreparedForMount || IsWithinRegisteredVehicleRange(anchorXZ, 12f));
+                _entryPreparedForMount = false;
                 _posX = useReg ? _registeredVehiclePos.X : anchorXZ.X;
                 _posY = useReg ? _registeredVehiclePos.Y : groundY;
                 _posZ = useReg ? _registeredVehiclePos.Z : anchorXZ.Y;
@@ -135,11 +138,12 @@ namespace Zombera.GodotSpike
                 ResolveObstaclesAt(ref _posX, ref _posZ, _posX, _posZ, horse ? HorseBldgPadM : CarBldgPadM, horse ? HorseFencePadM : CarFencePadM, out _, out _, out _);
                 _pitchRad = 0f; _rollRad = 0f; _speedMps = 0f;
                 _chaseFocusXZ = new Vector2(_posX, _posZ);
-                if (inVeh && !useReg)
+                if (inVeh)
                 {
                     _hasRegisteredVehicle = true;
                     _registeredVehiclePos = new Vector3(_posX, _posY, _posZ);
                     _registeredVehicleYawRad = _yawRad;
+                    EnsureActiveParkedVehicleForMount(_registeredVehiclePos, _yawRad);
                 }
                 _initialized = true;
             }
@@ -150,6 +154,7 @@ namespace Zombera.GodotSpike
                 _registeredVehicleYawRad = _yawRad;
                 RegisteredVehiclePitchRad = _pitchRad;
                 RegisteredVehicleRollRad = _rollRad;
+                CompleteExitToRegistry();
                 LastExitPosition = ResolveSafeExitPosition(_posX, _posY, _posZ, _yawRad);
                 JustExitedVehicle = true;
             }
@@ -285,6 +290,7 @@ namespace Zombera.GodotSpike
                 _registeredVehicleYawRad = _yawRad;
                 RegisteredVehiclePitchRad = _pitchRad;
                 RegisteredVehicleRollRad = _rollRad;
+                SyncActiveVehiclePoseToRegistry();
             }
             TickMovementAudio(audio, dt);
         }

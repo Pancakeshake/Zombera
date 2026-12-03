@@ -28,9 +28,9 @@ namespace Zombera.GodotSpike
         public readonly struct ParkedVehicleObb
         {
             public readonly float Cx, Cz, FwdX, FwdZ, RightX, RightZ, HalfW, HalfL, MaxR;
-            public readonly bool IsVan;
-            public ParkedVehicleObb(float cx, float cz, float fx, float fz, float rx, float rz, float hw, float hl, bool isVan)
-            { Cx = cx; Cz = cz; FwdX = fx; FwdZ = fz; RightX = rx; RightZ = rz; HalfW = hw; HalfL = hl; MaxR = MathF.Sqrt(hw * hw + hl * hl) + 0.5f; IsVan = isVan; }
+            public readonly bool IsVan, IsDynamicTraffic;
+            public ParkedVehicleObb(float cx, float cz, float fx, float fz, float rx, float rz, float hw, float hl, bool isVan, bool isDynamicTraffic = false)
+            { Cx = cx; Cz = cz; FwdX = fx; FwdZ = fz; RightX = rx; RightZ = rz; HalfW = hw; HalfL = hl; MaxR = MathF.Sqrt(hw * hw + hl * hl) + 0.5f; IsVan = isVan; IsDynamicTraffic = isDynamicTraffic; }
         }
 
         private readonly List<RoadTri> _tris = new(4096);
@@ -407,7 +407,9 @@ namespace Zombera.GodotSpike
             return null;
         }
 
-        public bool ResolveParkedVehiclePushout(ref float wx, ref float wz)
+        public bool ResolveParkedVehiclePushout(ref float wx, ref float wz) => ResolveParkedVehiclePushoutCore(ref wx, ref wz, false);
+        public bool ResolveStaticParkedVehiclePushout(ref float wx, ref float wz) => ResolveParkedVehiclePushoutCore(ref wx, ref wz, true);
+        private bool ResolveParkedVehiclePushoutCore(ref float wx, ref float wz, bool skipDynamic)
         {
             if (_vehicleObbs.Count == 0) return false;
             var moved = false;
@@ -416,7 +418,8 @@ namespace Zombera.GodotSpike
                 var hitAny = false;
                 for (var i = 0; i < _vehicleObbs.Count; i++)
                 {
-                    var v = _vehicleObbs[i]; var dx = wx - v.Cx; var dz = wz - v.Cz;
+                    var v = _vehicleObbs[i]; if (skipDynamic && v.IsDynamicTraffic) continue;
+                    var dx = wx - v.Cx; var dz = wz - v.Cz;
                     if (MathF.Abs(dx) > v.MaxR || MathF.Abs(dz) > v.MaxR) continue;
                     var du = dx * v.RightX + dz * v.RightZ; var dv = dx * v.FwdX + dz * v.FwdZ;
                     if (MathF.Abs(du) >= v.HalfW || MathF.Abs(dv) >= v.HalfL) continue;
@@ -461,7 +464,9 @@ namespace Zombera.GodotSpike
             if (mm == null || mm.InstanceCount <= 0) return;
             var count = mm.VisibleInstanceCount >= 0 ? Math.Min(mm.VisibleInstanceCount, mm.InstanceCount) : mm.InstanceCount;
             var aabb = mm.Mesh != null ? mm.Mesh.GetAabb() : new Aabb(new Vector3(-1f, 0f, -2.4f), new Vector3(2f, 1.6f, 4.8f));
-            var mc = aabb.GetCenter(); var isVan = node.Name.ToString().Contains("microbus", StringComparison.OrdinalIgnoreCase);
+            var nodeName = node.Name.ToString();
+            var mc = aabb.GetCenter(); var isVan = nodeName.Contains("microbus", StringComparison.OrdinalIgnoreCase);
+            var isDyn = nodeName.StartsWith("VehPool_", StringComparison.OrdinalIgnoreCase);
             var nXf = node.GlobalTransform; var isId = nXf == Transform3D.Identity;
             for (var i = 0; i < count; i++)
             {
@@ -472,7 +477,7 @@ namespace Zombera.GodotSpike
                 var cx = xf.Origin.X + xf.Basis.X.X * mc.X + xf.Basis.Z.X * mc.Z;
                 var cz = xf.Origin.Z + xf.Basis.X.Z * mc.X + xf.Basis.Z.Z * mc.Z;
                 _vehicleObbs.Add(new ParkedVehicleObb(cx, cz, xf.Basis.Z.X / sz, xf.Basis.Z.Z / sz, xf.Basis.X.X / sx, xf.Basis.X.Z / sx,
-                    MathF.Max(1.55f, aabb.Size.X * sx * 0.5f + 0.35f), MathF.Max(3.05f, aabb.Size.Z * sz * 0.5f + 0.35f), isVan));
+                    MathF.Max(1.55f, aabb.Size.X * sx * 0.5f + 0.35f), MathF.Max(3.05f, aabb.Size.Z * sz * 0.5f + 0.35f), isVan, isDyn));
             }
         }
 

@@ -15,38 +15,56 @@ namespace Zombera.GodotSpike
 
             var savedIdx = _equippedIdx;
             var savedClock = _clockSec;
+            var savedReloadClock = _reloadClockSec;
             var cx = _host?.CityCenter.X ?? 0f;
             var cz = _host?.CityCenter.Y ?? 0f;
             var baseOrigin = new Vector3(cx, SampleGroundY(cx, cz) + 1.35f, cz);
 
-            var reloadOk = TestGlockBloomAndReload(baseOrigin, out var reloadAnimTriggered);
-            var (shotgunPellets, tracersOk) = TestShotgunSpreadAndTracers(baseOrigin);
-            var visualConvergeOk = TestVisualTracerConvergenceAndJuice(baseOrigin, out var tracerHitDeltaM);
-            var penetrationOk = TestCoverPenetrationAndBuildingDamage(baseOrigin);
-            var noiseRatioOk = TestSuppressedVsRifleNoiseAggro(baseOrigin);
+            _inSelfTest = true;
+            try
+            {
+                var reloadOk = TestGlockBloomAndReload(baseOrigin, out var reloadAnimTriggered);
+                var reloadNoLoopOk = TestReloadCompletesNoLoop();
+                var skillReloadScalingOk = TestSkillReloadScaling();
+                var (shotgunPellets, tracersOk) = TestShotgunSpreadAndTracers(baseOrigin);
+                var visualConvergeOk = TestVisualTracerConvergenceAndJuice(baseOrigin, out var tracerHitDeltaM);
+                var penetrationOk = TestCoverPenetrationAndBuildingDamage(baseOrigin);
+                var noiseRatioOk = TestSuppressedVsRifleNoiseAggro(baseOrigin);
+                var civSightOk = TestGunfireCivilianReactionsAndSight(baseOrigin);
 
-            _coverSlabs.Clear();
-            _syntheticZombies.Clear();
-            Array.Clear(_projectiles, 0, MaxProjectiles);
-            ActiveProjectileCount = 0;
-            _vfx.ClearTransientPools();
-            ClearShotJuice();
-            ResetAllSlots();
-            _equippedIdx = savedIdx;
-            _clockSec = savedClock;
-
-            GD.Print($"[BallisticsL4] TracerHitDeltaM={tracerHitDeltaM:F3} ReloadAnimTriggered={reloadAnimTriggered} VisualConvergeOk={visualConvergeOk}");
-            var allTracersOk = tracersOk && visualConvergeOk && tracerHitDeltaM < 0.05f;
-            var allReloadOk = reloadOk && reloadAnimTriggered;
-            var civSightOk = TestGunfireCivilianReactionsAndSight(baseOrigin);
-            var ok = FirearmBallisticsCatalog.WeaponCount == 5 && allTracersOk && allReloadOk && penetrationOk && shotgunPellets == 8 && noiseRatioOk && civSightOk;
-            return new BallisticsSelfTestResult(ok, FirearmBallisticsCatalog.WeaponCount, allTracersOk, allReloadOk, penetrationOk, shotgunPellets, noiseRatioOk);
+                GD.Print(
+                    $"[BallisticsL4] TracerHitDeltaM={tracerHitDeltaM:F3} ReloadAnimTriggered={reloadAnimTriggered} " +
+                    $"VisualConvergeOk={visualConvergeOk} ReloadCompletesNoLoopOk={reloadNoLoopOk} SkillReloadScalingOk={skillReloadScalingOk}");
+                var allTracersOk = tracersOk && visualConvergeOk && tracerHitDeltaM < 0.05f;
+                var allReloadOk = reloadOk && reloadAnimTriggered && reloadNoLoopOk && skillReloadScalingOk;
+                var ok = FirearmBallisticsCatalog.WeaponCount == 5 && allTracersOk && allReloadOk
+                    && penetrationOk && shotgunPellets == 8 && noiseRatioOk && civSightOk;
+                return new BallisticsSelfTestResult(ok, FirearmBallisticsCatalog.WeaponCount, allTracersOk, allReloadOk, penetrationOk, shotgunPellets, noiseRatioOk);
+            }
+            finally
+            {
+                _inSelfTest = false;
+                DebugFirearmsLevelOverride = null;
+                DebugMoveSpeedMpsOverride = null;
+                _coverSlabs.Clear();
+                _syntheticZombies.Clear();
+                Array.Clear(_projectiles, 0, MaxProjectiles);
+                ActiveProjectileCount = 0;
+                _vfx.ClearTransientPools();
+                ClearShotJuice();
+                ResetAllSlots();
+                _equippedIdx = savedIdx;
+                _clockSec = savedClock;
+                _reloadClockSec = savedReloadClock;
+            }
         }
 
         private bool TestGlockBloomAndReload(Vector3 origin, out bool reloadAnimTriggered)
         {
             ReloadAnimTriggered = false;
             ReloadAnimTriggerCount = 0;
+            DebugFirearmsLevelOverride = 10;
+            DebugMoveSpeedMpsOverride = 0f;
             EquipWeapon(FirearmArchetypeId.Glock9mm);
             var slot = _slots[_equippedIdx];
             var r0 = FireShot(origin, Vector3.Forward, forceNoJam: true, injectNoise: false);
@@ -61,11 +79,12 @@ namespace Zombera.GodotSpike
             reloadAnimTriggered = ReloadAnimTriggered && ReloadAnimTriggerCount >= 1;
             var elapsed = 0f;
             var sawMidReloadProgress = false;
-            while (slot.Reload.IsReloading && elapsed < slot.Profile.ReloadSec + 0.5f)
+            var maxWait = MathF.Max(slot.Profile.ReloadSec, LastReloadDurationSec) + 0.8f;
+            while (slot.Reload.IsReloading && elapsed < maxWait)
             {
                 Tick(0.10f);
                 elapsed += 0.10f;
-                var prog = slot.Reload.Progress01(_clockSec);
+                var prog = ReloadProgress01;
                 if (slot.Reload.IsReloading && prog > 0.05f && prog < 0.95f) sawMidReloadProgress = true;
             }
             var refilled = !slot.Reload.IsReloading && !_vfx.IsReloadIndicatorActive
@@ -73,7 +92,106 @@ namespace Zombera.GodotSpike
 
             _slots[_equippedIdx] = new WeaponSlot(slot.Profile, initialRounds: 0, initialReserve: 0);
             var dryRes = FireShot(origin, Vector3.Forward, forceNoJam: true, injectNoise: false);
+            DebugFirearmsLevelOverride = null;
+            DebugMoveSpeedMpsOverride = null;
             return bloomGrew && reloadStarted && reloadAnimTriggered && sawMidReloadProgress && refilled && dryRes.DryClick && !dryRes.Fired;
+        }
+
+        private bool TestReloadCompletesNoLoop()
+        {
+            EquipWeapon(FirearmArchetypeId.Glock9mm);
+            var p = _slots[_equippedIdx].Profile;
+            var glock17 = new FirearmBallisticsProfile
+            {
+                Id = p.Id, DisplayName = "Glock 17 9mm", ShortTag = p.ShortTag,
+                FirearmClass = p.FirearmClass, FireMode = p.FireMode, Caliber = p.Caliber,
+                MuzzleVelocityMps = p.MuzzleVelocityMps, RoundsPerMinute = p.RoundsPerMinute,
+                MagSize = 17, InitialReserve = 60, ReloadSec = p.ReloadSec, BaseDamage = p.BaseDamage,
+                EffectiveRangeM = p.EffectiveRangeM, MaxRangeM = p.MaxRangeM,
+                RecoilPerShotDeg = p.RecoilPerShotDeg, MaxBloomDeg = p.MaxBloomDeg,
+                BloomRecoveryDegPerSec = p.BloomRecoveryDegPerSec, PenetrationPower = p.PenetrationPower,
+                PelletCount = 1, NoiseRadiusM = p.NoiseRadiusM, NoiseDecibels = p.NoiseDecibels
+            };
+            _slots[_equippedIdx] = new WeaponSlot(glock17, initialRounds: 0, initialReserve: 60);
+            DebugFirearmsLevelOverride = 10;
+            DebugMoveSpeedMpsOverride = 0f;
+
+            var completedBefore = ReloadCompletedCount;
+            var triggersBefore = ReloadAnimTriggerCount;
+            var startedOnce = TryReload() && IsReloading && !TryReload();
+
+            var ticks = 0;
+            while (IsReloading && ticks < 80) { Tick(0.05f); ticks++; }
+
+            var slot = _slots[_equippedIdx];
+            var refilledExact = !IsReloading && ticks > 0 && ticks < 80
+                && slot.Magazine.Rounds == 17 && slot.Magazine.Reserve == 43
+                && ReloadCompletedCount == completedBefore + 1
+                && ReloadAnimTriggerCount == triggersBefore + 1;
+
+            var reentered = false;
+            for (var i = 0; i < 30; i++) { Tick(0.05f); if (IsReloading) reentered = true; }
+
+            _slots[_equippedIdx] = new WeaponSlot(glock17, initialRounds: 0, initialReserve: 0);
+            var zeroReserveBlocked = !TryReload() && !IsReloading;
+            for (var i = 0; i < 10; i++) { Tick(0.05f); if (IsReloading) zeroReserveBlocked = false; }
+
+            DebugFirearmsLevelOverride = null;
+            DebugMoveSpeedMpsOverride = null;
+            return startedOnce && refilledExact && !reentered
+                && ReloadCompletedCount == completedBefore + 1
+                && ReloadAnimTriggerCount == triggersBefore + 1
+                && zeroReserveBlocked;
+        }
+
+        private bool TestSkillReloadScaling()
+        {
+            EquipWeapon(FirearmArchetypeId.Glock9mm);
+            var baseSec = _slots[_equippedIdx].Profile.ReloadSec;
+            var d1 = ComputeSkillScaledReloadSec(baseSec, 1);
+            var d10 = ComputeSkillScaledReloadSec(baseSec, 10);
+            var d50 = ComputeSkillScaledReloadSec(baseSec, 50);
+            var d100 = ComputeSkillScaledReloadSec(baseSec, 100);
+            var curveOk = d1 > d10 && d10 > d50 && d50 > d100
+                && MathF.Abs(d1 / baseSec - 1.22f) < 0.01f && MathF.Abs(d10 / baseSec - 1.00f) < 0.01f
+                && MathF.Abs(d50 / baseSec - 0.78f) < 0.01f && MathF.Abs(d100 / baseSec - 0.58f) < 0.01f;
+
+            var (lv1Sec, lv1MoveMult, lv1Rate, lv1Done) = MeasureReloadWhileMoving(firearmsLevel: 1, moveSpeedMps: 4.5f);
+            var (lv50Sec, lv50MoveMult, lv50Rate, lv50Done) = MeasureReloadWhileMoving(firearmsLevel: 50, moveSpeedMps: 4.5f);
+            var (lv1StandSec, _, lv1StandRate, lv1StandDone) = MeasureReloadWhileMoving(firearmsLevel: 1, moveSpeedMps: 0f);
+
+            var fasterReload = lv50Done && lv1Done && lv50Sec < lv1Sec - 0.35f;
+            var fasterMove = lv50MoveMult > lv1MoveMult + 0.05f && lv1MoveMult >= 0.69f && lv50MoveMult <= 0.95f;
+            var movingPenaltyOk = lv1StandDone && lv1Rate < lv1StandRate && lv50Rate > lv1Rate && lv1Sec > lv1StandSec;
+            var idleRestoresSpeed = !IsReloading && MathF.Abs(ActiveReloadMoveSpeedMultiplier - 1.0f) < 0.001f;
+
+            DebugFirearmsLevelOverride = null;
+            DebugMoveSpeedMpsOverride = null;
+            return curveOk && fasterReload && fasterMove && movingPenaltyOk && idleRestoresSpeed;
+        }
+
+        private (float ElapsedSec, float MoveMult, float ProgressRate, bool CompletedCleanly) MeasureReloadWhileMoving(
+            int firearmsLevel, float moveSpeedMps)
+        {
+            var prof = FirearmBallisticsCatalog.For(FirearmArchetypeId.Glock9mm);
+            _slots[_equippedIdx] = new WeaponSlot(prof, initialRounds: 0, initialReserve: 60);
+            DebugFirearmsLevelOverride = firearmsLevel;
+            DebugMoveSpeedMpsOverride = moveSpeedMps;
+            if (!TryReload()) return (0f, 1f, 1f, false);
+
+            var moveMult = ActiveReloadMoveSpeedMultiplier;
+            var rate = 1f;
+            var elapsed = 0f;
+            var sampledRate = false;
+            while (IsReloading && elapsed < 6.0f)
+            {
+                Tick(0.05f);
+                elapsed += 0.05f;
+                if (!sampledRate && IsReloading) { rate = ActiveReloadProgressRate; sampledRate = true; }
+            }
+            var done = !IsReloading && _slots[_equippedIdx].Magazine.Rounds == prof.MagSize
+                && _slots[_equippedIdx].Magazine.Reserve == 60 - prof.MagSize;
+            return (elapsed, moveMult, rate, done);
         }
 
         private bool TestVisualTracerConvergenceAndJuice(Vector3 origin, out float tracerHitDeltaM)
@@ -193,6 +311,7 @@ namespace Zombera.GodotSpike
         {
             for (var i = 0; i < _slots.Length; i++) _slots[i] = new WeaponSlot(FirearmBallisticsCatalog.All[i]);
             _noiseThrottle.Reset();
+            ResetReloadRuntimeState();
             DryClickCount = 0; _dryFlashTimer = 0f;
         }
 

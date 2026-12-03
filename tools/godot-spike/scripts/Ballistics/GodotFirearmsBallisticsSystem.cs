@@ -87,6 +87,8 @@ namespace Zombera.GodotSpike
             var next = (int)id;
             if (_slots == null || next < 0 || next >= _slots.Length) return;
             _slots[_equippedIdx].Reload.Cancel();
+            ClearReloadVisualState();
+            _emptyMagAutoReloadLatch = false;
             _equippedIdx = next;
             UpdateAimCone(false, 0f, false, FirearmStance.Upright);
         }
@@ -95,19 +97,6 @@ namespace Zombera.GodotSpike
         {
             if (_slots == null || _slots.Length == 0) return;
             EquipWeapon((FirearmArchetypeId)(((_equippedIdx + delta) % _slots.Length + _slots.Length) % _slots.Length));
-        }
-
-        public bool TryReload()
-        {
-            var slot = _slots[_equippedIdx];
-            if (slot.IsJammed) { slot.IsJammed = false; return true; }
-            var ov = _host?.LastFrame?.PlaytestOverlay;
-            if (slot.Magazine.IsFull && ov != null && ov.MagCapacity > 0 && ov.MagRounds < ov.MagCapacity)
-                slot.Magazine.TryConsumeRound();
-            var dur = Math.Clamp(slot.Profile.ReloadSec, 1.6f, 2.0f);
-            if (!slot.Reload.TryStart(_clockSec, dur)) return false;
-            NotifyReloadStarted(slot.Profile, dur);
-            return true;
         }
 
         public BallisticsFireResult FireShot(
@@ -162,12 +151,11 @@ namespace Zombera.GodotSpike
             if (_dryFlashTimer > 0f) _dryFlashTimer = MathF.Max(0f, _dryFlashTimer - stepDt);
 
             var slot = _slots[_equippedIdx];
-            slot.Reload.Tick(_clockSec);
-            SyncExternalReloadFromOverlay(slot, stepDt);
+            var playerSpeedMps = ResolvePlayerMoveSpeedMps();
+            TickReloadState(slot, stepDt, playerSpeedMps);
             slot.Bloom.Decay(stepDt, slot.Profile.BloomRecoveryDegPerSec);
 
-            var player = _host?.LastFrame?.Player;
-            var moveRatio = player != null ? Math.Clamp(player.Speed / 6.0f, 0f, 1f) : 0f;
+            var moveRatio = Math.Clamp(playerSpeedMps / 6.0f, 0f, 1f);
             UpdateAimCone(false, moveRatio, moveRatio > 0.85f, FirearmStance.Upright);
 
             StepProjectiles(stepDt);
@@ -177,7 +165,8 @@ namespace Zombera.GodotSpike
 
         private void PushReticleState(float stepDt, WeaponSlot slot)
         {
-            var ov = _host?.LastFrame?.PlaytestOverlay;
+            var ov = !_inSelfTest ? _host?.LastFrame?.PlaytestOverlay : null;
+            var reloadProg = ReloadProgress01;
             if (ov != null)
             {
                 var wName = ov.EquippedWeapon ?? "";
@@ -195,14 +184,14 @@ namespace Zombera.GodotSpike
                 _vfx.Update(
                     stepDt, CurrentConeHalfAngleDeg, tag,
                     ov.MagRounds, ov.MagCapacity, ov.ReserveRounds,
-                    slot.Reload.IsReloading, slot.Reload.Progress01(_clockSec), slot.IsJammed, _dryFlashTimer > 0f);
+                    slot.Reload.IsReloading, reloadProg, slot.IsJammed, _dryFlashTimer > 0f);
                 DriveAimSight();
                 return;
             }
             _vfx.Update(
                 stepDt, CurrentConeHalfAngleDeg, slot.Profile.ShortTag,
                 slot.Magazine.Rounds, slot.Magazine.Capacity, slot.Magazine.Reserve,
-                slot.Reload.IsReloading, slot.Reload.Progress01(_clockSec), slot.IsJammed, _dryFlashTimer > 0f);
+                slot.Reload.IsReloading, reloadProg, slot.IsJammed, _dryFlashTimer > 0f);
             DriveAimSight();
         }
 
@@ -232,17 +221,6 @@ namespace Zombera.GodotSpike
         {
             DisposeShotJuice();
             _vfx.Dispose();
-        }
-
-        private BallisticsFireResult HandleEmptyTrigger(WeaponSlot slot, float coneDeg)
-        {
-            var attempt = EmptyMagazineResponse.ShouldAttemptReload(true, slot.Magazine.IsFull, slot.Reload.IsReloading, slot.Magazine.Reserve);
-            var dur = Math.Clamp(slot.Profile.ReloadSec, 1.6f, 2.0f);
-            var reloaded = attempt && slot.Reload.TryStart(_clockSec, dur);
-            if (reloaded) NotifyReloadStarted(slot.Profile, dur);
-            var dry = EmptyMagazineResponse.ShouldPublishDryFire(reloaded, slot.Reload.IsReloading);
-            if (dry) { DryClickCount++; _dryFlashTimer = 0.25f; }
-            return new BallisticsFireResult(false, 0, dry, false, reloaded, 0f, 0, coneDeg);
         }
 
         private float UpdateAimCone(bool isAiming, float moveSpeedRatio, bool isSprinting, FirearmStance stance)

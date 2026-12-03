@@ -123,6 +123,7 @@ namespace Zombera.GodotSpike
             SyncActiveWeaponStateFromSnapshot(_cachedPlaytest);
             SyncCameraProfileFromMeta(_cachedPlaytest?.WorldMeta, false);
             _worldRenderer.SyncFromSnapshot(_cachedPlaytest, _scene);
+            if (GodotRuntimeOptions.Parse(OS.GetCmdlineUserArgs()).SmokeTest) GD.Print(GodotMountedDrivingController.RunHeadlessSelfTest().FormatSmokeLine());
         }
 
         public void HandleInput(InputEvent ev)
@@ -190,6 +191,7 @@ namespace Zombera.GodotSpike
                 UpdateDirectSurvivorControl(frame, dt);
                 _physicsNav.UpdateStreaming(_camera.TargetXZ);
             }
+            TickOnFootVehicleCollisionsAndDrivers(frame, dt);
             if (_buildModeActive) SyncGhostVisualTransform();
             SyncWorldRendererAnchor(frame);
             var anchorXZ = ResolveActionAnchorXZ();
@@ -238,8 +240,7 @@ namespace Zombera.GodotSpike
 
         private void EnsurePlayingState()
         {
-            if (_bootFlow.IsMenuActive)
-                _bootFlow.EnterPlayingImmediate();
+            if (_bootFlow.IsMenuActive) _bootFlow.EnterPlayingImmediate();
             _cachedPlaytest = TryFetchPlaytestState();
             SyncActiveWeaponStateFromSnapshot(_cachedPlaytest);
             SyncCameraProfileFromMeta(_cachedPlaytest?.WorldMeta, false);
@@ -256,58 +257,23 @@ namespace Zombera.GodotSpike
             switch (code)
             {
                 case Key.B: ToggleBuildMode(); break;
-                case Key.R:
-                    if (_buildModeActive) _buildYawDeg = (_buildYawDeg + 45f) % 360f;
-                    else ExecuteSimplePlaytestAction("combat.reload");
-                    break;
+                case Key.R: if (_buildModeActive) _buildYawDeg = (_buildYawDeg + 45f) % 360f; else ExecuteSimplePlaytestAction("combat.reload"); break;
                 case Key.Tab: if (_buildModeActive) CycleBuildPiece(); break;
-                case Key.Space:
-                    TryTriggerSpaceJumpOrVault();
-                    break;
+                case Key.Space: TryTriggerSpaceJumpOrVault(); break;
                 case Key.P:
                 case Key.Pause:
-                {
-                    var paused = _crimsonUi.ToggleTacticalPause();
-                    _audio.PlayCue("ui_click");
-                    _lastActionToast = paused ? "Tactical Pause (||) [P]" : "Tactical Resume (1x) [P]";
-                    break;
-                }
+                    _lastActionToast = _crimsonUi.ToggleTacticalPause() ? "Tactical Pause (||) [P]" : "Tactical Resume (1x) [P]";
+                    _audio.PlayCue("ui_click"); break;
                 case Key.F:
                     if (_main?.WorldEvents?.TryClaimNearestSupplyDrop(ResolveActionAnchorXZ(), _audio, out var dropToast) == true)
-                    {
-                        _lastActionToast = dropToast;
-                        _cachedPlaytest = TryFetchPlaytestState();
-                    }
-                    else ExecuteSimplePlaytestAction("inventory.loot");
-                    break;
+                    { _lastActionToast = dropToast; _cachedPlaytest = TryFetchPlaytestState(); }
+                    else ExecuteSimplePlaytestAction("inventory.loot"); break;
                 case Key.Q: if (!_buildModeActive) ExecuteSimplePlaytestAction("combat.block"); break;
                 case Key.G: if (!_buildModeActive) ExecuteSimplePlaytestAction("combat.dodge"); break;
-                case Key.E:
-                    if (!_buildModeActive)
-                    {
-                        if (_driveCtrl.IsActive)
-                        {
-                            ExecuteSimplePlaytestAction("vehicle.enter");
-                            ApplyPlayerRootVisibilityForMode(IsDirectInputBlockedByUi());
-                            break;
-                        }
-                        var axz = ResolveActionAnchorXZ();
-                        var p3 = new Vector3(axz.X, SampleWalkableGroundY(axz.X, axz.Y), axz.Y);
-                        if (_lootPanel.TryOpenNearest(p3)) break;
-                        if (!HasRealVehicleWithinRange(axz, 4.5f))
-                        {
-                            _lastActionToast = "No vehicle nearby";
-                            break;
-                        }
-                        ExecuteSimplePlaytestAction("vehicle.enter");
-                    }
-                    break;
+                case Key.E: if (!_buildModeActive) HandleInteractOrVehicleKey(); break;
                 case Key.M: if (!_buildModeActive) ExecuteSimplePlaytestAction("riding.mount"); break;
                 case Key.K: if (!_buildModeActive) ExecuteSimplePlaytestAction("vehicle.repair"); break;
-                case Key.L:
-                    if (_driveCtrl.IsActive)
-                        _lastActionToast = _driveCtrl.ToggleHeadlights(_audio) ? "Headlights: ON" : "Headlights: OFF";
-                    break;
+                case Key.L: if (_driveCtrl.IsActive) _lastActionToast = _driveCtrl.ToggleHeadlights(_audio) ? "Headlights: ON" : "Headlights: OFF"; break;
                 case Key.H: if (!_buildModeActive) ExecuteSimplePlaytestAction("health.heal|bandage"); break;
                 case Key.J: _radioFeed.Toggle(); break;
                 case Key.V: ToggleCameraMode(); break;
@@ -317,8 +283,7 @@ namespace Zombera.GodotSpike
                     if (_camera?.IsFirstPersonMouseCaptured == true) { CancelTransientDirectInputs(); _lastActionToast = "Cursor Released (LMB/RMB to resume 1ST Look, Esc again for Pause)"; }
                     else if (_buildModeActive) SetBuildMode(false);
                     else if (_crimsonUi.ActivePanelIndex >= 0) _crimsonUi.ClosePanel();
-                    else _bootFlow.HandleEscapeKey();
-                    break;
+                    else _bootFlow.HandleEscapeKey(); break;
             }
         }
 
@@ -392,7 +357,47 @@ namespace Zombera.GodotSpike
             var action = (sep >= 0 ? actionSpec.Substring(0, sep) : actionSpec).Trim();
             var arg = sep >= 0 ? actionSpec.Substring(sep + 1).Trim() : "";
             if (string.IsNullOrEmpty(action)) return;
+            if (action is "vehicle.enter" or "vehicle_toggle")
+            {
+                if (!_driveCtrl.IsActive) { TryEnterNearestVehicleAndSync(); return; }
+                if (_main?.VehiclePhysics?.State is { } vp) _driveCtrl.SyncActiveVehiclePoseToRegistry(vp.Maintenance.Fuel, vp.Kinematics.Health);
+            }
             DispatchPlaytest(action, BuildTypedActionArgs(action, arg));
+        }
+
+        private void HandleInteractOrVehicleKey()
+        {
+            if (_driveCtrl.IsActive) { ExecuteSimplePlaytestAction("vehicle.enter"); ApplyPlayerRootVisibilityForMode(IsDirectInputBlockedByUi()); return; }
+            var axz = ResolveActionAnchorXZ();
+            if (_lootPanel.TryOpenNearest(new Vector3(axz.X, SampleWalkableGroundY(axz.X, axz.Y), axz.Y))) return;
+            TryEnterNearestVehicleAndSync();
+        }
+
+        private void TryEnterNearestVehicleAndSync()
+        {
+            var axz = ResolveActionAnchorXZ();
+            var gy = SampleWalkableGroundY(axz.X, axz.Y);
+            var surface = (_actors as GodotRealActorSystem)?.WalkableSurface;
+            var res = _driveCtrl.TryEnterNearestVehicle(axz, gy, 4.5f, _main?.LastFrame?.Cars, _main?.AutonomousTraffic?.Agents, surface, _main, _worldRenderer.VisualRoot, _audio, _combatFeedback, _scene?.Terrain);
+            if (!res.Entered) { _lastActionToast = res.Toast; return; }
+            _worldRenderer.PrepareEnterVehicleVisual(_driveCtrl);
+            DispatchPlaytest("vehicle.enter", null);
+            _driveCtrl.SyncMountState(_cachedPlaytest?.WorldMeta, axz, _directVisualYaw, gy);
+            _worldRenderer.ApplyDrivenPose(_driveCtrl);
+            _lastActionToast = res.Toast;
+            _crimsonUi.Refresh(_main?.LastFrame, _cachedPlaytest, _physicsNav, _buildModeActive, _followPlayerCamera, _lastActionToast);
+            ApplyPlayerRootVisibilityForMode(IsDirectInputBlockedByUi());
+        }
+
+        private void TickOnFootVehicleCollisionsAndDrivers(GameSimFrame frame, float dt)
+        {
+            if (!_driveCtrl.TickWorldOnFootVehiclesAndDrivers(frame, dt, _directPoseInitialized, ref _directPosXZ, _playerJumpOffsetY, _scene, _main, _actors, _camera, _simHost, _combatFeedback, _audio, ref _cachedPlaytest, out var rep))
+                return;
+            if (_camera?.ControlMode == GodotCameraControlMode.FirstPerson) UpdateFollowCameraTransform(frame, dt, GodotCameraControlMode.FirstPerson);
+            if (!rep.HitByMovingCar) return;
+            _directMoveTargetXZ = null;
+            _lastActionToast = rep.Toast;
+            _crimsonUi.Refresh(frame, _cachedPlaytest, _physicsNav, _buildModeActive, _followPlayerCamera, _lastActionToast);
         }
 
         private static Dictionary<string, JsonElement> BuildTypedActionArgs(string action, string arg)
