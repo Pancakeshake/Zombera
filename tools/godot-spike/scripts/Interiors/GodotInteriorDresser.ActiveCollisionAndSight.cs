@@ -10,7 +10,8 @@ namespace Zombera.GodotSpike
 {
     public readonly record struct InteractiveDoorInfo(
         int DoorIndex, bool IsInterior, Vector3 WorldPos, string Label,
-        bool IsOpen, bool IsLocked, int BarricadePlanks);
+        bool IsOpen, bool IsLocked, int BarricadePlanks,
+        float YawRad = 0f, float WidthM = 1.10f, float HeightM = 2.08f, float SwingSide = 1f, float WallThickM = 0.16f);
 
     public sealed partial class GodotInteriorDresser
     {
@@ -56,7 +57,12 @@ namespace Zombera.GodotSpike
                 if (!IsDoorConnectedToAnyVisibleRoom(in d)) continue;
                 float dx = d.WorldPos.X - observerWorld.X, dz = d.WorldPos.Z - observerWorld.Z;
                 if (dx * dx + dz * dz > maxD2) continue;
-                dest.Add(new InteractiveDoorInfo(d.Index, true, d.WorldPos, d.Label, d.IsOpen, false, 0));
+                var yawRad = _activeYawRad + (d.AlongX ? 0f : Mathf.Pi * 0.5f);
+                var widthM = Math.Clamp(d.WidthM, 0.78f, 1.80f);
+                var swingSide = (d.Index & 1) == 0 ? 1f : -1f;
+                dest.Add(new InteractiveDoorInfo(
+                    d.Index, true, d.WorldPos, d.Label, d.IsOpen, false, 0,
+                    yawRad, widthM, FullArchitecturalDoorHeightM, swingSide, 0.16f));
             }
         }
 
@@ -236,12 +242,25 @@ namespace Zombera.GodotSpike
             for (var i = 0; i < _activeInteriorWalls.Count; i++)
             {
                 var w = _activeInteriorWalls[i];
-                var isOpen = w.DoorIndex >= 0 && w.DoorIndex < _activeInteriorDoors.Count && _activeInteriorDoors[w.DoorIndex].IsOpen;
+                ResolveInteriorWallDoorSplit(in w, intDoorW, out var doorPos01, out var doorW, out var isOpen);
                 BuildingWallSegmentBuilder.AppendSplitWallSegment(
                     _activeGroundOrigin.X, _activeGroundOrigin.Z, c, s,
                     w.Line.Ax, w.Line.Az, w.Line.Bx, w.Line.Bz,
-                    0.5f, intDoorW, BuildingWallSegmentBuilder.InteriorWallHalfThickM, isOpen, outWalls);
+                    doorPos01, doorW, BuildingWallSegmentBuilder.InteriorWallHalfThickM, isOpen, outWalls);
             }
+        }
+
+        private void ResolveInteriorWallDoorSplit(
+            in CutawayInteriorWall w, float defaultDoorW, out float doorPos01, out float doorW, out bool isOpen)
+        {
+            doorPos01 = 0.5f; doorW = defaultDoorW; isOpen = false;
+            if (w.DoorIndex < 0 || w.DoorIndex >= _activeInteriorDoors.Count) return;
+            var d = _activeInteriorDoors[w.DoorIndex];
+            isOpen = d.IsOpen;
+            doorW = MathF.Max(defaultDoorW, d.WidthM);
+            float dx = w.Line.Bx - w.Line.Ax, dz = w.Line.Bz - w.Line.Az, lenSq = dx * dx + dz * dz;
+            if (lenSq > 1e-4f)
+                doorPos01 = Math.Clamp(((d.LocalX - w.Line.Ax) * dx + (d.LocalZ - w.Line.Az) * dz) / lenSq, 0.10f, 0.90f);
         }
 
         private void AppendActiveExteriorFaceWall(
@@ -294,15 +313,44 @@ namespace Zombera.GodotSpike
             {
                 _sightIntWallScratch.Clear();
                 var w = _activeInteriorWalls[i];
-                var isOpen = w.DoorIndex >= 0 && w.DoorIndex < _activeInteriorDoors.Count && _activeInteriorDoors[w.DoorIndex].IsOpen;
+                ResolveInteriorWallDoorSplit(in w, intDoorW, out var doorPos01, out var doorW, out var isOpen);
                 BuildingWallSegmentBuilder.AppendSplitWallSegment(
                     _activeGroundOrigin.X, _activeGroundOrigin.Z, c, s,
-                    w.Line.Ax, w.Line.Az, w.Line.Bx, w.Line.Bz, 0.5f, intDoorW, 0.08f, isOpen, _sightIntWallScratch);
+                    w.Line.Ax, w.Line.Az, w.Line.Bx, w.Line.Bz, doorPos01, doorW, 0.08f, isOpen, _sightIntWallScratch);
                 for (var k = 0; k < _sightIntWallScratch.Count; k++)
                     if (!_sightIntWallScratch[k].IsDoorwayOpen)
                         dst.Add(new SightBlockerSegment(new Vector2(_sightIntWallScratch[k].Ax, _sightIntWallScratch[k].Az), new Vector2(_sightIntWallScratch[k].Bx, _sightIntWallScratch[k].Bz), false));
             }
         }
+
+        private void FloodOpenPlanKitRooms(ref int tail)
+        {
+            if (_activeInteriorDoors.Count == 0) { for (var i = 0; i < _activeRooms.Count; i++) MarkRoomVisible(i, ref tail); return; }
+            uint doorMask = 0;
+            for (var i = 0; i < _activeInteriorDoors.Count; i++)
+            {
+                var d = _activeInteriorDoors[i];
+                if ((uint)d.RoomA < 32u) doorMask |= 1u << d.RoomA;
+                if ((uint)d.RoomB < 32u) doorMask |= 1u << d.RoomB;
+            }
+            while (TryRevealAdjacentDoorlessKitRoom(doorMask, ref tail)) { }
+        }
+
+        private bool TryRevealAdjacentDoorlessKitRoom(uint doorMask, ref int tail)
+        {
+            for (var i = 0; i < _activeRooms.Count; i++)
+            {
+                if (_activeRooms[i].IsVisible || (i < 32 && (doorMask & (1u << i)) != 0)) continue;
+                for (var j = 0; j < _activeRooms.Count; j++)
+                    if (_activeRooms[j].IsVisible && RoomsShareEdge(_activeRooms[i], _activeRooms[j]))
+                    { MarkRoomVisible(i, ref tail); return true; }
+            }
+            return false;
+        }
+
+        private static bool RoomsShareEdge(in CutawayRoomInfo a, in CutawayRoomInfo b) =>
+            ((MathF.Abs(a.MaxX - b.MinX) <= 0.45f || MathF.Abs(b.MaxX - a.MinX) <= 0.45f) && MathF.Min(a.MaxZ, b.MaxZ) - MathF.Max(a.MinZ, b.MinZ) >= 0.8f)
+            || ((MathF.Abs(a.MaxZ - b.MinZ) <= 0.45f || MathF.Abs(b.MaxZ - a.MinZ) <= 0.45f) && MathF.Min(a.MaxX, b.MaxX) - MathF.Max(a.MinX, b.MinX) >= 0.8f);
 
         internal bool VerifyDoorOpeningClearSelfTest()
         {
@@ -323,9 +371,10 @@ namespace Zombera.GodotSpike
                 _slabMesh.VisibleInstanceCount = 0;
 
                 var kitCarveOk = CheckKitDoorwayCarveClear();
-                if (!(wallWideOk && wallNarrowOk && openDoorClear && kitCarveOk))
-                    GD.Print($"[DOOR_SELFTEST_DIAG] wide={wallWideOk} narrow={wallNarrowOk} openDoor={openDoorClear} kitCarve={kitCarveOk}");
-                return wallWideOk && wallNarrowOk && openDoorClear && kitCarveOk;
+                var dirCutNoSliverOk = VerifyDirectionalCutawaySelfTest();
+                if (!(wallWideOk && wallNarrowOk && openDoorClear && kitCarveOk && dirCutNoSliverOk))
+                    GD.Print($"[DOOR_SELFTEST_DIAG] wide={wallWideOk} narrow={wallNarrowOk} openDoor={openDoorClear} kitCarve={kitCarveOk} dirCut={dirCutNoSliverOk}");
+                return wallWideOk && wallNarrowOk && openDoorClear && kitCarveOk && dirCutNoSliverOk;
             }
             finally { _selfTestBoxCapture = null; }
         }
@@ -368,42 +417,40 @@ namespace Zombera.GodotSpike
             var savedDoors = new List<CutawayInteriorDoor>(_activeInteriorDoors);
             try
             {
-                ActiveCutawayBuildingIndex = -1;
-                _activeInteriorDoors.Clear();
+                ActiveCutawayBuildingIndex = -1; _activeInteriorDoors.Clear();
                 _activeInteriorDoors.Add(new CutawayInteriorDoor { Index = 0, LocalX = 0f, LocalZ = 0f, WidthM = 1.24f, AlongX = true, IsOpen = true });
-
                 var src = new ArrayMesh();
                 var verts = new Vector3[]
                 {
                     new(-3f, 0f, 0f), new(3f, 0f, 0f), new(3f, 3.0f, 0f),
-                    new(-3f, 0f, 0f), new(3f, 3.0f, 0f), new(-3f, 3.0f, 0f)
+                    new(-3f, 0f, 0f), new(3f, 3.0f, 0f), new(-3f, 3.0f, 0f),
+                    new(-0.4f, 0f, 0.30f), new(0.4f, 0f, 0.30f), new(0.4f, 2.0f, 0.30f)
                 };
-                var arr = new Godot.Collections.Array();
-                arr.Resize((int)Mesh.ArrayType.Max);
+                var arr = new Godot.Collections.Array(); arr.Resize((int)Mesh.ArrayType.Max);
                 arr[(int)Mesh.ArrayType.Vertex] = verts;
                 src.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arr);
 
                 var carved = BuildDirectionalCutawayArrayMesh(src, Transform3D.Identity, Vector3.Zero, Basis.Identity, -4f, 4f, -4f, 4f, 0f, ForegroundCutawaySillM, 3.0f, new Vector2(0f, 1f), 12f, Vector2.Zero, false);
                 if (carved == null || carved.GetSurfaceCount() == 0) return false;
                 var outVerts = carved.SurfaceGetArrays(0)[(int)Mesh.ArrayType.Vertex].AsVector3Array();
-                bool hasLeft = false, hasRight = false, hasLintel = false;
+                bool hasLeft = false, hasRight = false, hasLintel = false, hasAdjacentWall = false;
                 for (var t = 0; t + 2 < outVerts.Length; t += 3)
                 {
-                    var cx = (outVerts[t].X + outVerts[t + 1].X + outVerts[t + 2].X) * (1f / 3f);
-                    var cy = (outVerts[t].Y + outVerts[t + 1].Y + outVerts[t + 2].Y) * (1f / 3f);
-                    var cz = (outVerts[t].Z + outVerts[t + 1].Z + outVerts[t + 2].Z) * (1f / 3f);
+                    float cx = (outVerts[t].X + outVerts[t + 1].X + outVerts[t + 2].X) * (1f / 3f);
+                    float cy = (outVerts[t].Y + outVerts[t + 1].Y + outVerts[t + 2].Y) * (1f / 3f);
+                    float cz = (outVerts[t].Z + outVerts[t + 1].Z + outVerts[t + 2].Z) * (1f / 3f);
                     if (MathF.Abs(cx) < 0.50f && MathF.Abs(cz) < 0.25f && cy > 0.04f && cy < 2.12f) return false;
+                    if (MathF.Abs(cz - 0.30f) < 0.05f && cy < 2.0f) hasAdjacentWall = true;
                     if (cx < -0.60f) hasLeft = true;
                     if (cx > 0.60f) hasRight = true;
                     if (MathF.Abs(cx) < 0.55f && cy > 2.18f) hasLintel = true;
                 }
-                return hasLeft && hasRight && hasLintel;
+                return hasLeft && hasRight && hasLintel && hasAdjacentWall;
             }
             finally
             {
                 ActiveCutawayBuildingIndex = savedIdx;
-                _activeInteriorDoors.Clear();
-                _activeInteriorDoors.AddRange(savedDoors);
+                _activeInteriorDoors.Clear(); _activeInteriorDoors.AddRange(savedDoors);
             }
         }
 

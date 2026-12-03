@@ -42,24 +42,9 @@ namespace Zombera.GodotSpike
             ref int pCount, Basis invRot, Basis bRot, Vector3 origin, float w, float d,
             IReadOnlyDictionary<string, InteriorRectXZ[]> rects, Vector2 centerXZ, MeshInstance3D knownCut = null)
         {
-            _detectedDoors.Clear();
             var floorY = GetRoomFloorSurfaceY();
             var cut = knownCut ?? FindCutawayMeshNode(_interiorsRoot?.GetParent());
-            if (cut != null && cut.Mesh != null)
-            {
-                var cutId = cut.GetInstanceId();
-                if (cutId == _cachedDoorScanCutId) _detectedDoors.AddRange(_cachedKitDoors);
-                else
-                {
-                    DetectKitInteriorDoors(cut, invRot, origin, w, d, floorY);
-                    _cachedKitDoors.Clear();
-                    _cachedKitDoors.AddRange(_detectedDoors);
-                    _cachedDoorScanCutId = cutId;
-                }
-            }
-
-            if (_detectedDoors.Count == 0 && rects != null && rects.Count > 1)
-                DetectFallbackRoomBoundaryDoors(rects, centerXZ, w, d, floorY);
+            ScanOrReuseKitInteriorDoors(ActiveCutawayBuildingIndex, cut, invRot, origin, w, d, floorY);
 
             if (_activeInteriorDoors.Count > 0)
             {
@@ -69,10 +54,15 @@ namespace Zombera.GodotSpike
                     if (!IsDoorConnectedToAnyVisibleRoom(in dRec)) continue;
                     var lower = IsInteriorDoorWallLowered(in dRec, bRot, origin);
                     var det = BuildDetectedFromActiveDoor(in dRec, floorY);
-                    EmitSingleArchitecturalDoor(ref pCount, bRot, origin, in det, floorY, dRec.IsOpen, (i & 1) == 0 ? 1f : -1f, lower);
+                    var swingSide = (dRec.Index & 1) == 0 ? 1f : -1f;
+                    EmitSingleArchitecturalDoor(ref pCount, bRot, origin, in det, floorY, dRec.IsOpen, swingSide, lower);
                 }
                 return;
             }
+
+            if (cut != null) return;
+            if (_detectedDoors.Count == 0 && rects != null && rects.Count > 1)
+                DetectFallbackRoomBoundaryDoors(rects, centerXZ, w, d, floorY);
 
             var ajarEmitted = 0;
             for (var i = 0; i < _detectedDoors.Count && pCount < MaxRenderedProps - 24; i++)
@@ -84,6 +74,179 @@ namespace Zombera.GodotSpike
             }
         }
 
+        private bool ScanOrReuseKitInteriorDoors(
+            int buildingIdx, MeshInstance3D cut, Basis invRot, Vector3 origin, float w, float d, float floorY)
+        {
+            _detectedDoors.Clear();
+            if (cut == null || cut.IsQueuedForDeletion()) return false;
+            var cutId = cut.GetInstanceId();
+            if (cutId == _cachedDoorScanCutId)
+            {
+                _detectedDoors.AddRange(_cachedKitDoors);
+                return _detectedDoors.Count > 0;
+            }
+
+            BuildingCutCache cache = null;
+            if (buildingIdx >= 0) _cutCache.TryGetValue(buildingIdx, out cache);
+            if (cache != null && cache.HasDoors && cache.Doors != null && cache.GroundOrigin.DistanceSquaredTo(origin) <= 0.04f)
+            {
+                _cachedKitDoors.Clear();
+                _cachedKitDoors.AddRange(cache.Doors);
+                _cachedDoorScanCutId = cutId;
+                _detectedDoors.AddRange(_cachedKitDoors);
+                return _detectedDoors.Count > 0;
+            }
+
+            var scanMesh = ResolveSourceMeshForDoorScan(cut, cache);
+            if (scanMesh == null) return false;
+            DetectKitInteriorDoors(cut, scanMesh, invRot, origin, w, d, floorY);
+            _cachedKitDoors.Clear();
+            _cachedKitDoors.AddRange(_detectedDoors);
+            _cachedDoorScanCutId = cutId;
+            if (cache != null && !cache.HasDoors)
+            {
+                cache.Doors = new List<DetectedDoor>(_cachedKitDoors);
+                cache.HasDoors = true;
+            }
+            return _detectedDoors.Count > 0;
+        }
+
+        private Mesh ResolveSourceMeshForDoorScan(MeshInstance3D cut, BuildingCutCache cache)
+        {
+            if (cache != null && cache.SourceFullMesh != null && GodotObject.IsInstanceValid(cache.SourceFullMesh))
+                return cache.SourceFullMesh;
+            if (cut.Mesh is ArrayMesh src && !_generatedDirectionalMeshIds.Contains(src.GetInstanceId()))
+            {
+                if (cache != null) cache.SourceFullMesh = src;
+                return src;
+            }
+            return cut.Mesh;
+        }
+
+        private void PopulateActiveKitInteriorDoors(
+            int buildingIdx, Vector3 groundOrigin, Basis bRot, float bMinX, float bMaxX, float bMinZ, float bMaxZ, float floorY)
+        {
+            _persistedInteriorDoors.TryGetValue(buildingIdx, out var savedOpen);
+            for (var i = 0; i < _detectedDoors.Count; i++)
+            {
+                var det = _detectedDoors[i];
+                var doorIdx = _activeInteriorDoors.Count;
+                var widthM = Math.Clamp(det.Width, 0.78f, 1.80f);
+                ResolveKitDoorRoomPair(in det, out var roomA, out var roomB);
+                var isOpen = savedOpen != null && doorIdx < savedOpen.Length && savedOpen[doorIdx];
+                var label = PickKitDoorLabel(roomA, roomB);
+                _activeInteriorDoors.Add(new CutawayInteriorDoor
+                {
+                    Index = doorIdx, RoomA = roomA, RoomB = roomB,
+                    LocalX = det.CenterX, LocalZ = det.CenterZ, WidthM = widthM,
+                    AlongX = det.AlongX, IsOpen = isOpen, Label = label,
+                    WorldPos = groundOrigin + bRot * new Vector3(det.CenterX, floorY, det.CenterZ)
+                });
+                var wallLine = ResolveKitDoorWallLine(in det, widthM, bMinX, bMaxX, bMinZ, bMaxZ);
+                _activeInteriorWalls.Add(new CutawayInteriorWall { Line = wallLine, RoomA = roomA, RoomB = roomB, DoorIndex = doorIdx });
+            }
+        }
+
+        private void ResolveKitDoorRoomPair(in DetectedDoor det, out int roomA, out int roomB)
+        {
+            roomA = -1; roomB = -1;
+            if (_activeRooms.Count == 0) return;
+            const float nearStep = 0.60f;
+            float ax = det.AlongX ? det.CenterX : det.CenterX - nearStep;
+            float az = det.AlongX ? det.CenterZ - nearStep : det.CenterZ;
+            float bx = det.AlongX ? det.CenterX : det.CenterX + nearStep;
+            float bz = det.AlongX ? det.CenterZ + nearStep : det.CenterZ;
+            roomA = FindRoomOrNearestLocalXZ(ax, az);
+            roomB = FindRoomOrNearestLocalXZ(bx, bz);
+            if (roomA == roomB && _activeRooms.Count >= 2)
+            {
+                const float farStep = 1.40f;
+                var farA = FindRoomContainingLocalXZ(det.AlongX ? det.CenterX : det.CenterX - farStep, det.AlongX ? det.CenterZ - farStep : det.CenterZ, 0.12f);
+                var farB = FindRoomContainingLocalXZ(det.AlongX ? det.CenterX : det.CenterX + farStep, det.AlongX ? det.CenterZ + farStep : det.CenterZ, 0.12f);
+                if (farA >= 0 && farA != roomB) roomA = farA;
+                else if (farB >= 0 && farB != roomA) roomB = farB;
+                else roomB = FindNearestOtherRoomLocalXZ(roomA, det.CenterX, det.CenterZ);
+            }
+        }
+
+        private int FindRoomOrNearestLocalXZ(float lx, float lz)
+        {
+            var idx = FindRoomContainingLocalXZ(lx, lz, 0.12f);
+            return idx >= 0 ? idx : FindNearestRoomLocalXZ(lx, lz);
+        }
+
+        private int FindNearestOtherRoomLocalXZ(int excludeIdx, float lx, float lz)
+        {
+            var best = -1; var bestD2 = float.MaxValue;
+            for (var i = 0; i < _activeRooms.Count; i++)
+            {
+                if (i == excludeIdx) continue;
+                var r = _activeRooms[i];
+                var cx = Math.Clamp(lx, r.MinX, r.MaxX); var cz = Math.Clamp(lz, r.MinZ, r.MaxZ);
+                var d2 = (lx - cx) * (lx - cx) + (lz - cz) * (lz - cz);
+                if (d2 < bestD2) { bestD2 = d2; best = i; }
+            }
+            return best;
+        }
+
+        private BuildingWallSegmentBuilder.LocalWallLine ResolveKitDoorWallLine(
+            in DetectedDoor det, float widthM, float bMinX, float bMaxX, float bMinZ, float bMaxZ)
+        {
+            var hw = widthM * 0.5f;
+            var fallback = det.AlongX
+                ? new BuildingWallSegmentBuilder.LocalWallLine(det.CenterX - hw, det.CenterZ, det.CenterX + hw, det.CenterZ)
+                : new BuildingWallSegmentBuilder.LocalWallLine(det.CenterX, det.CenterZ - hw, det.CenterX, det.CenterZ + hw);
+            var bestDist = 0.45f;
+            var matched = fallback;
+            for (var i = 0; i < _activeRooms.Count; i++)
+                for (var j = i + 1; j < _activeRooms.Count; j++)
+                    TryMatchKitDoorToRoomSeam(_activeRooms[i], _activeRooms[j], in det, bMinX, bMaxX, bMinZ, bMaxZ, ref bestDist, ref matched);
+            return matched;
+        }
+
+        private static void TryMatchKitDoorToRoomSeam(
+            in CutawayRoomInfo a, in CutawayRoomInfo b, in DetectedDoor det,
+            float bMinX, float bMaxX, float bMinZ, float bMaxZ,
+            ref float bestDist, ref BuildingWallSegmentBuilder.LocalWallLine bestLine)
+        {
+            if (det.AlongX)
+            {
+                if (MathF.Abs(a.MaxZ - b.MinZ) > 0.42f && MathF.Abs(b.MaxZ - a.MinZ) > 0.42f) return;
+                var hz = MathF.Abs(a.MaxZ - b.MinZ) <= 0.42f ? 0.5f * (a.MaxZ + b.MinZ) : 0.5f * (b.MaxZ + a.MinZ);
+                var dist = MathF.Abs(hz - det.CenterZ);
+                var ov0 = MathF.Max(MathF.Max(a.MinX, b.MinX), bMinX + 0.16f);
+                var ov1 = MathF.Min(MathF.Min(a.MaxX, b.MaxX), bMaxX - 0.16f);
+                if (dist >= bestDist || ov1 - ov0 < 1.25f || det.CenterX < ov0 + 0.25f || det.CenterX > ov1 - 0.25f) return;
+                bestDist = dist;
+                bestLine = new BuildingWallSegmentBuilder.LocalWallLine(ov0, det.CenterZ, ov1, det.CenterZ);
+                return;
+            }
+            if (MathF.Abs(a.MaxX - b.MinX) > 0.42f && MathF.Abs(b.MaxX - a.MinX) > 0.42f) return;
+            var vx = MathF.Abs(a.MaxX - b.MinX) <= 0.42f ? 0.5f * (a.MaxX + b.MinX) : 0.5f * (b.MaxX + a.MinX);
+            var distX = MathF.Abs(vx - det.CenterX);
+            var z0 = MathF.Max(MathF.Max(a.MinZ, b.MinZ), bMinZ + 0.16f);
+            var z1 = MathF.Min(MathF.Min(a.MaxZ, b.MaxZ), bMaxZ - 0.16f);
+            if (distX >= bestDist || z1 - z0 < 1.25f || det.CenterZ < z0 + 0.25f || det.CenterZ > z1 - 0.25f) return;
+            bestDist = distX;
+            bestLine = new BuildingWallSegmentBuilder.LocalWallLine(det.CenterX, z0, det.CenterX, z1);
+        }
+
+        private string PickKitDoorLabel(int roomA, int roomB)
+        {
+            var hasA = roomA >= 0 && roomA < _activeRooms.Count;
+            var hasB = roomB >= 0 && roomB < _activeRooms.Count;
+            if (!hasA && !hasB) return "Interior Door";
+            var pick = hasB ? roomB : roomA;
+            if (hasA && hasB && IsGenericHubRole(_activeRooms[roomB].Role) && !IsGenericHubRole(_activeRooms[roomA].Role))
+                pick = roomA;
+            return $"{FormatRoomShortName(_activeRooms[pick].RoomId, _activeRooms[pick].Role)} Door";
+        }
+
+        private static bool IsGenericHubRole(string role) =>
+            string.IsNullOrWhiteSpace(role)
+            || role.Equals("Hallway", StringComparison.OrdinalIgnoreCase)
+            || role.Equals("LivingRoom", StringComparison.OrdinalIgnoreCase);
+
         private static DetectedDoor BuildDetectedFromActiveDoor(in CutawayInteriorDoor d, float floorY)
         {
             var hw = d.WidthM * 0.5f;
@@ -93,7 +256,7 @@ namespace Zombera.GodotSpike
         }
 
         private void DetectKitInteriorDoors(
-            MeshInstance3D cut, Basis invRot, Vector3 origin, float w, float d, float floorY)
+            MeshInstance3D cut, Mesh scanMesh, Basis invRot, Vector3 origin, float w, float d, float floorY)
         {
             var xf = cut.GlobalTransform;
             var isId = xf == Transform3D.Identity;
@@ -104,10 +267,10 @@ namespace Zombera.GodotSpike
             var yLo = floorY - 0.30f;
             var yHi = floorY + 2.55f;
 
-            for (var s = 0; s < cut.Mesh.GetSurfaceCount(); s++)
+            for (var s = 0; s < scanMesh.GetSurfaceCount(); s++)
             {
-                if (cut.Mesh is ArrayMesh am && am.SurfaceGetPrimitiveType(s) != Mesh.PrimitiveType.Triangles) continue;
-                var arr = cut.Mesh.SurfaceGetArrays(s);
+                if (scanMesh is ArrayMesh am && am.SurfaceGetPrimitiveType(s) != Mesh.PrimitiveType.Triangles) continue;
+                var arr = scanMesh.SurfaceGetArrays(s);
                 if (arr == null || arr.Count <= (int)Mesh.ArrayType.Color) continue;
                 var verts = arr[(int)Mesh.ArrayType.Vertex].AsVector3Array();
                 var cols = arr[(int)Mesh.ArrayType.Color].AsColorArray();
@@ -142,7 +305,33 @@ namespace Zombera.GodotSpike
                 }
             }
 
+            MergeOverlappingDetectedDoors();
             PruneDetectedDoors();
+        }
+
+        private void MergeOverlappingDetectedDoors()
+        {
+            while (TryMergeDetectedDoorPass()) { }
+        }
+
+        private bool TryMergeDetectedDoorPass()
+        {
+            const float pad = 0.22f;
+            for (var i = 0; i < _detectedDoors.Count; i++)
+            {
+                var a = _detectedDoors[i];
+                for (var j = _detectedDoors.Count - 1; j > i; j--)
+                {
+                    var b = _detectedDoors[j];
+                    if (b.MaxX + pad < a.MinX || b.MinX - pad > a.MaxX || b.MaxZ + pad < a.MinZ || b.MinZ - pad > a.MaxZ) continue;
+                    a.MinX = MathF.Min(a.MinX, b.MinX); a.MaxX = MathF.Max(a.MaxX, b.MaxX);
+                    a.MinZ = MathF.Min(a.MinZ, b.MinZ); a.MaxZ = MathF.Max(a.MaxZ, b.MaxZ);
+                    a.MinY = MathF.Min(a.MinY, b.MinY); a.MaxY = MathF.Max(a.MaxY, b.MaxY);
+                    _detectedDoors[i] = a; _detectedDoors.RemoveAt(j);
+                    return true;
+                }
+            }
+            return false;
         }
 
         private static bool IsKitDoorColor(Color c) =>

@@ -32,13 +32,15 @@ namespace Zombera.GodotSpike
             if (hasProxy && proxy.Doors.Count > 0)
             {
                 var d = proxy.Doors[0];
-                d.State = EnterableDoorState.Closed; d.PlankCount = 0; d.Hp = 100f;
+                d.State = EnterableDoorState.Closed; d.PlankCount = 0; d.Hp = 100f; d.CurrentAngleRad = 0f;
+                _visuals.SyncProxies(_activeList, hasKitWorld: true);
+                var kitNoDupFrameOk = _visuals.LastFrameCount == 0;
                 InteractDoor(proxy, d, false, out _); var opened = d.State == EnterableDoorState.Open;
                 InteractDoor(proxy, d, false, out _); var closed = d.State == EnterableDoorState.Closed;
                 InteractDoor(proxy, d, true, out _); var locked = d.State == EnterableDoorState.Locked;
                 InteractDoor(proxy, d, false, out _); InteractDoor(proxy, d, false, out _);
                 var unlocked = d.State == EnterableDoorState.Closed;
-                doorStatesOk = opened && closed && locked && unlocked;
+                doorStatesOk = kitNoDupFrameOk && opened && closed && locked && unlocked;
 
                 InteractDoor(proxy, d, true, out _); // Lock
                 for (var k = 0; k < 4; k++) InteractDoor(proxy, d, true, out _); // 4 planks
