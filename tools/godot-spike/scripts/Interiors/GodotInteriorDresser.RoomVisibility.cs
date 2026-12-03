@@ -230,7 +230,7 @@ namespace Zombera.GodotSpike
 
             if (insideRoom >= 0) MarkRoomVisible(insideRoom, ref tail);
             else if (TryFindPeeredEntryRoom(obsWorld, proxy, out var entryRoom)) MarkRoomVisible(entryRoom, ref tail);
-            else if (_pinnedExternalBuildingIdx >= 0 || _forceCutaway)
+            else if (_pinnedExternalBuildingIdx >= 0 || _forceCutaway || _externalCutawayActive)
             {
                 var qaEntry = FindNearestRoomLocalXZ(obsLocXZ.X, obsLocXZ.Y);
                 if (qaEntry < 0) qaEntry = FindNearestRoomLocalXZ(0f, -_activeD * 0.35f);
