@@ -9,6 +9,7 @@ instance uniform vec3 tint_override = vec3(-1.0);
 instance uniform float clip_y = 100000.0;
 uniform float night_windows : hint_range(0.0, 1.0) = 0.0;
 uniform float rain_wetness : hint_range(0.0, 1.0) = 0.0;
+uniform vec3 player_world_pos = vec3(0.0, -10000.0, 0.0);
 
 varying vec3 v_tint;
 varying float v_roof_style;
@@ -17,19 +18,7 @@ varying float v_up;
 varying vec3 v_wpos;
 varying float v_localY; // object-local height; wall base sits near 0 for merged kit meshes
 varying vec3 v_wnorm;
-
-void vertex() {
-	vec3 tint = tint_override.r >= 0.0 ? tint_override : INSTANCE_CUSTOM.rgb;
-	// MultiMesh custom data defaults to 0 when unset: treat as neutral.
-	if (tint.r + tint.g + tint.b < 0.01) tint = vec3(1.0);
-	v_tint = mix(vec3(1.0), tint, COLOR.a);
-	float rs = INSTANCE_CUSTOM.a;
-	v_roof_style = (tint_override.r >= 0.0 || rs < 0.02 || rs > 0.97) ? 0.0 : rs;
-	v_wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; v_world_y = v_wpos.y;
-	v_wnorm = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
-	v_up = v_wnorm.y;
-	v_localY = VERTEX.y;
-}
+varying float v_bldg_hash;
 
 float hash31(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
 // Smooth bilinear value noise (smoothstep interp) — continuous, zero voxel blocks, no derivatives.
@@ -44,14 +33,31 @@ float vnoise2(vec2 p) {
 	return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
 }
 
+void vertex() {
+	vec3 tint = tint_override.r >= 0.0 ? tint_override : INSTANCE_CUSTOM.rgb;
+	// MultiMesh custom data defaults to 0 when unset: treat as neutral.
+	if (tint.r + tint.g + tint.b < 0.01) tint = vec3(1.0);
+	v_tint = mix(vec3(1.0), tint, COLOR.a);
+	float rs = INSTANCE_CUSTOM.a;
+	v_roof_style = (tint_override.r >= 0.0 || rs < 0.02 || rs > 0.97) ? 0.0 : rs;
+	v_wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; v_world_y = v_wpos.y;
+	v_wnorm = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
+	v_up = v_wnorm.y;
+	v_localY = VERTEX.y;
+	vec3 bmod = mod(MODEL_MATRIX[3].xyz, 256.0);
+	v_bldg_hash = hash31(floor(bmod * 0.25) + vec3(1.3, 2.7, 4.1));
+}
+
 void fragment() {
 	if (v_world_y > clip_y) discard;
 	vec3 wmod = mod(v_wpos, 256.0); // one float32-safe world wrap reused by glass, walls and roofs
 	float cam_dist = distance(CAMERA_POSITION_WORLD, v_wpos);
+	float player_dist = distance(player_world_pos, v_wpos);
+	float view_dist = min(cam_dist, player_dist);
 	vec3 albedo = COLOR.rgb * v_tint;
 	float rough = UV.x;
 	float metal = UV.y;
-	// Glass panes = reflective architectural glazing: Fresnel sky sheen over recessed interior.
+	// Glass panes = transparent look-in windows with true 3D interior-mapped parallax rooms + Fresnel glass glint.
 	// Detect roughness-coded panes (UV.x) AND vertical blue-glazed kit window surfaces (never blue roofs).
 	float is_vert = 1.0 - smoothstep(0.45, 0.65, abs(v_up));
 	float blue_glass = is_vert * (1.0 - step(0.5, COLOR.a)) * smoothstep(0.05, 0.14, COLOR.b - max(COLOR.r, COLOR.g * 0.90)) * smoothstep(0.08, 0.16, COLOR.b);
@@ -60,38 +66,108 @@ void fragment() {
 	albedo *= mix(1.0, 0.45, frame);
 	// Shared window-cell grid (cheap; reused by the wall rain-drip band below).
 	vec2 g_cell = fract(vec2(wmod.x / 1.55, v_wpos.y / 1.25));
-	float bayHash = 0.0;
-	float g_par = 0.0;
 	float g_mull = 0.0;
-	// Expensive per-bay recessed-interior glazing: only glass panes pay for it; walls/roofs/ground skip it entirely.
+	vec3 glass_em = vec3(0.0);
+	// Look-in 3D parallax interior mapping + real cutaway pane opening: only glass panes pay for it.
 	if (glass > 0.001) {
-		bayHash = hash31(vec3(floor(wmod.xz / 3.1), 3.7));
-		float g_vgrad = fract(v_wpos.y * 1.1);
-		// View-dependent recess: grazing views slide the interior sample so panes read as real recessed rooms, not flat tint.
+		float ground_floor = 1.0 - smoothstep(2.95, 3.45, v_localY);
+		float peek_near = (1.0 - smoothstep(10.0, 18.0, view_dist)) * ground_floor;
+		float room_vis = max(peek_near, (1.0 - smoothstep(18.0, 38.0, cam_dist)) * 0.72);
+		vec3 w_n = normalize(vec3(v_wnorm.x, 0.0, v_wnorm.z) + vec3(0.0001, 0.0, 0.0));
+		vec3 w_right = normalize(vec3(-w_n.z, 0.0, w_n.x));
+		float along = dot(wmod, w_right);
+		vec2 pane_uv = fract(vec2(along / 1.18, (mod(max(0.0, v_localY - 0.48), 3.0) - 1.0) / 1.04));
+		float edge_mull = max(smoothstep(0.455, 0.495, abs(pane_uv.x - 0.5)), smoothstep(0.445, 0.495, abs(pane_uv.y - 0.5)));
+		float mid_bar = 1.0 - smoothstep(0.015, 0.042, abs(pane_uv.y - 0.52));
+		g_mull = max(edge_mull, mid_bar * 0.85);
+		// When this building's real 3D furnished interior is streamed (cutaway active), open the inner glass pane cleanly.
+		if (clip_y < 9000.0 && ground_floor > 0.5 && g_mull < 0.35) discard;
+
+		// True 3D ray-box interior mapping (0 extra hash/pow taps): oak floor, back wall + doorway, ceiling lamp, mid table.
+		vec3 ray_w = normalize(v_wpos - CAMERA_POSITION_WORLD);
+		vec3 r_loc = vec3(dot(ray_w, w_right), ray_w.y * 1.19, max(0.08, dot(ray_w, -w_n)));
+		float storey_idx = floor(max(0.0, v_localY - 0.45) / 3.0);
+		float room_seed = fract(v_bldg_hash + storey_idx * 0.37);
+		vec2 room_uv = fract(vec2(along / 3.4 + v_bldg_hash * 0.73, mod(max(0.0, v_localY - 0.48), 3.0) / 2.90));
+		vec3 p0 = vec3(room_uv.x, clamp(room_uv.y, 0.02, 0.98), 0.0);
+		float room_d = 0.88;
+		float tx = ((r_loc.x >= 0.0 ? 1.0 : 0.0) - p0.x) / (r_loc.x + (r_loc.x >= 0.0 ? 0.0001 : -0.0001));
+		float ty = ((r_loc.y >= 0.0 ? 1.0 : 0.0) - p0.y) / (r_loc.y + (r_loc.y >= 0.0 ? 0.0001 : -0.0001));
+		float tz = room_d / r_loc.z;
+		float t_hit = min(tz, min(tx, ty));
+		vec3 hit = p0 + r_loc * t_hit;
+
+		float hit_vert = step(ty, min(tx, tz));
+		float is_floor = hit_vert * step(r_loc.y, 0.0);
+		float is_ceil = hit_vert * (1.0 - step(r_loc.y, 0.0));
+		float is_back = (1.0 - hit_vert) * step(tz, tx);
+		float is_side = (1.0 - hit_vert) * (1.0 - is_back);
+
+		float plank = 0.90 + 0.10 * sin(hit.x * 42.0 + hit.z * 6.0);
+		float rug = (1.0 - smoothstep(0.27, 0.32, abs(hit.x - 0.5))) * (1.0 - smoothstep(0.24, 0.30, abs(hit.z - 0.46)));
+		vec3 floor_col = mix(vec3(0.31, 0.21, 0.13) * plank, vec3(0.35, 0.22, 0.18), rug * 0.65);
+
+		float lamp_disc = 1.0 - smoothstep(0.05, 0.17, length(vec2(hit.x - 0.5, hit.z - 0.42)));
+		vec3 ceil_col = mix(vec3(0.56, 0.53, 0.48), vec3(1.0, 0.88, 0.64), lamp_disc);
+
+		vec3 wall_base = mix(vec3(0.50, 0.45, 0.38), vec3(0.41, 0.46, 0.44), step(0.52, room_seed));
+		float baseboard = 1.0 - smoothstep(0.06, 0.09, hit.y);
+		vec3 back_col = mix(wall_base, vec3(0.24, 0.18, 0.13), baseboard);
+		float door_x = mix(0.27, 0.73, room_seed);
+		float in_door = (1.0 - smoothstep(0.11, 0.14, abs(hit.x - door_x))) * (1.0 - smoothstep(0.72, 0.76, hit.y));
+		float door_frame = (1.0 - smoothstep(0.14, 0.17, abs(hit.x - door_x))) * (1.0 - smoothstep(0.76, 0.80, hit.y)) * (1.0 - in_door);
+		back_col = mix(back_col, vec3(0.22, 0.17, 0.12), door_frame * 0.85);
+		back_col = mix(back_col, vec3(0.07, 0.06, 0.05), in_door);
+		float in_art = (1.0 - smoothstep(0.12, 0.14, abs(hit.x - (1.0 - door_x)))) * (1.0 - smoothstep(0.13, 0.15, abs(hit.y - 0.56)));
+		back_col = mix(back_col, vec3(0.26, 0.20, 0.14), in_art * 0.75);
+
+		float side_shade = 0.70 + 0.20 * (1.0 - hit.z / room_d);
+		vec3 side_col = mix(wall_base * side_shade, vec3(0.20, 0.16, 0.12), baseboard);
+
+		float depth_ao = mix(1.0, 0.60, clamp(hit.z / room_d, 0.0, 1.0));
+		float lamp_pool = mix(0.52, 1.22, 1.0 - smoothstep(0.14, 0.95, length(vec3(hit.x - 0.5, (hit.y - 0.88) * 1.1, hit.z - 0.42))));
+		vec3 room_col = (floor_col * is_floor + ceil_col * is_ceil + back_col * is_back + side_col * is_side) * depth_ao * lamp_pool;
+
+		// Mid-room 3D furniture layer (table/counter silhouette at z = 0.38 shifting cleanly against the back wall).
+		float t_mid = 0.38 / r_loc.z;
+		vec2 mid_p = p0.xy + r_loc.xy * t_mid;
+		float mid_ok = step(t_mid, t_hit) * step(0.0, mid_p.x) * step(mid_p.x, 1.0) * step(0.0, mid_p.y) * step(mid_p.y, 1.0);
+		float tbl_x = mix(0.32, 0.68, fract(room_seed * 2.71));
+		float in_table = mid_ok * (1.0 - smoothstep(0.19, 0.22, abs(mid_p.x - tbl_x))) * (1.0 - smoothstep(0.31, 0.34, mid_p.y));
+		vec3 furn_col = mix(vec3(0.18, 0.12, 0.08), vec3(0.33, 0.22, 0.14), smoothstep(0.26, 0.30, mid_p.y));
+		room_col = mix(room_col, furn_col, in_table * 0.92);
+
+		// Distant fallback glazing blends smoothly into clear look-in 3D room at <= 38 m.
 		float g_graze = 1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0);
-		g_par = g_vgrad + g_graze * (bayHash - 0.5) * 0.45;
-		float g_blind = smoothstep(0.5, 0.95, g_par) * mix(0.15, 0.75, bayHash);
-		vec3 g_room = mix(albedo * 0.09, albedo * 0.24, smoothstep(0.1, 0.9, g_par)) * mix(0.7, 1.15, bayHash);
-		vec3 g_interior = g_room * (1.0 - 0.6 * g_blind);
-		float g2 = g_graze * g_graze; float g_fres = g2 * g2; // reuse g_graze instead of a second dot+clamp+pow
+		float g2 = g_graze * g_graze; float g_fres = g2 * g2;
 		float g_refl = 0.5 + 0.5 * sin(wmod.x * 0.30 + wmod.z * 0.21 + v_wpos.y * 0.08);
 		vec3 g_sky = mix(vec3(0.10, 0.12, 0.16), vec3(0.55, 0.62, 0.74), g_refl);
 		g_sky += vec3(0.09, 0.045, -0.02) * (1.0 - g_refl);
 		float g_day = 1.0 - night_windows;
-		float g_dist = clamp(cam_dist / 40.0, 0.0, 1.0);
-		vec3 g_albedo = g_interior + g_sky * g_fres * 0.42 * g_day * g_dist;
-		g_albedo = mix(g_albedo * 0.82, g_albedo, smoothstep(0.08, 0.92, g_par));
-		g_mull = max(smoothstep(0.44, 0.5, abs(g_cell.x - 0.5)), smoothstep(0.45, 0.5, abs(g_cell.y - 0.5)));
-		g_albedo = mix(g_albedo, albedo * 0.28, g_mull * 0.65);
-		float curtain = smoothstep(0.16, 0.0, g_cell.x) + smoothstep(0.84, 1.0, g_cell.x);
-		float fold = 0.85 + 0.15 * sin(g_cell.x * 90.0); // fine vertical pleats
-		g_albedo = mix(g_albedo, albedo * 0.5 * fold, curtain * 0.5 * (1.0 - g_blind));
-		float sill = smoothstep(0.30, 0.42, g_cell.y) * smoothstep(0.54, 0.42, g_cell.y); // low interior silhouette band
-		g_albedo = mix(g_albedo, g_albedo * 0.6, sill * 0.4);
-		g_albedo *= 1.0 + (bayHash - 0.5) * 0.12;
+		float far_room_shade = mix(0.14, 0.28, room_seed);
+		vec3 far_interior = albedo * far_room_shade;
+		vec3 g_interior = mix(far_interior, room_col * mix(0.58, 1.05, peek_near), room_vis);
+
+		// Subtle corner glass sheen stays faint when peeking close so the window reads clearly transparent.
+		float refl_strength = mix(0.42 * clamp(cam_dist / 36.0, 0.18, 1.0), 0.14, peek_near);
+		vec3 g_albedo = g_interior + g_sky * g_fres * refl_strength * (0.30 + 0.70 * g_day);
+		// Faint translucent glass tint & thin curtains only at extreme edges when standing back.
+		float curtain = ((1.0 - smoothstep(0.0, 0.12, pane_uv.x)) + smoothstep(0.88, 1.0, pane_uv.x)) * (1.0 - peek_near * 0.75);
+		g_albedo = mix(g_albedo, vec3(0.46, 0.43, 0.38), curtain * 0.35);
+		g_albedo = mix(g_albedo, vec3(0.12, 0.12, 0.13), g_mull * 0.82);
+
 		albedo = mix(albedo, g_albedo, glass);
-		rough = mix(rough, 0.045, glass); // S1-PASS27: crisper low-roughness glass vs matte siding/brick
-		metal = mix(metal, 0.18, glass);
+		rough = mix(rough, mix(0.045, 0.52, g_mull), glass);
+		metal = mix(metal, mix(0.16, 0.04, g_mull), glass);
+
+		// Coherent per-house/storey warm room lighting illuminates the 3D interior (never a flat opaque beige block!).
+		float lit_roll = fract(v_bldg_hash * 1.73 + storey_idx * 0.41);
+		float night_lit = lit_roll < 0.36 ? 0.14 : (lit_roll < 0.70 ? 0.58 : 1.0);
+		float close_ambient = peek_near * mix(0.24, 0.46, night_windows);
+		float lamp_glow = max(night_windows * night_lit * 0.62, close_ambient);
+		vec3 warm_room_em = room_col * mix(vec3(0.86, 0.90, 0.96), vec3(1.0, 0.78, 0.50), max(night_windows, 0.45));
+		warm_room_em += vec3(1.0, 0.84, 0.56) * lamp_disc * is_ceil * max(night_windows * night_lit, peek_near * 0.65) * 0.55;
+		glass_em = warm_room_em * glass * (1.0 - g_mull * 0.92) * lamp_glow;
 	}
 	// Opaque wall craft (walls carry COLOR.a==1): multi-scale plaster/brick/siding micro-roughness grain, capillary
 	// ground-contact damp/dirt darkening at the base, and faint eave rain-streak weathering near the top.
@@ -213,6 +289,5 @@ void fragment() {
 	ROUGHNESS = rough;
 	METALLIC = metal;
 	SPECULAR = mix(0.5, 0.96, glass); // S1-PASS27: sharper pane glint contrast
-	// S1-PASS8: room-coherent night windows. Whole-room cells (4.2x3.2x4.2 m) keep one lit state per pane (no 1.6m 2x2 checkerboard); warm ceiling-pooled glow high in the pane via recessed g_par; dark painted mullions (g_mull) kill emission so panes read as real glass over a furnished room; toned to <=0.42 so up close the recessed interior (g_interior) shows through.
-	vec3 g_rcell = floor(wmod / vec3(4.2, 3.2, 4.2)); float g_lit = hash31(g_rcell); float em = g_lit < 0.45 ? 0.0 : (g_lit < 0.72 ? 0.5 : 1.0); float g_pool = mix(0.32, 1.0, smoothstep(0.08, 0.95, g_par)); em *= (1.0 - g_mull * 0.9) * g_pool; EMISSION = vec3(1.0, 0.74, 0.46) * glass * night_windows * em * mix(0.22, 0.42, bayHash) + cut_em;
+	EMISSION = glass_em + cut_em;
 }

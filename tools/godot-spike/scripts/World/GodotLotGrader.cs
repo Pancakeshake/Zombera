@@ -8,9 +8,10 @@ using ZomberaOrchHub.WorldSim;
 
 namespace Zombera.GodotSpike {
     public sealed class GodotLotGrader {
-        public const float Stem = 0.62f;     // podium height: graded ground sits this far below the floor
-        private const float ApronM = 18f;    // feathered embankment width; wide enough to blend neighbours
-        private const float CellM = 48f;     // spatial bucket; must exceed max lot half-span + apron
+        public const float Stem = 0.62f;            // commercial/industrial podium height
+        public const float ResidentialStem = 0.14f; // residential kits meet the ground cleanly (no chunky slab pedestal)
+        private const float ApronM = 18f;           // feathered embankment width; wide enough to blend neighbours
+        private const float CellM = 48f;            // spatial bucket; must exceed max lot half-span + apron
 
         private readonly struct Lot {
             public readonly float Cx, Cz, Hw, Hd, Cos, Sin, PadY;
@@ -20,7 +21,7 @@ namespace Zombera.GodotSpike {
             }
         }
 
-        private const float RoadClearM = 0.5f;   // curb margin kept un-graded around a road
+        private const float RoadClearM = 3.2f;   // curb + sidewalk + 4m grid margin kept un-graded around a road
 
         private readonly List<Lot> _lots = new();
         private readonly Dictionary<long, List<int>> _grid = new();
@@ -35,14 +36,19 @@ namespace Zombera.GodotSpike {
             for (var i = 0; i < buildings.Length; i++) {
                 ref readonly var b = ref buildings[i];
                 var floorY = BuildingKitAssigner.GradedY(b, scene);   // same floor the renderer places the building at
+                var stem = b.District == 0 ? ResidentialStem : Stem;
                 var idx = _lots.Count;
                 _lots.Add(new Lot(b.Cx, b.Cz, MathF.Max(1f, b.W * 0.5f), MathF.Max(1f, b.D * 0.5f),
-                    b.YawRad, floorY - Stem));
+                    b.YawRad, floorY - stem));
                 var key = Key((int)MathF.Floor(b.Cx / CellM), (int)MathF.Floor(b.Cz / CellM));
                 if (!_grid.TryGetValue(key, out var list)) _grid[key] = list = new List<int>(4);
                 list.Add(idx);
             }
         }
+
+        public bool IsNearRoad(float x, float z, float extraMarginM = 3.0f) =>
+            ResidentialPodiumGrader.FindNearestRoad(_scene, x, z) is { } road
+            && road.Dist < road.HalfWidth + RoadClearM + extraMarginM;
 
         // Blends the raw terrain height toward the strongest overlapping lot pad.
         public float Grade(float x, float z, float rawY) {

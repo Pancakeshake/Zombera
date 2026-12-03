@@ -83,6 +83,7 @@ namespace Zombera.GodotSpike
                 _roadFocusXZ = focusXZ;
             }
             if (_kits == null) return;
+            _kits.SetPlayerWorldPos(focusXZ, _scene?.Terrain);
             _kits.Update(focusXZ);
             RenderedBuildingCount = _kits.RenderedCount;
         }
@@ -123,6 +124,7 @@ namespace Zombera.GodotSpike
         // rewrites environment/material state, so only apply after ~1 game-minute of change or a weather switch.
         public void ApplyAtmosphere(float simHours, WeatherPreset weather, Vector3? focusPos = null)
         {
+            if (focusPos.HasValue) _kits?.SetPlayerWorldPos(focusPos.Value + new Vector3(0f, 1.1f, 0f));
             if (weather == _lastWeather && Mathf.Abs(simHours - _lastSimHours) < AtmosphereStepH) return;
             ApplyAtmosphereNow(simHours, weather);
         }
@@ -220,6 +222,9 @@ namespace Zombera.GodotSpike
                     norms[t] = norms[t + 1] = norms[t + 2] = Vector3.Up;
                 }
             }
+
+            RoadHairpinFilletPass.BlendRoadMeshWithTerrain(scene, _terrain?.Grader, focus, radius, ref verts, ref norms, ref cols, ref tris);
+            RoadTriangleCount = tris;
 
             var arrays = new Godot.Collections.Array();
             arrays.Resize((int)Mesh.ArrayType.Max);

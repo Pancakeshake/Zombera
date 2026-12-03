@@ -25,7 +25,7 @@ namespace Zombera.GodotSpike
 
     public static class BuildingKitAssigner
     {
-        public const string KitAssignCacheSalt = "w11-a1b-res-scale-pitched-v2";
+        public const string KitAssignCacheSalt = "w11-a1b-res-scale-pitched-v3";
         private const float RoadCorridorOutsideAsphaltM = 2.61f;
         private const float ForecourtPullbackM = 3.80f;
         // Bold 1-storey infill (0.58x), 2-storey retail (1.14x), and 3-storey corner anchor (1.85x) skyline stepping.

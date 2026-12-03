@@ -39,6 +39,8 @@ namespace Zombera.GodotSpike
             }
             // gate3-r10 #2: soften abrupt rectangular bank shelves. Blur interior heights only; the
             // outer two rings stay at raw sampled height so adjacent chunk edges remain identical.
+            // Never allow shelf blur to lift road-corridor vertices upward through sloped asphalt lanes.
+            var roadLock = grader != null ? new sbyte[verts.Length] : null;
             for (var bpass = 0; bpass < 3; bpass++)
             {
                 var src = new float[verts.Length];
@@ -59,7 +61,14 @@ namespace Zombera.GodotSpike
                     float sum = 0f; int cnt = 0;
                     for (var dz = -2; dz <= 2; dz++)
                     for (var dx = -2; dx <= 2; dx++) { sum += src[(gz + dz) * n + gx + dx]; cnt++; }
-                    verts[c].Y = sum / cnt;
+                    var blurred = sum / cnt;
+                    if (roadLock != null && blurred > src[c])
+                    {
+                        if (roadLock[c] == 0)
+                            roadLock[c] = grader.IsNearRoad(verts[c].X, verts[c].Z, 1.8f) ? (sbyte)1 : (sbyte)-1;
+                        if (roadLock[c] == 1) continue;
+                    }
+                    verts[c].Y = blurred;
                 }
             }
             // R25-C1: far-ground tiles are smooth parabolic domes that read as flat paper cutouts; carve real
