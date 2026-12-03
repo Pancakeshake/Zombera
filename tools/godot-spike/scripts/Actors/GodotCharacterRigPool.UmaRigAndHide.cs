@@ -333,12 +333,15 @@ void fragment() {
             var hideMask = ComputeAnatomicalHideMask(actorRoot, out var hasBoot, out var hasShortsOnly, out var hasSandals);
             var meshes = new List<MeshInstance3D>(8); GodotGlbMeshExtractor.CollectAll(actorRoot, meshes);
             var shader = ResolveUmaSkinShader() ?? (ResourceLoader.Exists(SkinShaderPath) ? GD.Load<Shader>(SkinShaderPath) : null);
+            Skeleton3D skinSkel = null;
             for (var i = 0; i < meshes.Count; i++)
             {
                 var mi = meshes[i]; var name = mi.Name.ToString();
                 if (mi.Mesh == null || name.StartsWith("G_", StringComparison.OrdinalIgnoreCase) || name.Equals("FallbackPlayer", StringComparison.OrdinalIgnoreCase)) continue;
+                skinSkel ??= mi.GetParent() as Skeleton3D;
                 mi.MaterialOverride = null; ApplyUmaBodySurfaceMaterials(mi, shader, skinTint, hideMask, isFemale, hasBoot, hasShortsOnly, hasSandals);
             }
+            if (skinSkel != null) GodotCharacterDnaApplier.RefreshHeadSpaceMaterials(actorRoot, skinSkel, isFemale);
         }
 
         private static void ApplyUmaBodySurfaceMaterials(
@@ -347,7 +350,7 @@ void fragment() {
             var meshToActor = ComputeVerifiedMeshToActor(mi, out var uprightOk);
             ComputeUprightBodyBounds(mi.Mesh, meshToActor, out var minY, out var height, out var halfW, out var centerZ);
             var skinMask = uprightOk ? (int)hideMask : 0; var thighMinHy = hasShortsOnly ? (isFemale ? 0.335f : 0.285f) : 0.25f; var bootHideY = hasBoot ? 0.155f : 0.098f;
-            var hasHeadXform = TryComputeHeadLocalInv(mi.GetParent() as Skeleton3D, isFemale, out var headInv);
+            var hasHeadXform = GodotCharacterDnaApplier.TryComputeHeadLocalInv(mi.GetParent() as Skeleton3D, isFemale, out var headInv);
             for (var s = 0; s < mi.Mesh.GetSurfaceCount(); s++)
             {
                 var baseMat = (mi.Mesh.SurfaceGetMaterial(s) as BaseMaterial3D) ?? (mi.GetActiveMaterial(s) as BaseMaterial3D);
@@ -363,15 +366,6 @@ void fragment() {
                 if (hasHeadXform) { mat.SetShaderParameter("use_head_space", true); mat.SetShaderParameter("head_inv_xform", headInv); mat.SetShaderParameter("head_eye_x", isFemale ? 0.029f : 0.031f); mat.SetShaderParameter("head_eye_y", isFemale ? 0.086f : 0.104f); mat.SetShaderParameter("head_lip_y", isFemale ? 0.026f : 0.036f); }
                 mi.SetSurfaceOverrideMaterial(s, mat);
             }
-        }
-
-        private static bool TryComputeHeadLocalInv(Skeleton3D skel, bool isFemale, out Transform3D headInv)
-        {
-            headInv = Transform3D.Identity;
-            var headIdx = skel != null ? (skel.FindBone("Head") is int h && h >= 0 ? h : skel.FindBone("HeadAdjust")) : -1;
-            if (headIdx < 0) return false;
-            headInv = Transform3D.Identity.Scaled(Vector3.One * (isFemale ? UmaFemaleRestScale : UmaMaleRestScale)) * skel.GetBoneGlobalPose(headIdx).AffineInverse();
-            return true;
         }
 
         private static int ResolveUmaSurfaceMask(string surfName, UmaHideZone hideMask, int skinMask, bool hasSandals, out bool keepBase)

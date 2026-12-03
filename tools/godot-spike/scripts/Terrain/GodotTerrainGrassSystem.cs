@@ -119,6 +119,9 @@ namespace Zombera.GodotSpike
             if (_root.Visible != wantVisible) _root.Visible = wantVisible;
             if (!wantVisible) return;
 
+            var indoorClip = _host?.TacticalVision?.IsVisionFilterActive == true && _host.TacticalVision.IsObserverIndoors;
+            if (_meadowNode != null && GodotObject.IsInstanceValid(_meadowNode)) _meadowNode.Visible = !indoorClip;
+
             var focus = ResolveFocusXZ();
             if (float.IsNaN(_lastRingCenter.X) || focus.DistanceSquaredTo(_lastRingCenter) >= ShiftThresholdM * ShiftThresholdM)
                 RebuildAllRings(focus);
@@ -270,7 +273,7 @@ namespace Zombera.GodotSpike
 
             var playerRoot = _host?.Subsystems?.ActorSystem?.PlayerRoot;
             var playerPos = playerRoot != null && GodotObject.IsInstanceValid(playerRoot) ? playerRoot.GlobalPosition : new Vector3(0f, -999f, 0f);
-            var k9Dog = _host?.K9Companion?.Dog;
+            var k9Dog = _host?.K9Companion?.IsActiveForScenario == true ? _host.K9Companion.Dog : null;
             var k9Pos = k9Dog != null ? new Vector3(k9Dog.Position.X, k9Dog.Position.Y, k9Dog.Position.Z) : new Vector3(0f, -999f, 0f);
             var drv = (_host?.Subsystems?.GameplaySystem as GodotPlaytestController)?.DriveController;
             var vehPos = drv != null && drv.IsActive ? drv.Position : new Vector3(0f, -999f, 0f);

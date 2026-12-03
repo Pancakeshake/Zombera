@@ -159,10 +159,11 @@ namespace Zombera.GodotSpike
             if (!_colInitialized) InitializeWorldCollision();
             var delta = desiredXZ - prevXZ; var dist = delta.Length();
             if (dist < 1e-5f) return prevXZ;
-            var steps = Math.Clamp((int)MathF.Ceiling(dist / 0.18f), 1, 12);
+            var steps = Math.Clamp((int)MathF.Ceiling(dist / 0.15f), 1, 64);
             var stepVec = delta / steps; var pos = prevXZ;
-            QueryNearbyStaticSegments(desiredXZ, PlayerColRadiusM + WallMinHalfThickM + dist + 1.8f);
-            CollectDynamicWallSegments(desiredXZ);
+            var midXZ = (prevXZ + desiredXZ) * 0.5f;
+            QueryNearbyStaticSegments(midXZ, PlayerColRadiusM + WallMinHalfThickM + dist * 0.5f + 2.0f);
+            CollectDynamicWallSegments(midXZ, dist * 0.5f);
             Span<MovementObstacleCircle> campProps = stackalloc MovementObstacleCircle[64];
             var campCount = CollectPlayerCampPropObstacles(desiredXZ, campProps);
             var moveDir = delta / dist;
@@ -212,18 +213,8 @@ namespace Zombera.GodotSpike
         private bool ShouldBypassFence(in WorldCollisionSegment seg, int segIdx) =>
             seg.IsFence && ((_isVaulting && segIdx == _vaultIgnoredSegIdx) || _playerJumpOffsetY >= seg.HeightM * 0.65f);
 
-        private static void PushCircleOutOfSegment(ref Vector2 pos, Vector2 prev, in WorldCollisionSegment seg, float radius)
-        {
-            float abx = seg.Bx - seg.Ax, abz = seg.Bz - seg.Az, lenSq = abx * abx + abz * abz;
-            if (lenSq < 1e-6f) return;
-            var t = Math.Clamp(((pos.X - seg.Ax) * abx + (pos.Y - seg.Az) * abz) / lenSq, 0f, 1f);
-            float cx = seg.Ax + abx * t, cz = seg.Az + abz * t, dx = pos.X - cx, dz = pos.Y - cz, d2 = dx * dx + dz * dz;
-            if (d2 >= radius * radius) return;
-            if (d2 > 1e-6f) { var d = MathF.Sqrt(d2); pos += new Vector2(dx / d, dz / d) * (radius - d); return; }
-            var invL = 1f / MathF.Sqrt(lenSq); float nx = -abz * invL, nz = abx * invL;
-            if ((prev.X - cx) * nx + (prev.Y - cz) * nz < 0f) { nx = -nx; nz = -nz; }
-            pos = new Vector2(cx + nx * radius, cz + nz * radius);
-        }
+        private static void PushCircleOutOfSegment(ref Vector2 pos, Vector2 prev, in WorldCollisionSegment seg, float radius) =>
+            GodotEnterableBuildingSystem.PushCircleOutOfSegmentSwept(ref pos, prev, seg.Ax, seg.Az, seg.Bx, seg.Bz, radius);
 
         private void QueryNearbyStaticSegments(Vector2 centerXZ, float radiusM)
         {
@@ -236,21 +227,21 @@ namespace Zombera.GodotSpike
                         for (var i = 0; i < bucket.Count; i++) if (_colSeenScratch.Add(bucket[i])) _colQueryScratch.Add(bucket[i]);
         }
 
-        private void CollectDynamicWallSegments(Vector2 centerXZ)
+        private void CollectDynamicWallSegments(Vector2 centerXZ, float extraRadius = 0f)
         {
             _dynamicWallScratch.Clear();
             _enterableWallBuf.Clear();
-            _main?.EnterableBuildings?.CollectNearbyWallSegments(centerXZ.X, centerXZ.Y, 24f, _enterableWallBuf);
-            _hasEnterableWallsNear = _enterableWallBuf.Count > 0;
+            var eb = _main?.EnterableBuildings;
+            eb?.CollectNearbyWallSegments(centerXZ.X, centerXZ.Y, 24f + extraRadius, _enterableWallBuf);
+            _hasEnterableWallsNear = eb != null && eb.IndexedBuildingCount > 0 && _enterableWallBuf.Count > 0;
             for (var i = 0; i < _enterableWallBuf.Count; i++)
             {
                 var w = _enterableWallBuf[i];
                 if (w.IsDoorwayOpen) continue;
-                // Thin padding on enterable walls so the player clears ~1.0 m doorways (front + interior) instead of needing 1.34 m.
                 var halfT = MathF.Max(0.08f, w.HalfThickness);
                 _dynamicWallScratch.Add(new WorldCollisionSegment(w.Ax, w.Az, w.Bx, w.Bz, 3.4f, false, halfT));
             }
-            ExternalWallSegmentsProvider?.Invoke(centerXZ, 16f, _dynamicWallScratch);
+            ExternalWallSegmentsProvider?.Invoke(centerXZ, 16f + extraRadius, _dynamicWallScratch);
             CollectPlacedBaseWallSegments(centerXZ);
         }
 

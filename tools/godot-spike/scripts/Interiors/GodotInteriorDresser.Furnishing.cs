@@ -282,98 +282,89 @@ namespace Zombera.GodotSpike
 
         private void FurnishStockroom(ref int pCount, Basis bRot, Vector3 origin, float cx, float cz, float rw, float rd, float maxX, float maxZ, bool isShop)
         {
-            var rackW = isShop ? MathF.Min(1.85f, rw * 0.62f) : MathF.Min(1.35f, rw * 0.50f);
-            if (TryClaimFurnitureSpot(cx, cz - rd * 0.24f, rackW * 0.5f, 0.28f))
+            GetInteriorPropBounds(maxX, maxZ, ResolvePropWallInsetM(), out var bMinX, out var bMaxX, out var bMinZ, out var bMaxZ);
+            var rackW = isShop ? MathF.Min(1.85f, rw * 0.60f) : MathF.Min(1.30f, rw * 0.48f);
+            if (TrySnapWallFurnitureToSolidWall(cx, cz, rw, rd, rackW, 0.48f, bMinX, bMaxX, bMinZ, bMaxZ, 0, out var rx, out var rz, out _, out var ex, out var ez) && TryClaimFurnitureSpot(rx, rz, ex, ez))
             {
-                if (isShop) EmitOpenRetailGondola(ref pCount, bRot, origin, cx, cz - rd * 0.24f, rackW, 2, cx, cz, rw, rd, maxX, maxZ);
-                else EmitPropBox(ref pCount, bRot, origin, cx, 0f, cz - rd * 0.24f, rackW, 1.32f, 0.44f, WoodWalnut, cx, cz, rw, rd, maxX, maxZ);
+                if (isShop && ex >= ez) EmitOpenRetailGondola(ref pCount, bRot, origin, rx, rz, rackW, 2, cx, cz, rw, rd, maxX, maxZ);
+                else EmitPropBox(ref pCount, bRot, origin, rx, 0f, rz, ex * 2f, 1.32f, ez * 2f, WoodWalnut, cx, cz, rw, rd, maxX, maxZ);
             }
-            if (TryClaimFurnitureSpot(cx - rw * 0.18f, cz + rd * 0.22f, 0.48f, 0.43f))
+            if (TrySnapWallFurnitureToSolidWall(cx, cz, rw, rd, 0.92f, 0.82f, bMinX, bMaxX, bMinZ, bMaxZ, 2, out var px, out var pz, out _, out var pex, out var pez) && TryClaimFurnitureSpot(px, pz, pex, pez))
             {
-                EmitPropBox(ref pCount, bRot, origin, cx - rw * 0.18f, 0f, cz + rd * 0.22f, 0.96f, 0.12f, 0.86f, WoodOak, cx, cz, rw, rd, maxX, maxZ);
-                EmitPropBox(ref pCount, bRot, origin, cx - rw * 0.24f, 0.12f, cz + rd * 0.22f, 0.44f, 0.40f, 0.42f, CardboardTan, cx, cz, rw, rd, maxX, maxZ);
-                EmitPropBox(ref pCount, bRot, origin, cx - rw * 0.04f, 0.12f, cz + rd * 0.24f, 0.42f, 0.34f, 0.38f, StockOlive, cx, cz, rw, rd, maxX, maxZ);
-                EmitPropBox(ref pCount, bRot, origin, cx - rw * 0.22f, 0.52f, cz + rd * 0.22f, 0.36f, 0.30f, 0.36f, CardboardTan.Lightened(0.08f), cx, cz, rw, rd, maxX, maxZ);
+                EmitPropBox(ref pCount, bRot, origin, px, 0f, pz, pex * 2f, 0.12f, pez * 2f, WoodOak, cx, cz, rw, rd, maxX, maxZ);
+                EmitPropBox(ref pCount, bRot, origin, px - 0.14f, 0.12f, pz, 0.40f, 0.40f, 0.40f, CardboardTan, cx, cz, rw, rd, maxX, maxZ);
+                EmitPropBox(ref pCount, bRot, origin, px + 0.16f, 0.12f, pz, 0.38f, 0.34f, 0.36f, StockOlive, cx, cz, rw, rd, maxX, maxZ);
             }
         }
 
         private void FurnishRestroom(ref int pCount, Basis bRot, Vector3 origin, float cx, float cz, float rw, float rd, float maxX, float maxZ)
         {
-            if (TryClaimFurnitureSpot(cx - rw * 0.22f, cz - rd * 0.24f, 0.34f, 0.23f))
+            GetInteriorPropBounds(maxX, maxZ, ResolvePropWallInsetM(), out var bMinX, out var bMaxX, out var bMinZ, out var bMaxZ);
+            if (TrySnapWallFurnitureToSolidWall(cx, cz, rw, rd, 0.68f, 0.46f, bMinX, bMaxX, bMinZ, bMaxZ, 0, out var vx, out var vz, out _, out var vex, out var vez) && TryClaimFurnitureSpot(vx, vz, vex, vez))
             {
-                EmitPropBox(ref pCount, bRot, origin, cx - rw * 0.22f, 0f, cz - rd * 0.24f, 0.68f, 0.82f, 0.46f, CounterSlate, cx, cz, rw, rd, maxX, maxZ);
-                EmitPropBox(ref pCount, bRot, origin, cx - rw * 0.22f, 0.82f, cz - rd * 0.24f, 0.54f, 0.06f, 0.36f, LinenWhite, cx, cz, rw, rd, maxX, maxZ);
+                EmitPropBox(ref pCount, bRot, origin, vx, 0f, vz, vex * 2f, 0.82f, vez * 2f, CounterSlate, cx, cz, rw, rd, maxX, maxZ);
+                EmitPropBox(ref pCount, bRot, origin, vx, 0.82f, vz, vex * 1.6f, 0.06f, vez * 1.5f, LinenWhite, cx, cz, rw, rd, maxX, maxZ);
             }
-            if (TryClaimFurnitureSpot(cx + rw * 0.24f, cz + rd * 0.18f, 0.21f, 0.28f))
-                EmitPropBox(ref pCount, bRot, origin, cx + rw * 0.24f, 0f, cz + rd * 0.18f, 0.42f, 0.44f, 0.56f, LinenWhite, cx, cz, rw, rd, maxX, maxZ);
+            if (TrySnapWallFurnitureToSolidWall(cx, cz, rw, rd, 0.42f, 0.56f, bMinX, bMaxX, bMinZ, bMaxZ, 3, out var tx, out var tz, out _, out var tex, out var tez) && TryClaimFurnitureSpot(tx, tz, tex, tez))
+                EmitPropBox(ref pCount, bRot, origin, tx, 0f, tz, tex * 2f, 0.44f, tez * 2f, LinenWhite, cx, cz, rw, rd, maxX, maxZ);
         }
 
         private void FurnishBedroom(ref int pCount, Basis bRot, Vector3 origin, float cx, float cz, float rw, float rd, float maxX, float maxZ, bool altPalette)
         {
-            float bedW = MathF.Min(1.38f, rw * 0.50f), bedD = MathF.Min(1.92f, rd * 0.62f), bx = cx - rw * 0.12f, bz = cz - rd * 0.10f;
+            GetInteriorPropBounds(maxX, maxZ, ResolvePropWallInsetM(), out var bMinX, out var bMaxX, out var bMinZ, out var bMaxZ);
+            float bedW = MathF.Min(1.38f, rw * 0.48f), bedD = MathF.Min(1.88f, rd * 0.60f);
             var blanket = altPalette ? new Color(0.28f, 0.42f, 0.34f) : DuvetNavy;
-            if (TryClaimFurnitureSpot(bx, bz, bedW * 0.5f, bedD * 0.5f))
+            if (TrySnapWallFurnitureToSolidWall(cx, cz, rw, rd, bedW, bedD, bMinX, bMaxX, bMinZ, bMaxZ, 0, out var bx, out var bz, out _, out var bex, out var bez) && TryClaimFurnitureSpot(bx, bz, bex, bez))
             {
-                EmitPropBox(ref pCount, bRot, origin, bx, 0f, bz, bedW, 0.34f, bedD, WoodWalnut, cx, cz, rw, rd, maxX, maxZ);
-                EmitPropBox(ref pCount, bRot, origin, bx, 0.34f, bz - bedD * 0.46f, bedW, 0.58f, 0.09f, WoodWalnut, cx, cz, rw, rd, maxX, maxZ);
-                EmitPropBox(ref pCount, bRot, origin, bx, 0.34f, bz, bedW * 0.94f, 0.16f, bedD * 0.92f, LinenWhite, cx, cz, rw, rd, maxX, maxZ);
-                EmitPropBox(ref pCount, bRot, origin, bx, 0.46f, bz + bedD * 0.14f, bedW * 0.96f, 0.08f, bedD * 0.60f, blanket, cx, cz, rw, rd, maxX, maxZ);
-                EmitPropBox(ref pCount, bRot, origin, bx - bedW * 0.22f, 0.50f, bz - bedD * 0.30f, bedW * 0.34f, 0.10f, 0.30f, LinenWhite, cx, cz, rw, rd, maxX, maxZ);
-                EmitPropBox(ref pCount, bRot, origin, bx + bedW * 0.22f, 0.50f, bz - bedD * 0.30f, bedW * 0.34f, 0.10f, 0.30f, LinenWhite, cx, cz, rw, rd, maxX, maxZ);
+                float sw = bex * 2f, sd = bez * 2f;
+                EmitPropBox(ref pCount, bRot, origin, bx, 0f, bz, sw, 0.34f, sd, WoodWalnut, cx, cz, rw, rd, maxX, maxZ);
+                EmitPropBox(ref pCount, bRot, origin, bx, 0.34f, bz, sw * 0.94f, 0.16f, sd * 0.92f, LinenWhite, cx, cz, rw, rd, maxX, maxZ);
+                EmitPropBox(ref pCount, bRot, origin, bx, 0.46f, bz, sw * 0.92f, 0.08f, sd * 0.58f, blanket, cx, cz, rw, rd, maxX, maxZ);
             }
-            if (TryClaimFurnitureSpot(bx + bedW * 0.72f, bz - bedD * 0.30f, 0.24f, 0.22f, 0.10f))
-                EmitPropBox(ref pCount, bRot, origin, bx + bedW * 0.72f, 0f, bz - bedD * 0.30f, 0.48f, 0.54f, 0.44f, WoodOak, cx, cz, rw, rd, maxX, maxZ);
+            if (TrySnapWallFurnitureToSolidWall(cx, cz, rw, rd, 0.48f, 0.44f, bMinX, bMaxX, bMinZ, bMaxZ, 3, out var nx, out var nz, out _, out var nex, out var nez) && TryClaimFurnitureSpot(nx, nz, nex, nez, 0.10f))
+                EmitPropBox(ref pCount, bRot, origin, nx, 0f, nz, nex * 2f, 0.54f, nez * 2f, WoodOak, cx, cz, rw, rd, maxX, maxZ);
         }
 
         private void FurnishLivingLounge(ref int pCount, Basis bRot, Vector3 origin, float cx, float cz, float rw, float rd, float maxX, float maxZ)
         {
-            float sofaW = MathF.Min(2.10f, rw * 0.64f), sz = cz - rd * 0.22f, tblW = MathF.Min(1.16f, rw * 0.42f);
-            if (TryClaimFurnitureSpot(cx, sz, sofaW * 0.5f, 0.40f))
+            GetInteriorPropBounds(maxX, maxZ, ResolvePropWallInsetM(), out var bMinX, out var bMaxX, out var bMinZ, out var bMaxZ);
+            var sofaW = MathF.Min(2.05f, rw * 0.60f);
+            if (TrySnapWallFurnitureToSolidWall(cx, cz, rw, rd, sofaW, 0.80f, bMinX, bMaxX, bMinZ, bMaxZ, 0, out var sx, out var sz, out _, out var sex, out var sez) && TryClaimFurnitureSpot(sx, sz, sex, sez))
             {
-                EmitPropBox(ref pCount, bRot, origin, cx, 0f, sz, sofaW, 0.40f, 0.80f, SofaCharcoal, cx, cz, rw, rd, maxX, maxZ);
-                EmitPropBox(ref pCount, bRot, origin, cx, 0.40f, sz - 0.30f, sofaW, 0.44f, 0.20f, SofaCharcoal.Darkened(0.14f), cx, cz, rw, rd, maxX, maxZ);
-                EmitPropBox(ref pCount, bRot, origin, cx - sofaW * 0.24f, 0.42f, sz - 0.14f, 0.36f, 0.24f, 0.14f, CushionLinen, cx, cz, rw, rd, maxX, maxZ);
-                EmitPropBox(ref pCount, bRot, origin, cx + sofaW * 0.24f, 0.42f, sz - 0.14f, 0.36f, 0.24f, 0.14f, BoxClay, cx, cz, rw, rd, maxX, maxZ);
+                EmitPropBox(ref pCount, bRot, origin, sx, 0f, sz, sex * 2f, 0.40f, sez * 2f, SofaCharcoal, cx, cz, rw, rd, maxX, maxZ);
+                EmitPropBox(ref pCount, bRot, origin, sx, 0.40f, sz, sex * 1.9f, 0.32f, sez * 0.7f, CushionLinen, cx, cz, rw, rd, maxX, maxZ);
             }
-            if (TryClaimFurnitureSpot(cx, cz + 0.18f, tblW * 0.5f, 0.32f, 0.12f))
-                EmitLeggedTable(ref pCount, bRot, origin, cx, cz + 0.18f, tblW, 0.42f, 0.64f, WoodWalnut, cx, cz, rw, rd, maxX, maxZ);
+            if (TryPlaceCenterRoomItem(cx, cz, rw, rd, MathF.Min(1.12f, rw * 0.38f), 0.62f, bMinX, bMaxX, bMinZ, bMaxZ, out var tw, out var td)
+                && TryClaimFurnitureSpot(cx, cz, tw * 0.5f, td * 0.5f, 0.12f, allowCenterCorridor: true))
+                EmitLeggedTable(ref pCount, bRot, origin, cx, cz, tw, 0.42f, td, WoodWalnut, cx, cz, rw, rd, maxX, maxZ);
         }
 
         private void FurnishKitchenDining(ref int pCount, Basis bRot, Vector3 origin, float cx, float cz, float rw, float rd, float maxX, float maxZ)
         {
-            float backZ = cz - rd * 0.32f, cntW = MathF.Min(2.05f, rw * 0.60f), tz = cz + rd * 0.16f, tw = MathF.Min(1.42f, rw * 0.48f);
-            if (TryClaimFurnitureSpot(cx - rw * 0.08f, backZ, cntW * 0.5f, 0.30f))
+            GetInteriorPropBounds(maxX, maxZ, ResolvePropWallInsetM(), out var bMinX, out var bMaxX, out var bMinZ, out var bMaxZ);
+            var cntW = MathF.Min(2.00f, rw * 0.58f);
+            if (TrySnapWallFurnitureToSolidWall(cx, cz, rw, rd, cntW, 0.58f, bMinX, bMaxX, bMinZ, bMaxZ, 0, out var kx, out var kz, out _, out var kex, out var kez) && TryClaimFurnitureSpot(kx, kz, kex, kez))
             {
-                EmitPropBox(ref pCount, bRot, origin, cx - rw * 0.08f, 0f, backZ, cntW, 0.86f, 0.58f, WoodOak, cx, cz, rw, rd, maxX, maxZ);
-                EmitPropBox(ref pCount, bRot, origin, cx - rw * 0.08f, 0.86f, backZ, cntW + 0.04f, 0.06f, 0.62f, CounterSlate, cx, cz, rw, rd, maxX, maxZ);
+                EmitPropBox(ref pCount, bRot, origin, kx, 0f, kz, kex * 2f, 0.86f, kez * 2f, WoodOak, cx, cz, rw, rd, maxX, maxZ);
+                EmitPropBox(ref pCount, bRot, origin, kx, 0.86f, kz, kex * 2f + 0.04f, 0.06f, kez * 2f + 0.04f, CounterSlate, cx, cz, rw, rd, maxX, maxZ);
             }
-            if (TryClaimFurnitureSpot(cx, tz, tw * 0.5f, 0.43f, 0.12f))
-            {
-                EmitLeggedTable(ref pCount, bRot, origin, cx, tz, tw, 0.74f, 0.86f, WoodWalnut, cx, cz, rw, rd, maxX, maxZ);
-                EmitChair(ref pCount, bRot, origin, cx - tw * 0.32f, tz - 0.58f, -1f, cx, cz, rw, rd, maxX, maxZ);
-                EmitChair(ref pCount, bRot, origin, cx + tw * 0.32f, tz + 0.58f, 1f, cx, cz, rw, rd, maxX, maxZ);
-            }
+            if (TryPlaceCenterRoomItem(cx, cz, rw, rd, MathF.Min(1.38f, rw * 0.44f), 0.82f, bMinX, bMaxX, bMinZ, bMaxZ, out var tw, out var td)
+                && TryClaimFurnitureSpot(cx, cz, tw * 0.5f, td * 0.5f, 0.12f, allowCenterCorridor: true))
+                EmitLeggedTable(ref pCount, bRot, origin, cx, cz, tw, 0.74f, td, WoodWalnut, cx, cz, rw, rd, maxX, maxZ);
         }
 
         private void FurnishStudyClinic(ref int pCount, Basis bRot, Vector3 origin, float cx, float cz, float rw, float rd, float maxX, float maxZ)
         {
-            var deskW = MathF.Min(1.44f, rw * 0.54f);
-            if (TryClaimFurnitureSpot(cx, cz - rd * 0.16f, deskW * 0.5f, 0.34f))
+            GetInteriorPropBounds(maxX, maxZ, ResolvePropWallInsetM(), out var bMinX, out var bMaxX, out var bMinZ, out var bMaxZ);
+            var deskW = MathF.Min(1.42f, rw * 0.52f);
+            if (TrySnapWallFurnitureToSolidWall(cx, cz, rw, rd, deskW, 0.68f, bMinX, bMaxX, bMinZ, bMaxZ, 0, out var dx, out var dz, out _, out var dex, out var dez) && TryClaimFurnitureSpot(dx, dz, dex, dez))
             {
-                EmitLeggedTable(ref pCount, bRot, origin, cx, cz - rd * 0.16f, deskW, 0.74f, 0.68f, WoodOak, cx, cz, rw, rd, maxX, maxZ);
-                EmitPropBox(ref pCount, bRot, origin, cx, 0.74f, cz - rd * 0.22f, 0.52f, 0.36f, 0.06f, ScreenDark, cx, cz, rw, rd, maxX, maxZ);
+                EmitLeggedTable(ref pCount, bRot, origin, dx, dz, dex * 2f, 0.74f, dez * 2f, WoodOak, cx, cz, rw, rd, maxX, maxZ);
+                EmitPropBox(ref pCount, bRot, origin, dx, 0.74f, dz, MathF.Min(0.50f, dex * 1.4f), 0.34f, 0.06f, ScreenDark, cx, cz, rw, rd, maxX, maxZ);
             }
-            if (TryClaimFurnitureSpot(cx, cz + rd * 0.18f, 0.22f, 0.22f, 0.10f))
-                EmitChair(ref pCount, bRot, origin, cx, cz + rd * 0.18f, 1f, cx, cz, rw, rd, maxX, maxZ);
-            float bkX = cx - rw * 0.32f, bkZ = cz + rd * 0.18f, bkD = MathF.Min(1.15f, rd * 0.42f);
-            if (TryClaimFurnitureSpot(bkX, bkZ, 0.20f, bkD * 0.5f, 0.10f))
-            {
-                EmitPropBox(ref pCount, bRot, origin, bkX, 0f, bkZ, 0.40f, 1.18f, bkD, WoodWalnut, cx, cz, rw, rd, maxX, maxZ);
-                EmitPropBox(ref pCount, bRot, origin, bkX + 0.04f, 0.42f, bkZ, 0.36f, 0.04f, bkD - 0.08f, WoodOak, cx, cz, rw, rd, maxX, maxZ);
-                EmitPropBox(ref pCount, bRot, origin, bkX + 0.04f, 0.80f, bkZ, 0.36f, 0.04f, bkD - 0.08f, WoodOak, cx, cz, rw, rd, maxX, maxZ);
-                EmitPropBox(ref pCount, bRot, origin, bkX + 0.05f, 0.46f, bkZ - bkD * 0.20f, 0.26f, 0.24f, bkD * 0.26f, StockCrimsonBox, cx, cz, rw, rd, maxX, maxZ);
-                EmitPropBox(ref pCount, bRot, origin, bkX + 0.05f, 0.84f, bkZ + bkD * 0.16f, 0.26f, 0.22f, bkD * 0.28f, StockCobaltBox, cx, cz, rw, rd, maxX, maxZ);
-            }
+            var bkLen = MathF.Min(1.12f, MathF.Max(rw, rd) * 0.38f);
+            if (TrySnapWallFurnitureToSolidWall(cx, cz, rw, rd, bkLen, 0.40f, bMinX, bMaxX, bMinZ, bMaxZ, 2, out var bx, out var bz, out _, out var bex, out var bez) && TryClaimFurnitureSpot(bx, bz, bex, bez, 0.10f))
+                EmitPropBox(ref pCount, bRot, origin, bx, 0f, bz, bex * 2f, 1.18f, bez * 2f, WoodWalnut, cx, cz, rw, rd, maxX, maxZ);
         }
 
         private void EmitLeggedTable(ref int pCount, Basis bRot, Vector3 origin, float tx, float tz, float tw, float th, float td, Color topCol, float rCx, float rCz, float rw, float rd, float maxX, float maxZ)
@@ -387,10 +378,7 @@ namespace Zombera.GodotSpike
         }
 
         private void EmitChair(ref int pCount, Basis bRot, Vector3 origin, float x, float z, float backSignZ, float rCx, float rCz, float rw, float rd, float maxX, float maxZ)
-        {
-            EmitPropBox(ref pCount, bRot, origin, x, 0f, z, 0.42f, 0.44f, 0.42f, SofaCharcoal, rCx, rCz, rw, rd, maxX, maxZ);
-            EmitPropBox(ref pCount, bRot, origin, x, 0.44f, z + backSignZ * 0.17f, 0.42f, 0.40f, 0.08f, WoodWalnut, rCx, rCz, rw, rd, maxX, maxZ);
-        }
+        { EmitPropBox(ref pCount, bRot, origin, x, 0f, z, 0.42f, 0.44f, 0.42f, SofaCharcoal, rCx, rCz, rw, rd, maxX, maxZ); EmitPropBox(ref pCount, bRot, origin, x, 0.44f, z + backSignZ * 0.17f, 0.42f, 0.40f, 0.08f, WoodWalnut, rCx, rCz, rw, rd, maxX, maxZ); }
 
         private void EmitPropBox(ref int pCount, Basis bRot, Vector3 origin, float lx, float baseY, float lz, float sx, float sy, float sz, Color col, float rCx, float rCz, float rw, float rd, float maxX, float maxZ)
         {
@@ -400,11 +388,14 @@ namespace Zombera.GodotSpike
             float rMinZ = MathF.Max(rCz - rd * 0.5f + 0.18f, bMinZ), rMaxZ = MathF.Min(rCz + rd * 0.5f - 0.18f, bMaxZ);
             float x = lx, z = lz;
             if (!TryFitPropInsideFloor(ref x, ref z, sx * 0.5f, sz * 0.5f, rCx, rCz, rMinX, rMaxX, rMinZ, rMaxZ, 0.55f)) return;
+            if (OverlapsAnyDoorClearance(x, z, sx * 0.5f, sz * 0.5f)) return;
             if (x - sx * 0.5f < bMinX - 0.02f || x + sx * 0.5f > bMaxX + 0.02f || z - sz * 0.5f < bMinZ - 0.02f || z + sz * 0.5f > bMaxZ + 0.02f) _lastWallClipViolations++;
+            RecordPlacedFootprint(x, z);
+            if (!IsLocalPointInVisibleRoom(x, z)) return;
             var worldPos = origin + bRot * new Vector3(x, GetPropFloorBaseY() + baseY + sy * 0.5f, z);
             _propMesh.SetInstanceTransform(pCount, new Transform3D(bRot * Basis.FromScale(new Vector3(sx, sy, sz)), worldPos));
             _propMesh.SetInstanceColor(pCount, col.SrgbToLinear());
-            RecordPlacedFootprint(x, z); pCount++;
+            pCount++;
         }
 
         private void ResolveEffectiveOrchRooms(

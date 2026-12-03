@@ -1,6 +1,6 @@
 // GodotPlaytestWorldRenderer.Props.cs — Partial adding GodotWalkableSurfaceSampler grounding,
-// overhead power lines connecting generators to loads, extinguished campfire ash beds, and
-// a grounded 3D lootable supply container whose hinged lid opens as items are looted.
+// proximity-gated parked vehicle labels, terrain-conforming concrete front driveway pads,
+// overhead power lines, extinguished campfire ash beds, and the 3D lootable supply container.
 
 using System;
 using System.Collections.Generic;
@@ -12,30 +12,27 @@ namespace Zombera.GodotSpike
 {
     public sealed partial class GodotPlaytestWorldRenderer
     {
-        private sealed class ParkedExtraVehicle { public Node3D Root; public MeshInstance3D Body; public Vector3 Pos; public float YawRad; public Aabb LocalAabb; }
+        private sealed class ParkedExtraVehicle { public Node3D Root; public MeshInstance3D Body; public Label3D Label; public Vector3 Pos; public float YawRad; public Aabb LocalAabb; }
 
-        private readonly List<MeshInstance3D> _powerLines = new(16);
-        private readonly List<MeshInstance3D> _containerItems = new(6);
+        private const float VehicleLabelProximityM = 5.5f;
+        private readonly List<MeshInstance3D> _powerLines = new(16), _containerItems = new(6), _drivewayPads = new(4);
         private readonly List<SpotLight3D> _vehicleHeadlights = new(2);
-        private readonly List<MeshInstance3D> _vehicleHeadlightLenses = new(2);
-        private readonly List<MeshInstance3D> _vehicleTaillightLenses = new(2);
+        private readonly List<MeshInstance3D> _vehicleHeadlightLenses = new(2), _vehicleTaillightLenses = new(2);
         private readonly List<ParkedExtraVehicle> _extraParkedVehicles = new(4);
 
         private ZomberaMain _host;
         private GodotWalkableSurfaceSampler _surfaceSampler;
         private Node3D _containerRoot, _containerLidPivot;
         private MeshInstance3D _containerClasp, _vehicleBodyMeshInst;
-        private StandardMaterial3D _vehicleTaillightMat;
+        private StandardMaterial3D _vehicleTaillightMat, _drivewayMat;
         private Aabb _vehicleLocalAabb = new(new Vector3(-0.95f, 0.05f, -2.06f), new Vector3(1.90f, 1.18f, 4.12f));
-        private Label3D _parkedVehicleLabel;
+        private Label3D _parkedVehicleLabel, _proxVehicleLabel; // _parkedVehicleLabel kept null so SyncVehicleAndMountState never forces permanent visibility
         private CylinderMesh _ashDiscMesh;
         private StandardMaterial3D _wireMat, _ashMat, _crateBodyMat, _crateTrimMat, _crateOpenMat, _crateClaspMat, _crateLootMat;
         private string _vehicleGlbKind = "svp_sedan1";
-        private bool _externalDriveActive, _vehicleGlbLoaded, _hasStarterVehicle, _starterVehicleEverDriven;
-        private bool _wasDrivingCar, _g34BodySuppressed;
+        private bool _externalDriveActive, _vehicleGlbLoaded, _hasStarterVehicle, _starterVehicleEverDriven, _wasDrivingCar, _g34BodySuppressed, _containerOpened;
         private int _lastPowerLineHash = -1, _lastLootCount = -1, _initialLootCount = -1;
         private float _shadowCullAccum;
-        private bool _containerOpened;
 
         public int RenderedPieceCount => _pieceNodes.Count;
         public int RenderedPowerNodeCount => _powerNodes.Count;
@@ -46,7 +43,7 @@ namespace Zombera.GodotSpike
         public bool IsLootContainerOpen => _containerOpened;
         public int RenderedContainerLootCount => Math.Max(0, _lastLootCount);
         public int SurfaceSamplerTriangles => _surfaceSampler?.IndexedTriangleCount ?? 0;
-
+        public Aabb ActiveVehicleLocalAabb => _vehicleLocalAabb;
         public void SetSurfaceSampler(GodotWalkableSurfaceSampler sampler) => _surfaceSampler = sampler;
 
         public static string ResolveVehicleGlbKind(string vehicleClass)
@@ -63,11 +60,28 @@ namespace Zombera.GodotSpike
         {
             _hasStarterVehicle = false; _starterVehicleEverDriven = false;
             if (_vehicleRoot != null && GodotObject.IsInstanceValid(_vehicleRoot) && !_inVehicle) _vehicleRoot.Visible = false;
-            if (_parkedVehicleLabel != null && GodotObject.IsInstanceValid(_parkedVehicleLabel)) _parkedVehicleLabel.Visible = false;
+            if (_proxVehicleLabel != null && GodotObject.IsInstanceValid(_proxVehicleLabel)) _proxVehicleLabel.Visible = false;
             for (var i = 0; i < _extraParkedVehicles.Count; i++)
                 if (_extraParkedVehicles[i].Root != null && GodotObject.IsInstanceValid(_extraParkedVehicles[i].Root)) _extraParkedVehicles[i].Root.QueueFree();
             _extraParkedVehicles.Clear();
+            for (var i = 0; i < _drivewayPads.Count; i++)
+                if (_drivewayPads[i] != null && GodotObject.IsInstanceValid(_drivewayPads[i])) _drivewayPads[i].QueueFree();
+            _drivewayPads.Clear();
             driveCtrl?.ClearRegisteredVehicle();
+        }
+
+        public void AddStarterDrivewayPad(in ResolvedDrivewayPad pad)
+        {
+            if (!pad.Valid || _root == null || !GodotObject.IsInstanceValid(_root)) return;
+            var mesh = GodotGameStartApplier.BuildDrivewaySlabMesh(in pad, _terrain ?? _host?.WorldScene?.Terrain, _surfaceSampler);
+            if (mesh == null) return;
+            var mi = new MeshInstance3D
+            {
+                Name = $"StarterDrivewayPad_{_drivewayPads.Count}", Mesh = mesh, MaterialOverride = _drivewayMat,
+                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, VisibilityRangeEnd = 160f
+            };
+            _root.AddChild(mi);
+            _drivewayPads.Add(mi);
         }
 
         public void RegisterStarterVehicle(ResolvedOwnedVehicle v, float groundY, GodotMountedDrivingController driveCtrl)
@@ -83,11 +97,8 @@ namespace Zombera.GodotSpike
             _visualPos = pos; _visualYawRad = v.YawRad; _visualPoseInitialized = true;
             SetVehicleHeadlightsVisible(false);
 
-            if (_parkedVehicleLabel != null && GodotObject.IsInstanceValid(_parkedVehicleLabel))
-            {
-                _parkedVehicleLabel.Text = $"{v.VehicleClass.ToUpperInvariant()} ({v.FuelPct}% FUEL)";
-                _parkedVehicleLabel.Visible = _host?.HideHud != true;
-            }
+            if (_proxVehicleLabel != null && GodotObject.IsInstanceValid(_proxVehicleLabel))
+            { _proxVehicleLabel.Text = $"{v.VehicleClass.ToUpperInvariant()} ({v.FuelPct}% FUEL)"; _proxVehicleLabel.Visible = false; }
             driveCtrl?.EnsureCollisionContext(_host?.AssetPaths?.SceneJsonPath, _host?.WorldScene?.Buildings);
             driveCtrl?.RegisterParkedVehicle(pos, v.YawRad);
             SuppressDuplicateG34VehicleVisual();
@@ -101,22 +112,16 @@ namespace Zombera.GodotSpike
             var pos = new Vector3(v.X, groundY, v.Z);
             var root = new Node3D { Name = $"ParkedOwnedVehicle_{v.VehicleIndex}", Position = pos, Rotation = new Vector3(0f, v.YawRad, 0f) };
             var body = new MeshInstance3D { Name = "Body", Mesh = mesh, Position = new Vector3(0f, -bottomY + 0.03f, 0f), VisibilityRangeEnd = 110f };
-            root.AddChild(body);
-            root.AddChild(CreateParkedVehicleLabel($"{v.VehicleClass.ToUpperInvariant()} ({v.FuelPct}% FUEL)"));
-            _root.AddChild(root);
+            var lbl = CreateParkedVehicleLabel($"{v.VehicleClass.ToUpperInvariant()} ({v.FuelPct}% FUEL)");
+            root.AddChild(body); root.AddChild(lbl); _root.AddChild(root);
             var extraAabb = GodotVehicleLampAnchors.GetVisualLocalAabb(root, new Aabb(new Vector3(-0.95f, 0.03f, -2.06f), new Vector3(1.90f, 1.18f, 4.12f)));
-            _extraParkedVehicles.Add(new ParkedExtraVehicle { Root = root, Body = body, Pos = pos, YawRad = v.YawRad, LocalAabb = extraAabb });
+            _extraParkedVehicles.Add(new ParkedExtraVehicle { Root = root, Body = body, Label = lbl, Pos = pos, YawRad = v.YawRad, LocalAabb = extraAabb });
         }
-
-        public Aabb ActiveVehicleLocalAabb => _vehicleLocalAabb;
 
         public bool TryGetStarterVehicleObb(out Vector3 pos, out Basis basis, out Aabb localAabb)
         {
             if (_hasStarterVehicle && _vehicleRoot != null && GodotObject.IsInstanceValid(_vehicleRoot) && _vehicleRoot.Visible)
-            {
-                pos = _vehicleRoot.Position; basis = _vehicleRoot.Transform.Basis; localAabb = _vehicleLocalAabb;
-                return true;
-            }
+            { pos = _vehicleRoot.Position; basis = _vehicleRoot.Transform.Basis; localAabb = _vehicleLocalAabb; return true; }
             pos = Vector3.Zero; basis = Basis.Identity; localAabb = _vehicleLocalAabb;
             return false;
         }
@@ -138,7 +143,6 @@ namespace Zombera.GodotSpike
             vehPos = Vector3.Zero; vehYaw = 0f;
             if (maxDistM <= 0f) return false;
             var bestD2 = maxDistM * maxDistM; var found = false;
-
             if (_hasStarterVehicle && _vehicleRoot != null && GodotObject.IsInstanceValid(_vehicleRoot) && _vehicleRoot.Visible)
                 TryAcceptCandidate(_vehicleRoot.Position, _vehicleRoot.Rotation.Y, playerPos, ref bestD2, ref vehPos, ref vehYaw, ref found);
             for (var i = 0; i < _extraParkedVehicles.Count; i++)
@@ -158,7 +162,6 @@ namespace Zombera.GodotSpike
             if (drive != null && drive.ShouldHideSeatedPlayer) { ApplyActiveCarPose(drive); return; }
             if (_wasDrivingCar) HandleCarExitTransition(drive);
             if (drive == null || !drive.IsHorseMounted || _mountRoot == null) return;
-
             var pos = drive.Position;
             var bob = drive.SpeedKmh > 1.5f ? MathF.Abs(MathF.Sin(_flickerTime * (drive.IsBoosting ? 11f : 7f))) * 0.08f : 0f;
             _mountRoot.Transform = new Transform3D(Basis.FromEuler(new Vector3(drive.PitchRad, drive.YawRad, drive.RollRad)), new Vector3(pos.X, pos.Y + bob, pos.Z));
@@ -168,7 +171,6 @@ namespace Zombera.GodotSpike
         {
             _wasDrivingCar = true; _hasStarterVehicle = true; _starterVehicleEverDriven = true;
             EnsureRealVehicleGlbMesh(_vehicleGlbKind);
-
             var pos = drive.Position;
             var groundedPos = new Vector3(pos.X, pos.Y + drive.SlopeWheelLiftM, pos.Z);
             var basis = Basis.FromEuler(new Vector3(drive.PitchRad, drive.YawRad, drive.RollRad));
@@ -180,7 +182,7 @@ namespace Zombera.GodotSpike
                 GodotVehicleLampAnchors.SetLampRigState(_vehicleHeadlights, _vehicleHeadlightLenses, _vehicleTaillightLenses, _vehicleTaillightMat,
                     headlightsOn, taillightsOn: headlightsOn || drive.IsBraking, braking: drive.IsBraking);
             }
-            if (_parkedVehicleLabel != null && GodotObject.IsInstanceValid(_parkedVehicleLabel)) _parkedVehicleLabel.Visible = false;
+            if (_proxVehicleLabel != null && GodotObject.IsInstanceValid(_proxVehicleLabel)) _proxVehicleLabel.Visible = false;
             var playerRoot = _host?.Subsystems?.ActorSystem?.PlayerRoot;
             if (playerRoot != null && GodotObject.IsInstanceValid(playerRoot)) { playerRoot.GlobalPosition = pos; playerRoot.Visible = false; }
             if (_host?.LastFrame?.Player is { } lp) { lp.X = pos.X; lp.Y = pos.Y; lp.Z = pos.Z; }
@@ -194,28 +196,23 @@ namespace Zombera.GodotSpike
 
         private void HandleCarExitTransition(GodotMountedDrivingController drive)
         {
-            _wasDrivingCar = false;
-            _hasStarterVehicle = true;
+            _wasDrivingCar = false; _hasStarterVehicle = true;
             SetVehicleHeadlightsVisible(false);
             if (_vehicleRoot != null && GodotObject.IsInstanceValid(_vehicleRoot) && drive != null)
             {
                 var p = drive.HasRegisteredVehicle ? drive.RegisteredVehiclePos : drive.Position;
                 var y = MathF.Max(p.Y, SampleGroundedY(_terrain, p.X, p.Z)) + drive.SlopeWheelLiftM;
                 var basis = Basis.FromEuler(new Vector3(drive.RegisteredVehiclePitchRad, drive.RegisteredVehicleYawRad, drive.RegisteredVehicleRollRad));
-                _vehicleRoot.Transform = new Transform3D(basis, new Vector3(p.X, y, p.Z));
-                _vehicleRoot.Visible = true;
+                _vehicleRoot.Transform = new Transform3D(basis, new Vector3(p.X, y, p.Z)); _vehicleRoot.Visible = true;
             }
-            if (_parkedVehicleLabel != null && GodotObject.IsInstanceValid(_parkedVehicleLabel)) _parkedVehicleLabel.Visible = false;
+            if (_proxVehicleLabel != null && GodotObject.IsInstanceValid(_proxVehicleLabel)) _proxVehicleLabel.Visible = false;
             if (drive == null || !drive.JustExitedVehicle) return;
 
             var ex = drive.LastExitPosition;
             var exitGrounded = new Vector3(ex.X, SampleGroundedY(_terrain, ex.X, ex.Z), ex.Z);
             var playerRoot = _host?.Subsystems?.ActorSystem?.PlayerRoot;
             if (playerRoot != null && GodotObject.IsInstanceValid(playerRoot))
-            {
-                playerRoot.GlobalPosition = exitGrounded;
-                playerRoot.Visible = _host?.CameraController?.ControlMode != GodotCameraControlMode.FirstPerson;
-            }
+            { playerRoot.GlobalPosition = exitGrounded; playerRoot.Visible = _host?.CameraController?.ControlMode != GodotCameraControlMode.FirstPerson; }
             if (_host?.LastFrame?.Player is { } lp) { lp.X = exitGrounded.X; lp.Y = exitGrounded.Y; lp.Z = exitGrounded.Z; }
             _host?.SimHost?.Step(new GameSimStepRequest { Ticks = 1, FocusMode = "player", FocusX = exitGrounded.X, FocusZ = exitGrounded.Z, TeleportPlayerX = exitGrounded.X, TeleportPlayerZ = exitGrounded.Z });
         }
@@ -228,9 +225,9 @@ namespace Zombera.GodotSpike
             GodotVehicleLampAnchors.CreateStarterLampRig(_vehicleRoot, _vehicleHeadlights, _vehicleHeadlightLenses, _vehicleTaillightLenses, out _vehicleTaillightMat);
             var defaultSpec = GodotVehicleLampAnchors.ComputeAnchors(_vehicleLocalAabb);
             GodotVehicleLampAnchors.ApplyAnchorsToRig(in defaultSpec, _vehicleHeadlights, _vehicleHeadlightLenses, _vehicleTaillightLenses);
-            _parkedVehicleLabel = CreateParkedVehicleLabel("SEDAN (50% FUEL)");
-            _parkedVehicleLabel.Visible = false;
-            _vehicleRoot.AddChild(_parkedVehicleLabel); _root.AddChild(_vehicleRoot);
+            _parkedVehicleLabel = null;
+            _proxVehicleLabel = CreateParkedVehicleLabel("SEDAN (50% FUEL)");
+            _vehicleRoot.AddChild(_proxVehicleLabel); _root.AddChild(_vehicleRoot);
             EnsureRealVehicleGlbMesh(_vehicleGlbKind);
             SuppressDuplicateG34VehicleVisual();
         }
@@ -240,8 +237,7 @@ namespace Zombera.GodotSpike
             if (_vehicleGlbLoaded || _vehicleBodyMeshInst == null || !GodotObject.IsInstanceValid(_vehicleBodyMeshInst)) return;
             var mesh = LoadVehicleGlbMesh(preferredKind, out var bottomY, out var boundsSize);
             if (mesh == null) return;
-            var rawAabb = mesh.GetAabb();
-            var minY = MathF.Min(bottomY, rawAabb.Position.Y);
+            var minY = MathF.Min(bottomY, mesh.GetAabb().Position.Y);
             _vehicleBodyMeshInst.Mesh = mesh; _vehicleBodyMeshInst.MaterialOverride = null;
             _vehicleBodyMeshInst.Position = new Vector3(0f, -minY + 0.05f, 0f);
             var fallback = new Aabb(new Vector3(-boundsSize.X * 0.5f, 0.05f, -boundsSize.Z * 0.5f), boundsSize);
@@ -272,45 +268,64 @@ namespace Zombera.GodotSpike
             if (_g34BodySuppressed || _host == null) return;
             var rig = _host.GetNodeOrNull<Node3D>("VehiclePhysicsG34");
             if (rig == null || !GodotObject.IsInstanceValid(rig)) return;
-            HideChildIfPresent(rig, "Body");
-            HideChildIfPresent(rig, "HeadlightL");
-            HideChildIfPresent(rig, "HeadlightR");
+            HideChildIfPresent(rig, "Body"); HideChildIfPresent(rig, "HeadlightL"); HideChildIfPresent(rig, "HeadlightR");
             for (var i = 0; i < 4; i++) HideChildIfPresent(rig, $"Wheel{i}");
             _g34BodySuppressed = true;
         }
 
         private static void HideChildIfPresent(Node3D parent, string childName)
-        {
-            if (parent.GetNodeOrNull<Node3D>(childName) is { } node && GodotObject.IsInstanceValid(node)) node.Visible = false;
-        }
+        { if (parent.GetNodeOrNull<Node3D>(childName) is { } node && GodotObject.IsInstanceValid(node)) node.Visible = false; }
 
         private void SetVehicleHeadlightsVisible(bool visible) =>
             GodotVehicleLampAnchors.SetLampRigState(_vehicleHeadlights, _vehicleHeadlightLenses, _vehicleTaillightLenses, _vehicleTaillightMat, visible, visible, braking: false);
 
         private static Label3D CreateParkedVehicleLabel(string text) => new()
         {
-            Name = "ParkedVehicleLabel", Text = text, Position = new Vector3(0f, 2.20f, 0f),
-            Billboard = BaseMaterial3D.BillboardModeEnum.Enabled, FixedSize = true, PixelSize = 0.00060f,
-            FontSize = 28, OutlineSize = 8, Modulate = new Color(0.98f, 0.84f, 0.34f, 1f),
-            OutlineModulate = new Color(0.04f, 0.04f, 0.06f, 1f), NoDepthTest = true, Shaded = false,
-            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, VisibilityRangeEnd = 40f
+            Name = "ParkedVehicleLabel", Text = text, Position = new Vector3(0f, 1.82f, 0f), Visible = false,
+            Billboard = BaseMaterial3D.BillboardModeEnum.Enabled, FixedSize = true, PixelSize = 0.00046f,
+            FontSize = 20, OutlineSize = 6, Modulate = new Color(0.98f, 0.86f, 0.42f, 0.95f),
+            OutlineModulate = new Color(0.04f, 0.04f, 0.06f, 0.95f), NoDepthTest = false, Shaded = false,
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, VisibilityRangeEnd = 7.0f
         };
 
-        private static void TryAcceptCandidate(
-            Vector3 candPos, float candYaw, Vector3 playerPos,
-            ref float bestD2, ref Vector3 outPos, ref float outYaw, ref bool found)
+        private void UpdateParkedVehicleLabelsProximity()
         {
-            var dx = candPos.X - playerPos.X; var dz = candPos.Z - playerPos.Z;
-            var d2 = dx * dx + dz * dz;
+            var hideAll = _inVehicle || _externalDriveActive || _host?.HideHud == true || GodotNpcDialogueOverlay.AnyFullBleedPanelOpen;
+            var pRoot = _host?.Subsystems?.ActorSystem?.PlayerRoot;
+            var px = pRoot != null && GodotObject.IsInstanceValid(pRoot) ? pRoot.GlobalPosition.X : _anchorXZ.X;
+            var pz = pRoot != null && GodotObject.IsInstanceValid(pRoot) ? pRoot.GlobalPosition.Z : _anchorXZ.Y;
+
+            var starterOk = !hideAll && _hasStarterVehicle && _vehicleRoot != null && GodotObject.IsInstanceValid(_vehicleRoot) && _vehicleRoot.Visible;
+            if (_vehicleRoot != null && GodotObject.IsInstanceValid(_vehicleRoot))
+                UpdateProximityVehicleLabel(_proxVehicleLabel, _vehicleRoot.Position, px, pz, starterOk);
+            for (var i = 0; i < _extraParkedVehicles.Count; i++)
+            {
+                var ev = _extraParkedVehicles[i];
+                var ok = !hideAll && ev.Root != null && GodotObject.IsInstanceValid(ev.Root) && ev.Root.Visible;
+                UpdateProximityVehicleLabel(ev.Label, ev.Pos, px, pz, ok);
+            }
+        }
+
+        private static void UpdateProximityVehicleLabel(Label3D lbl, Vector3 carPos, float px, float pz, bool eligible)
+        {
+            if (lbl == null || !GodotObject.IsInstanceValid(lbl)) return;
+            if (!eligible) { if (lbl.Visible) lbl.Visible = false; return; }
+            float dx = carPos.X - px, dz = carPos.Z - pz, d2 = dx * dx + dz * dz;
+            if (d2 > VehicleLabelProximityM * VehicleLabelProximityM) { if (lbl.Visible) lbl.Visible = false; return; }
+            var alpha = Math.Clamp((VehicleLabelProximityM - MathF.Sqrt(d2)) / 1.4f, 0.08f, 1.0f);
+            lbl.Visible = true;
+            lbl.Modulate = new Color(0.98f, 0.86f, 0.42f, alpha);
+            lbl.OutlineModulate = new Color(0.04f, 0.04f, 0.06f, alpha);
+        }
+
+        private static void TryAcceptCandidate(Vector3 candPos, float candYaw, Vector3 playerPos, ref float bestD2, ref Vector3 outPos, ref float outYaw, ref bool found)
+        {
+            float dx = candPos.X - playerPos.X, dz = candPos.Z - playerPos.Z, d2 = dx * dx + dz * dz;
             if (d2 > bestD2) return;
             bestD2 = d2; outPos = candPos; outYaw = candYaw; found = true;
         }
 
-        public void MarkContainerOpened(bool opened)
-        {
-            _containerOpened = opened;
-            UpdateLootContainerLidPose();
-        }
+        public void MarkContainerOpened(bool opened) { _containerOpened = opened; UpdateLootContainerLidPose(); }
 
         private void InitPropVisualAssets()
         {
@@ -322,14 +337,11 @@ namespace Zombera.GodotSpike
             _crateOpenMat = MakeMat(new Color(0.20f, 0.22f, 0.24f), 0.75f, 0.15f);
             _crateClaspMat = MakeEmissiveMat(new Color(0.96f, 0.72f, 0.22f), 1.6f);
             _crateLootMat = MakeMat(new Color(0.55f, 0.44f, 0.26f), 0.72f, 0.08f);
+            _drivewayMat = GodotGameStartApplier.BuildDrivewayConcreteMat();
         }
 
-        private float SampleGroundedY(WorldTerrainSampler terrain, float x, float z)
-        {
-            if (_surfaceSampler != null)
-                return _surfaceSampler.SampleGroundY(terrain, x, z);
-            return terrain != null ? terrain.Sample(x, z) : 0f;
-        }
+        private float SampleGroundedY(WorldTerrainSampler terrain, float x, float z) =>
+            _surfaceSampler != null ? _surfaceSampler.SampleGroundY(terrain, x, z) : (terrain != null ? terrain.Sample(x, z) : 0f);
 
         private MeshInstance3D CreateExtinguishedAshDisc(Node3D fireRoot, bool lit)
         {
@@ -344,46 +356,34 @@ namespace Zombera.GodotSpike
             var hash = ComputePowerTopologyHash(nodes);
             if (hash == _lastPowerLineHash) return;
             _lastPowerLineHash = hash;
-
-            for (var i = 0; i < _powerLines.Count; i++)
-                if (GodotObject.IsInstanceValid(_powerLines[i])) _powerLines[i].QueueFree();
+            for (var i = 0; i < _powerLines.Count; i++) if (GodotObject.IsInstanceValid(_powerLines[i])) _powerLines[i].QueueFree();
             _powerLines.Clear();
-
             if (count < 2) return;
             for (var i = 0; i < count; i++)
             {
                 var src = nodes[i];
                 if (!IsPowerSourceNode(src)) continue;
                 var p1 = new Vector3(src.X, SampleGroundedY(terrain, src.X, src.Z) + 0.92f, src.Z);
-
                 for (var j = 0; j < count; j++)
                 {
-                    if (i == j) continue;
-                    var dst = nodes[j];
-                    if (IsPowerSourceNode(dst)) continue;
-                    var p2 = new Vector3(dst.X, SampleGroundedY(terrain, dst.X, dst.Z) + 3.42f, dst.Z);
-                    if (p1.DistanceTo(p2) > 45f) continue;
-                    AddPowerLineSpan(p1, p2);
+                    if (i == j || IsPowerSourceNode(nodes[j])) continue;
+                    var p2 = new Vector3(nodes[j].X, SampleGroundedY(terrain, nodes[j].X, nodes[j].Z) + 3.42f, nodes[j].Z);
+                    if (p1.DistanceTo(p2) <= 45f) AddPowerLineSpan(p1, p2);
                 }
             }
         }
 
         private void AddPowerLineSpan(Vector3 a, Vector3 b)
         {
-            var diff = b - a;
-            var len = MathF.Max(0.15f, diff.Length());
-            var dir = diff / len;
-            var up = MathF.Abs(dir.Y) > 0.95f ? Vector3.Right : Vector3.Up;
-            var right = up.Cross(dir).Normalized();
-            var orthoUp = dir.Cross(right).Normalized();
+            var diff = b - a; var len = MathF.Max(0.15f, diff.Length()); var dir = diff / len;
+            var right = (MathF.Abs(dir.Y) > 0.95f ? Vector3.Right : Vector3.Up).Cross(dir).Normalized();
             var line = new MeshInstance3D
             {
                 Name = $"PtPowerLine_{_powerLines.Count}", Mesh = _unitBoxMesh, MaterialOverride = _wireMat,
                 CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, VisibilityRangeEnd = 65f,
-                Transform = new Transform3D(new Basis(right * 0.045f, orthoUp * 0.045f, dir * len), (a + b) * 0.5f)
+                Transform = new Transform3D(new Basis(right * 0.045f, dir.Cross(right).Normalized() * 0.045f, dir * len), (a + b) * 0.5f)
             };
-            _root.AddChild(line);
-            _powerLines.Add(line);
+            _root.AddChild(line); _powerLines.Add(line);
         }
 
         private void SyncLootContainer(PlaytestInventorySnapshot inv, PlaytestBaseSnapshot baseSnap, WorldTerrainSampler terrain)
@@ -391,31 +391,24 @@ namespace Zombera.GodotSpike
             var lootCount = inv?.NearbyLoot?.Count ?? 0;
             if (_initialLootCount < 0 && lootCount > 0) _initialLootCount = lootCount;
             if (_initialLootCount > 0 && lootCount < _initialLootCount) _containerOpened = true;
-            if (_initialLootCount > 0 && lootCount >= _initialLootCount && _lastLootCount >= 0 && lootCount > _lastLootCount)
-                _containerOpened = false;
-
+            if (_initialLootCount > 0 && lootCount >= _initialLootCount && _lastLootCount >= 0 && lootCount > _lastLootCount) _containerOpened = false;
             EnsureLootContainerNode(baseSnap, terrain);
             if (_lastLootCount == lootCount) return;
             _lastLootCount = lootCount;
-
-            for (var i = 0; i < _containerItems.Count; i++)
-                _containerItems[i].Visible = i < lootCount;
+            for (var i = 0; i < _containerItems.Count; i++) _containerItems[i].Visible = i < lootCount;
             UpdateLootContainerLidPose();
         }
 
         private void EnsureLootContainerNode(PlaytestBaseSnapshot baseSnap, WorldTerrainSampler terrain)
         {
             var anchor = ResolveBaseAnchor(baseSnap);
-            var cx = anchor.X - 2.6f;
-            var cz = anchor.Y + 2.4f;
-            var cy = SampleGroundedY(terrain, cx, cz);
+            float cx = anchor.X - 2.6f, cz = anchor.Y + 2.4f, cy = SampleGroundedY(terrain, cx, cz);
             if (_containerRoot != null)
             {
                 if (MathF.Abs(_containerRoot.Position.X - cx) > 10f || MathF.Abs(_containerRoot.Position.Z - cz) > 10f)
                     _containerRoot.Position = new Vector3(cx, cy, cz);
                 return;
             }
-
             _containerRoot = new Node3D { Name = "PtLootContainer", Position = new Vector3(cx, cy, cz) };
             AddBox(_containerRoot, new Vector3(1.18f, 0.62f, 0.74f), new Vector3(0f, 0.31f, 0f), _crateBodyMat, shadow: true, visEndM: 55f);
             AddBox(_containerRoot, new Vector3(1.22f, 0.08f, 0.78f), new Vector3(0f, 0.05f, 0f), _crateTrimMat, shadow: false, visEndM: 45f);
@@ -428,8 +421,7 @@ namespace Zombera.GodotSpike
             {
                 int col = i % 3, row = i / 3;
                 var itemBox = new MeshInstance3D { Name = $"LootPack_{i}", Mesh = _unitBoxMesh, MaterialOverride = _crateLootMat, Position = new Vector3(-0.32f + col * 0.32f, 0.50f + row * 0.14f, -0.10f + row * 0.20f), Scale = new Vector3(0.24f, 0.14f, 0.22f), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, VisibilityRangeEnd = 45f };
-                _containerRoot.AddChild(itemBox);
-                _containerItems.Add(itemBox);
+                _containerRoot.AddChild(itemBox); _containerItems.Add(itemBox);
             }
             _root.AddChild(_containerRoot);
         }
@@ -444,6 +436,7 @@ namespace Zombera.GodotSpike
 
         private void UpdatePropShadowCulling(float dt)
         {
+            UpdateParkedVehicleLabelsProximity();
             if ((_shadowCullAccum += dt) < 0.35f) return;
             _shadowCullAccum = 0f;
             var cam = _host?.CameraController?.Camera;
@@ -471,11 +464,7 @@ namespace Zombera.GodotSpike
         }
 
         private int CountLitFires()
-        {
-            var lit = 0;
-            for (var i = 0; i < _fireList.Count; i++) if (_fireList[i].Lit) lit++;
-            return lit;
-        }
+        { var lit = 0; for (var i = 0; i < _fireList.Count; i++) if (_fireList[i].Lit) lit++; return lit; }
 
         private static bool IsPowerSourceNode(PlaytestPowerNodeDto n) =>
             (n.Kind != null && n.Kind.Contains("gen", StringComparison.OrdinalIgnoreCase)) || (n.Role != null && n.Role.Contains("source", StringComparison.OrdinalIgnoreCase));

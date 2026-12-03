@@ -56,7 +56,12 @@ namespace Zombera.GodotSpike
         public int BitesLanded => _bitesLanded;
         public bool IsFenceLeaping => _isFenceLeaping;
         public float LeapArcHeightY => _leapArcHeightY;
+        public bool IsActiveForScenario => ResolveCompanionEnabled();
         public IReadOnlyList<K9AttackEvent> RecentAttacks => _recentAttacks;
+
+        private bool ResolveCompanionEnabled() =>
+            _host == null || _host.Subsystems?.QaHarness?.IsActive == true
+            || _host.GameStartApplier?.ActiveGameStart?.HasDogCompanion == true;
 
         public void Initialize(ZomberaMain host)
         {
@@ -67,12 +72,16 @@ namespace Zombera.GodotSpike
             Dog.Position = new Vector3(startX, SampleGroundY(startX, startZ), startZ);
             Dog.Order = K9Order.Follow;
             BuildK9Visuals(host);
+            if (_root != null) _root.Visible = ResolveCompanionEnabled();
             SyncVisuals(0f);
         }
 
         public void Update(float dt)
         {
             if (_host == null || dt <= 0f) return;
+            var enabled = ResolveCompanionEnabled();
+            if (_root != null && GodotObject.IsInstanceValid(_root) && _root.Visible != enabled) _root.Visible = enabled;
+            if (!enabled) { _recentAttacks.Clear(); return; }
             var clampedDt = MathF.Min(dt, 0.1f);
             _recentAttacks.Clear();
             if (Dog.BarkCooldownSec > 0f) Dog.BarkCooldownSec = MathF.Max(0f, Dog.BarkCooldownSec - clampedDt);
@@ -173,7 +182,7 @@ namespace Zombera.GodotSpike
             else StepFollow(dt, playerPos);
         }
 
-        public bool HandleInput(InputEvent @event, bool isPlaying) { if (!isPlaying || @event is not InputEventKey key || !key.Pressed || key.Echo || key.Keycode != Key.K) return false; CycleOrder(); return true; }
+        public bool HandleInput(InputEvent @event, bool isPlaying) { if (!isPlaying || !IsActiveForScenario || @event is not InputEventKey key || !key.Pressed || key.Echo || key.Keycode != Key.K) return false; CycleOrder(); return true; }
         public K9Order CycleOrder() { Dog.Order = Dog.Order switch { K9Order.Follow => K9Order.Guard, K9Order.Guard => K9Order.Attack, K9Order.Attack => K9Order.TrackScent, _ => K9Order.Follow }; Dog.IsRetreating = false; PlayBarkCue(1.25f); return Dog.Order; }
         public void SetOrder(K9Order order) { Dog.Order = order; Dog.IsRetreating = false; }
         public void Dispose() { _root?.QueueFree(); _root = null; _bodyRig = null; _k9Skeleton = null; _procRig = null; _scentMesh = null; _playtestVisualsNode = null; _host = null; }

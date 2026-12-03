@@ -4,6 +4,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using ZomberaOrchHub.WorldSim;
 
 namespace Zombera.GodotSpike
@@ -25,6 +26,8 @@ namespace Zombera.GodotSpike
         public int LivingLocationIndex { get; set; }
         public string LivingLocationLabel { get; set; } = "Suburban Cul-de-Sac";
         public string DistrictZone { get; set; } = "Suburban";
+        public int SelectedBuildingIndex { get; set; } = -1;
+        public string SelectedTownName { get; set; } = "";
     }
 
     public sealed class ResolvedOwnedVehicle
@@ -115,11 +118,69 @@ namespace Zombera.GodotSpike
             new(3, "Industrial Fringe", "Industrial")
         };
 
+        public static readonly int[] WealthMaxPropertyUsd = { 0, 220000, 480000, int.MaxValue };
+
+        public static readonly string[] WealthShortNames =
+        {
+            "Destitute", "Working Class", "Middle Class", "Affluent Estate"
+        };
+
+        public static readonly string[] WealthBudgetSummaries =
+        {
+            "No Owned Home · Choose your starting town on Step 02 (World Seed)",
+            "Property Budget: up to $220,000 (Starter Homes) · Pick your town & house on Step 02",
+            "Property Budget: up to $480,000 (Starter & Two-Storey Family Homes) · Pick your town & house on Step 02",
+            "Property Budget: Unlimited ($1.2M+ Gated Estates & All Homes) · Pick any house on Step 02"
+        };
+
+        private sealed class SelectedPropertyBinding
+        {
+            public int BuildingIndex = -1;
+            public string TownName = "";
+        }
+
+        private static readonly ConditionalWeakTable<GodotNewWorldConfig, SelectedPropertyBinding> PropertyBindings = new();
+
+        public static void SetSelectedProperty(GodotNewWorldConfig cfg, int buildingIndex, string townName)
+        {
+            if (cfg == null) return;
+            var binding = PropertyBindings.GetOrCreateValue(cfg);
+            binding.BuildingIndex = buildingIndex;
+            binding.TownName = (townName ?? "").Trim();
+        }
+
+        public static void ClearSelectedProperty(GodotNewWorldConfig cfg) => SetSelectedProperty(cfg, -1, "");
+
+        public static (int BuildingIndex, string TownName) GetSelectedProperty(GodotNewWorldConfig cfg)
+        {
+            if (cfg != null && PropertyBindings.TryGetValue(cfg, out var binding))
+                return (binding.BuildingIndex, binding.TownName ?? "");
+            return (-1, "");
+        }
+
+        public static bool TrySelectPropertyForConfig(
+            GodotNewWorldConfig cfg, GameStartPropertyEntry property, out string rejectionHint)
+        {
+            rejectionHint = "";
+            if (cfg == null || property == null) { rejectionHint = "No property selected."; return false; }
+            var wealthIdx = MatchWealth(cfg.WealthTier).Index;
+            if (!property.IsEligibleForWealth(wealthIdx))
+            {
+                rejectionHint = GodotGameStartPropertyCatalog.GetLockedHint(wealthIdx, property.RequiredWealthTier);
+                return false;
+            }
+            SetSelectedProperty(cfg, property.BuildingIndex, property.TownName);
+            cfg.LivingLocation = Locations[Math.Clamp(property.LivingLocationIndex, 0, Locations.Length - 1)].Label;
+            cfg.SpawnPinName = $"{property.Address}, {property.TownName}";
+            return true;
+        }
+
         public static GameStartContractSpec BuildContractSpec(GodotNewWorldConfig cfg)
         {
             var scen = MatchScenario(cfg?.ScenarioId, cfg?.ScenarioTitle);
             var wealth = MatchWealth(cfg?.WealthTier);
             var loc = MatchLocation(cfg?.LivingLocation);
+            var sel = GetSelectedProperty(cfg);
 
             return new GameStartContractSpec
             {
@@ -137,7 +198,9 @@ namespace Zombera.GodotSpike
                 ExpectedMinFloors = wealth.MinFloors,
                 LivingLocationIndex = loc.Index,
                 LivingLocationLabel = loc.Label,
-                DistrictZone = loc.DistrictZone
+                DistrictZone = loc.DistrictZone,
+                SelectedBuildingIndex = wealth.OwnsHome ? sel.BuildingIndex : -1,
+                SelectedTownName = sel.TownName
             };
         }
 
@@ -153,6 +216,14 @@ namespace Zombera.GodotSpike
                 WealthTier = w.Label,
                 LivingLocation = l.Label
             };
+        }
+
+        public static GodotNewWorldConfig BuildConfigForProperty(
+            int scenarioIdx, int wealthIdx, string townName, int buildingIndex, int locationIdx = 0)
+        {
+            var cfg = BuildConfigForCombo(scenarioIdx, wealthIdx, locationIdx);
+            SetSelectedProperty(cfg, wealthIdx <= 0 ? -1 : buildingIndex, townName);
+            return cfg;
         }
 
         public static List<string> BuildStartingSupplies(GameStartContractSpec spec)

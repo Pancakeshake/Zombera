@@ -14,22 +14,10 @@ namespace Zombera.GodotSpike
     public readonly record struct WallCollisionSegment(
         float Ax, float Az, float Bx, float Bz, float HalfThickness, bool IsDoorwayOpen);
 
-    public enum EnterableDoorState : byte
-    {
-        Closed = 0,
-        Open = 1,
-        Locked = 2,
-        Barricaded = 3,
-        Broken = 4
-    }
+    public readonly record struct SightBlockerSegment(Vector2 A, Vector2 B, bool IsWindow);
 
-    public enum EnterableWindowState : byte
-    {
-        Intact = 0,
-        Open = 1,
-        Smashed = 2,
-        Barricaded = 3
-    }
+    public enum EnterableDoorState : byte { Closed = 0, Open = 1, Locked = 2, Barricaded = 3, Broken = 4 }
+    public enum EnterableWindowState : byte { Intact = 0, Open = 1, Smashed = 2, Barricaded = 3 }
 
     public sealed class EnterableDoorRecord
     {
@@ -153,8 +141,8 @@ namespace Zombera.GodotSpike
             var w = Math.Clamp(proxy != null ? proxy.WidthM : b.Width, 4.5f, 24f);
             var d = Math.Clamp(proxy != null ? proxy.DepthM : b.Depth, 4.5f, 24f);
             var hasBackDoor = d >= 7.5f;
-            var frontOpen = true;
-            var backOpen = hasBackDoor;
+            var frontOpen = false;
+            var backOpen = false;
             if (proxy != null && proxy.Doors.Count > 0)
             {
                 frontOpen = IsDoorStatePassable(proxy.Doors[0].State);
@@ -224,8 +212,8 @@ namespace Zombera.GodotSpike
             return null;
         }
 
-        private static bool IsDoorStatePassable(EnterableDoorState state) =>
-            state != EnterableDoorState.Locked && state != EnterableDoorState.Barricaded;
+        public static bool IsDoorStatePassable(EnterableDoorState state) =>
+            state is EnterableDoorState.Open or EnterableDoorState.Broken;
 
         public static void AppendBuildingExteriorWalls(
             float bx, float bz, float yawRad, float widthM, float depthM,
@@ -246,14 +234,16 @@ namespace Zombera.GodotSpike
         }
 
         public static void AppendInteriorPartitionWallSegments(
-            float bx, float bz, float yawRad, IReadOnlyList<LocalWallLine> lines, List<WallCollisionSegment> dst)
+            float bx, float bz, float yawRad, IReadOnlyList<LocalWallLine> lines, List<WallCollisionSegment> dst,
+            IReadOnlyList<bool> doorOpenStates = null)
         {
             if (lines == null || dst == null || lines.Count == 0) return;
             var c = MathF.Cos(yawRad); var s = MathF.Sin(yawRad);
             for (var i = 0; i < lines.Count; i++)
             {
                 var ln = lines[i];
-                AppendSplitWallSegment(bx, bz, c, s, ln.Ax, ln.Az, ln.Bx, ln.Bz, 0.5f, InteriorDoorwayWidthM, InteriorWallHalfThickM, true, dst);
+                var isOpen = doorOpenStates != null && i < doorOpenStates.Count && doorOpenStates[i];
+                AppendSplitWallSegment(bx, bz, c, s, ln.Ax, ln.Az, ln.Bx, ln.Bz, 0.5f, InteriorDoorwayWidthM, InteriorWallHalfThickM, isOpen, dst);
             }
         }
 
@@ -478,11 +468,14 @@ namespace Zombera.GodotSpike
     public sealed record EnterableBuildingsSelfTestResult(
         bool Ok, int Buildings, bool CutawayOk, bool DoorStatesOk,
         bool BarricadeOk, bool WindowSmashOk, bool EvictOk,
-        bool PlanksOk = true, bool ShardBurstOk = true)
+        bool PlanksOk = true, bool ShardBurstOk = true,
+        bool WallBlockOk = true, bool DoorPassOk = true,
+        bool RoomFogOk = true, bool WalkwayClearOk = true)
     {
         public string FormatSmokeLine() =>
             $"[EnterableBldgs] SelfTest={(Ok ? "PASS" : "FAIL")} Buildings={Buildings} " +
             $"CutawayOk={CutawayOk} DoorStatesOk={DoorStatesOk} BarricadeOk={BarricadeOk} " +
-            $"WindowSmashOk={WindowSmashOk} EvictOk={EvictOk} PlanksOk={PlanksOk} ShardBurstOk={ShardBurstOk}";
+            $"WindowSmashOk={WindowSmashOk} EvictOk={EvictOk} PlanksOk={PlanksOk} ShardBurstOk={ShardBurstOk} " +
+            $"WallBlockOk={WallBlockOk} DoorPassOk={DoorPassOk} RoomFogOk={RoomFogOk} WalkwayClearOk={WalkwayClearOk}";
     }
 }

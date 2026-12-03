@@ -10,6 +10,12 @@ namespace Zombera.GodotSpike
     public sealed partial class GodotSeedMapControl
     {
         private readonly Vector2[] _wpDiamond = new Vector2[4];
+        private static readonly Color PropLockedDot = new(0.46f, 0.48f, 0.52f, 0.80f);
+        private static readonly Color PropLockedRing = new(0.08f, 0.08f, 0.10f, 0.88f);
+        private static readonly Color PropEligibleDot = new(0.84f, 0.96f, 0.88f, 0.94f);
+        private static readonly Color PropExactDot = new(0.24f, 0.92f, 0.54f, 0.98f);
+        private static readonly Color PropSelectedGold = new(0.98f, 0.78f, 0.24f, 1.00f);
+        private static readonly Color PropTagBg = new(0.05f, 0.04f, 0.06f, 0.92f);
 
         private void DrawWaterLayer(Rect2 rect)
         {
@@ -136,6 +142,51 @@ namespace Zombera.GodotSpike
                 DrawCircle(pp, 4.6f, GodotCrimsonTheme.Obsidian); DrawCircle(pp, 3.2f, green);
                 if (font != null) DrawShadowLabel(font, pp + new Vector2(9f, -6f), "YOU", 10, green);
             }
+        }
+
+        private void DrawPropertyPins(Rect2 rect)
+        {
+            if (_propertyPins.Count == 0) return;
+            var selectedIdx = -1;
+            for (var i = 0; i < _propertyPins.Count; i++)
+            {
+                var p = _propertyPins[i];
+                if (p.BuildingIndex == _selectedPropertyBuildingIdx) { selectedIdx = i; continue; }
+                if (p.Eligible) continue;
+                var pt = NormToScreen(rect, p.NormX, p.NormZ);
+                DrawCircle(pt, 4.1f, PropLockedRing);
+                DrawCircle(pt, 2.6f, PropLockedDot);
+                DrawLine(pt + new Vector2(-2.0f, -2.0f), pt + new Vector2(2.0f, 2.0f), PropLockedRing, 1.1f, true);
+            }
+            for (var i = 0; i < _propertyPins.Count; i++)
+            {
+                var p = _propertyPins[i];
+                if (!p.Eligible || p.BuildingIndex == _selectedPropertyBuildingIdx) continue;
+                var pt = NormToScreen(rect, p.NormX, p.NormZ);
+                DrawCircle(pt, 5.4f, GodotCrimsonTheme.Obsidian);
+                DrawCircle(pt, 3.6f, p.ExactMatch ? PropExactDot : PropEligibleDot);
+                if (p.ExactMatch) DrawArc(pt, 6.2f, 0f, Mathf.Tau, 18, PropExactDot, 1.1f, true);
+            }
+            if (selectedIdx >= 0) DrawSelectedPropertyPin(rect, _propertyPins[selectedIdx]);
+        }
+
+        private void DrawSelectedPropertyPin(Rect2 rect, MapPropertyPin p)
+        {
+            var pt = NormToScreen(rect, p.NormX, p.NormZ);
+            var pulse = 9.5f + 3.5f * MathF.Sin(_pulsePhase);
+            DrawArc(pt, pulse, 0f, Mathf.Tau, 24, GodotCrimsonTheme.CrimsonBright, 2.0f, true);
+            DrawCircle(pt, 6.6f, GodotCrimsonTheme.Obsidian);
+            DrawCircle(pt, 4.6f, PropSelectedGold);
+            DrawCircle(pt, 2.2f, PropExactDot);
+
+            var font = ThemeDB.FallbackFont;
+            if (font == null || string.IsNullOrEmpty(p.ShortTag)) return;
+            var tw = font.GetStringSize(p.ShortTag, HorizontalAlignment.Left, -1, 10).X + 14f;
+            var bx = Math.Clamp(pt.X + 12f, rect.Position.X + 6f, Math.Max(rect.Position.X + 6f, rect.End.X - tw - 6f));
+            var by = Math.Clamp(pt.Y - 11f, rect.Position.Y + 6f, Math.Max(rect.Position.Y + 6f, rect.End.Y - 22f));
+            DrawRect(new Rect2(bx, by, tw, 18f), PropTagBg, true);
+            DrawRect(new Rect2(bx, by, tw, 18f), PropSelectedGold, false, 1.2f);
+            DrawString(font, new Vector2(bx + 7f, by + 13f), p.ShortTag, HorizontalAlignment.Left, -1f, 10, Colors.White);
         }
 
         private void DrawSelectedPin(Rect2 rect)

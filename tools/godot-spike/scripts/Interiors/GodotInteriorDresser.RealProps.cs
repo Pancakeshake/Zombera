@@ -238,6 +238,7 @@ namespace Zombera.GodotSpike
             _placedFootprintCount = 0; _occupiedBoxes.Clear(); _realPropsMatched = 0; _fallbackBoxProps = 0;
             _lastHouseRetailPropsEmitted = 0; _lastHouseTallGridPropsEmitted = 0; _lastWallClipViolations = 0;
             _activeBuildingIsResidential = IsResidentialBuilding(archetype, ResolveActiveBuildingUse());
+            BuildWalkwayAndDoorClearanceZones(groundOrigin, invRot, w, d);
             _propLibrary.BeginBatch();
 
             var pCount = 0;
@@ -268,12 +269,26 @@ namespace Zombera.GodotSpike
                 if (!TryFitPropInsideFloor(ref lx, ref lz, extX, extZ, midX, midZ, bMinX, bMaxX, bMinZ, bMaxZ, 0.75f)) continue;
                 var relAboveFloor = MathF.Max(0f, p.LocalPosition.Y - 0.12f);
                 if (_activeBuildingIsResidential && relAboveFloor > 0.72f) relAboveFloor = 0.72f;
+                if (relAboveFloor < 0.35f && IsInHallwayRoom(lx, lz)) continue;
+                if (relAboveFloor < 0.35f && ViolatesDoorOrWalkway(lx, lz, extX, extZ))
+                {
+                    var rIdx = FindRoomContainingLocalXZ(lx, lz, 0.25f);
+                    if (rIdx < 0 || !TrySnapWallFurnitureToSolidWall(_activeRooms[rIdx].CenterX, _activeRooms[rIdx].CenterZ, _activeRooms[rIdx].Width, _activeRooms[rIdx].Depth, targetSize.X, targetSize.Z, bMinX, bMaxX, bMinZ, bMaxZ, 0, out lx, out lz, out var snapYaw, out extX, out extZ))
+                        continue;
+                    propBasis = bRot * Basis.FromEuler(new Vector3(0f, Mathf.DegToRad(snapYaw), 0f));
+                }
                 if (relAboveFloor < 0.35f && OverlapsAnyOccupied(lx, lz, extX, extZ, 0.14f)) continue;
                 if (lx - extX < bMinX - 0.02f || lx + extX > bMaxX + 0.02f || lz - extZ < bMinZ - 0.02f || lz + extZ > bMaxZ + 0.02f) _lastWallClipViolations++;
-                var clampedLocal = new Vector3(lx, local.Y, lz);
-                var worldPos = new Vector3(groundOrigin.X, floorBaseWorldY + relAboveFloor, groundOrigin.Z) + bRot * new Vector3(lx, 0f, lz);
                 var propId = !isShop && isRetailFixture ? (_loader?.ResolvePropId("bookcase") ?? "bookcase") : p.PropId;
                 if (_activeBuildingIsResidential && IsRetailShelfOrFixtureId(propId)) { _lastHouseRetailPropsEmitted++; continue; }
+                if (!IsLocalPointInVisibleRoom(lx, lz))
+                {
+                    RecordPlacedFootprint(lx, lz);
+                    if (relAboveFloor < 0.35f) RecordOccupiedBox(lx, lz, extX, extZ);
+                    continue;
+                }
+                var clampedLocal = new Vector3(lx, local.Y, lz);
+                var worldPos = new Vector3(groundOrigin.X, floorBaseWorldY + relAboveFloor, groundOrigin.Z) + bRot * new Vector3(lx, 0f, lz);
 
                 if (!isTallGrid && _propLibrary.TryEnqueueProp(propId, worldPos, propBasis, targetSize, yawOffDeg))
                 {
@@ -323,7 +338,8 @@ namespace Zombera.GodotSpike
 
         private bool TryEmitRealPropInRoom(
             string propKey, Basis bRot, Vector3 origin, float lx, float baseY, float lz,
-            float localYawDeg, Vector3 maxSize, float rCx, float rCz, float rw, float rd, float maxX, float maxZ)
+            float localYawDeg, Vector3 maxSize, float rCx, float rCz, float rw, float rd, float maxX, float maxZ,
+            bool allowCenterCorridor = false)
         {
             if (_propLibrary.AvailableGlbCount == 0 || _loader == null) return false;
             var def = _loader.TryGetPropDef(propKey);
@@ -337,20 +353,21 @@ namespace Zombera.GodotSpike
             var cleanLocalYaw = _activeBuildingIsResidential ? MathF.Round(localYawDeg / 90f) * 90f : localYawDeg;
             ComputeRotatedHalfExtents(Basis.FromEuler(new Vector3(0f, Mathf.DegToRad(cleanLocalYaw + yawOff), 0f)), tgt, out var extX, out var extZ);
             GetInteriorPropBounds(maxX, maxZ, ResolvePropWallInsetM(), out var bMinX, out var bMaxX, out var bMinZ, out var bMaxZ);
-            float rMinX = MathF.Max(rCx - rw * 0.5f + 0.18f, bMinX), rMaxX = MathF.Min(rCx + rw * 0.5f - 0.18f, bMaxX);
-            float rMinZ = MathF.Max(rCz - rd * 0.5f + 0.18f, bMinZ), rMaxZ = MathF.Min(rCz + rd * 0.5f - 0.18f, bMaxZ);
+            float rMinX = MathF.Max(rCx - rw * 0.5f + 0.14f, bMinX), rMaxX = MathF.Min(rCx + rw * 0.5f - 0.14f, bMaxX);
+            float rMinZ = MathF.Max(rCz - rd * 0.5f + 0.14f, bMinZ), rMaxZ = MathF.Min(rCz + rd * 0.5f - 0.14f, bMaxZ);
             float x = lx, z = lz;
             if (!TryFitPropInsideFloor(ref x, ref z, extX, extZ, rCx, rCz, rMinX, rMaxX, rMinZ, rMaxZ, 0.55f)) return false;
-            if ((baseY < 0.30f || propKey == "washbasin") && OverlapsAnyOccupied(x, z, extX, extZ, 0.16f)) return false;
+            var checksFootprint = baseY < 0.30f || propKey == "washbasin";
+            if (checksFootprint && (ViolatesDoorOrWalkway(x, z, extX, extZ, allowCenterCorridor) || OverlapsAnyOccupied(x, z, extX, extZ, 0.16f))) return false;
             if (x - extX < bMinX - 0.02f || x + extX > bMaxX + 0.02f || z - extZ < bMinZ - 0.02f || z + extZ > bMaxZ + 0.02f) _lastWallClipViolations++;
+
+            RecordPlacedFootprint(x, z);
+            if (checksFootprint) RecordOccupiedBox(x, z, extX, extZ);
+            if (!IsLocalPointInVisibleRoom(x, z)) return true;
 
             var worldPos = origin + bRot * new Vector3(x, GetPropFloorBaseY() + baseY, z);
             var basis = MathF.Abs(cleanLocalYaw) > 0.01f ? bRot * Basis.FromEuler(new Vector3(0f, Mathf.DegToRad(cleanLocalYaw), 0f)) : bRot;
-            if (!_propLibrary.TryEnqueueProp(propId, worldPos, basis, tgt, yawOff)) return false;
-
-            RecordPlacedFootprint(x, z);
-            if (baseY < 0.30f || propKey == "washbasin") RecordOccupiedBox(x, z, extX, extZ);
-            return true;
+            return _propLibrary.TryEnqueueProp(propId, worldPos, basis, tgt, yawOff);
         }
 
         private bool TryFurnishRetailHallReal(
@@ -425,37 +442,42 @@ namespace Zombera.GodotSpike
             float maxX, float maxZ, RoomFunction fn, bool isShop)
         {
             if (_propLibrary.AvailableGlbCount == 0) return false;
+            GetInteriorPropBounds(maxX, maxZ, ResolvePropWallInsetM(), out var bMinX, out var bMaxX, out var bMinZ, out var bMaxZ);
             var ok = false;
             switch (fn)
             {
                 case RoomFunction.Storage:
-                    ok |= TryEmitRealPropInRoom(isShop ? "shop_shelf_bagged" : "nightstand", bRot, origin, cx, 0f, cz - rd * 0.24f, 0f, isShop ? new Vector3(MathF.Min(1.45f, rw * 0.52f), 1.50f, 0.48f) : new Vector3(0.68f, 0.62f, 0.50f), cx, cz, rw, rd, maxX, maxZ);
-                    ok |= TryEmitRealPropInRoom("storage_boxes", bRot, origin, cx - rw * 0.18f, 0f, cz + rd * 0.20f, 0f, new Vector3(0.90f, 0.72f, 0.70f), cx, cz, rw, rd, maxX, maxZ);
+                    ok |= TryEmitWallSnappedRealProp(isShop ? "shop_shelf_bagged" : "nightstand", bRot, origin, 0f, isShop ? new Vector3(MathF.Min(1.45f, rw * 0.52f), 1.50f, 0.48f) : new Vector3(0.68f, 0.62f, 0.50f), cx, cz, rw, rd, maxX, maxZ, 0, out _, out _, out _);
+                    ok |= TryEmitWallSnappedRealProp("storage_boxes", bRot, origin, 0f, new Vector3(0.90f, 0.72f, 0.70f), cx, cz, rw, rd, maxX, maxZ, 2, out _, out _, out _);
                     return ok;
                 case RoomFunction.Restroom:
-                    ok |= TryEmitRealPropInRoom("washbasin", bRot, origin, cx - rw * 0.14f, 0.42f, cz - rd * 0.14f, 0f, new Vector3(0.66f, 0.34f, 0.46f), cx, cz, rw, rd, maxX, maxZ);
-                    ok |= TryEmitRealPropInRoom("toilet", bRot, origin, cx + rw * 0.18f, 0f, cz + rd * 0.14f, 180f, new Vector3(0.42f, 0.78f, 0.62f), cx, cz, rw, rd, maxX, maxZ);
+                    ok |= TryEmitWallSnappedRealProp("washbasin", bRot, origin, 0.42f, new Vector3(0.66f, 0.34f, 0.46f), cx, cz, rw, rd, maxX, maxZ, 0, out _, out _, out _);
+                    ok |= TryEmitWallSnappedRealProp("toilet", bRot, origin, 0f, new Vector3(0.42f, 0.78f, 0.62f), cx, cz, rw, rd, maxX, maxZ, 3, out _, out _, out _);
                     return ok;
                 case RoomFunction.Study:
-                    ok |= TryEmitRealPropInRoom("office_desk", bRot, origin, cx, 0f, cz - rd * 0.16f, 0f, new Vector3(MathF.Min(1.48f, rw * 0.56f), 0.80f, 0.74f), cx, cz, rw, rd, maxX, maxZ);
-                    TryEmitRealPropInRoom("monitor", bRot, origin, cx, 0.76f, cz - rd * 0.22f, 0f, new Vector3(0.54f, 0.42f, 0.26f), cx, cz, rw, rd, maxX, maxZ);
-                    ok |= TryEmitRealPropInRoom("office_chair", bRot, origin, cx, 0f, cz + rd * 0.22f, 180f, new Vector3(0.64f, 0.98f, 0.64f), cx, cz, rw, rd, maxX, maxZ);
-                    if (!_activeBuildingIsResidential) TryEmitRealPropInRoom("bookcase", bRot, origin, cx - rw * 0.32f, 0f, cz + rd * 0.16f, 90f, new Vector3(1.05f, 1.50f, 0.42f), cx, cz, rw, rd, maxX, maxZ);
+                    if (TryEmitWallSnappedRealProp("office_desk", bRot, origin, 0f, new Vector3(MathF.Min(1.48f, rw * 0.54f), 0.80f, 0.72f), cx, cz, rw, rd, maxX, maxZ, 0, out var dx, out var dz, out var dyaw))
+                    {
+                        ok = true;
+                        TryEmitRealPropInRoom("monitor", bRot, origin, dx, 0.76f, dz, dyaw, new Vector3(0.54f, 0.42f, 0.26f), cx, cz, rw, rd, maxX, maxZ, allowCenterCorridor: true);
+                        var rad = Mathf.DegToRad(dyaw);
+                        TryEmitRealPropInRoom("office_chair", bRot, origin, dx + MathF.Sin(rad) * 0.68f, 0f, dz + MathF.Cos(rad) * 0.68f, dyaw + 180f, new Vector3(0.58f, 0.94f, 0.58f), cx, cz, rw, rd, maxX, maxZ);
+                    }
+                    if (!_activeBuildingIsResidential) TryEmitWallSnappedRealProp("bookcase", bRot, origin, 0f, new Vector3(1.05f, 1.50f, 0.42f), cx, cz, rw, rd, maxX, maxZ, 2, out _, out _, out _);
                     return ok;
                 case RoomFunction.BedroomA:
                 case RoomFunction.BedroomB:
-                    ok |= TryEmitRealPropInRoom("bed_double", bRot, origin, cx - rw * 0.10f, 0f, cz - rd * 0.08f, 0f, new Vector3(MathF.Min(1.65f, rw * 0.54f), 0.95f, MathF.Min(2.05f, rd * 0.66f)), cx, cz, rw, rd, maxX, maxZ);
-                    TryEmitRealPropInRoom("nightstand", bRot, origin, cx + rw * 0.34f, 0f, cz - rd * 0.28f, 0f, new Vector3(0.54f, 0.58f, 0.48f), cx, cz, rw, rd, maxX, maxZ);
+                    ok |= TryEmitWallSnappedRealProp("bed_double", bRot, origin, 0f, new Vector3(MathF.Min(1.55f, rw * 0.50f), 0.95f, MathF.Min(1.98f, rd * 0.62f)), cx, cz, rw, rd, maxX, maxZ, 0, out _, out _, out _);
+                    TryEmitWallSnappedRealProp("nightstand", bRot, origin, 0f, new Vector3(0.54f, 0.58f, 0.48f), cx, cz, rw, rd, maxX, maxZ, 3, out _, out _, out _);
                     return ok;
                 case RoomFunction.Kitchen:
-                    ok |= TryEmitRealPropInRoom("kitchen_counter", bRot, origin, cx - rw * 0.08f, 0f, cz - rd * 0.32f, 0f, new Vector3(MathF.Min(2.05f, rw * 0.60f), 0.94f, 0.64f), cx, cz, rw, rd, maxX, maxZ);
-                    ok |= TryEmitRealPropInRoom("dining_table", bRot, origin, cx, 0f, cz + rd * 0.16f, 0f, new Vector3(MathF.Min(1.50f, rw * 0.50f), 0.80f, 0.92f), cx, cz, rw, rd, maxX, maxZ);
-                    TryEmitRealPropInRoom("dining_chair", bRot, origin, cx - 0.42f, 0f, cz + rd * 0.16f - 0.62f, 0f, new Vector3(0.52f, 0.88f, 0.52f), cx, cz, rw, rd, maxX, maxZ);
-                    TryEmitRealPropInRoom("dining_chair", bRot, origin, cx + 0.42f, 0f, cz + rd * 0.16f + 0.62f, 180f, new Vector3(0.52f, 0.88f, 0.52f), cx, cz, rw, rd, maxX, maxZ);
+                    ok |= TryEmitWallSnappedRealProp("kitchen_counter", bRot, origin, 0f, new Vector3(MathF.Min(2.00f, rw * 0.58f), 0.94f, 0.62f), cx, cz, rw, rd, maxX, maxZ, 0, out _, out _, out _);
+                    if (TryPlaceCenterRoomItem(cx, cz, rw, rd, MathF.Min(1.42f, rw * 0.44f), 0.86f, bMinX, bMaxX, bMinZ, bMaxZ, out var tw, out var td))
+                        ok |= TryEmitRealPropInRoom("dining_table", bRot, origin, cx, 0f, cz, 0f, new Vector3(tw, 0.80f, td), cx, cz, rw, rd, maxX, maxZ, allowCenterCorridor: true);
                     return ok;
                 default:
-                    ok |= TryEmitRealPropInRoom("sofa_3seat", bRot, origin, cx, 0f, cz - rd * 0.22f, 0f, new Vector3(MathF.Min(2.15f, rw * 0.64f), 0.88f, 0.90f), cx, cz, rw, rd, maxX, maxZ);
-                    ok |= TryEmitRealPropInRoom("coffee_table", bRot, origin, cx, 0f, cz + 0.22f, 0f, new Vector3(MathF.Min(1.18f, rw * 0.42f), 0.46f, 0.66f), cx, cz, rw, rd, maxX, maxZ);
+                    ok |= TryEmitWallSnappedRealProp("sofa_3seat", bRot, origin, 0f, new Vector3(MathF.Min(2.05f, rw * 0.60f), 0.88f, 0.86f), cx, cz, rw, rd, maxX, maxZ, 0, out _, out _, out _);
+                    if (TryPlaceCenterRoomItem(cx, cz, rw, rd, MathF.Min(1.12f, rw * 0.38f), 0.62f, bMinX, bMaxX, bMinZ, bMaxZ, out var cw, out var cd))
+                        ok |= TryEmitRealPropInRoom("coffee_table", bRot, origin, cx, 0f, cz, 0f, new Vector3(cw, 0.46f, cd), cx, cz, rw, rd, maxX, maxZ, allowCenterCorridor: true);
                     return ok;
             }
         }

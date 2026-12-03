@@ -13,6 +13,10 @@ namespace Zombera.GodotSpike
 {
     public readonly record struct SeedSiteEntry(string Name, string Type, float NormX, float NormZ);
 
+    public readonly record struct MapPropertyPin(
+        int BuildingIndex, string Address, string TownName, string ShortTag,
+        float NormX, float NormZ, int RequiredWealthTier, bool Eligible, bool ExactMatch);
+
     public readonly record struct WorldMapRoutesSelfTestResult(
         bool Ok, string ReliefSource, string CanonicalSeed, int Highways, int TownRoads,
         int Railways, int Ports, int SeaLanes, int Bridges, int Tunnels, bool HillshadeOk)
@@ -42,8 +46,12 @@ namespace Zombera.GodotSpike
         private readonly List<PortEntry> _ports = new(12);
         private readonly List<Vector2> _railStations = new(16);
         private readonly List<Rect2> _labelBoxes = new(64);
+        private readonly List<MapPropertyPin> _propertyPins = new(32);
         private readonly Vector2[] _scratchLine = new Vector2[512];
         private readonly bool[] _layers = { true, true, true, true, true };
+        private int _selectedPropertyBuildingIdx = -1;
+        private Vector2? _pendingFocusNorm;
+        private float _pendingFocusZoom = 1.0f;
 
         private Vector2[] _roadPts = Array.Empty<Vector2>();
         private Vector2[] _riverPts = Array.Empty<Vector2>();
@@ -64,6 +72,7 @@ namespace Zombera.GodotSpike
 
         public event Action<string, Vector2, string> SiteSelected;
         public event Action<Vector2, string, string> WaypointClicked;
+        public event Action<int> PropertyPinClicked;
 
         public bool EnableWaypointClick { get; set; }
         public float WorldWidthM => _worldW;
@@ -158,8 +167,52 @@ namespace Zombera.GodotSpike
             if (IsVisibleInTree()) QueueRedraw();
         }
 
-        public void ResetView() { _zoom = 1.0f; _panOffset = Vector2.Zero; QueueRedraw(); }
+        public void ResetView() { _pendingFocusNorm = null; _zoom = 1.0f; _panOffset = Vector2.Zero; QueueRedraw(); }
         public Rect2 GetCurrentMapRect() => ComputeMapRect();
+
+        public void SetPropertyPins(IReadOnlyList<MapPropertyPin> pins, int selectedBuildingIdx, Vector2? selectedNormXZ = null)
+        {
+            _propertyPins.Clear();
+            if (pins != null)
+                for (var i = 0; i < pins.Count; i++) _propertyPins.Add(pins[i]);
+            _selectedPropertyBuildingIdx = selectedBuildingIdx;
+            if (selectedNormXZ.HasValue)
+                SelectedNormXZ = new Vector2(Math.Clamp(selectedNormXZ.Value.X, 0.01f, 0.99f), Math.Clamp(selectedNormXZ.Value.Y, 0.01f, 0.99f));
+            QueueRedraw();
+        }
+
+        public void ClearPropertyPins()
+        {
+            _propertyPins.Clear();
+            _selectedPropertyBuildingIdx = -1;
+            QueueRedraw();
+        }
+
+        public void FocusOnNormalizedPoint(float normX, float normZ, float targetZoom = 3.0f, string label = null)
+        {
+            var nx = Math.Clamp(normX, 0.01f, 0.99f);
+            var nz = Math.Clamp(normZ, 0.01f, 0.99f);
+            SelectedNormXZ = new Vector2(nx, nz);
+            if (!string.IsNullOrWhiteSpace(label)) SelectedSiteName = label;
+            var z = Math.Clamp(targetZoom, 1.0f, 8.0f);
+            if (Size.X < 10f || Size.Y < 10f)
+            {
+                _pendingFocusNorm = SelectedNormXZ;
+                _pendingFocusZoom = z;
+                QueueRedraw();
+                return;
+            }
+            ApplyFocusNow(nx, nz, z);
+            QueueRedraw();
+        }
+
+        private void ApplyFocusNow(float nx, float nz, float zoom)
+        {
+            _zoom = Math.Clamp(zoom, 1.0f, 8.0f);
+            var side = MathF.Min(Size.X, Size.Y) * _zoom;
+            _panOffset = new Vector2((0.5f - nx) * side, (nz - 0.5f) * side);
+            ClampPan();
+        }
 
         public bool SelectSiteByName(string siteName, bool fireEvent = false)
         {
@@ -200,6 +253,12 @@ namespace Zombera.GodotSpike
 
         public override void _Draw()
         {
+            if (_pendingFocusNorm.HasValue && Size.X >= 10f && Size.Y >= 10f)
+            {
+                var p = _pendingFocusNorm.Value;
+                _pendingFocusNorm = null;
+                ApplyFocusNow(p.X, p.Y, _pendingFocusZoom);
+            }
             DrawRect(new Rect2(Vector2.Zero, Size), _mapStyle == 2 ? new Color(0.14f, 0.13f, 0.11f) : GodotCrimsonTheme.Obsidian, true);
             var rect = ComputeMapRect();
             if (_reliefTex != null)
@@ -215,6 +274,7 @@ namespace Zombera.GodotSpike
             if (_layers[4]) DrawSitesAndLabels(rect);
             DrawLiveGameplayMarkers(rect);
             DrawFogOfWarOverlay(rect);
+            DrawPropertyPins(rect);
             DrawSelectedPin(rect);
             DrawGpsWaypointRoute(rect);
             DrawWaypointPulseBeacon(rect);
@@ -256,6 +316,7 @@ namespace Zombera.GodotSpike
         private void TryPickSiteAt(Vector2 screenPos)
         {
             var rect = ComputeMapRect();
+            if (TryPickPropertyPinAt(rect, screenPos)) return;
             var bestIdx = -1;
             var bestDistSq = 18f * 18f;
             for (var i = 0; i < _sites.Count; i++)
@@ -269,6 +330,24 @@ namespace Zombera.GodotSpike
             SelectedNormXZ = new Vector2(hit.NormX, hit.NormZ);
             SiteSelected?.Invoke(hit.Name, SelectedNormXZ, hit.Type);
             QueueRedraw();
+        }
+
+        private bool TryPickPropertyPinAt(Rect2 rect, Vector2 screenPos)
+        {
+            if (_propertyPins.Count == 0) return false;
+            var bestEligible = -1; var bestEligSq = 16f * 16f;
+            var bestLocked = -1; var bestLockSq = 14f * 14f;
+            for (var i = 0; i < _propertyPins.Count; i++)
+            {
+                var p = _propertyPins[i];
+                var dSq = NormToScreen(rect, p.NormX, p.NormZ).DistanceSquaredTo(screenPos);
+                if (p.Eligible && dSq < bestEligSq) { bestEligSq = dSq; bestEligible = i; }
+                else if (!p.Eligible && dSq < bestLockSq) { bestLockSq = dSq; bestLocked = i; }
+            }
+            var hitIdx = bestEligible >= 0 ? bestEligible : bestLocked;
+            if (hitIdx < 0) return false;
+            PropertyPinClicked?.Invoke(_propertyPins[hitIdx].BuildingIndex);
+            return true;
         }
 
         private void ApplyRealTownNames()
@@ -285,6 +364,7 @@ namespace Zombera.GodotSpike
         {
             _sites.Clear(); _roads.Clear(); _rivers.Clear(); _lakes.Clear(); _crossings.Clear();
             _railways.Clear(); _seaLanes.Clear(); _ports.Clear(); _railStations.Clear();
+            _propertyPins.Clear(); _selectedPropertyBuildingIdx = -1; _pendingFocusNorm = null;
             _roadPts = Array.Empty<Vector2>(); _riverPts = Array.Empty<Vector2>();
             _railPts = Array.Empty<Vector2>(); _seaPts = Array.Empty<Vector2>();
             _jsonElev = Array.Empty<float>(); _jsonElevRes = 0;

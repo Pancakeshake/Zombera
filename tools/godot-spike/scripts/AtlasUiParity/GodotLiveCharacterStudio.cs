@@ -176,9 +176,12 @@ namespace Zombera.GodotSpike.AtlasUiParity
                 GodotCharacterHairBuilder.AttachHairToSkeleton(skel, isFemale, ResolveHairColor(draft), out _);
             }
             ApplySkinTone(actor, ResolveSkinColor(draft), isFemale);
+            GodotCharacterDnaApplier.ApplyToActor(actor, skel, draft.BodyDna, isFemale);
             SyncHeadSpaceOnSkinMaterials(actor, skel, isFemale);
-            return GodotCharacterHairBuilder.TryComputeHeadRestTransform(actor, out var headXf)
+            var baseHeadY = GodotCharacterHairBuilder.TryComputeHeadRestTransform(actor, out var headXf)
                 ? headXf.Origin.Y + 0.06f : (isFemale ? 1.54f : 1.62f);
+            var dna = GodotCharacterDnaApplier.Evaluate(draft.BodyDna, isFemale);
+            return (baseHeadY + dna.TorsoDeltaLenM + dna.HipsLegCompensationM) * dna.HeightScale;
         }
 
         private static void BuildFallbackSculptedBust(Node3D host, GodotSurvivorDraft d)
@@ -193,24 +196,8 @@ namespace Zombera.GodotSpike.AtlasUiParity
         internal static void ApplySkinTone(Node node, Color skin, bool isFemale = false) =>
             GodotCharacterRigPool.ApplyUmaBodySkinAndHide(node, skin, isFemale);
 
-        internal static void SyncHeadSpaceOnSkinMaterials(Node actorRoot, Skeleton3D skel, bool isFemale)
-        {
-            if (actorRoot == null || skel == null) return;
-            var headIdx = skel.FindBone("Head"); if (headIdx < 0) headIdx = skel.FindBone("HeadAdjust");
-            if (headIdx < 0) return;
-            var sc = isFemale ? GodotCharacterRigPool.UmaFemaleRestScale : GodotCharacterRigPool.UmaMaleRestScale;
-            var headInv = Transform3D.Identity.Scaled(Vector3.One * sc) * skel.GetBoneGlobalPose(headIdx).AffineInverse();
-            SetHeadSpaceRecursive(actorRoot, headInv, isFemale ? 0.029f : 0.031f, isFemale ? 0.086f : 0.104f, isFemale ? 0.026f : 0.036f);
-        }
-
-        private static void SetHeadSpaceRecursive(Node node, in Transform3D headInv, float eyeX, float eyeY, float lipY)
-        {
-            if (node is MeshInstance3D mi && mi.Mesh != null && !mi.Name.ToString().StartsWith("G_", StringComparison.OrdinalIgnoreCase))
-                for (var s = 0; s < mi.Mesh.GetSurfaceCount(); s++)
-                    if (mi.GetSurfaceOverrideMaterial(s) is ShaderMaterial sm)
-                    { sm.SetShaderParameter("use_head_space", true); sm.SetShaderParameter("head_inv_xform", headInv); sm.SetShaderParameter("head_eye_x", eyeX); sm.SetShaderParameter("head_eye_y", eyeY); sm.SetShaderParameter("head_lip_y", lipY); }
-            for (var i = 0; i < node.GetChildCount(); i++) SetHeadSpaceRecursive(node.GetChild(i), in headInv, eyeX, eyeY, lipY);
-        }
+        internal static void SyncHeadSpaceOnSkinMaterials(Node actorRoot, Skeleton3D skel, bool isFemale) =>
+            GodotCharacterDnaApplier.SyncHeadSpace(actorRoot, skel, isFemale);
 
         internal static void TintNonUndershirtGarments(List<MeshInstance3D> attached, Color tint)
         {
@@ -437,10 +424,8 @@ namespace Zombera.GodotSpike.AtlasUiParity
         {
             if (_actorRoot == null) return;
             GodotLiveCharacterStudio.ApplySkinTone(_actorRoot, GodotLiveCharacterStudio.ResolveSkinColor(d), d.IsFemale);
+            GodotCharacterDnaApplier.ApplyToActor(_actorRoot, _skeleton, d.BodyDna, d.IsFemale);
             GodotLiveCharacterStudio.SyncHeadSpaceOnSkinMaterials(_actorRoot, _skeleton, d.IsFemale);
-            var h = d.BodyDna != null && d.BodyDna.Length > 0 ? 0.90f + d.BodyDna[0] * 0.20f : 1f;
-            var w = d.BodyDna != null && d.BodyDna.Length > 2 ? 0.86f + (d.BodyDna[1] * 0.6f + d.BodyDna[2] * 0.4f) * 0.26f : 1f;
-            _actorRoot.Scale = new Vector3(w, h, w);
             if (_skeleton != null) GodotCharacterHairBuilder.AttachHairToSkeleton(_skeleton, d.IsFemale, GodotLiveCharacterStudio.ResolveHairColor(d), out _);
         }
 

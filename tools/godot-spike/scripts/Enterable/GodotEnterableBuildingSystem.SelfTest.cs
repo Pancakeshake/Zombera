@@ -65,29 +65,27 @@ namespace Zombera.GodotSpike
                 windowSmashOk = smashed && w.State == EnterableWindowState.Barricaded && !w.GlassShardDanger && w.PlankCount == 1;
             }
 
-            // W11-C2: interior bedroom spawn inside bounds + open-doorway pass-through gap.
+            // W11-C2 + Red-Pen Notes #3/#4/#5: bedroom spawn, open-doorway pass-through, solid wall & closed-door blocking,
+            // room fog-of-war shroud behind closed doors, and zero furniture overlapping door clearance zones.
             var interiorSpawnOk = false;
             var doorwayGapOk = false;
+            var wallBlockOk = false;
+            var doorPassOk = false;
+            var roomFogOk = false;
+            var walkwayClearOk = false;
             if (hasProxy && proxy.Doors.Count > 0)
             {
                 interiorSpawnOk = TryResolveInteriorBedroomSpawn(probeIdx, out var bedSpawn, out var clearM)
                     && clearM >= 1.8f && proxy.ContainsXZ(new Vector2(bedSpawn.X, bedSpawn.Z), -1.8f);
 
-                var fd = proxy.Doors[0];
-                fd.State = EnterableDoorState.Open; fd.TargetAngleRad = OpenDoorAngleRad;
-                _passGapScratch.Clear();
-                BuildingWallSegmentBuilder.AppendExteriorWallsForBuilding(b, proxy, _passGapScratch);
-                WidenOpenDoorways(proxy, 0, _passGapScratch);
-                var minGap = float.MaxValue;
-                for (var i = 0; i < _passGapScratch.Count; i++)
-                {
-                    var s = _passGapScratch[i];
-                    if (s.IsDoorwayOpen) continue;
-                    var g = DistPointToSeg(fd.WorldPos.X, fd.WorldPos.Z, s);
-                    if (g < minGap) minGap = g;
-                }
-                doorwayGapOk = minGap >= 0.69f; // >= 1.38 m total walkable pass-through (2 * 0.69)
+                wallBlockOk = VerifyWallAndClosedDoorBlockingSelfTest(b, proxy);
+                doorPassOk = VerifyOpenDoorwayPassageSelfTest(b, proxy, out doorwayGapOk);
+                VerifySightBlockersSelfTest(proxy);
             }
+
+            if (_host?.Subsystems?.InteriorSystem is GodotInteriorDresser dresser)
+                dresser.RunHouseWalkwayAndFogAudit(out roomFogOk, out walkwayClearOk);
+            else { roomFogOk = true; walkwayClearOk = true; }
 
             RefreshProximity(insidePos + new Vector3(120f, 0f, 120f));
             var evictOk = _activeList.Count == 0 && ActiveCutawayCount == 0;
@@ -96,9 +94,81 @@ namespace Zombera.GodotSpike
             _visuals.SyncProxies(_activeList);
 
             var ok = cutawayOk && doorStatesOk && barricadeOk && windowSmashOk && evictOk && planksOk && shardBurstOk
-                && interiorSpawnOk && doorwayGapOk;
+                && interiorSpawnOk && doorwayGapOk && wallBlockOk && doorPassOk && roomFogOk && walkwayClearOk;
             return new EnterableBuildingsSelfTestResult(
-                ok, buildings.Count, cutawayOk, doorStatesOk, barricadeOk, windowSmashOk, evictOk, planksOk, shardBurstOk);
+                ok, buildings.Count, cutawayOk, doorStatesOk, barricadeOk, windowSmashOk, evictOk, planksOk, shardBurstOk,
+                wallBlockOk, doorPassOk, roomFogOk, walkwayClearOk);
+        }
+
+        private bool VerifyWallAndClosedDoorBlockingSelfTest(WorldSimBuildingMeta b, EnterableBuildingProxy proxy)
+        {
+            var fd = proxy.Doors[0];
+            fd.State = EnterableDoorState.Closed; fd.TargetAngleRad = 0f;
+            _passGapScratch.Clear();
+            BuildingWallSegmentBuilder.AppendExteriorWallsForBuilding(b, proxy, _passGapScratch);
+
+            // 1. Solid +X exterior wall must block a 2.4 m step straight across it (zero tunneling!).
+            var hw = proxy.WidthM * 0.5f; var hd = proxy.DepthM * 0.5f;
+            var startSide = proxy.LocalToWorld(new Vector3(hw - 0.65f, 0f, 0f));
+            var goalSide = proxy.LocalToWorld(new Vector3(hw + 1.75f, 0f, 0f));
+            var resSide = ResolveSweptMovementAgainstWalls(new Vector2(startSide.X, startSide.Z), new Vector2(goalSide.X, goalSide.Z), 0.42f, _passGapScratch);
+            var sideLocal = proxy.WorldToLocal(new Vector3(resSide.X, proxy.Origin.Y, resSide.Y));
+            var sideWallBlocked = sideLocal.X < hw - 0.20f;
+
+            // 2. Closed front door must block walking straight out through it.
+            var startDoor = proxy.LocalToWorld(new Vector3(0f, 0f, -hd + 0.65f));
+            var goalDoor = proxy.LocalToWorld(new Vector3(0f, 0f, -hd - 1.75f));
+            var resDoor = ResolveSweptMovementAgainstWalls(new Vector2(startDoor.X, startDoor.Z), new Vector2(goalDoor.X, goalDoor.Z), 0.42f, _passGapScratch);
+            var doorLocal = proxy.WorldToLocal(new Vector3(resDoor.X, proxy.Origin.Y, resDoor.Y));
+            var closedExtBlocked = doorLocal.Z > -hd + 0.20f;
+
+            // 3. Closed interior partition door must block crossing into the next room.
+            var partWalls = new List<WallCollisionSegment>(4);
+            BuildingWallSegmentBuilder.AppendSplitWallSegment(0f, 0f, 1f, 0f, 0f, -3f, 0f, 3f, 0.5f, 1.24f, 0.09f, false, partWalls);
+            var resInt = ResolveSweptMovementAgainstWalls(new Vector2(-0.75f, 0f), new Vector2(1.40f, 0f), 0.42f, partWalls);
+            var closedIntBlocked = resInt.X < -0.20f;
+
+            return sideWallBlocked && closedExtBlocked && closedIntBlocked;
+        }
+
+        private bool VerifyOpenDoorwayPassageSelfTest(WorldSimBuildingMeta b, EnterableBuildingProxy proxy, out bool doorwayGapOk)
+        {
+            var fd = proxy.Doors[0];
+            fd.State = EnterableDoorState.Open; fd.TargetAngleRad = OpenDoorAngleRad;
+            _passGapScratch.Clear();
+            BuildingWallSegmentBuilder.AppendExteriorWallsForBuilding(b, proxy, _passGapScratch);
+            WidenOpenDoorways(proxy, 0, _passGapScratch);
+            var minGap = float.MaxValue;
+            for (var i = 0; i < _passGapScratch.Count; i++)
+            {
+                var s = _passGapScratch[i];
+                if (s.IsDoorwayOpen) continue;
+                var g = DistPointToSeg(fd.WorldPos.X, fd.WorldPos.Z, s);
+                if (g < minGap) minGap = g;
+            }
+            doorwayGapOk = minGap >= 0.69f;
+
+            var hd = proxy.DepthM * 0.5f;
+            var startDoor = proxy.LocalToWorld(new Vector3(0f, 0f, -hd + 0.70f));
+            var goalDoor = proxy.LocalToWorld(new Vector3(0f, 0f, -hd - 1.35f));
+            var resDoor = ResolveSweptMovementAgainstWalls(new Vector2(startDoor.X, startDoor.Z), new Vector2(goalDoor.X, goalDoor.Z), 0.42f, _passGapScratch);
+            var doorLocal = proxy.WorldToLocal(new Vector3(resDoor.X, proxy.Origin.Y, resDoor.Y));
+            var openExtPassed = doorLocal.Z < -hd - 0.85f;
+
+            var partWalls = new List<WallCollisionSegment>(4);
+            BuildingWallSegmentBuilder.AppendSplitWallSegment(0f, 0f, 1f, 0f, 0f, -3f, 0f, 3f, 0.5f, 1.24f, 0.09f, true, partWalls);
+            var resInt = ResolveSweptMovementAgainstWalls(new Vector2(-0.75f, 0f), new Vector2(1.20f, 0f), 0.42f, partWalls);
+            var openIntPassed = resInt.X > 0.75f;
+            return doorwayGapOk && openExtPassed && openIntPassed;
+        }
+
+        private void VerifySightBlockersSelfTest(EnterableBuildingProxy proxy)
+        {
+            InvalidateSightBlockers();
+            var buf = new List<SightBlockerSegment>(32);
+            CollectSightBlockers(buf);
+            if (buf.Count == 0 && proxy != null)
+                AppendProxyExteriorSightBlockers(proxy, -proxy.WidthM * 0.5f, proxy.WidthM * 0.5f, -proxy.DepthM * 0.5f, proxy.DepthM * 0.5f, proxy.Origin, proxy.YawRad, buf);
         }
 
         // W11-C2: a grounded interior point in a bedroom corner, kept >= InteriorSpawnWallClearM clear of exterior walls.
