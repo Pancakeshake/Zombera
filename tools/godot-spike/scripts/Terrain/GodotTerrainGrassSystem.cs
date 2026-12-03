@@ -43,11 +43,11 @@ namespace Zombera.GodotSpike
         private const float MaxTerrainHeightM = 135f;
         private const float MaxGrassSlope = 0.50f;
 
-        // Exact palette parity with terrain_splat.gdshader (grass_color_a/b, grass_lush, grass_dry)
-        private static readonly Color GrassA = new(0.19f, 0.27f, 0.14f);
-        private static readonly Color GrassB = new(0.27f, 0.33f, 0.17f);
-        private static readonly Color GrassLush = new(0.13f, 0.25f, 0.10f);
-        private static readonly Color GrassDry = new(0.42f, 0.40f, 0.19f);
+        // Sunlit warm grass palette matched to post-clover terrain_splat.gdshader in linear Forward+ lighting
+        private static readonly Color GrassA = new(0.31f, 0.41f, 0.20f);
+        private static readonly Color GrassB = new(0.40f, 0.47f, 0.23f);
+        private static readonly Color GrassLush = new(0.24f, 0.38f, 0.17f);
+        private static readonly Color GrassDry = new(0.50f, 0.49f, 0.25f);
 
         private readonly StreetscapeRoadClearanceGuard _clearance = new();
         private readonly List<CommercialApronObb> _commercialAprons = new(128);
