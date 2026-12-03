@@ -86,8 +86,7 @@ namespace Zombera.GodotSpike
             if (!justPressed || _host == null || _host.IsQaHudHidden) return;
 
             var pt = _host.Subsystems?.GameplaySystem as GodotPlaytestController;
-            if (pt != null && (pt.IsMenuActive || pt.IsBuildModeActive || pt.LootPanel.IsOpen || pt.CrimsonUi.ActivePanelIndex >= 0 || pt.DriveController.IsActive))
-                return;
+            if (pt != null) return; // GodotInteractableContextSystem owns [E] hover/context menus + quick actions.
 
             var obsPos = ResolvePlayerPos();
             var extDoor = FindNearestDoor(obsPos, 2.35f, out var extProxy);
@@ -184,7 +183,7 @@ namespace Zombera.GodotSpike
             for (var i = 0; i < openings.Count; i++)
             {
                 var op = openings[i];
-                var t0 = Math.Clamp(op.T0, minT + 0.25f, maxT - 0.25f);
+                var t0 = MathF.Max(cur, Math.Clamp(op.T0, minT + 0.25f, maxT - 0.25f));
                 var t1 = Math.Clamp(op.T1, t0, maxT - 0.25f);
                 if (t0 > cur + 0.08f) AddSightSpan(origin, bRot, cur, t0, fixedC, alongX, isWindow: false, dst);
                 if (op.IsWindowPortal && t1 > t0 + 0.08f)
@@ -206,20 +205,24 @@ namespace Zombera.GodotSpike
             for (var i = 0; i < proxy.Doors.Count; i++)
             {
                 var d = proxy.Doors[i];
+                if ((MathF.Abs(MathF.Cos(d.LocalYawRad)) >= 0.7f) != alongX) continue;
                 var loc = invRot * (d.WorldPos - origin);
                 var perp = alongX ? MathF.Abs(loc.Z - fixedC) : MathF.Abs(loc.X - fixedC);
                 if (perp > faceTol) continue;
                 var c = alongX ? loc.X : loc.Z;
+                if (c < minT + 0.15f || c > maxT - 0.15f) continue;
                 var hw = MathF.Max(0.55f, d.WidthM * 0.5f);
                 dst.Add((c - hw, c + hw, BuildingWallSegmentBuilder.IsDoorStatePassable(d.State), false));
             }
             for (var i = 0; i < proxy.Windows.Count; i++)
             {
                 var w = proxy.Windows[i];
+                if ((MathF.Abs(MathF.Cos(w.LocalYawRad)) >= 0.7f) != alongX) continue;
                 var loc = invRot * (w.WorldPos - origin);
                 var perp = alongX ? MathF.Abs(loc.Z - fixedC) : MathF.Abs(loc.X - fixedC);
                 if (perp > faceTol) continue;
                 var c = alongX ? loc.X : loc.Z;
+                if (c < minT + 0.15f || c > maxT - 0.15f) continue;
                 var hw = MathF.Max(0.60f, w.WidthM * 0.5f);
                 var blockedByPlanks = w.State == EnterableWindowState.Barricaded && w.PlankCount >= 3;
                 dst.Add((c - hw, c + hw, false, !blockedByPlanks));

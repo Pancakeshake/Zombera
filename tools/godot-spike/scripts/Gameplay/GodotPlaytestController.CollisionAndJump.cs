@@ -76,8 +76,22 @@ namespace Zombera.GodotSpike
             GodotCompanionVisuals.FenceClearanceSolver = ResolveK9FenceClearance;
         }
 
+        private float ElevateWithActiveInteriorFloorY(float x, float z, float baseY)
+        {
+            if (_main?.Subsystems?.InteriorSystem is GodotInteriorDresser dresser
+                && dresser.TryGetActiveInteriorFloorY(x, z, out var floorY) && floorY > baseY)
+                return floorY;
+            if (_main?.EnterableBuildings != null
+                && _main.EnterableBuildings.TryGetActiveBuildingFloorY(x, z, out var proxyFloorY) && proxyFloorY > baseY)
+                return proxyFloorY;
+            return baseY;
+        }
+
+        private float ResolvePlayerGroundY(float x, float z) =>
+            ElevateWithActiveInteriorFloorY(x, z, SampleWalkableGroundY(x, z));
+
         private float SampleCameraGroundY(float x, float z) =>
-            SampleWalkableGroundY(x, z) + (_camera?.ControlMode == GodotCameraControlMode.FirstPerson ? _playerJumpOffsetY : 0f);
+            ResolvePlayerGroundY(x, z) + (_camera?.ControlMode == GodotCameraControlMode.FirstPerson ? _playerJumpOffsetY : 0f);
 
         private float ComputeVaultBodyPitchRad() => _isVaulting ? ComputeParkourRootPitchRad() : 0f;
 
@@ -176,6 +190,15 @@ namespace Zombera.GodotSpike
             var moveDir = delta / dist;
             QueryNearbyStaticSegments(midXZ, PlayerColRadiusM + WallMinHalfThickM + dist * 0.5f + 2.0f);
             if (TryAutoVaultGuardRail(prevXZ, moveDir, dist)) return prevXZ;
+            if (_main?.Subsystems?.InteriorSystem is GodotInteriorDresser dresser)
+            {
+                var py = ResolvePlayerGroundY(prevXZ.X, prevXZ.Y);
+                if (dresser.TryAutoOpenInteriorDoorOnApproach(new Vector3(prevXZ.X, py, prevXZ.Y), moveDir, out var doorToast))
+                {
+                    _audio.PlaySpatialCue("loot_open", new Vector3(prevXZ.X, py + 1.1f, prevXZ.Y));
+                    if (!string.IsNullOrWhiteSpace(doorToast)) _lastActionToast = doorToast;
+                }
+            }
             CollectDynamicWallSegments(midXZ, dist * 0.5f);
             Span<MovementObstacleCircle> campProps = stackalloc MovementObstacleCircle[64];
             var campCount = CollectPlayerCampPropObstacles(desiredXZ, campProps);
@@ -276,7 +299,7 @@ namespace Zombera.GodotSpike
         {
             if (_isPoleClimbing) { HopOffClimbingPole(); return; }
             if ((!_hasTestStatsOverride && (_buildModeActive || _driveCtrl.IsActive || IsDirectInputBlockedByUi())) || _isVaulting) return;
-            var groundY = SampleWalkableGroundY(_directPosXZ.X, _directPosXZ.Y);
+            var groundY = ResolvePlayerGroundY(_directPosXZ.X, _directPosXZ.Y);
             var fwd = new Vector3(MathF.Sin(_directVisualYaw), 0f, MathF.Cos(_directVisualYaw));
             var fwd2 = new Vector2(fwd.X, fwd.Z);
             if (_main?.TraversalVehicles?.TryHandleSpaceVaultOrClimb(new Vector3(_directPosXZ.X, groundY, _directPosXZ.Y), fwd) == true)
@@ -331,7 +354,7 @@ namespace Zombera.GodotSpike
 
         private void ResolveLiveShotHitscan(Vector3? aimPoint, bool isMelee)
         {
-            var groundY = SampleWalkableGroundY(_directPosXZ.X, _directPosXZ.Y) + _playerJumpOffsetY;
+            var groundY = ResolvePlayerGroundY(_directPosXZ.X, _directPosXZ.Y) + _playerJumpOffsetY;
             var originBase = new Vector3(_directPosXZ.X, groundY + 1.38f, _directPosXZ.Y);
             Vector3 muzzlePos, aimDir;
             if (ActiveCameraControlMode == GodotCameraControlMode.FirstPerson && _camera?.Camera != null)

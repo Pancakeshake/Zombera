@@ -14,12 +14,14 @@ namespace Zombera.GodotSpike
     public sealed record LootSelfTestResult(
         bool Ok, int Tables, int ContainersTested, int ItemsRolled,
         int CorpseGarments, bool TakeTransferOk, bool TheftOk, bool SaveRoundTripOk,
-        bool VisualsOk = true, bool LootContextRangeOk = true)
+        bool VisualsOk = true, bool LootContextRangeOk = true,
+        bool RoomScopedAreaLootOk = true, bool ScavengingTimerScalingOk = true, bool ContextMenuOptionsOk = true)
     {
         public string FormatSmokeLine() =>
             $"[LootSystem] SelfTest={(Ok ? "PASS" : "FAIL")} Tables={Tables} Containers={ContainersTested} " +
             $"ItemsRolled={ItemsRolled} CorpseGarments={CorpseGarments} TakeTransferOk={TakeTransferOk} " +
-            $"TheftOk={TheftOk} SaveRoundTripOk={SaveRoundTripOk} VisualsOk={VisualsOk} LootContextRangeOk={LootContextRangeOk}";
+            $"TheftOk={TheftOk} SaveRoundTripOk={SaveRoundTripOk} VisualsOk={VisualsOk} LootContextRangeOk={LootContextRangeOk} " +
+            $"RoomScopedAreaLootOk={RoomScopedAreaLootOk} ScavengingTimerScalingOk={ScavengingTimerScalingOk} ContextMenuOptionsOk={ContextMenuOptionsOk}";
     }
 
     public sealed partial class GodotWorldLootSystem
@@ -37,15 +39,20 @@ namespace Zombera.GodotSpike
             var theftOk = VerifyTheftRules();
             var (saveRoundTripOk, visualsOk, testCrate) = VerifySaveRoundTripAndVisuals(testCorpse);
             var lootContextRangeOk = VerifyContextRangePriorityAndDistrictLoot(cat, ids, factory, tables);
+            var roomScopedAreaLootOk = VerifyRoomScopedAreaLoot(factory);
+            var scavengingTimerScalingOk = VerifyScavengingTimerScaling();
+            var contextMenuOptionsOk = VerifyContextMenuOptions();
 
             RemoveContainer(testCorpse.Id);
             RemoveContainer(testCrate.Id);
 
             var ok = allRolled && corpseGarments >= 2 && takeTransferOk && theftOk
-                && saveRoundTripOk && visualsOk && lootContextRangeOk;
+                && saveRoundTripOk && visualsOk && lootContextRangeOk
+                && roomScopedAreaLootOk && scavengingTimerScalingOk && contextMenuOptionsOk;
             return new LootSelfTestResult(
                 ok, tables.Count, specsCount, totalItems, corpseGarments,
-                takeTransferOk, theftOk, saveRoundTripOk, visualsOk, lootContextRangeOk);
+                takeTransferOk, theftOk, saveRoundTripOk, visualsOk, lootContextRangeOk,
+                roomScopedAreaLootOk, scavengingTimerScalingOk, contextMenuOptionsOk);
         }
 
         private static (bool AllRolled, int TotalItems, int CorpseGarments, int SpecsCount) VerifyCoreLootTables(
@@ -183,6 +190,111 @@ namespace Zombera.GodotSpike
             return farRejected && indoorBlockedOutside && indoorAllowedInside
                 && priorityPickedNonEmpty && emptiedNoLongerPrompted
                 && districtSpecsOk && hospHasMed && gunHasArms && mktHasFood && hwHasTools;
+        }
+
+        private bool VerifyRoomScopedAreaLoot(ItemFactory factory)
+        {
+            var prevOverride = SameRoomPredicateOverride;
+            var roomA1 = RegisterContainer("st_area_a1", "Kitchen Cupboard", ContainerKind.KitchenCupboard, "kitchen", "house-two-storey",
+                new Vector3(9601.0f, 0f, 9600.0f), 77, ItemOwner.None, TheftDecision.NotTheft);
+            var roomA2 = RegisterContainer("st_area_a2", "Pantry Shelf", ContainerKind.Pantry, "kitchen", "house-two-storey",
+                new Vector3(9602.5f, 0f, 9600.5f), 77, ItemOwner.None, TheftDecision.NotTheft);
+            var roomB1 = RegisterContainer("st_area_b1", "Bedroom Dresser", ContainerKind.Crate, "bedroom", "house-two-storey",
+                new Vector3(9604.6f, 0f, 9600.0f), 77, ItemOwner.None, TheftDecision.NotTheft);
+
+            roomA1.LootGenerated = true; roomA1.Container.TryAdd(factory.Create("med_bandage", 1), out _);
+            roomA2.LootGenerated = true; roomA2.Container.TryAdd(factory.Create("canned_food", 2), out _);
+            roomB1.LootGenerated = true; roomB1.Container.TryAdd(factory.Create("med_bandage", 1), out _);
+
+            try
+            {
+                // Solid partition wall at X = 9604.0 separates Room A (X < 9604) from Room B (X >= 9604).
+                SameRoomPredicateOverride = (ax, _, bx, _) => (ax < 9604.0f) == (bx < 9604.0f);
+                var playerRoomA = new Vector3(9603.4f, 0f, 9600.0f);
+
+                var nearest = FindNearestContextContainer(playerRoomA, DefaultInteractRadiusM, playerBuildingIndex: 77, includeEmpty: false);
+                var crossWallBlocked = nearest != null && nearest.Id != roomB1.Id;
+
+                var collected = new List<WorldLootContainer>(4);
+                var count = CollectRoomAreaLootContainers(playerRoomA, collected, playerBuildingIndexOverride: 77, includeEmpty: false);
+                var hasA1 = false; var hasA2 = false; var hasB1 = false;
+                for (var i = 0; i < collected.Count; i++)
+                {
+                    if (collected[i].Id == roomA1.Id) hasA1 = true;
+                    if (collected[i].Id == roomA2.Id) hasA2 = true;
+                    if (collected[i].Id == roomB1.Id) hasB1 = true;
+                }
+
+                var session = OpenAreaLootSession(collected, playerRoomA, scavengingLevel: 12);
+                var sessionCountOk = session != null && session.Containers.Count == 2 && session.Items.Count == 2;
+                var taken = TakeAllFromAreaLoot(out _);
+                var roomBIntact = roomB1.Container.Contents.Count == 1;
+                var roomAEmptied = roomA1.Container.Contents.Count == 0 && roomA2.Container.Contents.Count == 0;
+                return crossWallBlocked && count == 2 && hasA1 && hasA2 && !hasB1
+                    && sessionCountOk && taken == 2 && roomAEmptied && roomBIntact;
+            }
+            finally
+            {
+                SameRoomPredicateOverride = prevOverride;
+                CloseAreaLootSession();
+                RemoveContainer(roomA1.Id);
+                RemoveContainer(roomA2.Id);
+                RemoveContainer(roomB1.Id);
+            }
+        }
+
+        private static bool VerifyScavengingTimerScaling()
+        {
+            var tLv1 = ComputeAreaLootDurationSec(3, 1);
+            var tLv10 = ComputeAreaLootDurationSec(3, 10);
+            var tLv40 = ComputeAreaLootDurationSec(3, 40);
+            var tLv50 = ComputeAreaLootDurationSec(3, 50);
+            var tSingleLv1 = ComputeAreaLootDurationSec(1, 1);
+            var tSingleLv40 = ComputeAreaLootDurationSec(1, 40);
+            var tClampedMax = ComputeAreaLootDurationSec(40, 1);
+            return tLv40 < tLv10 && tLv10 < tLv1 && tLv50 < tLv40
+                && tSingleLv40 < tSingleLv1 && tSingleLv40 >= 0.65f && tClampedMax <= 8.5f;
+        }
+
+        private static bool VerifyContextMenuOptions()
+        {
+            var opts = new List<InteractableActionOption>(4);
+
+            var winIntact = new InteractableTarget { Kind = InteractableKind.Window, WindowState = EnterableWindowState.Intact };
+            GodotInteractableContextSystem.BuildOptionsForTarget(in winIntact, 1, 4, true, opts);
+            var winIntactOk = HasOption(opts, InteractableActionId.WindowToggleOpen, "Open")
+                && HasOption(opts, InteractableActionId.WindowBreak, "Break")
+                && HasOption(opts, InteractableActionId.WindowBarricade, "Barricade");
+
+            var winOpen = new InteractableTarget { Kind = InteractableKind.Window, WindowState = EnterableWindowState.Open };
+            GodotInteractableContextSystem.BuildOptionsForTarget(in winOpen, 1, 4, true, opts);
+            var winOpenOk = HasOption(opts, InteractableActionId.WindowToggleOpen, "Close")
+                && HasOption(opts, InteractableActionId.WindowClimbThrough, "Climb");
+
+            var doorClosed = new InteractableTarget { Kind = InteractableKind.Door, DoorIsOpen = false, DoorState = EnterableDoorState.Closed };
+            GodotInteractableContextSystem.BuildOptionsForTarget(in doorClosed, 1, 4, true, opts);
+            var doorClosedOk = HasOption(opts, InteractableActionId.DoorToggleOpen, "Open")
+                && HasOption(opts, InteractableActionId.DoorToggleLock, "Lock")
+                && HasOption(opts, InteractableActionId.DoorBarricade, "Barricade");
+
+            var doorOpen = new InteractableTarget { Kind = InteractableKind.Door, DoorIsInterior = true, DoorIsOpen = true };
+            GodotInteractableContextSystem.BuildOptionsForTarget(in doorOpen, 1, 4, true, opts);
+            var doorOpenOk = HasOption(opts, InteractableActionId.DoorToggleOpen, "Close");
+
+            var container = new InteractableTarget { Kind = InteractableKind.LootContainer, DisplayName = "Kitchen Cupboard" };
+            GodotInteractableContextSystem.BuildOptionsForTarget(in container, 3, 4, true, opts);
+            var containerOk = HasOption(opts, InteractableActionId.LootSingle, "Loot Kitchen Cupboard")
+                && HasOption(opts, InteractableActionId.LootAreaRoom, "Area Loot Room");
+
+            return winIntactOk && winOpenOk && doorClosedOk && doorOpenOk && containerOk;
+        }
+
+        private static bool HasOption(List<InteractableActionOption> opts, InteractableActionId id, string labelContains)
+        {
+            for (var i = 0; i < opts.Count; i++)
+                if (opts[i].ActionId == id && opts[i].Label.Contains(labelContains, StringComparison.OrdinalIgnoreCase))
+                    return true;
+            return false;
         }
 
         private static bool RollDistrictHasTag(

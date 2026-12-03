@@ -94,6 +94,8 @@ namespace Zombera.GodotSpike
             RebuildStartVisuals(start, host, playtestCtrl);
             ShowSpawnBannerToast(start, host, playtestCtrl);
             playtestCtrl?.SyncWorldRendererNow();
+            if (start.OwnsHome && host?.Subsystems?.ActorSystem?.PlayerRoot is { } pr && GodotObject.IsInstanceValid(pr))
+                pr.GlobalPosition = new Vector3(start.SpawnX, start.SpawnY, start.SpawnZ);
             return start;
         }
 
@@ -180,7 +182,11 @@ namespace Zombera.GodotSpike
             {
                 var dx = start.SpawnX + 1.45f;
                 var dz = start.SpawnZ + 0.85f;
-                SpawnK9CompanionMarker(dx, SampleY(terrain, sampler, dx, dz, start.SpawnY), dz);
+                var dy = SampleY(terrain, sampler, dx, dz, start.SpawnY);
+                if (host?.Subsystems?.InteriorSystem is GodotInteriorDresser dresser
+                    && dresser.TryGetActiveInteriorFloorY(dx, dz, out var k9FloorY) && k9FloorY > dy)
+                    dy = k9FloorY;
+                SpawnK9CompanionMarker(dx, dy, dz);
             }
         }
 
@@ -344,18 +350,48 @@ namespace Zombera.GodotSpike
             _visualRoot.AddChild(dog);
         }
 
-        // W11-C2: start the player INSIDE their owned-home bedroom (clear of exterior walls, grounded on the
-        // interior floor) with the roof already cut away, instead of outside in the yard.
+        // W11-C2 + Red-Pen 051409: start the player INSIDE their owned-home bedroom on the elevated interior
+        // floor top surface with the cutaway already active so hillside houses never sink the player below floor.
         private static void ResolveOwnedHomeInteriorSpawn(ResolvedGameStart start, ZomberaMain host)
         {
             var eb = host?.EnterableBuildings;
+            var terrain = host?.WorldScene?.Terrain;
             var center = new Vector3(start.OwnedBuildingX, start.SpawnY, start.OwnedBuildingZ);
             eb?.RefreshProximity(center); // stream + activate the owned proxy so its bounds resolve
-            Vector3 spawn;
-            if (eb != null && eb.TryResolveInteriorBedroomSpawn(start.OwnedBuildingIndex, out var pos, out _)) spawn = pos;
-            else spawn = new Vector3(start.OwnedBuildingX, host?.WorldScene?.Terrain?.Sample(start.OwnedBuildingX, start.OwnedBuildingZ) ?? start.SpawnY, start.OwnedBuildingZ);
-            start.SpawnX = spawn.X; start.SpawnY = spawn.Y; start.SpawnZ = spawn.Z;
+            float sx = start.OwnedBuildingX, sz = start.OwnedBuildingZ;
+            var resolvedY = float.NegativeInfinity;
+            if (eb != null && eb.TryResolveInteriorBedroomSpawn(start.OwnedBuildingIndex, out var pos, out _))
+            { sx = pos.X; sz = pos.Z; resolvedY = pos.Y; }
+
+            var localTerrainY = terrain != null ? terrain.Sample(sx, sz) : start.SpawnY;
+            var bldgGroundOriginY = ResolveBuildingGroundOriginY(start, host, eb, terrain, localTerrainY);
+            var floorY = MathF.Max(localTerrainY, bldgGroundOriginY + GodotInteriorDresser.DefaultInteriorFloorTopY);
+            if (resolvedY > floorY) floorY = resolvedY;
+
+            var spawn = new Vector3(sx, floorY, sz);
             eb?.RefreshProximity(spawn); // key the roof cutaway on the interior spawn point
+            if (host?.Subsystems?.InteriorSystem is GodotInteriorDresser dresser)
+            {
+                dresser.ActivateCutawayForOwnedSpawnNow(start.OwnedBuildingIndex, spawn);
+                if (dresser.TryGetActiveInteriorFloorY(sx, sz, out var exactFloorY) && exactFloorY > floorY)
+                    floorY = exactFloorY;
+            }
+            start.SpawnX = sx; start.SpawnY = floorY; start.SpawnZ = sz;
+        }
+
+        private static float ResolveBuildingGroundOriginY(
+            ResolvedGameStart start, ZomberaMain host, GodotEnterableBuildingSystem eb,
+            WorldTerrainSampler terrain, float fallbackY)
+        {
+            if (eb != null && eb.TryGetResolvedBuildingBounds(start.OwnedBuildingIndex, out var kb))
+                return kb.Origin.Y;
+            var bldgs = host?.WorldScene?.Buildings;
+            if (bldgs != null && start.OwnedBuildingIndex >= 0 && start.OwnedBuildingIndex < bldgs.Count)
+            {
+                var b = bldgs[start.OwnedBuildingIndex];
+                return terrain != null ? MathF.Max(terrain.Sample(b.X, b.Z), b.Y) : b.Y;
+            }
+            return MathF.Max(start.OwnedBuildingY, fallbackY);
         }
 
         private static float SampleY(WorldTerrainSampler terrain, GodotWalkableSurfaceSampler sampler, float x, float z, float fallback) =>

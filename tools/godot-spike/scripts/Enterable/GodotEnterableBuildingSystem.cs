@@ -62,6 +62,23 @@ namespace Zombera.GodotSpike
             return _kitBoundsCache.TryGetValue(buildingIndex, out bounds);
         }
 
+        public bool TryGetActiveBuildingFloorY(float wx, float wz, out float floorTopY)
+        {
+            floorTopY = 0f;
+            if (_host?.Subsystems?.InteriorSystem is GodotInteriorDresser dresser
+                && dresser.TryGetActiveInteriorFloorY(wx, wz, out floorTopY))
+                return true;
+            var pXZ = new Vector2(wx, wz);
+            for (var i = 0; i < _activeList.Count; i++)
+            {
+                var p = _activeList[i];
+                if (!p.ContainsXZ(pXZ, 0.35f)) continue;
+                floorTopY = p.Origin.Y + GodotInteriorDresser.DefaultInteriorFloorTopY;
+                return true;
+            }
+            return false;
+        }
+
         public void Tick(float dt)
         {
             if (_host == null || IndexedBuildingCount == 0) return;

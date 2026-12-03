@@ -326,16 +326,22 @@ namespace Zombera.GodotSpike
         private void UpdateParkedVehicleLabelsProximity()
         {
             var hideAll = _inVehicle || _externalDriveActive || _host?.HideHud == true || GodotNpcDialogueOverlay.AnyFullBleedPanelOpen;
+            var los = _host?.TacticalVision;
+            var clipIndoor = !_inVehicle && !_externalDriveActive && los != null && los.IsVisionFilterActive && los.IsObserverIndoors;
             var pRoot = _host?.Subsystems?.ActorSystem?.PlayerRoot;
             var px = pRoot != null && GodotObject.IsInstanceValid(pRoot) ? pRoot.GlobalPosition.X : _anchorXZ.X;
             var pz = pRoot != null && GodotObject.IsInstanceValid(pRoot) ? pRoot.GlobalPosition.Z : _anchorXZ.Y;
 
-            var starterOk = !hideAll && _hasStarterVehicle && _vehicleRoot != null && GodotObject.IsInstanceValid(_vehicleRoot) && _vehicleRoot.Visible;
-            if (_vehicleRoot != null && GodotObject.IsInstanceValid(_vehicleRoot)) UpdateProximityVehicleLabel(_proxVehicleLabel, _vehicleRoot.Position, px, pz, starterOk);
+            var starterRootOk = _hasStarterVehicle && _vehicleRoot != null && GodotObject.IsInstanceValid(_vehicleRoot) && _vehicleRoot.Visible;
+            var starterLosOk = !clipIndoor || (starterRootOk && los.IsPointVisible(_vehicleRoot.Position.X, _vehicleRoot.Position.Z, 0.35f));
+            if (_vehicleBodyMeshInst != null && GodotObject.IsInstanceValid(_vehicleBodyMeshInst) && _vehicleBodyMeshInst.Visible != starterLosOk) _vehicleBodyMeshInst.Visible = starterLosOk;
+            if (_vehicleRoot != null && GodotObject.IsInstanceValid(_vehicleRoot)) UpdateProximityVehicleLabel(_proxVehicleLabel, _vehicleRoot.Position, px, pz, !hideAll && starterRootOk && starterLosOk);
             for (var i = 0; i < _extraParkedVehicles.Count; i++)
             {
                 var ev = _extraParkedVehicles[i];
-                UpdateProximityVehicleLabel(ev.Label, ev.Pos, px, pz, !hideAll && ev.Root != null && GodotObject.IsInstanceValid(ev.Root) && ev.Root.Visible);
+                var evLosOk = !clipIndoor || los.IsPointVisible(ev.Pos.X, ev.Pos.Z, 0.35f);
+                if (ev.Body != null && GodotObject.IsInstanceValid(ev.Body) && ev.Body.Visible != evLosOk) ev.Body.Visible = evLosOk;
+                UpdateProximityVehicleLabel(ev.Label, ev.Pos, px, pz, !hideAll && evLosOk && ev.Root != null && GodotObject.IsInstanceValid(ev.Root) && ev.Root.Visible);
             }
         }
 

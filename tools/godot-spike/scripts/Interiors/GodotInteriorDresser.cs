@@ -13,7 +13,8 @@ namespace Zombera.GodotSpike
 {
     public sealed partial class GodotInteriorDresser : IGodotInteriorSystem
     {
-        private const float CutawayTriggerDistanceM = 55f, CutawayMinPitchDeg = 35f, FloorTopY = 0.14f;
+        public const float DefaultInteriorFloorTopY = FloorTopY + 0.018f;
+        private const float CutawayTriggerDistanceM = 55f, CutawayMinPitchDeg = 35f, FloorTopY = 0.14f, DoorwayLintelBottomY = 2.15f;
         private const float GradedSlabHeight = 0.32f, MaxSlopeSkirtHeight = 0.36f, MaxCornerLiftM = 0.45f;
         private const int MaxRenderedProps = 1536, MaxRenderedRoomSlabs = 256, MaxRenderedSockets = 32, MaxRenderedOccupants = 16;
         private static readonly Aabb WorldBoundsAabb = new(new Vector3(-20000f, -500f, -20000f), new Vector3(40000f, 3000f, 40000f));
@@ -368,26 +369,32 @@ namespace Zombera.GodotSpike
             float thick, float height, Color wallCol, Color trimCol, float doorWidthM)
         {
             float dx = bx - ax, dz = bz - az, len = MathF.Sqrt(dx * dx + dz * dz);
-            if (len < 0.22f) return;
+            if (len < 0.04f) return;
             var alongX = MathF.Abs(dx) >= MathF.Abs(dz);
-            var effDoor = doorWidthM > 0.1f ? MathF.Min(doorWidthM, MathF.Max(0.85f, len - 0.50f)) : 0f;
-            if (effDoor > 0.1f && len > effDoor + 0.44f)
+            if (doorWidthM <= 0.1f)
             {
-                float t0 = (len - effDoor) * 0.5f / len, t1 = 1f - t0;
-                EmitWallRunWithCap(ref cursor, bRot, origin, ax, az, ax + dx * t0, az + dz * t0, thick, height, wallCol, trimCol, 0f);
-                EmitWallRunWithCap(ref cursor, bRot, origin, ax + dx * t1, az + dz * t1, bx, bz, thick, height, wallCol, trimCol, 0f);
+                EmitSolidWallSpan(ref cursor, bRot, origin, 0.5f * (ax + bx), 0.5f * (az + bz), len, thick, 0f, height, alongX, wallCol, trimCol);
                 return;
             }
-            if (effDoor > 0.1f) return;
-            float mx = 0.5f * (ax + bx), mz = 0.5f * (az + bz), sx = alongX ? len : thick, sz = alongX ? thick : len;
-            EmitSlab(ref cursor, bRot, origin, new Vector3(mx, FloorTopY + height * 0.5f, mz), new Vector3(sx, height, sz), wallCol);
-            EmitSlab(ref cursor, bRot, origin, new Vector3(mx, FloorTopY + height + 0.03f, mz), new Vector3(sx + 0.02f, 0.06f, sz + 0.02f), trimCol);
+            var effDoor = MathF.Min(doorWidthM, MathF.Max(0.92f, len - 0.14f));
+            var jambLen = (len - effDoor) * 0.5f;
+            if (jambLen >= 0.04f)
+            {
+                float t0 = jambLen / len, t1 = 1f - t0;
+                EmitSolidWallSpan(ref cursor, bRot, origin, ax + dx * (t0 * 0.5f), az + dz * (t0 * 0.5f), jambLen, thick, 0f, height, alongX, wallCol, trimCol);
+                EmitSolidWallSpan(ref cursor, bRot, origin, ax + dx * (0.5f + t1 * 0.5f), az + dz * (0.5f + t1 * 0.5f), jambLen, thick, 0f, height, alongX, wallCol, trimCol);
+            }
+            var headerH = height - DoorwayLintelBottomY;
+            if (headerH > 0.04f)
+                EmitSolidWallSpan(ref cursor, bRot, origin, 0.5f * (ax + bx), 0.5f * (az + bz), MathF.Min(len, effDoor + 0.02f), thick, DoorwayLintelBottomY, headerH, alongX, wallCol, trimCol);
         }
 
         private void EmitSlab(ref int cursor, Basis bRot, Vector3 origin, Vector3 localPos, Vector3 size, Color col)
         {
             if (cursor >= MaxRenderedRoomSlabs) return;
-            _slabMesh.SetInstanceTransform(cursor, new Transform3D(bRot * Basis.FromScale(size), origin + bRot * localPos));
+            var xf = new Transform3D(bRot * Basis.FromScale(size), origin + bRot * localPos);
+            _slabMesh.SetInstanceTransform(cursor, xf);
+            _selfTestBoxCapture?.Add(xf);
             _slabMesh.SetInstanceColor(cursor++, col.SrgbToLinear());
         }
 

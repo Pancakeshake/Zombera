@@ -17,6 +17,7 @@ namespace Zombera.GodotSpike
         private static readonly Color TheftRed = new(0.95f, 0.24f, 0.24f, 1f);
         private static readonly Color TextPrimary = new(0.94f, 0.95f, 0.97f, 1f);
         private static readonly Color TextMuted = new(0.66f, 0.70f, 0.76f, 1f);
+        private static readonly Color TagAmber = new(0.94f, 0.72f, 0.32f, 1f);
 
         private GodotWorldLootSystem _loot;
         private GodotAudioBridge _audio;
@@ -28,9 +29,12 @@ namespace Zombera.GodotSpike
         private Label _promptLabel, _titleLabel, _metaLabel, _theftBadge;
         private VBoxContainer _itemsBox;
         private WorldLootContainer _openEntry;
+        private AreaLootSession _openAreaSession;
 
-        public bool IsOpen => _panel != null && GodotObject.IsInstanceValid(_panel) && _panel.Visible && _openEntry != null;
-        public string OpenContainerId => _openEntry?.Id ?? "";
+        public bool SuppressProximityPrompt { get; set; } = true;
+        public bool IsOpen => _panel != null && GodotObject.IsInstanceValid(_panel) && _panel.Visible && (_openEntry != null || _openAreaSession != null);
+        public bool IsAreaLootOpen => IsOpen && _openAreaSession != null;
+        public string OpenContainerId => _openEntry?.Id ?? (_openAreaSession != null ? "area_loot_room" : "");
 
         public void Initialize(
             Node3D parent, GodotWorldLootSystem loot, GodotAudioBridge audio,
@@ -64,7 +68,18 @@ namespace Zombera.GodotSpike
         public void OpenContainer(WorldLootContainer entry)
         {
             if (entry == null || _panel == null || !GodotObject.IsInstanceValid(_panel)) return;
+            _openAreaSession = null;
             _openEntry = entry;
+            _panel.Visible = true;
+            if (_promptBar != null) _promptBar.Visible = false;
+            RefreshPanelRows();
+        }
+
+        public void OpenAreaLoot(AreaLootSession session)
+        {
+            if (session == null || _panel == null || !GodotObject.IsInstanceValid(_panel)) return;
+            _openEntry = null;
+            _openAreaSession = session;
             _panel.Visible = true;
             if (_promptBar != null) _promptBar.Visible = false;
             RefreshPanelRows();
@@ -73,13 +88,24 @@ namespace Zombera.GodotSpike
         public void Close()
         {
             _openEntry = null;
+            _openAreaSession = null;
             _loot?.CloseOpenContainer();
             if (_panel != null && GodotObject.IsInstanceValid(_panel)) _panel.Visible = false;
         }
 
         public int TakeAllFromOpen()
         {
-            if (_openEntry == null || _loot == null) return 0;
+            if (_loot == null) return 0;
+            if (_openAreaSession != null)
+            {
+                var takenArea = _loot.TakeAllFromAreaLoot(out var areaToast);
+                _onToast?.Invoke(areaToast);
+                _onInventoryChanged?.Invoke();
+                RefreshPanelRows();
+                if (_loot.ActiveAreaLootSession == null || _openAreaSession.Items.Count == 0) Close();
+                return takenArea;
+            }
+            if (_openEntry == null) return 0;
             var taken = _loot.TakeAll(_openEntry.Id, out var toast);
             _onToast?.Invoke(toast);
             _onInventoryChanged?.Invoke();
@@ -90,8 +116,10 @@ namespace Zombera.GodotSpike
 
         public void UpdateProximity(Vector3 playerPos, bool canShowPrompt)
         {
+            if (_openEntry != null && _loot?.OpenContainer == null) { Close(); return; }
+            if (_openAreaSession != null && _loot?.ActiveAreaLootSession == null) { Close(); return; }
             if (_promptBar == null || !GodotObject.IsInstanceValid(_promptBar)) return;
-            if (!canShowPrompt || IsOpen || _loot == null) { _promptBar.Visible = false; return; }
+            if (SuppressProximityPrompt || !canShowPrompt || IsOpen || _loot == null) { _promptBar.Visible = false; return; }
             var near = _loot.FindNearestPromptableContainer(playerPos, GodotWorldLootSystem.DefaultInteractRadiusM);
             if (near == null) { _promptBar.Visible = false; return; }
 
@@ -105,21 +133,15 @@ namespace Zombera.GodotSpike
 
         private void RefreshPanelRows()
         {
-            if (_openEntry == null || _itemsBox == null || !GodotObject.IsInstanceValid(_itemsBox)) return;
+            if (_itemsBox == null || !GodotObject.IsInstanceValid(_itemsBox)) return;
+            ClearItemRows();
+            if (_openAreaSession != null) { RefreshAreaLootRows(); return; }
+            if (_openEntry == null) return;
+
             _titleLabel.Text = _openEntry.DisplayName.ToUpperInvariant();
             var zone = string.IsNullOrWhiteSpace(_openEntry.RoomType) ? _openEntry.Kind.ToString() : _openEntry.RoomType;
             _metaLabel.Text = $"{zone.ToUpperInvariant()}  ·  {_openEntry.Container.Contents.Count} STACKS";
-
-            var isTheft = _openEntry.TheftDecision.IsTheft;
-            _theftBadge.Text = isTheft ? "THEFT WARNING" : "OWNED / LEGAL";
-            _theftBadge.AddThemeColorOverride("font_color", isTheft ? TheftRed : LegalEmerald);
-
-            for (var i = _itemsBox.GetChildCount() - 1; i >= 0; i--)
-            {
-                var ch = _itemsBox.GetChild(i);
-                _itemsBox.RemoveChild(ch);
-                ch.QueueFree();
-            }
+            ApplyTheftBadge(_openEntry.TheftDecision.IsTheft);
 
             var contents = _openEntry.Container.Contents;
             if (contents.Count == 0)
@@ -127,10 +149,45 @@ namespace Zombera.GodotSpike
                 _itemsBox.AddChild(MakeLabel("Container is empty.", 13, TextMuted));
                 return;
             }
-            for (var i = 0; i < contents.Count; i++) _itemsBox.AddChild(BuildItemRow(contents[i], i));
+            for (var i = 0; i < contents.Count; i++) _itemsBox.AddChild(BuildItemRow(contents[i], i, null, isAreaLoot: false));
         }
 
-        private Control BuildItemRow(ItemInstance inst, int index)
+        private void RefreshAreaLootRows()
+        {
+            _titleLabel.Text = _openAreaSession.Title.ToUpperInvariant();
+            _metaLabel.Text = $"SCAVENGING LV {_openAreaSession.ScavengingLevel}  ·  {_openAreaSession.Containers.Count} CONTAINERS  ·  {_openAreaSession.Items.Count} STACKS";
+            ApplyTheftBadge(_openAreaSession.AnyTheft);
+
+            var items = _openAreaSession.Items;
+            if (items.Count == 0)
+            {
+                _itemsBox.AddChild(MakeLabel("All containers in this room are empty.", 13, TextMuted));
+                return;
+            }
+            for (var i = 0; i < items.Count; i++)
+            {
+                var entry = items[i];
+                _itemsBox.AddChild(BuildItemRow(entry.Instance, i, entry.SourceContainer?.DisplayName, isAreaLoot: true));
+            }
+        }
+
+        private void ApplyTheftBadge(bool isTheft)
+        {
+            _theftBadge.Text = isTheft ? "THEFT WARNING" : "OWNED / LEGAL";
+            _theftBadge.AddThemeColorOverride("font_color", isTheft ? TheftRed : LegalEmerald);
+        }
+
+        private void ClearItemRows()
+        {
+            for (var i = _itemsBox.GetChildCount() - 1; i >= 0; i--)
+            {
+                var ch = _itemsBox.GetChild(i);
+                _itemsBox.RemoveChild(ch);
+                ch.QueueFree();
+            }
+        }
+
+        private Control BuildItemRow(ItemInstance inst, int index, string sourceTag, bool isAreaLoot)
         {
             var row = new HBoxContainer();
             row.AddThemeConstantOverride("separation", 8);
@@ -138,9 +195,18 @@ namespace Zombera.GodotSpike
             _loot?.Catalog?.TryGet(inst.DefId, out def);
             var wtKg = (def?.WeightKg ?? 0.25f) * inst.Quantity;
 
+            var nameBox = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+            nameBox.AddThemeConstantOverride("separation", 1);
             var nameLbl = MakeLabel($"{def?.DisplayName ?? inst.DefId}  x{inst.Quantity}", 13, QualityColor(inst.Quality));
-            nameLbl.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
             nameLbl.ClipText = true;
+            nameBox.AddChild(nameLbl);
+            if (!string.IsNullOrWhiteSpace(sourceTag))
+            {
+                var tagLbl = MakeLabel($"[{sourceTag}]", 10, TagAmber);
+                tagLbl.ClipText = true;
+                nameBox.AddChild(tagLbl);
+            }
+
             var wtLbl = MakeLabel(wtKg.ToString("F1", CultureInfo.InvariantCulture) + " kg", 11, TextMuted);
             wtLbl.HorizontalAlignment = HorizontalAlignment.Right;
             wtLbl.CustomMinimumSize = new Vector2(54f, 0f);
@@ -148,9 +214,9 @@ namespace Zombera.GodotSpike
             var takeBtn = new Button { Text = "TAKE", CustomMinimumSize = new Vector2(58f, 24f) };
             takeBtn.AddThemeFontSizeOverride("font_size", 11);
             var captured = index;
-            takeBtn.Pressed += () => OnTakeRowPressed(captured);
+            takeBtn.Pressed += () => { if (isAreaLoot) OnTakeAreaRowPressed(captured); else OnTakeRowPressed(captured); };
 
-            row.AddChild(nameLbl); row.AddChild(wtLbl); row.AddChild(takeBtn);
+            row.AddChild(nameBox); row.AddChild(wtLbl); row.AddChild(takeBtn);
             return row;
         }
 
@@ -161,6 +227,16 @@ namespace Zombera.GodotSpike
             _onToast?.Invoke(toast);
             _onInventoryChanged?.Invoke();
             RefreshPanelRows();
+        }
+
+        private void OnTakeAreaRowPressed(int idx)
+        {
+            if (_openAreaSession == null || _loot == null) return;
+            _loot.TakeAreaLootItem(idx, out var toast);
+            _onToast?.Invoke(toast);
+            _onInventoryChanged?.Invoke();
+            RefreshPanelRows();
+            if (_loot.ActiveAreaLootSession == null || _openAreaSession.Items.Count == 0) Close();
         }
 
         private void BuildPromptBar(CanvasLayer root)
@@ -217,7 +293,7 @@ namespace Zombera.GodotSpike
             root.AddChild(_panel);
         }
 
-        private void DisposeUi() { _openEntry = null; _layer = null; _promptBar = null; _panel = null; _itemsBox = null; }
+        private void DisposeUi() { _openEntry = null; _openAreaSession = null; _layer = null; _promptBar = null; _panel = null; _itemsBox = null; }
 
         private static Label MakeLabel(string text, int size, Color color)
         {

@@ -36,28 +36,19 @@ namespace Zombera.GodotSpike
         private readonly GodotDiagnosticsAndHelpOverlay _diagHelp = new();
         private readonly GodotRedPenOverlay _redPen = new();
         private readonly GodotLootContainerPanel _lootPanel = new();
+        private readonly GodotInteractableContextSystem _interactContext = new();
         private readonly GodotBlueprintBuildSystem _blueprintBuild = new();
         private readonly GodotBaseBuildPreviewGhost _buildGhost = new();
 
-        private ZomberaMain _main;
-        private LoadedWorldSimScene _scene;
-        private GameSimWorldHost _simHost;
-        private ZomberaCameraController _camera;
-        private IGodotActorSystem _actors;
-
-        private MeshInstance3D _ghostMesh;
-        private BoxMesh _ghostBox;
-        private StandardMaterial3D _ghostValidMat, _ghostInvalidMat;
+        private ZomberaMain _main; private LoadedWorldSimScene _scene; private GameSimWorldHost _simHost; private ZomberaCameraController _camera; private IGodotActorSystem _actors;
+        private MeshInstance3D _ghostMesh; private BoxMesh _ghostBox; private StandardMaterial3D _ghostValidMat, _ghostInvalidMat;
 
         private PlaytestStateSnapshot _cachedPlaytest;
-        private bool _buildModeActive, _followPlayerCamera, _ghostValid;
-        private bool _lastInVehicle, _lastMountedHorse, _cameraProfileBlendActive;
+        private bool _buildModeActive, _followPlayerCamera, _ghostValid, _lastInVehicle, _lastMountedHorse, _cameraProfileBlendActive;
         private int _selectedPieceIdx = 1;
-        private float _buildYawDeg, _uiAccum, _playtestAccum;
-        private float _cameraProfileTargetDist = 14.42f, _cameraProfileSmoothSpeed = 8f;
-        private Vector3 _ghostWorldPos;
-        private Vector2 _lastFollowXZ;
-        private string _lastActionToast = "WASD Move | Space Jump/Vault | RMB Aim | Shift+RMB Move | P Pause | V Cam";
+        private float _buildYawDeg, _uiAccum, _playtestAccum, _cameraProfileTargetDist = 14.42f, _cameraProfileSmoothSpeed = 8f;
+        private Vector3 _ghostWorldPos; private Vector2 _lastFollowXZ;
+        private string _lastActionToast = "WASD Move | Space Jump/Vault | [E] Context Interact | RMB Aim | P Pause | V Cam";
 
         public int JoltColliderCount => _physicsNav.JoltColliderCount;
         public double LastNavBakeMs => _physicsNav.LastNavBakeMs;
@@ -73,56 +64,42 @@ namespace Zombera.GodotSpike
         public GodotDiagnosticsAndHelpOverlay DiagHelp => _diagHelp;
         public GodotRedPenOverlay RedPen => _redPen;
         public GodotLootContainerPanel LootPanel => _lootPanel;
+        public GodotInteractableContextSystem InteractContext => _interactContext;
+        public bool IsInteractContextMenuOpen => _interactContext.IsMenuOpen;
         public bool IsBuildModeActive => _buildModeActive;
         public bool IsFollowCameraActive => _followPlayerCamera;
         public bool IsMenuActive => _bootFlow.IsMenuActive;
+        internal ZomberaMain HostMain => _main; internal ZomberaCameraController CameraCtrl => _camera; internal IGodotActorSystem ActorSys => _actors;
+        internal PlaytestStateSnapshot CachedPlaytest => _cachedPlaytest; internal float PlayerFacingYawRad => _directVisualYaw; internal bool IsPlayerInCombatSwing => _meleeSwingAnimTimer > 0f;
+        internal Vector2 GetInteractAnchorXZ() => ResolveActionAnchorXZ(); internal float SampleGroundYForInteract(float x, float z) => SampleWalkableGroundY(x, z);
+        internal void SetInteractToast(string msg) => _lastActionToast = msg; internal void RefreshAfterLootChange() => _cachedPlaytest = TryFetchPlaytestState();
 
         public void SyncWorldRendererNow() { _cachedPlaytest = TryFetchPlaytestState(); _worldRenderer.SyncFromSnapshot(_cachedPlaytest, _scene); }
 
-        public void Initialize(
-            Node3D parent, LoadedWorldSimScene scene, GameSimWorldHost simHost,
-            ZomberaCameraController camera, IGodotActorSystem actors)
+        public void Initialize(Node3D parent, LoadedWorldSimScene scene, GameSimWorldHost simHost, ZomberaCameraController camera, IGodotActorSystem actors)
         {
-            _scene = scene;
-            _simHost = simHost;
-            _camera = camera;
-            _actors = actors;
-
+            _scene = scene; _simHost = simHost; _camera = camera; _actors = actors;
             var initialXZ = camera != null ? camera.TargetXZ : Vector2.Zero;
-            _physicsNav.Initialize(parent, scene, initialXZ);
-            _worldRenderer.Initialize(parent);
-            if (actors is GodotRealActorSystem realActors)
-                _worldRenderer.SetSurfaceSampler(realActors.WalkableSurface);
-            _worldRenderer.SetAnchorXZ(initialXZ);
-            BuildGhostPreview(parent);
+            _physicsNav.Initialize(parent, scene, initialXZ); _worldRenderer.Initialize(parent);
+            if (actors is GodotRealActorSystem realActors) _worldRenderer.SetSurfaceSampler(realActors.WalkableSurface);
+            _worldRenderer.SetAnchorXZ(initialXZ); BuildGhostPreview(parent);
             _buildGhost.Initialize(parent, BuildPieceSizes[_selectedPieceIdx]);
             _blueprintBuild.Initialize(parent, SampleWalkableGroundY, msg => _lastActionToast = msg, OnBlueprintCompleted);
-            _audio.Initialize(parent);
-            _rtsOverlay.Initialize(parent);
-            _crimsonUi.Initialize(parent);
-            _bootFlow.Initialize(parent, _crimsonUi, _audio);
-            _main = parent as ZomberaMain;
-            var hideHud = _main?.HideHud == true;
-            _combatFeedback.Initialize(parent, hideHud);
-            _squadVisuals.Initialize(parent, hideHud);
-            InitializeUnitBars(parent, hideHud);
-            InitializeDirectControl(parent);
-            InitializeWorldCollision();
+            _audio.Initialize(parent); _rtsOverlay.Initialize(parent); _crimsonUi.Initialize(parent); _bootFlow.Initialize(parent, _crimsonUi, _audio);
+            _main = parent as ZomberaMain; var hideHud = _main?.HideHud == true;
+            _combatFeedback.Initialize(parent, hideHud); _squadVisuals.Initialize(parent, hideHud);
+            InitializeUnitBars(parent, hideHud); InitializeDirectControl(parent); InitializeWorldCollision();
             if (_camera != null) _camera.GroundYSampler = SampleCameraGroundY;
-            _crimsonUi.BindOutbreakHeatmap(_main?.OutbreakHeatmap);
-            _crimsonUi.BindLiveWorld(_main);
+            _crimsonUi.BindOutbreakHeatmap(_main?.OutbreakHeatmap); _crimsonUi.BindLiveWorld(_main);
             _coopLobby.Initialize(parent, _main?.CoopSession, () => _main?.LastFrame);
-            _radioFeed.Initialize(parent, _main?.WorldEvents);
-            _diagHelp.Initialize(parent, _main);
+            _radioFeed.Initialize(parent, _main?.WorldEvents); _diagHelp.Initialize(parent, _main);
             _redPen.Initialize(parent, _main, _audio, _main?.RedPenMode == true);
             _lootPanel.Initialize(parent, _main?.WorldLoot, _audio, t => _lastActionToast = t, () => _cachedPlaytest = TryFetchPlaytestState());
-            _bootFlow.CoopLobbyRequested += () => _coopLobby.Open();
-            _bootFlow.DeployedIntoWorld += OnDeployedIntoWorld;
+            _interactContext.Initialize(parent, this);
+            _bootFlow.CoopLobbyRequested += () => _coopLobby.Open(); _bootFlow.DeployedIntoWorld += OnDeployedIntoWorld;
             WireUiEvents();
-            _cachedPlaytest = TryFetchPlaytestState();
-            SyncActiveWeaponStateFromSnapshot(_cachedPlaytest);
-            SyncCameraProfileFromMeta(_cachedPlaytest?.WorldMeta, false);
-            _worldRenderer.SyncFromSnapshot(_cachedPlaytest, _scene);
+            _cachedPlaytest = TryFetchPlaytestState(); SyncActiveWeaponStateFromSnapshot(_cachedPlaytest);
+            SyncCameraProfileFromMeta(_cachedPlaytest?.WorldMeta, false); _worldRenderer.SyncFromSnapshot(_cachedPlaytest, _scene);
             if (GodotRuntimeOptions.Parse(OS.GetCmdlineUserArgs()).SmokeTest) GD.Print(GodotMountedDrivingController.RunHeadlessSelfTest().FormatSmokeLine());
         }
 
@@ -135,22 +112,11 @@ namespace Zombera.GodotSpike
                 if (_diagHelp.HandleKey(key.Keycode)) { CancelTransientDirectInputs(); return; }
                 if (key.Keycode == Key.F9) { _coopLobby.Toggle(); CancelTransientDirectInputs(); return; }
                 if (_coopLobby.IsOpen) { if (key.Keycode == Key.Escape) _coopLobby.Close(); return; }
-                if (_bootFlow.IsMenuActive)
-                {
-                    if (key.Keycode == Key.Escape) _bootFlow.HandleEscapeKey();
-                    return;
-                }
-                HandleKeyPress(key.Keycode, key.ShiftPressed);
-                return;
+                if (_bootFlow.IsMenuActive) { if (key.Keycode == Key.Escape) _bootFlow.HandleEscapeKey(); return; }
+                HandleKeyPress(key.Keycode, key.ShiftPressed); return;
             }
-
             if (_bootFlow.IsMenuActive) return;
-
-            if (!_buildModeActive)
-            {
-                HandleDirectControlInput(ev);
-                return;
-            }
+            if (!_buildModeActive) { if (_interactContext.HandleMouseInput(ev)) return; HandleDirectControlInput(ev); return; }
 
             if (ev is InputEventMouseMotion mm)
                 UpdateBuildGhostFromScreenPos(mm.Position);
@@ -180,14 +146,13 @@ namespace Zombera.GodotSpike
                 ApplyPlayerRootVisibilityForMode(uiBlocked: true);
                 UpdateCrosshairOverlay(false);
                 _audio.Spatial3D?.UpdateEngine(false, false, Vector3.Zero, 0f, dt);
-                _combatFeedback.SetHidden(true);
-                _squadVisuals.SetHidden(true);
-                _unitBars.SetHidden(true);
+                _combatFeedback.SetHidden(true); _squadVisuals.SetHidden(true); _unitBars.SetHidden(true); _interactContext.SetHidden();
                 return;
             }
 
             if (_camera != null)
             {
+                _interactContext.TickInteriorDoorAutoOpen(dt);
                 UpdateDirectSurvivorControl(frame, dt);
                 _physicsNav.UpdateStreaming(_camera.TargetXZ);
             }
@@ -199,6 +164,7 @@ namespace Zombera.GodotSpike
             var anchorY = SampleWalkableGroundY(anchorXZ.X, anchorXZ.Y);
             _blueprintBuild.Tick(dt, new Vector3(anchorXZ.X, anchorY, anchorXZ.Y), _bootFlow.WorldConfig);
             _lootPanel.UpdateProximity(new Vector3(anchorXZ.X, anchorY, anchorXZ.Y), showRadio && !_buildModeActive && !_driveCtrl.IsActive);
+            _interactContext.Update(dt, showRadio && !_buildModeActive && !_driveCtrl.IsActive && !_lootPanel.IsOpen && !_redPen.IsOpen);
             var anchorYaw = _actors?.PlayerRoot != null ? _actors.PlayerRoot.Rotation.Y : (_camera != null ? _camera.YawRad + Mathf.Pi : 0f);
             _driveCtrl.SyncMountState(_cachedPlaytest?.WorldMeta, anchorXZ, anchorYaw, SampleWalkableGroundY(anchorXZ.X, anchorXZ.Y));
             if (_camera != null && _driveCtrl.IsActive) _camera.SuppressWasdPan = true;
@@ -250,6 +216,7 @@ namespace Zombera.GodotSpike
         private void HandleKeyPress(Key code, bool shiftHeld = false)
         {
             if (_lootPanel.HandleOpenKey(code)) return;
+            if (_interactContext.HandleKey(code)) return;
             if (code >= Key.F1 && code <= Key.F8) { _crimsonUi.TogglePanel((int)(code - Key.F1)); CancelTransientDirectInputs(); return; }
             if (HandleSquadSelectionKey(code, shiftHeld)) return;
             if (code == Key.Key5) { SelectHotbarSlot(4); return; }
@@ -368,108 +335,118 @@ namespace Zombera.GodotSpike
         private void HandleInteractOrVehicleKey()
         {
             if (_driveCtrl.IsActive) { ExecuteSimplePlaytestAction("vehicle.enter"); ApplyPlayerRootVisibilityForMode(IsDirectInputBlockedByUi()); return; }
-            var axz = ResolveActionAnchorXZ();
-            if (_lootPanel.TryOpenNearest(new Vector3(axz.X, SampleWalkableGroundY(axz.X, axz.Y), axz.Y))) return;
+            if (_interactContext.TryOpenMenuAtInteractKey()) return;
             TryEnterNearestVehicleAndSync();
         }
 
         private void TryEnterNearestVehicleAndSync()
         {
-            var axz = ResolveActionAnchorXZ();
-            var gy = SampleWalkableGroundY(axz.X, axz.Y);
-            var surface = (_actors as GodotRealActorSystem)?.WalkableSurface;
-            var res = _driveCtrl.TryEnterNearestVehicle(axz, gy, 4.5f, _main?.LastFrame?.Cars, _main?.AutonomousTraffic?.Agents, surface, _main, _worldRenderer.VisualRoot, _audio, _combatFeedback, _scene?.Terrain);
+            var axz = ResolveActionAnchorXZ(); var gy = SampleWalkableGroundY(axz.X, axz.Y);
+            var res = _driveCtrl.TryEnterNearestVehicle(axz, gy, 4.5f, _main?.LastFrame?.Cars, _main?.AutonomousTraffic?.Agents, (_actors as GodotRealActorSystem)?.WalkableSurface, _main, _worldRenderer.VisualRoot, _audio, _combatFeedback, _scene?.Terrain);
+            FinalizeVehicleEntryOutcome(in res, axz, gy);
+        }
+
+        internal void EnterSpecificVehicleFromContext(in VehicleEnterCandidate cand)
+        {
+            var axz = ResolveActionAnchorXZ(); var gy = SampleWalkableGroundY(axz.X, axz.Y);
+            var res = _driveCtrl.CommitVehicleEntry(in cand, _main?.LastFrame?.Cars, _main?.AutonomousTraffic?.Agents, _main, _worldRenderer.VisualRoot, _audio, _combatFeedback, _scene?.Terrain, (_actors as GodotRealActorSystem)?.WalkableSurface);
+            FinalizeVehicleEntryOutcome(in res, axz, gy);
+        }
+
+        private void FinalizeVehicleEntryOutcome(in VehicleEnterOutcome res, Vector2 axz, float gy)
+        {
             if (!res.Entered) { _lastActionToast = res.Toast; return; }
-            _worldRenderer.PrepareEnterVehicleVisual(_driveCtrl);
-            DispatchPlaytest("vehicle.enter", null);
-            _driveCtrl.SyncMountState(_cachedPlaytest?.WorldMeta, axz, _directVisualYaw, gy);
-            _worldRenderer.ApplyDrivenPose(_driveCtrl);
-            _lastActionToast = res.Toast;
-            _crimsonUi.Refresh(_main?.LastFrame, _cachedPlaytest, _physicsNav, _buildModeActive, _followPlayerCamera, _lastActionToast);
+            _worldRenderer.PrepareEnterVehicleVisual(_driveCtrl); DispatchPlaytest("vehicle.enter", null);
+            _driveCtrl.SyncMountState(_cachedPlaytest?.WorldMeta, axz, _directVisualYaw, gy); _worldRenderer.ApplyDrivenPose(_driveCtrl);
+            _lastActionToast = res.Toast; _crimsonUi.Refresh(_main?.LastFrame, _cachedPlaytest, _physicsNav, _buildModeActive, _followPlayerCamera, _lastActionToast);
             ApplyPlayerRootVisibilityForMode(IsDirectInputBlockedByUi());
         }
 
+        internal bool TryGetDesiredMoveDirXZ(out Vector2 moveDirXZ)
+        {
+            moveDirXZ = Vector2.Zero;
+            if (_driveCtrl.IsActive || IsDirectInputBlockedByUi() || _camera == null || !IsDirectControlActive) return false;
+            Vector2 fwd = _camera.ForwardXZ, right = _camera.RightXZ, mv = Vector2.Zero;
+            if (Input.IsKeyPressed(Key.W) || Input.IsKeyPressed(Key.Up)) mv += fwd;
+            if (Input.IsKeyPressed(Key.S) || Input.IsKeyPressed(Key.Down)) mv -= fwd;
+            if (Input.IsKeyPressed(Key.D) || Input.IsKeyPressed(Key.Right)) mv += right;
+            if (Input.IsKeyPressed(Key.A) || Input.IsKeyPressed(Key.Left)) mv -= right;
+            if (mv.LengthSquared() <= 0.001f && _directMoveTargetXZ.HasValue) mv = _directMoveTargetXZ.Value - _directPosXZ;
+            if (mv.LengthSquared() <= 0.001f) return false;
+            moveDirXZ = mv.Normalized(); return true;
+        }
+
+        internal void ApplyWindowClimbPose(Vector2 xz, float liftY, bool commitSimTeleport)
+        {
+            _directPosXZ = xz; _directMoveTargetXZ = null; _directPoseInitialized = true;
+            var y = SampleWalkableGroundY(xz.X, xz.Y) + liftY;
+            if (_actors?.PlayerRoot != null) _actors.PlayerRoot.GlobalPosition = new Vector3(xz.X, y, xz.Y);
+            if (_main?.LastFrame?.Player is { } pl) { pl.X = xz.X; pl.Y = y; pl.Z = xz.Y; }
+            if (commitSimTeleport) _simHost?.Step(new GameSimStepRequest { Ticks = 1, FocusMode = "player", FocusX = xz.X, FocusZ = xz.Y, TeleportPlayerX = xz.X, TeleportPlayerZ = xz.Y });
+        }
+
+        private float ResolveInteriorFloorY(float x, float z, float baseY) =>
+            (_main?.Subsystems?.InteriorSystem as GodotInteriorDresser)?.TryGetActiveInteriorFloorY(x, z, out var intFloorY) == true ? MathF.Max(baseY, intFloorY) : baseY;
+
         private void TickOnFootVehicleCollisionsAndDrivers(GameSimFrame frame, float dt)
         {
-            if (!_driveCtrl.TickWorldOnFootVehiclesAndDrivers(frame, dt, _directPoseInitialized, ref _directPosXZ, _playerJumpOffsetY, _scene, _main, _actors, _camera, _simHost, _combatFeedback, _audio, ref _cachedPlaytest, out var rep))
-                return;
+            if (!_driveCtrl.TickWorldOnFootVehiclesAndDrivers(frame, dt, _directPoseInitialized, ref _directPosXZ, _playerJumpOffsetY, _scene, _main, _actors, _camera, _simHost, _combatFeedback, _audio, ref _cachedPlaytest, out var rep)) return;
             if (_camera?.ControlMode == GodotCameraControlMode.FirstPerson) UpdateFollowCameraTransform(frame, dt, GodotCameraControlMode.FirstPerson);
             if (!rep.HitByMovingCar) return;
-            _directMoveTargetXZ = null;
-            _lastActionToast = rep.Toast;
+            _directMoveTargetXZ = null; _lastActionToast = rep.Toast;
             _crimsonUi.Refresh(frame, _cachedPlaytest, _physicsNav, _buildModeActive, _followPlayerCamera, _lastActionToast);
         }
 
-        private static Dictionary<string, JsonElement> BuildTypedActionArgs(string action, string arg)
+        private static Dictionary<string, JsonElement> BuildTypedActionArgs(string action, string arg) => action switch
         {
-            return action switch
-            {
-                "inventory.equip" => long.TryParse(arg, out var eqId)
-                    ? Args(("instanceId", eqId)) : Args(("itemId", arg)),
-                "inventory.drop" => Args(("instanceId", long.TryParse(arg, out var drId) ? drId : 0L), ("qty", 1)),
-                "inventory.loot" => Args(("instanceId", long.TryParse(arg, out var ltId) ? ltId : 0L)),
-                "needs.consume" => Args(("itemId", arg)),
-                "craft.station" => Args(("station", arg)),
-                "craft.execute" => Args(("recipeId", arg), ("autoGrant", false)),
-                "power.add" => Args(("kind", string.IsNullOrEmpty(arg) ? "generator" : arg)),
-                "power.toggle" => Args(("nodeId", arg)),
-                "farm.plant" => Args(("cropId", string.IsNullOrEmpty(arg) ? "potato" : arg)),
-                "economy.buy" or "economy.sell" => Args(("itemId", arg), ("qty", 1)),
-                "meta.faction" => Args(("faction", string.IsNullOrEmpty(arg) ? "Ironhaven" : arg), ("delta", 5f)),
-                "wanted.commit" => Args(("crime", string.IsNullOrEmpty(arg) ? "Assault" : arg)),
-                "health.heal" => Args(("kind", string.IsNullOrEmpty(arg) ? "bandage" : arg), ("part", "LeftArm")),
-                "health.damage" => Args(
-                    ("damage", float.TryParse(arg, NumberStyles.Float, CultureInfo.InvariantCulture, out var d) ? d : 18f),
-                    ("part", "LeftArm"), ("kind", "ZombieBite")),
-                "craft_item" => Args(("recipeId", string.IsNullOrEmpty(arg) ? "med_bandage" : arg), ("autoGrant", true)),
-                "equip_weapon" => string.IsNullOrEmpty(arg) ? null : Args(("itemId", arg)),
-                "save_and_reload" => string.IsNullOrEmpty(arg) ? null : Args(("slot", arg)),
-                "place_wall" => string.IsNullOrEmpty(arg) ? null : Args(("pieceId", arg)),
-                "loot_container" or "extinguish_fire" or "combat_attack" or "vehicle_toggle"
-                    or "npc_talk" or "trade_buy_sell" or "wanted_escalate_clear" or "squad_order_formation"
-                    or "combat.fire" or "combat.reload" or "combat.block" or "combat.dodge"
-                    or "vehicle.enter" or "vehicle.repair" or "riding.mount" => null,
-                _ => null
-            };
-        }
+            "inventory.equip" => long.TryParse(arg, out var eqId) ? Args(("instanceId", eqId)) : Args(("itemId", arg)),
+            "inventory.drop" => Args(("instanceId", long.TryParse(arg, out var drId) ? drId : 0L), ("qty", 1)),
+            "inventory.loot" => Args(("instanceId", long.TryParse(arg, out var ltId) ? ltId : 0L)),
+            "needs.consume" => Args(("itemId", arg)),
+            "craft.station" => Args(("station", arg)),
+            "craft.execute" => Args(("recipeId", arg), ("autoGrant", false)),
+            "power.add" => Args(("kind", string.IsNullOrEmpty(arg) ? "generator" : arg)),
+            "power.toggle" => Args(("nodeId", arg)),
+            "farm.plant" => Args(("cropId", string.IsNullOrEmpty(arg) ? "potato" : arg)),
+            "economy.buy" or "economy.sell" => Args(("itemId", arg), ("qty", 1)),
+            "meta.faction" => Args(("faction", string.IsNullOrEmpty(arg) ? "Ironhaven" : arg), ("delta", 5f)),
+            "wanted.commit" => Args(("crime", string.IsNullOrEmpty(arg) ? "Assault" : arg)),
+            "health.heal" => Args(("kind", string.IsNullOrEmpty(arg) ? "bandage" : arg), ("part", "LeftArm")),
+            "health.damage" => Args(("damage", float.TryParse(arg, NumberStyles.Float, CultureInfo.InvariantCulture, out var d) ? d : 18f), ("part", "LeftArm"), ("kind", "ZombieBite")),
+            "craft_item" => Args(("recipeId", string.IsNullOrEmpty(arg) ? "med_bandage" : arg), ("autoGrant", true)),
+            "equip_weapon" => string.IsNullOrEmpty(arg) ? null : Args(("itemId", arg)),
+            "save_and_reload" => string.IsNullOrEmpty(arg) ? null : Args(("slot", arg)),
+            "place_wall" => string.IsNullOrEmpty(arg) ? null : Args(("pieceId", arg)),
+            _ => null
+        };
 
         private static Dictionary<string, JsonElement> Args(params (string Key, object Val)[] pairs)
         {
             var dict = new Dictionary<string, JsonElement>(pairs.Length);
-            for (var i = 0; i < pairs.Length; i++)
-                dict[pairs[i].Key] = JsonSerializer.SerializeToElement(pairs[i].Val);
+            for (var i = 0; i < pairs.Length; i++) dict[pairs[i].Key] = JsonSerializer.SerializeToElement(pairs[i].Val);
             return dict;
         }
 
         private void DispatchPlaytest(string action, Dictionary<string, JsonElement> args)
         {
+            if (!string.IsNullOrEmpty(action) && action.StartsWith("combat", StringComparison.OrdinalIgnoreCase)) _interactContext.CancelAreaLootIfCombat();
             if (_simHost == null) { _lastActionToast = $"SimHost unavailable for {action}"; return; }
-            try
-            {
-                ExecuteBridgePlaytestAction(new PlaytestActionRequest { Action = action, Args = args ?? new Dictionary<string, JsonElement>() });
-            }
+            try { ExecuteBridgePlaytestAction(new PlaytestActionRequest { Action = action, Args = args ?? new Dictionary<string, JsonElement>() }); }
             catch (Exception ex) { _lastActionToast = $"Action {action} failed: {ex.Message}"; }
         }
 
         private void SyncWorldRendererAnchor(GameSimFrame frame)
         {
-            if (_actors?.PlayerRoot != null)
-            {
-                var p = _actors.PlayerRoot.GlobalPosition;
-                _worldRenderer.SetAnchorPose(new Vector2(p.X, p.Z), _actors.PlayerRoot.Rotation.Y);
-            }
-            else if (frame?.Player != null)
-                _worldRenderer.SetAnchorPose(new Vector2(frame.Player.X, frame.Player.Z), -frame.Player.Yaw);
-            else if (_camera != null)
-                _worldRenderer.SetAnchorPose(_camera.TargetXZ, _camera.YawRad + Mathf.Pi);
+            if (_actors?.PlayerRoot != null) { var p = _actors.PlayerRoot.GlobalPosition; _worldRenderer.SetAnchorPose(new Vector2(p.X, p.Z), _actors.PlayerRoot.Rotation.Y); }
+            else if (frame?.Player != null) _worldRenderer.SetAnchorPose(new Vector2(frame.Player.X, frame.Player.Z), -frame.Player.Yaw);
+            else if (_camera != null) _worldRenderer.SetAnchorPose(_camera.TargetXZ, _camera.YawRad + Mathf.Pi);
         }
 
         private void SyncCameraProfileFromMeta(PlaytestWorldMetaSnapshot meta, bool triggerBlend)
         {
             if (meta == null) return;
             var changed = meta.InVehicle != _lastInVehicle || meta.MountedHorse != _lastMountedHorse;
-            _lastInVehicle = meta.InVehicle;
-            _lastMountedHorse = meta.MountedHorse;
+            _lastInVehicle = meta.InVehicle; _lastMountedHorse = meta.MountedHorse;
             if (triggerBlend && changed) ArmCameraProfileBlend(meta);
         }
 
@@ -483,8 +460,7 @@ namespace Zombera.GodotSpike
         private PlaytestStateSnapshot TryFetchPlaytestState()
         {
             if (_simHost == null) return null;
-            try { return _simHost.GetPlaytestState(); }
-            catch { return _cachedPlaytest; }
+            try { return _simHost.GetPlaytestState(); } catch { return _cachedPlaytest; }
         }
     }
 }
