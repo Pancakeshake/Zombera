@@ -22,9 +22,9 @@ namespace Zombera.GodotSpike
         private readonly struct DoorCutoutAperture
         {
             public readonly float Along, Perp, HalfW, PerpTol;
-            public readonly bool AlongX;
-            public DoorCutoutAperture(float along, float perp, float halfW, float perpTol, bool alongX)
-            { Along = along; Perp = perp; HalfW = halfW; PerpTol = perpTol; AlongX = alongX; }
+            public readonly bool AlongX, ExteriorOnly;
+            public DoorCutoutAperture(float along, float perp, float halfW, float perpTol, bool alongX, bool exteriorOnly)
+            { Along = along; Perp = perp; HalfW = halfW; PerpTol = perpTol; AlongX = alongX; ExteriorOnly = exteriorOnly; }
         }
 
         private struct CutTriVert { public Vector3 W, L, N; public Vector2 Uv; public Color Col; }
@@ -86,6 +86,7 @@ namespace Zombera.GodotSpike
 
         private bool IsInteriorDoorWallLowered(in CutawayInteriorDoor door, Basis bRot, Vector3 groundOrigin)
         {
+            if (_activeIsKitBuilding) return false;
             ResolveDirectionalCameraContext(bRot, groundOrigin, out var toCam, out var camDist, out var obsLoc, out var allowLower);
             var halfW = MathF.Max(0.60f, door.WidthM * 0.5f);
             float ax = door.AlongX ? door.LocalX - halfW : door.LocalX;
@@ -175,7 +176,7 @@ namespace Zombera.GodotSpike
             float floorWorldY, float sillWorldY, float fullTopY,
             Vector2 toCamLocalXZ, float camDistXZ, Vector2 obsLocalXZ, bool allowLowering)
         {
-            CollectActiveDoorwayCutouts(groundOrigin, invRot);
+            CollectActiveDoorwayCutouts(groundOrigin, invRot, minX, maxX, minZ, maxZ);
             var isId = xf == Transform3D.Identity;
             var invXf = isId ? Transform3D.Identity : xf.AffineInverse();
             var result = new ArrayMesh();
@@ -183,7 +184,7 @@ namespace Zombera.GodotSpike
             {
                 if (srcMesh.SurfaceGetPrimitiveType(s) != Mesh.PrimitiveType.Triangles) continue;
                 var arr = srcMesh.SurfaceGetArrays(s);
-                if (!BuildDirectionalSurface(arr, xf, invXf, isId, groundOrigin, invRot, minX, maxX, minZ, maxZ, floorWorldY, sillWorldY, fullTopY, toCamLocalXZ, camDistXZ, obsLocalXZ, allowLowering, out var outArr))
+                if (!BuildDirectionalSurface(arr, xf, invXf, isId, groundOrigin, invRot, minX, maxX, minZ, maxZ, floorWorldY, sillWorldY, fullTopY, toCamLocalXZ, allowLowering, out var outArr))
                     continue;
                 result.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, outArr);
                 var mat = srcMesh.SurfaceGetMaterial(s);
@@ -192,15 +193,19 @@ namespace Zombera.GodotSpike
             return result;
         }
 
-        private void CollectActiveDoorwayCutouts(Vector3 groundOrigin, Basis invRot)
+        private void CollectActiveDoorwayCutouts(
+            Vector3 groundOrigin, Basis invRot, float minX, float maxX, float minZ, float maxZ)
         {
             _doorCutoutsBuf.Clear();
-            for (var i = 0; i < _activeInteriorDoors.Count; i++)
+            if (_activeUsingKitDoors || ActiveCutawayBuildingIndex < 0)
             {
-                var d = _activeInteriorDoors[i];
-                var halfW = MathF.Max(0.46f, d.WidthM * 0.48f);
-                _doorCutoutsBuf.Add(new DoorCutoutAperture(
-                    d.AlongX ? d.LocalX : d.LocalZ, d.AlongX ? d.LocalZ : d.LocalX, halfW, 0.35f, d.AlongX));
+                for (var i = 0; i < _activeInteriorDoors.Count; i++)
+                {
+                    var d = _activeInteriorDoors[i];
+                    var halfW = MathF.Max(0.46f, d.WidthM * 0.48f);
+                    _doorCutoutsBuf.Add(new DoorCutoutAperture(
+                        d.AlongX ? d.LocalX : d.LocalZ, d.AlongX ? d.LocalZ : d.LocalX, halfW, 0.22f, d.AlongX, false));
+                }
             }
             if (ActiveCutawayBuildingIndex >= 0 && _host?.EnterableBuildings != null
                 && _host.EnterableBuildings.TryGetActiveProxy(ActiveCutawayBuildingIndex, out var proxy) && proxy != null)
@@ -210,9 +215,11 @@ namespace Zombera.GodotSpike
                     var ed = proxy.Doors[i];
                     var loc = invRot * (ed.WorldPos - groundOrigin);
                     var alongX = MathF.Abs(MathF.Cos(ed.LocalYawRad)) >= 0.7f;
+                    var onEdge = alongX ? (loc.Z <= minZ + 0.55f || loc.Z >= maxZ - 0.55f) : (loc.X <= minX + 0.55f || loc.X >= maxX - 0.55f);
+                    if (!onEdge) continue;
                     var halfW = MathF.Max(0.48f, ed.WidthM * 0.48f);
                     _doorCutoutsBuf.Add(new DoorCutoutAperture(
-                        alongX ? loc.X : loc.Z, alongX ? loc.Z : loc.X, halfW, 0.42f, alongX));
+                        alongX ? loc.X : loc.Z, alongX ? loc.Z : loc.X, halfW, 0.24f, alongX, true));
                 }
             }
         }
@@ -220,8 +227,7 @@ namespace Zombera.GodotSpike
         private bool BuildDirectionalSurface(
             Godot.Collections.Array arr, Transform3D xf, Transform3D invXf, bool isId,
             Vector3 groundOrigin, Basis invRot, float minX, float maxX, float minZ, float maxZ,
-            float floorWorldY, float sillWorldY, float fullTopY,
-            Vector2 toCam, float camDist, Vector2 obsLoc, bool allowLower,
+            float floorWorldY, float sillWorldY, float fullTopY, Vector2 toCam, bool allowLower,
             out Godot.Collections.Array outArr)
         {
             outArr = null;
@@ -248,7 +254,7 @@ namespace Zombera.GodotSpike
                 var tMaxY = MathF.Max(w0.Y, MathF.Max(w1.Y, w2.Y));
                 if (tMinY > fullTopY + 0.25f) continue;
 
-                var lowerTri = tMaxY > sillWorldY + 0.05f && ShouldLowerKitTriangle(w0, w1, w2, groundOrigin, invRot, minX, maxX, minZ, maxZ, toCam, camDist, obsLoc, allowLower);
+                var lowerTri = tMaxY > sillWorldY + 0.05f && ShouldLowerKitTriangle(w0, w1, w2, groundOrigin, invRot, minX, maxX, minZ, maxZ, toCam, allowLower);
                 if (lowerTri && tMinY >= sillWorldY + 0.08f) continue;
 
                 var capY = lowerTri ? sillWorldY : fullTopY;
@@ -259,7 +265,7 @@ namespace Zombera.GodotSpike
                 var v0 = new CutTriVert { W = w0, L = invRot * (w0 - groundOrigin), N = hasNorm ? norms[i0] : Vector3.Up, Uv = hasUv ? uvs[i0] : Vector2.Zero, Col = hasCol ? cols[i0] : Colors.White };
                 var v1 = new CutTriVert { W = w1, L = invRot * (w1 - groundOrigin), N = hasNorm ? norms[i1] : Vector3.Up, Uv = hasUv ? uvs[i1] : Vector2.Zero, Col = hasCol ? cols[i1] : Colors.White };
                 var v2 = new CutTriVert { W = w2, L = invRot * (w2 - groundOrigin), N = hasNorm ? norms[i2] : Vector3.Up, Uv = hasUv ? uvs[i2] : Vector2.Zero, Col = hasCol ? cols[i2] : Colors.White };
-                EmitKitTriangleCarvedByDoors(in v0, in v1, in v2, floorWorldY, invXf, isId, hasNorm, hasUv, hasCol);
+                EmitKitTriangleCarvedByDoors(in v0, in v1, in v2, minX, maxX, minZ, maxZ, floorWorldY, invXf, isId, hasNorm, hasUv, hasCol);
             }
             if (_cutVertsBuf.Count < 3) return false;
             outArr = new Godot.Collections.Array();
@@ -272,7 +278,8 @@ namespace Zombera.GodotSpike
         }
 
         private void EmitKitTriangleCarvedByDoors(
-            in CutTriVert v0, in CutTriVert v1, in CutTriVert v2, float floorWorldY,
+            in CutTriVert v0, in CutTriVert v1, in CutTriVert v2,
+            float minX, float maxX, float minZ, float maxZ, float floorWorldY,
             Transform3D invXf, bool isId, bool hasNorm, bool hasUv, bool hasCol)
         {
             var doorTopY = floorWorldY + KitDoorwayCarveHeightM;
@@ -296,7 +303,7 @@ namespace Zombera.GodotSpike
             for (var d = 0; d < _doorCutoutsBuf.Count && _carveTriSrc.Count > 0; d++)
             {
                 _carveTriDst.Clear();
-                CarveTriListAgainstAperture(_carveTriSrc, _doorCutoutsBuf[d], doorTopY, _carveTriDst);
+                CarveTriListAgainstAperture(_carveTriSrc, _doorCutoutsBuf[d], minX, maxX, minZ, maxZ, doorTopY, _carveTriDst);
                 _carveTriSrc.Clear();
                 for (var k = 0; k < _carveTriDst.Count; k++) _carveTriSrc.Add(_carveTriDst[k]);
             }
@@ -309,6 +316,7 @@ namespace Zombera.GodotSpike
 
         private static void CarveTriListAgainstAperture(
             List<(CutTriVert A, CutTriVert B, CutTriVert C)> src, in DoorCutoutAperture ap,
+            float minX, float maxX, float minZ, float maxZ,
             float doorTopY, List<(CutTriVert A, CutTriVert B, CutTriVert C)> dst)
         {
             var axisMode = ap.AlongX ? 0 : 1;
@@ -323,14 +331,13 @@ namespace Zombera.GodotSpike
                 float p0 = ap.AlongX ? t.A.L.Z : t.A.L.X, p1 = ap.AlongX ? t.B.L.Z : t.B.L.X, p2 = ap.AlongX ? t.C.L.Z : t.C.L.X;
                 float minA = MathF.Min(a0, MathF.Min(a1, a2)), maxA = MathF.Max(a0, MathF.Max(a1, a2));
                 float minP = MathF.Min(p0, MathF.Min(p1, p2)), maxP = MathF.Max(p0, MathF.Max(p1, p2));
-                float cPerp = (p0 + p1 + p2) * (1f / 3f), cAlong = (a0 + a1 + a2) * (1f / 3f);
-                float cY = (t.A.W.Y + t.B.W.Y + t.C.W.Y) * (1f / 3f);
-                if (maxA <= aMin + 0.01f || minA >= aMax - 0.01f || MathF.Abs(cPerp - ap.Perp) >= ap.PerpTol)
+                float cPerp = (p0 + p1 + p2) * (1f / 3f);
+                if (maxA <= aMin + 0.01f || minA >= aMax - 0.01f || MathF.Abs(cPerp - ap.Perp) >= ap.PerpTol || maxP - minP >= 0.50f)
                 { dst.Add(t); continue; }
-                if (maxP - minP >= 0.55f)
+                if (ap.ExteriorOnly)
                 {
-                    if (maxP - minP <= 0.85f && maxA - minA <= ap.HalfW * 2.1f && MathF.Abs(cAlong - ap.Along) < ap.HalfW && cY < doorTopY) continue;
-                    dst.Add(t); continue;
+                    var onEdge = ap.AlongX ? (cPerp <= minZ + 0.55f || cPerp >= maxZ - 0.55f) : (cPerp <= minX + 0.55f || cPerp >= maxX - 0.55f);
+                    if (!onEdge) { dst.Add(t); continue; }
                 }
                 tri[0] = t.A; tri[1] = t.B; tri[2] = t.C;
                 var nL = ClipPolyHalfPlane(tri, 3, bufA, axisMode, aMin, -1f);
@@ -398,28 +405,22 @@ namespace Zombera.GodotSpike
 
         private static bool ShouldLowerKitTriangle(
             Vector3 w0, Vector3 w1, Vector3 w2, Vector3 groundOrigin, Basis invRot,
-            float minX, float maxX, float minZ, float maxZ,
-            Vector2 toCam, float camDist, Vector2 obsLoc, bool allowLower)
+            float minX, float maxX, float minZ, float maxZ, Vector2 toCam, bool allowLower)
         {
             if (!allowLower) return false;
-            var l0 = invRot * (w0 - groundOrigin);
-            var l1 = invRot * (w1 - groundOrigin);
-            var l2 = invRot * (w2 - groundOrigin);
+            Vector3 l0 = invRot * (w0 - groundOrigin), l1 = invRot * (w1 - groundOrigin), l2 = invRot * (w2 - groundOrigin);
             var n = (l1 - l0).Cross(l2 - l0);
             var nLen2 = n.LengthSquared();
             if (nLen2 < 1e-8f) return false;
             var nNorm = n / MathF.Sqrt(nLen2);
-            var cx = (l0.X + l1.X + l2.X) * (1f / 3f);
-            var cz = (l0.Z + l1.Z + l2.Z) * (1f / 3f);
+            float cx = (l0.X + l1.X + l2.X) * (1f / 3f), cz = (l0.Z + l1.Z + l2.Z) * (1f / 3f);
             var spanX = MathF.Max(l0.X, MathF.Max(l1.X, l2.X)) - MathF.Min(l0.X, MathF.Min(l1.X, l2.X));
             var spanZ = MathF.Max(l0.Z, MathF.Max(l1.Z, l2.Z)) - MathF.Min(l0.Z, MathF.Min(l1.Z, l2.Z));
             var isHorizontal = MathF.Abs(nNorm.Y) > 0.70f;
             var wallRunsAlongZ = isHorizontal ? (spanZ >= spanX) : (MathF.Abs(nNorm.X) > MathF.Abs(nNorm.Z) + 0.1f || spanZ > spanX + 0.12f);
             var wallRunsAlongX = isHorizontal ? (spanX >= spanZ) : (MathF.Abs(nNorm.Z) > MathF.Abs(nNorm.X) + 0.1f || spanX > spanZ + 0.12f);
-            const float edgeTol = 0.44f;
-
-            var nearL = cx <= minX + edgeTol; var nearR = cx >= maxX - edgeTol;
-            var nearF = cz <= minZ + edgeTol; var nearB = cz >= maxZ - edgeTol;
+            const float edgeTol = 0.50f;
+            bool nearL = cx <= minX + edgeTol, nearR = cx >= maxX - edgeTol, nearF = cz <= minZ + edgeTol, nearB = cz >= maxZ - edgeTol;
             if ((nearL || nearR) && wallRunsAlongZ)
             {
                 if (nearL && ShouldLowerExteriorWall(new Vector2(-1f, 0f), toCam, true)) return true;
@@ -430,54 +431,61 @@ namespace Zombera.GodotSpike
             {
                 if (nearF && ShouldLowerExteriorWall(new Vector2(0f, -1f), toCam, true)) return true;
                 if (nearB && ShouldLowerExteriorWall(new Vector2(0f, 1f), toCam, true)) return true;
-                return false;
             }
-
-            // Interior wall triangle: lower ONLY if directly between camera and active observer!
-            float vx = cx - obsLoc.X, vz = cz - obsLoc.Y;
-            var fwd = vx * toCam.X + vz * toCam.Y;
-            if (fwd < 0.18f || fwd > MathF.Min(MathF.Max(camDist, 4f), 26f)) return false;
-            var lat = MathF.Abs(vx * -toCam.Y + vz * toCam.X);
-            return lat <= 1.25f;
+            return false;
         }
 
-        private bool VerifyDirectionalCutawaySelfTest()
+        internal bool VerifyDirectionalCutawaySelfTest()
         {
-            var src = new ArrayMesh();
-            // 2 walls: South wall at z = +4 (facing +Z), North wall at z = -4 (facing -Z), full height 3.05 m.
-            var verts = new Vector3[]
+            var savedIdx = ActiveCutawayBuildingIndex; var savedKit = _activeUsingKitDoors;
+            var savedDoors = _activeInteriorDoors.Count > 0 ? new List<CutawayInteriorDoor>(_activeInteriorDoors) : null;
+            try
             {
-                new(-4f, 0f, 4f), new(4f, 0f, 4f), new(4f, 3.05f, 4f),
-                new(-4f, 0f, -4f), new(4f, 0f, -4f), new(4f, 3.05f, -4f)
-            };
-            var arrays = new Godot.Collections.Array();
-            arrays.Resize((int)Mesh.ArrayType.Max);
-            arrays[(int)Mesh.ArrayType.Vertex] = verts;
-            src.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
+                ActiveCutawayBuildingIndex = -1; _activeUsingKitDoors = false; _activeInteriorDoors.Clear();
+                var src = new ArrayMesh();
+                // South wall (z=+4), North wall (z=-4), plus 2-segment continuous interior wall at z=+1.0 (center + side).
+                var verts = new Vector3[]
+                {
+                    new(-4f, 0f, 4f), new(4f, 0f, 4f), new(4f, 3.05f, 4f),
+                    new(-4f, 0f, -4f), new(4f, 0f, -4f), new(4f, 3.05f, -4f),
+                    new(-0.8f, 0f, 1f), new(0.8f, 0f, 1f), new(0.8f, 3.05f, 1f),
+                    new(1.6f, 0f, 1f), new(3.2f, 0f, 1f), new(3.2f, 3.05f, 1f)
+                };
+                var arrays = new Godot.Collections.Array(); arrays.Resize((int)Mesh.ArrayType.Max);
+                arrays[(int)Mesh.ArrayType.Vertex] = verts;
+                src.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
 
-            // Camera at South (+Z): South wall must drop to <= 0.60m, North back wall must stay >= 2.85m!
-            var southCam = BuildDirectionalCutawayArrayMesh(src, Transform3D.Identity, Vector3.Zero, Basis.Identity, -4f, 4f, -4f, 4f, 0f, ForegroundCutawaySillM, 3.05f, new Vector2(0f, 1f), 12f, Vector2.Zero, true);
-            var (southY1, northY1) = MeasureWallPeakY(southCam);
-            var pass1 = southY1 <= ForegroundCutawaySillM + 0.05f && northY1 >= FullWallMinHeightM;
+                var southCam = BuildDirectionalCutawayArrayMesh(src, Transform3D.Identity, Vector3.Zero, Basis.Identity, -4f, 4f, -4f, 4f, 0f, ForegroundCutawaySillM, 3.05f, new Vector2(0f, 1f), 12f, Vector2.Zero, true);
+                var (s1, n1, intC1, intS1) = MeasureWallPeakY(southCam);
+                var pass1 = s1 <= ForegroundCutawaySillM + 0.05f && n1 >= FullWallMinHeightM && intC1 >= FullWallMinHeightM && intS1 >= FullWallMinHeightM;
 
-            // Orbit camera 180 deg to North (-Z): North wall drops to <= 0.60m, South wall rises to >= 2.85m!
-            var northCam = BuildDirectionalCutawayArrayMesh(src, Transform3D.Identity, Vector3.Zero, Basis.Identity, -4f, 4f, -4f, 4f, 0f, ForegroundCutawaySillM, 3.05f, new Vector2(0f, -1f), 12f, Vector2.Zero, true);
-            var (southY2, northY2) = MeasureWallPeakY(northCam);
-            var pass2 = northY2 <= ForegroundCutawaySillM + 0.05f && southY2 >= FullWallMinHeightM;
-            return pass1 && pass2;
+                var northCam = BuildDirectionalCutawayArrayMesh(src, Transform3D.Identity, Vector3.Zero, Basis.Identity, -4f, 4f, -4f, 4f, 0f, ForegroundCutawaySillM, 3.05f, new Vector2(0f, -1f), 12f, Vector2.Zero, true);
+                var (s2, n2, intC2, intS2) = MeasureWallPeakY(northCam);
+                return pass1 && n2 <= ForegroundCutawaySillM + 0.05f && s2 >= FullWallMinHeightM && intC2 >= FullWallMinHeightM && intS2 >= FullWallMinHeightM;
+            }
+            finally
+            {
+                ActiveCutawayBuildingIndex = savedIdx; _activeUsingKitDoors = savedKit;
+                _activeInteriorDoors.Clear(); if (savedDoors != null) _activeInteriorDoors.AddRange(savedDoors);
+            }
         }
 
-        private static (float SouthMaxY, float NorthMaxY) MeasureWallPeakY(ArrayMesh mesh)
+        private static (float SouthMaxY, float NorthMaxY, float IntCenterMaxY, float IntSideMaxY) MeasureWallPeakY(ArrayMesh mesh)
         {
-            float sMax = 0f, nMax = 0f;
-            if (mesh == null || mesh.GetSurfaceCount() == 0) return (0f, 0f);
+            float sMax = 0f, nMax = 0f, icMax = 0f, isMax = 0f;
+            if (mesh == null || mesh.GetSurfaceCount() == 0) return (0f, 0f, 0f, 0f);
             var v = mesh.SurfaceGetArrays(0)[(int)Mesh.ArrayType.Vertex].AsVector3Array();
             for (var i = 0; i < v.Length; i++)
             {
-                if (v[i].Z > 0f && v[i].Y > sMax) sMax = v[i].Y;
-                if (v[i].Z < 0f && v[i].Y > nMax) nMax = v[i].Y;
+                if (v[i].Z > 2.5f && v[i].Y > sMax) sMax = v[i].Y;
+                else if (v[i].Z < -2.5f && v[i].Y > nMax) nMax = v[i].Y;
+                else if (MathF.Abs(v[i].Z - 1f) < 0.25f)
+                {
+                    if (v[i].X < 1.2f && v[i].Y > icMax) icMax = v[i].Y;
+                    if (v[i].X > 1.2f && v[i].Y > isMax) isMax = v[i].Y;
+                }
             }
-            return (sMax, nMax);
+            return (sMax, nMax, icMax, isMax);
         }
     }
 }

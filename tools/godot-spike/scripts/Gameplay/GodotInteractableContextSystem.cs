@@ -7,6 +7,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using Godot;
+using Zombera.Inventory;
 
 namespace Zombera.GodotSpike
 {
@@ -14,26 +15,16 @@ namespace Zombera.GodotSpike
 
     public enum InteractableActionId : byte
     {
-        None = 0,
-        DoorToggleOpen = 1,
-        DoorToggleLock = 2,
-        DoorBarricade = 3,
-        WindowToggleOpen = 4,
-        WindowBreak = 5,
-        WindowClimbThrough = 6,
-        WindowBarricade = 7,
-        LootSingle = 8,
-        LootAreaRoom = 9,
-        VehicleEnter = 10,
-        VehicleInspect = 11
+        None = 0, DoorToggleOpen = 1, DoorToggleLock = 2, DoorBarricade = 3,
+        WindowToggleOpen = 4, WindowBreak = 5, WindowClimbThrough = 6, WindowBarricade = 7,
+        LootSingle = 8, LootAreaRoom = 9, VehicleEnter = 10, VehicleInspect = 11
     }
 
     public readonly struct InteractableActionOption
     {
         public readonly InteractableActionId ActionId;
         public readonly string Label;
-        public readonly bool Enabled;
-        public readonly bool IsDanger;
+        public readonly bool Enabled, IsDanger;
 
         public InteractableActionOption(InteractableActionId actionId, string label, bool enabled = true, bool isDanger = false)
         { ActionId = actionId; Label = label; Enabled = enabled; IsDanger = isDanger; }
@@ -42,67 +33,40 @@ namespace Zombera.GodotSpike
     public struct InteractableTarget
     {
         public InteractableKind Kind;
-        public string DisplayName;
-        public string Subtitle;
-        public Vector3 BaseWorldPos;
-        public Vector3 RayCenterPos;
-        public float YawRad;
-        public bool IsWarning;
-        public float PlayerDistM;
-
-        public bool DoorIsInterior;
-        public int DoorIndex;
-        public bool DoorIsOpen;
+        public string DisplayName, Subtitle;
+        public Vector3 BaseWorldPos, RayCenterPos;
+        public float YawRad, PlayerDistM, VehicleHealthPct;
+        public bool IsWarning, DoorIsInterior, DoorIsOpen, WindowGlassDanger;
+        public int DoorIndex, BarricadePlanks;
+        public float DoorWidthM, DoorHeightM, DoorSwingSide, DoorWallThickM;
         public EnterableDoorState DoorState;
-        public int BarricadePlanks;
+        public EnterableWindowState WindowState;
         public EnterableBuildingProxy BuildingProxy;
         public EnterableDoorRecord ExteriorDoor;
         public EnterableWindowRecord WindowRecord;
-        public EnterableWindowState WindowState;
-        public bool WindowGlassDanger;
         public WorldLootContainer LootContainer;
         public VehicleEnterCandidate VehicleCandidate;
-        public float VehicleHealthPct;
     }
 
     public sealed partial class GodotInteractableContextSystem
     {
-        public const float MaxHoverRangeM = 8.5f;
-        public const float MaxOutdoorLootRangeM = 7.5f;
-        public const float MaxFallbackRangeM = 3.2f;
-        public const float MaxInteractKeyFallbackRangeM = 3.6f;
-        public const float DefaultRayRadiusM = 1.25f;
-        public const float VehicleRayRadiusM = 1.65f;
-        public const float MenuWalkAwayCancelDistM = 4.5f;
-        public const float AreaLootWalkCancelDistM = 2.2f;
+        public const float MaxHoverRangeM = 8.5f, MaxOutdoorLootRangeM = 7.5f, MaxFallbackRangeM = 3.2f, MaxInteractKeyFallbackRangeM = 3.6f;
+        public const float DefaultRayRadiusM = 1.25f, VehicleRayRadiusM = 1.65f, MenuWalkAwayCancelDistM = 4.5f, AreaLootWalkCancelDistM = 2.2f;
         private const float WindowClimbDurationSec = 0.42f;
 
         private readonly GodotInteractableContextMenu _ui = new();
         private readonly List<InteractiveDoorInfo> _doorInfoScratch = new(24);
-        private readonly List<WorldLootContainer> _lootScratch = new(32);
-        private readonly List<WorldLootContainer> _areaLootTargets = new(16);
-        private readonly List<WorldLootContainer> _areaPreviewScratch = new(16);
+        private readonly List<WorldLootContainer> _lootScratch = new(32), _areaLootTargets = new(16), _areaPreviewScratch = new(16);
         private readonly List<InteractableActionOption> _menuOptions = new(4);
         private readonly List<Vector2> _extDoorPosScratch = new(16);
 
         private GodotPlaytestController _owner;
-        private bool _hasHoverTarget;
-        private bool _hoverFromMouseRay;
-        private InteractableTarget _hoverTarget;
-        private InteractableTarget _menuTarget;
-        private Vector3 _menuOpenPlayerPos;
-
-        private bool _areaLootActive;
-        private bool _areaLootIndoors;
+        private bool _hasHoverTarget, _hoverFromMouseRay, _areaLootActive, _areaLootIndoors, _climbActive;
+        private InteractableTarget _hoverTarget, _menuTarget;
+        private Vector3 _menuOpenPlayerPos, _areaLootStartPos;
         private int _areaLootScavLevel = 3;
-        private float _areaLootElapsed;
-        private float _areaLootDuration = 1.0f;
-        private Vector3 _areaLootStartPos;
-
-        private bool _climbActive;
-        private float _climbElapsed;
+        private float _areaLootElapsed, _areaLootDuration = 1.0f, _climbElapsed, _doorAutoOpenAudioCooldown;
         private Vector2 _climbStartXZ, _climbEndXZ;
-        private float _doorAutoOpenAudioCooldown;
 
         public bool IsMenuOpen => _ui.IsMenuVisible;
         public bool IsAreaLootInProgress => _areaLootActive;
@@ -164,7 +128,7 @@ namespace Zombera.GodotSpike
                 if (_areaLootActive) CancelAreaLoot(silent: false, reason: "Area Loot interrupted");
                 _hasHoverTarget = false;
                 _ui.SetHoverBadge(false, "", false, Vector2.Zero, false);
-                _ui.UpdateHighlight3D(false, Vector3.Zero, 0f, InteractableKind.None, false, dt);
+                _ui.UpdateHighlight3D(false, default, false, dt);
                 _ui.UpdateAreaLootProgress(false, 0f, 0f, 0, 1, true);
                 return;
             }
@@ -176,7 +140,11 @@ namespace Zombera.GodotSpike
                     || playerPos.DistanceTo(_menuTarget.BaseWorldPos) > MaxHoverRangeM + 1.2f)
                     CloseMenu();
                 else
-                    _ui.UpdateHighlight3D(true, _menuTarget.BaseWorldPos, _menuTarget.YawRad, _menuTarget.Kind, _menuTarget.IsWarning, dt);
+                {
+                    RefreshLiveMenuTarget();
+                    var pose = BuildHighlightPose(in _menuTarget);
+                    _ui.UpdateHighlight3D(true, in pose, _menuTarget.IsWarning, dt);
+                }
                 return;
             }
 
@@ -197,23 +165,15 @@ namespace Zombera.GodotSpike
                 }
                 return false;
             }
-            if (_areaLootActive && code == Key.Escape)
-            {
-                CancelAreaLoot(silent: false, reason: "Area Loot cancelled");
-                return true;
-            }
+            if (_areaLootActive && code == Key.Escape) { CancelAreaLoot(silent: false, reason: "Area Loot cancelled"); return true; }
             return false;
         }
 
         public bool HandleMouseInput(InputEvent ev)
         {
             if (!IsMenuOpen || ev is not InputEventMouseButton mb || !mb.Pressed) return false;
-            if (mb.ButtonIndex == MouseButton.Right) { CloseMenu(); return true; }
-            if (mb.ButtonIndex == MouseButton.Left && !_ui.ContainsMenuScreenPoint(mb.Position))
-            {
-                CloseMenu();
-                return true;
-            }
+            if (mb.ButtonIndex == MouseButton.Right || (mb.ButtonIndex == MouseButton.Left && !_ui.ContainsMenuScreenPoint(mb.Position)))
+            { CloseMenu(); return true; }
             return false;
         }
 
@@ -274,11 +234,7 @@ namespace Zombera.GodotSpike
 
         private static void BuildDoorOptions(in InteractableTarget target, List<InteractableActionOption> dest)
         {
-            if (target.DoorIsInterior)
-            {
-                dest.Add(new InteractableActionOption(InteractableActionId.DoorToggleOpen, target.DoorIsOpen ? "Close Door" : "Open Door"));
-                return;
-            }
+            if (target.DoorIsInterior) { dest.Add(new InteractableActionOption(InteractableActionId.DoorToggleOpen, target.DoorIsOpen ? "Close Door" : "Open Door")); return; }
             if (target.DoorState == EnterableDoorState.Locked)
             {
                 dest.Add(new InteractableActionOption(InteractableActionId.DoorToggleOpen, "Unlock Door"));
@@ -431,6 +387,96 @@ namespace Zombera.GodotSpike
             if (hh != null && hh.Count > 0 && hh[0].SkillLevels is { Length: > 1 } lvls)
                 best = Math.Max(best, lvls[1]);
             return Math.Clamp(best > 1 ? best : 3, 1, 100);
+        }
+
+        private void RefreshLiveMenuTarget()
+        {
+            if (_menuTarget.Kind == InteractableKind.Window && _menuTarget.WindowRecord != null)
+            {
+                _menuTarget.WindowState = _menuTarget.WindowRecord.State;
+                _menuTarget.IsWarning = _menuTarget.WindowRecord.GlassShardDanger;
+                return;
+            }
+            if (_menuTarget.Kind != InteractableKind.Door) return;
+            if (!_menuTarget.DoorIsInterior)
+            {
+                if (_menuTarget.ExteriorDoor == null) return;
+                _menuTarget.DoorState = _menuTarget.ExteriorDoor.State;
+                _menuTarget.DoorIsOpen = _menuTarget.ExteriorDoor.State == EnterableDoorState.Open;
+                _menuTarget.IsWarning = _menuTarget.ExteriorDoor.State == EnterableDoorState.Locked;
+                return;
+            }
+            if (_owner.HostMain?.Subsystems?.InteriorSystem is not GodotInteriorDresser dresser) return;
+            _doorInfoScratch.Clear();
+            dresser.CollectNearbyInteractiveDoors(_menuTarget.BaseWorldPos, 1.0f, _doorInfoScratch);
+            for (var i = 0; i < _doorInfoScratch.Count; i++)
+            {
+                var d = _doorInfoScratch[i];
+                if (d.DoorIndex != _menuTarget.DoorIndex) continue;
+                _menuTarget.BaseWorldPos = d.WorldPos; _menuTarget.YawRad = d.YawRad; _menuTarget.DoorIsOpen = d.IsOpen;
+                _menuTarget.DoorWidthM = d.WidthM; _menuTarget.DoorHeightM = d.HeightM;
+                _menuTarget.DoorSwingSide = d.SwingSide; _menuTarget.DoorWallThickM = d.WallThickM;
+                _menuTarget.IsWarning = d.IsLocked;
+                break;
+            }
+        }
+
+        private static InteractableHighlightPose BuildHighlightPose(in InteractableTarget t) => t.Kind switch
+        {
+            InteractableKind.Door => (t.DoorIsInterior || t.ExteriorDoor == null || t.BuildingProxy == null)
+                ? InteractableHighlightPose.BuildInteriorDoorPose(in t)
+                : InteractableHighlightPose.BuildExteriorDoorPose(t.BuildingProxy, t.ExteriorDoor),
+            InteractableKind.Window => BuildWindowHighlightPose(in t),
+            InteractableKind.Vehicle => new InteractableHighlightPose(InteractableHighlightPose.MakeBox(
+                Basis.FromEuler(new Vector3(0f, t.YawRad, 0f)), t.BaseWorldPos,
+                new Vector3(0f, 0.78f, 0f), new Vector3(2.05f, 1.48f, 4.25f))),
+            InteractableKind.LootContainer => BuildLootContainerPose(in t),
+            _ => default
+        };
+
+        private static InteractableHighlightPose BuildWindowHighlightPose(in InteractableTarget t)
+        {
+            var w = t.WindowRecord;
+            var yaw = (w != null && t.BuildingProxy != null) ? t.BuildingProxy.YawRad + w.LocalYawRad : t.YawRad;
+            var origin = w != null ? w.WorldPos : t.BaseWorldPos;
+            var winW = w != null && w.WidthM > 0.1f ? w.WidthM : 1.35f;
+            var winH = w != null && w.HeightM > 0.1f ? w.HeightM : 1.15f;
+            var sillY = w != null ? w.SillY : 0.95f;
+            var wRot = Basis.FromEuler(new Vector3(0f, yaw, 0f));
+            var midY = sillY + winH * 0.5f;
+            var sideX = winW * 0.5f + 0.065f;
+            var sideSz = new Vector3(0.09f, winH + 0.04f, 0.32f);
+            return new InteractableHighlightPose(
+                InteractableHighlightPose.MakeBox(wRot, origin, new Vector3(0f, midY, 0f), new Vector3(winW + 0.04f, winH + 0.04f, 0.30f)),
+                InteractableHighlightPose.MakeBox(wRot, origin, new Vector3(-sideX, midY, 0f), sideSz),
+                InteractableHighlightPose.MakeBox(wRot, origin, new Vector3(sideX, midY, 0f), sideSz),
+                InteractableHighlightPose.MakeBox(wRot, origin, new Vector3(0f, sillY + winH + 0.065f, 0f), new Vector3(winW + 0.22f, 0.09f, 0.32f)));
+        }
+
+        private static InteractableHighlightPose BuildLootContainerPose(in InteractableTarget t)
+        {
+            var sz = ResolveLootContainerSize(t.LootContainer);
+            var rot = Basis.FromEuler(new Vector3(0f, t.YawRad, 0f));
+            return new InteractableHighlightPose(InteractableHighlightPose.MakeBox(rot, t.BaseWorldPos, new Vector3(0f, sz.Y * 0.5f, 0f), sz));
+        }
+
+        private static Vector3 ResolveLootContainerSize(WorldLootContainer c)
+        {
+            if (c == null) return new Vector3(0.90f, 0.85f, 0.72f);
+            if (c.IsCorpse || c.Kind == ContainerKind.Corpse) return new Vector3(0.85f, 0.38f, 1.65f);
+            var name = c.DisplayName ?? "";
+            if (c.Kind == ContainerKind.Locker || name.Contains("Fridge", StringComparison.OrdinalIgnoreCase)
+                || name.Contains("Refrigerator", StringComparison.OrdinalIgnoreCase) || name.Contains("Bookshelf", StringComparison.OrdinalIgnoreCase))
+                return new Vector3(0.85f, 1.80f, 0.80f);
+            return c.Kind switch
+            {
+                ContainerKind.MedicineCabinet => new Vector3(0.82f, 1.45f, 0.58f),
+                ContainerKind.Pantry => new Vector3(1.10f, 1.32f, 0.66f),
+                ContainerKind.Workbench => new Vector3(1.16f, 0.96f, 0.66f),
+                ContainerKind.Desk => new Vector3(1.10f, 0.85f, 0.68f),
+                ContainerKind.KitchenCupboard => new Vector3(0.98f, 0.92f, 0.68f),
+                _ => new Vector3(0.90f, 0.85f, 0.72f)
+            };
         }
     }
 }

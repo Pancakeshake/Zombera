@@ -56,6 +56,7 @@ namespace Zombera.GodotSpike
         public int ActiveShardCount => _glassBurst.ActiveShardCount;
         public int TotalShardsSpawned => _glassBurst.TotalShardsSpawned;
         public int LastPlankDetailCount { get; private set; }
+        public int LastFrameCount { get; private set; }
 
         public void Initialize(Node3D parent)
         {
@@ -129,7 +130,8 @@ namespace Zombera.GodotSpike
             }
             if (anyCutaway) SuppressLawnConcreteApron();
             LastPlankDetailCount = plankDet;
-            CommitPool(_frameInst, _frameMesh, Math.Min(fCur, MaxFrameInstances));
+            LastFrameCount = Math.Min(fCur, MaxFrameInstances);
+            CommitPool(_frameInst, _frameMesh, LastFrameCount);
             CommitPool(_doorInst, _doorMesh, Math.Min(dCur, MaxDoorInstances));
             if (_realDoorMesh != null) CommitPool(_realDoorInst, _realDoorMesh, Math.Min(rdCur, MaxDoorInstances));
             CommitPool(_detailInst, _detailMesh, Math.Min(detCur, MaxDetailInstances));
@@ -216,7 +218,7 @@ namespace Zombera.GodotSpike
             {
                 var d = p.Doors[i];
                 var interacted = d.State != EnterableDoorState.Closed || d.PlankCount > 0 || MathF.Abs(d.CurrentAngleRad) > 0.02f;
-                if (hasKitWorld && !cutaway && !interacted) continue;
+                if (hasKitWorld && !interacted) continue;
 
                 var dRot = bRot * Basis.FromEuler(new Vector3(0f, d.LocalYawRad, 0f));
                 var outDir = dRot * Vector3.Forward;
@@ -224,7 +226,7 @@ namespace Zombera.GodotSpike
                 var frameH = lowerForCam ? ForegroundCutawaySillM : DoorLeafHeightM;
                 var leafW = MathF.Min(DoorLeafWidthM, MathF.Max(0.82f, d.WidthM - 0.04f));
                 var hw = leafW * 0.5f;
-                if (!hasKitWorld || cutaway)
+                if (!hasKitWorld)
                 {
                     EmitBox(_frameMesh, MaxFrameInstances, ref fCur, dRot, d.WorldPos, new Vector3(-hw - 0.05f, frameH * 0.5f, 0f), new Vector3(0.10f, frameH, 0.24f), ColFrame);
                     EmitBox(_frameMesh, MaxFrameInstances, ref fCur, dRot, d.WorldPos, new Vector3(hw + 0.05f, frameH * 0.5f, 0f), new Vector3(0.10f, frameH, 0.24f), ColFrame);

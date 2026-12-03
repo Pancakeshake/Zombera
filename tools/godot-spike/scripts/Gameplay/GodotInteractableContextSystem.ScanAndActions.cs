@@ -12,17 +12,11 @@ namespace Zombera.GodotSpike
     {
         private struct ScanState
         {
-            public Vector3 PlayerPos;
-            public Vector3 RayOrig;
-            public Vector3 RayDir;
+            public Vector3 PlayerPos, RayOrig, RayDir;
             public Vector2 FwdXZ;
-            public bool IgnoreFacing;
-            public bool FoundRay;
-            public float BestRayScore;
-            public InteractableTarget RayBest;
-            public bool FoundProx;
-            public float BestProxDist;
-            public InteractableTarget ProxBest;
+            public bool IgnoreFacing, FoundRay, FoundProx;
+            public float BestRayScore, BestProxDist;
+            public InteractableTarget RayBest, ProxBest;
         }
 
         private void ExecuteOption(InteractableActionId actionId, in InteractableTarget target)
@@ -171,7 +165,7 @@ namespace Zombera.GodotSpike
             {
                 _hasHoverTarget = false;
                 _ui.SetHoverBadge(false, "", false, Vector2.Zero, false);
-                _ui.UpdateHighlight3D(false, Vector3.Zero, 0f, InteractableKind.None, false, dt);
+                _ui.UpdateHighlight3D(false, default, false, dt);
                 return;
             }
 
@@ -196,12 +190,13 @@ namespace Zombera.GodotSpike
             if (!_hasHoverTarget)
             {
                 _ui.SetHoverBadge(false, "", false, Vector2.Zero, false);
-                _ui.UpdateHighlight3D(false, Vector3.Zero, 0f, InteractableKind.None, false, dt);
+                _ui.UpdateHighlight3D(false, default, false, dt);
                 return;
             }
 
             _ui.SetHoverBadge(true, $"{_hoverTarget.DisplayName} · [E] Actions", _hoverTarget.IsWarning, cursorPx, anchorAtCursor: _hoverFromMouseRay && !isFpCaptured);
-            _ui.UpdateHighlight3D(true, _hoverTarget.BaseWorldPos, _hoverTarget.YawRad, _hoverTarget.Kind, _hoverTarget.IsWarning, dt);
+            var pose = BuildHighlightPose(in _hoverTarget);
+            _ui.UpdateHighlight3D(true, in pose, _hoverTarget.IsWarning, dt);
         }
 
         private bool TryFindNearestInteractable(Vector3 playerPos, float maxRangeM, out InteractableTarget best)
@@ -249,16 +244,18 @@ namespace Zombera.GodotSpike
                 var dist = DistXZ(scan.PlayerPos, d.WorldPos);
                 if (dist > MaxHoverRangeM || MathF.Abs(d.WorldPos.Y - scan.PlayerPos.Y) > 2.8f) continue;
                 _extDoorPosScratch.Add(new Vector2(d.WorldPos.X, d.WorldPos.Z));
+                var leafCenter = InteractableHighlightPose.ComputeExteriorDoorLeafTransform(proxy, d).Origin;
                 var cand = new InteractableTarget
                 {
                     Kind = InteractableKind.Door, DisplayName = string.IsNullOrWhiteSpace(d.Label) ? "Door" : d.Label,
                     Subtitle = FormatExteriorDoorSubtitle(d), BaseWorldPos = d.WorldPos,
-                    RayCenterPos = d.WorldPos + new Vector3(0f, 1.05f, 0f), YawRad = proxy.YawRad + d.LocalYawRad,
-                    IsWarning = d.State == EnterableDoorState.Locked, PlayerDistM = dist,
-                    DoorIsInterior = false, DoorIndex = d.DoorIndex, DoorIsOpen = d.State == EnterableDoorState.Open,
-                    DoorState = d.State, BarricadePlanks = d.PlankCount, BuildingProxy = proxy, ExteriorDoor = d
+                    RayCenterPos = d.WorldPos + new Vector3(0f, MathF.Min(2.12f, d.HeightM) * 0.5f, 0f),
+                    YawRad = proxy.YawRad + d.LocalYawRad, IsWarning = d.State == EnterableDoorState.Locked,
+                    PlayerDistM = dist, DoorIsInterior = false, DoorIndex = d.DoorIndex,
+                    DoorIsOpen = d.State == EnterableDoorState.Open, DoorState = d.State,
+                    BarricadePlanks = d.PlankCount, BuildingProxy = proxy, ExteriorDoor = d
                 };
-                EvaluateCandidate(in cand, DefaultRayRadiusM, ref scan);
+                EvaluateCandidate(in cand, DefaultRayRadiusM, ref scan, hasAltRay: true, altRay: leafCenter);
             }
         }
 
@@ -272,7 +269,7 @@ namespace Zombera.GodotSpike
                 var cand = new InteractableTarget
                 {
                     Kind = InteractableKind.Window, DisplayName = "Window", Subtitle = FormatWindowSubtitle(w),
-                    BaseWorldPos = w.WorldPos, RayCenterPos = w.WorldPos + new Vector3(0f, w.SillY + w.HeightM * 0.45f, 0f),
+                    BaseWorldPos = w.WorldPos, RayCenterPos = w.WorldPos + new Vector3(0f, w.SillY + w.HeightM * 0.5f, 0f),
                     YawRad = proxy.YawRad + w.LocalYawRad, IsWarning = w.GlassShardDanger, PlayerDistM = dist,
                     BarricadePlanks = w.PlankCount, BuildingProxy = proxy, WindowRecord = w,
                     WindowState = w.State, WindowGlassDanger = w.GlassShardDanger
@@ -292,16 +289,19 @@ namespace Zombera.GodotSpike
                 if (!d.IsInterior && HasNearPosXZ(_extDoorPosScratch, d.WorldPos.X, d.WorldPos.Z, 0.85f)) continue;
                 var dist = DistXZ(scan.PlayerPos, d.WorldPos);
                 if (dist > MaxHoverRangeM) continue;
+                var leafCenter = InteractableHighlightPose.ComputeInteriorDoorLeafTransform(
+                    d.WorldPos, d.YawRad, d.WidthM, d.HeightM, d.WallThickM, d.SwingSide, d.IsOpen).Origin;
                 var cand = new InteractableTarget
                 {
                     Kind = InteractableKind.Door, DisplayName = string.IsNullOrWhiteSpace(d.Label) ? "Interior Door" : d.Label,
                     Subtitle = d.IsOpen ? "Open · Interior" : (d.IsLocked ? "Locked · Interior" : "Closed · Interior"),
-                    BaseWorldPos = d.WorldPos, RayCenterPos = d.WorldPos + new Vector3(0f, 1.05f, 0f),
-                    IsWarning = d.IsLocked, PlayerDistM = dist, DoorIsInterior = d.IsInterior, DoorIndex = d.DoorIndex,
-                    DoorIsOpen = d.IsOpen, DoorState = d.IsOpen ? EnterableDoorState.Open : EnterableDoorState.Closed,
-                    BarricadePlanks = d.BarricadePlanks
+                    BaseWorldPos = d.WorldPos, RayCenterPos = d.WorldPos + new Vector3(0f, MathF.Max(0.45f, d.HeightM) * 0.5f, 0f),
+                    YawRad = d.YawRad, IsWarning = d.IsLocked, PlayerDistM = dist, DoorIsInterior = d.IsInterior,
+                    DoorIndex = d.DoorIndex, DoorIsOpen = d.IsOpen, DoorWidthM = d.WidthM, DoorHeightM = d.HeightM,
+                    DoorSwingSide = d.SwingSide, DoorWallThickM = d.WallThickM,
+                    DoorState = d.IsOpen ? EnterableDoorState.Open : EnterableDoorState.Closed, BarricadePlanks = d.BarricadePlanks
                 };
-                EvaluateCandidate(in cand, DefaultRayRadiusM, ref scan);
+                EvaluateCandidate(in cand, DefaultRayRadiusM, ref scan, hasAltRay: true, altRay: leafCenter);
             }
         }
 
@@ -309,6 +309,7 @@ namespace Zombera.GodotSpike
         {
             var loot = _owner.HostMain?.WorldLoot;
             if (loot == null) return;
+            var eb = _owner.HostMain?.EnterableBuildings;
             loot.CollectHoverableContainers(scan.PlayerPos, MaxHoverRangeM, MaxOutdoorLootRangeM, _lootScratch);
             for (var i = 0; i < _lootScratch.Count; i++)
             {
@@ -316,13 +317,15 @@ namespace Zombera.GodotSpike
                 var dist = DistXZ(scan.PlayerPos, c.WorldPos);
                 var status = !c.LootGenerated ? "Unsearched"
                     : (c.Container.Contents.Count == 0 ? "Empty" : $"{c.Container.Contents.Count} stacks");
+                var yaw = (c.BuildingIndex >= 0 && eb != null && eb.TryGetActiveProxy(c.BuildingIndex, out var bp) && bp != null) ? bp.YawRad : 0f;
+                var halfH = ResolveLootContainerSize(c).Y * 0.5f;
                 var cand = new InteractableTarget
                 {
                     Kind = InteractableKind.LootContainer,
                     DisplayName = string.IsNullOrWhiteSpace(c.DisplayName) ? "Container" : c.DisplayName,
                     Subtitle = c.TheftDecision.IsTheft ? $"{status} · THEFT WARNING" : status,
-                    BaseWorldPos = c.WorldPos, RayCenterPos = c.WorldPos + new Vector3(0f, 0.55f, 0f),
-                    IsWarning = c.TheftDecision.IsTheft, PlayerDistM = dist, LootContainer = c
+                    BaseWorldPos = c.WorldPos, RayCenterPos = c.WorldPos + new Vector3(0f, halfH, 0f),
+                    YawRad = yaw, IsWarning = c.TheftDecision.IsTheft, PlayerDistM = dist, LootContainer = c
                 };
                 EvaluateCandidate(in cand, DefaultRayRadiusM, ref scan);
             }
@@ -424,18 +427,15 @@ namespace Zombera.GodotSpike
             }
         }
 
-        private static void EvaluateCandidate(in InteractableTarget cand, float rayRadiusM, ref ScanState scan)
+        private static void EvaluateCandidate(
+            in InteractableTarget cand, float rayRadiusM, ref ScanState scan, bool hasAltRay = false, Vector3 altRay = default)
         {
-            var toPt = cand.RayCenterPos - scan.RayOrig;
-            var t = toPt.Dot(scan.RayDir);
-            if (t > 0.2f)
+            var rayDist = RayPointDist(cand.RayCenterPos, scan.RayOrig, scan.RayDir);
+            if (hasAltRay) rayDist = MathF.Min(rayDist, RayPointDist(altRay, scan.RayOrig, scan.RayDir));
+            if (rayDist <= rayRadiusM)
             {
-                var rayDist = (cand.RayCenterPos - (scan.RayOrig + scan.RayDir * t)).Length();
-                if (rayDist <= rayRadiusM)
-                {
-                    var score = rayDist + cand.PlayerDistM * 0.04f;
-                    if (score < scan.BestRayScore) { scan.BestRayScore = score; scan.RayBest = cand; scan.FoundRay = true; }
-                }
+                var score = rayDist + cand.PlayerDistM * 0.04f;
+                if (score < scan.BestRayScore) { scan.BestRayScore = score; scan.RayBest = cand; scan.FoundRay = true; }
             }
 
             if (cand.PlayerDistM >= scan.BestProxDist) return;
@@ -444,9 +444,13 @@ namespace Zombera.GodotSpike
                 var toXZ = new Vector2(cand.BaseWorldPos.X - scan.PlayerPos.X, cand.BaseWorldPos.Z - scan.PlayerPos.Z);
                 if (toXZ.LengthSquared() > 1e-4f && toXZ.Normalized().Dot(scan.FwdXZ) < 0.20f) return;
             }
-            scan.BestProxDist = cand.PlayerDistM;
-            scan.ProxBest = cand;
-            scan.FoundProx = true;
+            scan.BestProxDist = cand.PlayerDistM; scan.ProxBest = cand; scan.FoundProx = true;
+        }
+
+        private static float RayPointDist(Vector3 pt, Vector3 rayOrig, Vector3 rayDir)
+        {
+            var t = (pt - rayOrig).Dot(rayDir);
+            return t > 0.2f ? (pt - (rayOrig + rayDir * t)).Length() : float.MaxValue;
         }
 
         private static float DistXZ(Vector3 a, Vector3 b) =>
