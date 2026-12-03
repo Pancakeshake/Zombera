@@ -43,7 +43,7 @@ void fragment() {
 	float far_fade = smoothstep(max_range - 10.0, max_range, dist);
 	float mask = max(occluded, far_fade * mix(0.35, 1.0, indoor_factor));
 
-	float max_alpha = mix(0.68, 1.0, indoor_factor);
+	float max_alpha = mix(0.50, 1.0, indoor_factor);
 	ALBEDO = mix(vec3(0.025, 0.032, 0.048), vec3(0.008, 0.010, 0.015), indoor_factor);
 	ALPHA = clamp(mask * max_alpha * fow_strength * has_geo, 0.0, 1.0);
 }

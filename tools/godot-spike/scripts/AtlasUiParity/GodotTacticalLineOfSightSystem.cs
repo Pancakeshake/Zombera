@@ -223,6 +223,16 @@ namespace Zombera.GodotSpike.AtlasUiParity
 
         private int FindContainingBuildingIndex(Vector2 xz)
         {
+            var cutIdx = _host?.Subsystems?.InteriorSystem?.ActiveCutawayBuildingIndex ?? -1;
+            var eb = _host?.EnterableBuildings;
+            if (cutIdx >= 0 && eb != null && eb.TryGetActiveProxy(cutIdx, out var cutProxy) && cutProxy != null)
+                return cutProxy.ContainsXZ(xz, -0.22f) ? cutIdx : -1;
+            if (eb != null)
+            {
+                var proxies = eb.ActiveProxies;
+                for (var i = 0; i < proxies.Count; i++)
+                    if (proxies[i].ContainsXZ(xz, -0.22f)) return proxies[i].BuildingIndex;
+            }
             var bldgs = _scene?.Buildings;
             if (bldgs == null) return -1;
             for (var i = 0; i < bldgs.Count; i++)
@@ -230,8 +240,8 @@ namespace Zombera.GodotSpike.AtlasUiParity
                 var b = bldgs[i];
                 var dx = xz.X - b.X; var dz = xz.Y - b.Z;
                 if (dx * dx + dz * dz > 48f * 48f) continue;
-                var hw = Math.Clamp(b.Width, 4.5f, 24f) * 0.5f + 0.35f;
-                var hd = Math.Clamp(b.Depth, 4.5f, 24f) * 0.5f + 0.35f;
+                var hw = Math.Clamp(b.Width, 4.5f, 24f) * 0.5f - 0.22f;
+                var hd = Math.Clamp(b.Depth, 4.5f, 24f) * 0.5f - 0.22f;
                 var c = MathF.Cos(b.YawRad); var s = MathF.Sin(b.YawRad);
                 var lx = c * dx - s * dz;
                 var lz = s * dx + c * dz;
