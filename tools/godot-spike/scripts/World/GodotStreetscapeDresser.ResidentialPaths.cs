@@ -441,7 +441,7 @@ namespace Zombera.GodotSpike
             {
                 float t0 = k / (float)segs, t1 = (k + 1) / (float)segs, x0 = ax + dx * t0, z0 = az + dz * t0, x1 = ax + dx * t1, z1 = az + dz * t1, mx = (x0 + x1) * 0.5f, mz = (z0 + z1) * 0.5f;
                 if (!IsSegmentClearOfRoads(x0, z0, x1, z1, roadPad) || InDriveway(mx, mz) || _carparkRect.HasPoint(new Vector2(mx, mz))) continue;
-                if (_fields != null && (_fields.InsideBuilding(mx, mz, 0.25f) || _fields.InsideBuilding(x0, z0, 0.15f) || _fields.InsideBuilding(x1, z1, 0.15f))) continue;
+                if (_fields != null && (_fields.InsideScaledBuilding(mx, mz, 0.25f) || _fields.InsideScaledBuilding(x0, z0, 0.15f) || _fields.InsideScaledBuilding(x1, z1, 0.15f))) continue;
                 float g0 = _ground.Sample(x0, z0), g1 = _ground.Sample(x1, z1);
                 var fwd3 = new Vector3(x1 - x0, g1 - g0, z1 - z0); float len3 = MathF.Max(0.2f, fwd3.Length()); fwd3 /= len3;
                 curbXf.Add(RoadStrip(mx, (g0 + g1) * 0.5f + heightM * 0.5f - 0.22f, mz, side2, fwd3.Cross(side2).Normalized(), fwd3, thickM, heightM + 0.22f, len3 + 0.06f)); curbCol.Add((k & 1) == 0 ? colA : colB);

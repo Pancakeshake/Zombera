@@ -139,7 +139,7 @@ namespace Zombera.GodotSpike
             {
                 Vector3 p0 = a.Lerp(b, (float)k / n), p1 = a.Lerp(b, (k + 1f) / n), c = a.Lerp(b, (k + 0.5f) / n);
                 if (!IsSegmentClearOfRoads(p0.X, p0.Z, p1.X, p1.Z, roadPad)) { Skip("hedge-road"); continue; }
-                if (InDriveway(c.X, c.Z) || _carparkRect.HasPoint(new Vector2(c.X, c.Z)) || (_fields != null && _fields.InsideBuilding(c.X, c.Z, 0.25f))) { Skip("hedge-blocked"); continue; }
+                if (InDriveway(c.X, c.Z) || _carparkRect.HasPoint(new Vector2(c.X, c.Z)) || (_fields != null && (_fields.InsideScaledBuilding(c.X, c.Z, ShrubBuildingClearM) || _fields.InsideScaledBuilding(p0.X, p0.Z, 0.85f) || _fields.InsideScaledBuilding(p1.X, p1.Z, 0.85f)))) { Skip("hedge-blocked"); continue; }
                 AddProp(proto, c.X, _ground.Sample(c.X, c.Z), c.Z, yaw, 1f, 1f, len / n / pieceLen);
             }
         }

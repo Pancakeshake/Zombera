@@ -10,10 +10,14 @@ namespace Zombera.GodotSpike
 {
     public sealed class GodotStreetscapeFields
     {
+        public const string StreetscapeTreeClearanceSalt = "tree-bldg-obb-v1";
         private const float RoadCellM = 2f;
         private const float RoadUnitM = 0.02f; // byte units -> 5.1 m range, the largest pad any rule needs
         public const float RoadFarM = 255 * RoadUnitM;
         private const float BuildingCellM = 32f;
+        private const float IndexedClearancePadM = 4.0f;
+        private const float SingleCellMaxClearanceM = 2.80f; // 2.80 * sqrt(2) = 3.96m < IndexedClearancePadM
+        private const float ResidentialMinSpanM = 4.5f;
 
         private readonly byte[] _road;
         private readonly int _rw, _rh;
@@ -50,11 +54,32 @@ namespace Zombera.GodotSpike
             return len < 1e-4f ? (0f, 0f) : (dx / len, dz / len);
         }
 
-        public bool InsideBuilding(float x, float z, float clearance)
+        public bool InsideBuilding(float x, float z, float clearance) =>
+            InsideBuildingCore(x, z, clearance, useScaled: false);
+
+        // Scaled OBB clearance test over 100% of world buildings (expands residential houses by MaxResidentialMod 1.24x).
+        public bool InsideScaledBuilding(float x, float z, float clearance) =>
+            InsideBuildingCore(x, z, clearance, useScaled: true);
+
+        private bool InsideBuildingCore(float x, float z, float clearance, bool useScaled)
         {
-            if (!_grid.TryGetValue(Key(x, z), out var list)) return false;
-            foreach (var i in list)
-                if (InRect(in _b[i], x, z, clearance)) return true;
+            if (clearance <= SingleCellMaxClearanceM)
+                return CheckBuildingCell(Key(x, z), x, z, clearance, useScaled);
+            var extra = MathF.Max(0f, clearance * 1.41421356f - IndexedClearancePadM);
+            var span = Math.Max(1, (int)MathF.Ceiling(extra / BuildingCellM));
+            int gx = (int)MathF.Floor(x / BuildingCellM), gz = (int)MathF.Floor(z / BuildingCellM);
+            for (var ox = -span; ox <= span; ox++)
+            for (var oz = -span; oz <= span; oz++)
+                if (CheckBuildingCell(((long)(gx + ox) << 32) | (uint)(gz + oz), x, z, clearance, useScaled))
+                    return true;
+            return false;
+        }
+
+        private bool CheckBuildingCell(long key, float x, float z, float clearance, bool useScaled)
+        {
+            if (!_grid.TryGetValue(key, out var list)) return false;
+            for (var k = 0; k < list.Count; k++)
+                if (InRect(in _b[list[k]], x, z, clearance, useScaled)) return true;
             return false;
         }
 
@@ -80,23 +105,40 @@ namespace Zombera.GodotSpike
             return h;
         }
 
-        private static bool InRect(in SceneBuildingRec b, float x, float z, float clearance)
+        private static void ScaledHalfExtents(in SceneBuildingRec b, out float hw, out float hd)
+        {
+            if (b.District == 0 && b.H < BuildingKitMatcher.TowerMinH)
+            {
+                const float scale = ResidentialKitScalePolicy.MaxResidentialMod;
+                hw = MathF.Max(b.W * scale, ResidentialMinSpanM) * 0.5f;
+                hd = MathF.Max(b.D * scale, ResidentialMinSpanM) * 0.5f;
+                return;
+            }
+            hw = b.W * 0.5f;
+            hd = b.D * 0.5f;
+        }
+
+        private static bool InRect(in SceneBuildingRec b, float x, float z, float clearance, bool useScaled)
         {
             float dx = x - b.Cx, dz = z - b.Cz;
             float c = MathF.Cos(b.YawRad), s = MathF.Sin(b.YawRad);
             var lx = dx * c - dz * s;
             var lz = dx * s + dz * c;
-            return MathF.Abs(lx) <= b.W * 0.5f + clearance && MathF.Abs(lz) <= b.D * 0.5f + clearance;
+            float hw, hd;
+            if (useScaled) ScaledHalfExtents(in b, out hw, out hd);
+            else { hw = b.W * 0.5f; hd = b.D * 0.5f; }
+            return MathF.Abs(lx) <= hw + clearance && MathF.Abs(lz) <= hd + clearance;
         }
 
         private static long Key(float x, float z) =>
             ((long)(int)MathF.Floor(x / BuildingCellM) << 32) | (uint)(int)MathF.Floor(z / BuildingCellM);
 
-        // A building goes into every cell its bounding circle (plus a clearance margin) touches.
+        // A building goes into every cell its scaled bounding circle (plus clearance pad) touches.
         private void AddBuilding(int i)
         {
             ref readonly var b = ref _b[i];
-            var r = 0.5f * MathF.Sqrt(b.W * b.W + b.D * b.D) + 1.5f;
+            ScaledHalfExtents(in b, out var hw, out var hd);
+            var r = MathF.Sqrt(hw * hw + hd * hd) + IndexedClearancePadM;
             for (var x = MathF.Floor((b.Cx - r) / BuildingCellM); x <= MathF.Floor((b.Cx + r) / BuildingCellM); x++)
             for (var z = MathF.Floor((b.Cz - r) / BuildingCellM); z <= MathF.Floor((b.Cz + r) / BuildingCellM); z++)
             {
