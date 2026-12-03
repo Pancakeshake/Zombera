@@ -304,8 +304,9 @@ namespace Zombera.GodotSpike
             _ => (StorageConcrete, Colors.Transparent)
         };
 
-        private bool TryClaimFurnitureSpot(float cx, float cz, float halfW, float halfD, float pad = 0.14f)
+        private bool TryClaimFurnitureSpot(float cx, float cz, float halfW, float halfD, float pad = 0.14f, bool allowCenterCorridor = false)
         {
+            if (ViolatesDoorOrWalkway(cx, cz, halfW, halfD, allowCenterCorridor)) return false;
             if (OverlapsAnyOccupied(cx, cz, halfW, halfD, pad)) return false;
             RecordOccupiedBox(cx, cz, halfW, halfD);
             return true;
@@ -432,63 +433,6 @@ namespace Zombera.GodotSpike
                 if (score < bestScore) { bestScore = score; bestIdx = i; }
             }
             return bestIdx;
-        }
-
-        private void RunCutawayFurnishingSelfTest()
-        {
-            if (_loader == null || _propMesh == null || _slabMesh == null) return;
-            var houseOk = ProbeArchetypeFurnishing("house-two-storey", 11.0f, 9.5f, 0.72f, true, out var houseCount, out var houseOverlaps, out var houseRetail, out var houseTallGrid, out var houseWallClips);
-            var shopOk = ProbeArchetypeFurnishing("corner-shop", 13.0f, 11.0f, 0.35f, false, out var shopCount, out var shopOverlaps, out _, out _, out var shopWallClips);
-            var sw = System.Diagnostics.Stopwatch.StartNew();
-            ProbeArchetypeFurnishing("house-two-storey", 11.0f, 9.5f, 0.72f, true, out _, out _, out _, out _, out _);
-            sw.Stop();
-            var warmMs = sw.Elapsed.TotalMilliseconds;
-            _activeProps.Clear(); _activeSockets.Clear(); _occupiedBoxes.Clear();
-            _placedFootprintCount = 0; _hasKitBounds = false; _kitFloorTris.Clear(); _activeBuildingIsResidential = false;
-            _propMesh.VisibleInstanceCount = 0; _slabMesh.VisibleInstanceCount = 0; ClearRealPropsVisible();
-
-            var wallClampOk = VerifyCutawayWallClampSelfTest();
-            var pass = houseOk && shopOk && wallClampOk && houseRetail == 0 && houseTallGrid == 0 && houseWallClips == 0 && shopWallClips == 0 && ResidentialCutawayWallMaxM >= 1.50f && ResidentialCutawayWallMaxM <= 1.75f && warmMs < 15.0;
-            GD.Print($"[Interiors] CutawaySelfTest={(pass ? "PASS" : "FAIL")} HouseProps={houseCount} ShopProps={shopCount} HouseRetailProps={houseRetail} HouseTallGridProps={houseTallGrid} WallClipViolations={houseWallClips + shopWallClips} Overlaps={houseOverlaps + shopOverlaps} WallClampOk={wallClampOk} ResWallMaxM={ResidentialCutawayWallMaxM:F2} CutawayWarmMs={warmMs:F2}");
-            if (!pass)
-                GD.PushError($"[Interiors] CutawaySelfTest FAILED: house={houseCount} (ov={houseOverlaps},retail={houseRetail},grid={houseTallGrid},clips={houseWallClips}) shop={shopCount} (ov={shopOverlaps},clips={shopWallClips}) wallClamp={wallClampOk} warmMs={warmMs:F2}");
-        }
-
-        private bool ProbeArchetypeFurnishing(
-            string archetype, float w, float d, float yawRad, bool expectNoRetail,
-            out int propCount, out int overlaps, out int retailProps, out int tallGridProps, out int wallClips)
-        {
-            propCount = 0; overlaps = 0; retailProps = 0; tallGridProps = 0; wallClips = 0;
-            if (!_loader.Blueprints.TryGetValue(archetype, out var bp)) return false;
-            if (expectNoRetail && IsRetailArchetype(bp.BuildingId)) return false;
-            _activeProps.Clear(); _activeSockets.Clear();
-            _hasKitBounds = false; _kitFloorTris.Clear(); _activeFloorDeckRelY = FloorTopY;
-            var rects = BuildRoomRectsForBuilding(null, bp.BuildingId, w, d, out var centerXZ, out var storeyH);
-            _loader.ResolveBuilding(bp, -1, new Vector3(0f, FloorTopY, 0f), yawRad, storeyH, rects, centerXZ, _activeProps, _activeSockets);
-            var invRot = Basis.FromEuler(new Vector3(0f, -yawRad, 0f));
-            var bRot = Basis.FromEuler(new Vector3(0f, yawRad, 0f));
-            UploadActiveRealAndFallbackProps(Vector3.Zero, invRot, bRot, w, d, w * 0.5f - 0.36f, d * 0.5f - 0.36f, rects, centerXZ, bp.BuildingId);
-            propCount = _occupiedBoxes.Count;
-            overlaps = CountOccupiedOverlaps();
-            retailProps = _lastHouseRetailPropsEmitted;
-            tallGridProps = _lastHouseTallGridPropsEmitted;
-            wallClips = _lastWallClipViolations;
-            return propCount >= 8 && overlaps == 0 && (!expectNoRetail || (retailProps == 0 && tallGridProps == 0)) && wallClips == 0;
-        }
-
-        private int CountOccupiedOverlaps()
-        {
-            var hits = 0;
-            for (var i = 0; i < _occupiedBoxes.Count; i++)
-            {
-                var a = _occupiedBoxes[i];
-                for (var j = i + 1; j < _occupiedBoxes.Count; j++)
-                {
-                    var b = _occupiedBoxes[j];
-                    if (a.MinX + 0.02f < b.MaxX && a.MaxX - 0.02f > b.MinX && a.MinZ + 0.02f < b.MaxZ && a.MaxZ - 0.02f > b.MinZ) hits++;
-                }
-            }
-            return hits;
         }
     }
 }

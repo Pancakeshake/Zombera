@@ -13,8 +13,7 @@ namespace Zombera.GodotSpike
 {
     public sealed partial class GodotInteriorDresser
     {
-        private const float CutawayDoorHeightM = 1.22f;
-        private const float ResidentialCutawayDoorHeightM = 1.52f;
+        private const float FullArchitecturalDoorHeightM = 2.08f;
         private static readonly Color DoorCasingCream = new(0.86f, 0.83f, 0.76f);
         private static readonly Color DoorLeafOak = new(0.46f, 0.30f, 0.18f);
         private static readonly Color DoorPanelRecess = new(0.27f, 0.16f, 0.10f);
@@ -63,14 +62,35 @@ namespace Zombera.GodotSpike
             if (_detectedDoors.Count == 0 && rects != null && rects.Count > 1)
                 DetectFallbackRoomBoundaryDoors(rects, centerXZ, w, d, floorY);
 
+            if (_activeInteriorDoors.Count > 0)
+            {
+                for (var i = 0; i < _activeInteriorDoors.Count && pCount < MaxRenderedProps - 24; i++)
+                {
+                    var dRec = _activeInteriorDoors[i];
+                    if (!IsDoorConnectedToAnyVisibleRoom(in dRec)) continue;
+                    var lower = IsInteriorDoorWallLowered(in dRec, bRot, origin);
+                    var det = BuildDetectedFromActiveDoor(in dRec, floorY);
+                    EmitSingleArchitecturalDoor(ref pCount, bRot, origin, in det, floorY, dRec.IsOpen, (i & 1) == 0 ? 1f : -1f, lower);
+                }
+                return;
+            }
+
             var ajarEmitted = 0;
             for (var i = 0; i < _detectedDoors.Count && pCount < MaxRenderedProps - 24; i++)
             {
                 var door = _detectedDoors[i];
                 var swingAjar = !_activeBuildingIsResidential && ajarEmitted < 2 && (i == 0 || i == 2 || (i == 1 && _detectedDoors.Count <= 2));
-                EmitSingleArchitecturalDoor(ref pCount, bRot, origin, in door, floorY, swingAjar, (i & 1) == 0 ? 1f : -1f);
+                EmitSingleArchitecturalDoor(ref pCount, bRot, origin, in door, floorY, swingAjar, (i & 1) == 0 ? 1f : -1f, lowerForCam: false);
                 if (swingAjar) ajarEmitted++;
             }
+        }
+
+        private static DetectedDoor BuildDetectedFromActiveDoor(in CutawayInteriorDoor d, float floorY)
+        {
+            var hw = d.WidthM * 0.5f;
+            return d.AlongX
+                ? new DetectedDoor { MinX = d.LocalX - hw, MaxX = d.LocalX + hw, MinZ = d.LocalZ - 0.08f, MaxZ = d.LocalZ + 0.08f, MinY = floorY, MaxY = floorY + FullArchitecturalDoorHeightM }
+                : new DetectedDoor { MinX = d.LocalX - 0.08f, MaxX = d.LocalX + 0.08f, MinZ = d.LocalZ - hw, MaxZ = d.LocalZ + hw, MinY = floorY, MaxY = floorY + FullArchitecturalDoorHeightM };
         }
 
         private void DetectKitInteriorDoors(
@@ -205,34 +225,32 @@ namespace Zombera.GodotSpike
         }
 
         private void EmitSingleArchitecturalDoor(
-            ref int pCount, Basis bRot, Vector3 origin, in DetectedDoor door, float floorY, bool swingAjar, float swingSide)
+            ref int pCount, Basis bRot, Vector3 origin, in DetectedDoor door, float floorY, bool swingAjar, float swingSide, bool lowerForCam)
         {
             var doorW = Math.Clamp(door.Width, 0.78f, 1.80f);
-            var maxDoorH = _activeBuildingIsResidential ? ResidentialCutawayDoorHeightM : CutawayDoorHeightM;
-            var doorH = Math.Clamp(door.MaxY - MathF.Max(floorY, door.MinY), MathF.Min(1.20f, maxDoorH), maxDoorH);
+            var doorH = lowerForCam ? ForegroundCutawaySillM : FullArchitecturalDoorHeightM;
             var wallT = MathF.Max(0.14f, door.Thickness);
             var frameDepth = wallT + 0.095f;
             var doorYaw = door.AlongX ? 0f : Mathf.Pi * 0.5f;
             var doorBasis = bRot * Basis.FromEuler(new Vector3(0f, doorYaw, 0f));
             var baseWorld = origin + bRot * new Vector3(door.CenterX, floorY, door.CenterZ);
 
-            // 1. Contrasting pale cream painted side door jambs strictly flush within the cutaway wall slice.
+            // 1. Contrasting pale cream painted side door jambs (+ header architrave on full-height walls).
             const float jambW = 0.095f;
             EmitDoorBox(ref pCount, doorBasis, baseWorld, new Vector3(-(doorW * 0.5f + jambW * 0.36f), doorH * 0.5f, 0f), new Vector3(jambW, doorH, frameDepth), DoorCasingCream);
             EmitDoorBox(ref pCount, doorBasis, baseWorld, new Vector3(doorW * 0.5f + jambW * 0.36f, doorH * 0.5f, 0f), new Vector3(jambW, doorH, frameDepth), DoorCasingCream);
+            if (!lowerForCam)
+                EmitDoorBox(ref pCount, doorBasis, baseWorld, new Vector3(0f, doorH + 0.055f, 0f), new Vector3(doorW + jambW * 2.1f, 0.11f, frameDepth + 0.02f), DoorCasingCream);
 
             // 2. Grounded oak + brushed-steel floor threshold saddle strip across the doorway.
             EmitDoorBox(ref pCount, doorBasis, baseWorld, new Vector3(0f, 0.011f, 0f), new Vector3(doorW + 0.06f, 0.020f, wallT + 0.30f), DoorThresholdOak);
             EmitDoorBox(ref pCount, doorBasis, baseWorld, new Vector3(0f, 0.018f, 0f), new Vector3(doorW - 0.04f, 0.010f, 0.075f), DoorThresholdMetal);
 
-            // Residential cutaways keep interior doorways cleanly open (no solid closed slabs blocking occupants
-            // or 37-deg ajar door leaves clipping dining tables!).
-            if (_activeBuildingIsResidential) return;
-
-            // 3. Cutaway-height oak door leaf, lower recessed panel molding & brushed-brass lever handles on BOTH door faces.
+            // 3. Full-height (or lowered foreground) oak door leaf, recessed panel molding & brass lever handles.
             var faceZ = wallT * 0.5f + 0.014f;
-            var leafH = doorH - 0.02f;
+            var leafH = MathF.Max(0.45f, doorH - 0.02f);
             var panelW = MathF.Max(0.42f, doorW - 0.24f);
+            var handleY = MathF.Min(0.95f, leafH * 0.52f);
             for (var s = -1; s <= 1; s += 2)
             {
                 var fz = s * faceZ;
@@ -243,14 +261,14 @@ namespace Zombera.GodotSpike
                 }
                 EmitDoorBox(ref pCount, doorBasis, baseWorld, new Vector3(0f, leafH * 0.50f, fz), new Vector3(doorW - 0.06f, leafH, 0.018f), DoorLeafOak);
                 EmitDoorBox(ref pCount, doorBasis, baseWorld, new Vector3(0f, leafH * 0.38f, fz + s * 0.010f), new Vector3(panelW, leafH * 0.52f, 0.012f), DoorPanelRecess);
-                EmitDoorHandlePair(ref pCount, doorBasis, baseWorld, doorW * 0.36f, 0.95f, fz + s * 0.018f, s);
+                if (!lowerForCam) EmitDoorHandlePair(ref pCount, doorBasis, baseWorld, doorW * 0.36f, handleY, fz + s * 0.018f, s);
             }
 
-            if (swingAjar) EmitAjarSwungDoorLeaf(ref pCount, doorBasis, baseWorld, doorW, leafH, wallT, swingSide);
+            if (swingAjar) EmitAjarSwungDoorLeaf(ref pCount, doorBasis, baseWorld, doorW, leafH, wallT, swingSide, lowerForCam);
         }
 
         private void EmitAjarSwungDoorLeaf(
-            ref int pCount, Basis doorBasis, Vector3 baseWorld, float doorW, float leafH, float wallT, float swingSide)
+            ref int pCount, Basis doorBasis, Vector3 baseWorld, float doorW, float leafH, float wallT, float swingSide, bool lowerForCam)
         {
             var leafW = MathF.Min(0.94f, doorW - 0.06f);
             var hingeLocal = new Vector3(-doorW * 0.48f, 0f, swingSide * (wallT * 0.5f + 0.02f));
@@ -258,8 +276,11 @@ namespace Zombera.GodotSpike
             var swingBasis = doorBasis * Basis.FromEuler(new Vector3(0f, -swingSide * 1.536f, 0f)); // ~88 deg open: leaf flat to wall, passage clear
             EmitDoorBox(ref pCount, swingBasis, hingeWorld, new Vector3(leafW * 0.5f, leafH * 0.50f, 0f), new Vector3(leafW, leafH, 0.052f), DoorLeafOak);
             EmitDoorBox(ref pCount, swingBasis, hingeWorld, new Vector3(leafW * 0.5f, leafH * 0.38f, swingSide * 0.026f), new Vector3(leafW * 0.72f, leafH * 0.50f, 0.012f), DoorPanelRecess);
-            EmitDoorHandlePair(ref pCount, swingBasis, hingeWorld, leafW * 0.84f, 0.95f, swingSide * 0.036f, swingSide);
-            EmitDoorHandlePair(ref pCount, swingBasis, hingeWorld, leafW * 0.84f, 0.95f, -swingSide * 0.036f, -swingSide);
+            if (!lowerForCam)
+            {
+                EmitDoorHandlePair(ref pCount, swingBasis, hingeWorld, leafW * 0.84f, 0.95f, swingSide * 0.036f, swingSide);
+                EmitDoorHandlePair(ref pCount, swingBasis, hingeWorld, leafW * 0.84f, 0.95f, -swingSide * 0.036f, -swingSide);
+            }
         }
 
         private void EmitDoorHandlePair(

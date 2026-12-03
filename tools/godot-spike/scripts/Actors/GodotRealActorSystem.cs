@@ -20,6 +20,9 @@ namespace Zombera.GodotSpike
         public GodotTier1CrowdPool Tier1Crowd => _characters.Tier1Crowd;
         private readonly List<WorldSimBuildingMeta> _nearbyBuildingsScratch = new(32);
         private readonly List<(float Cx, float Cz, float Hx, float Hz)> _sidewalkPropBoxes = new(128);
+        private readonly List<GameSimZombieDto> _visZombiesScratch = new(128);
+        private readonly List<WorldSimPedDto> _visPedsScratch = new(64);
+        private readonly List<WorldSimCarDto> _visCarsScratch = new(32);
         private MultiMeshInstance3D _sidewalkPropsNode;
         private int _sidewalkPropScanTick;
         private ulong _sidewalkPropSig;
@@ -103,10 +106,43 @@ namespace Zombera.GodotSpike
             PushFrameActorsOutsideObstacles(frame);
             StageMarketCloseupSurvivor(frame);
             var playerCrouched = _host?.StealthAudio?.IsCrouched == true;
-            _characters.SyncAll(frame, terrain, _walkableSurface, _host?.WorldScene?.Buildings, timeSec, ExtraStressZombies, dt, playerCrouched, IsOneShotActionActive);
-            _crowdPerfGuard.ApplyPostSync(_host?.CameraController?.Camera, frame.FocusX, frame.FocusZ, ExtraStressZombies);
-            TickOneShotActionProtection(dt);
-            _vehicles.SyncCars(frame.Cars, terrain, _walkableSurface);
+            var los = _host?.TacticalVision;
+            var filterLos = los != null && los.IsVisionFilterActive && ExtraStressZombies == 0;
+            var origZombies = frame.Zombies; var origPeds = frame.Pedestrians; var origCars = frame.Cars;
+            if (filterLos) FilterFrameByTacticalVision(frame, los);
+            try
+            {
+                _characters.SyncAll(frame, terrain, _walkableSurface, _host?.WorldScene?.Buildings, timeSec, ExtraStressZombies, dt, playerCrouched, IsOneShotActionActive);
+                _crowdPerfGuard.ApplyPostSync(_host?.CameraController?.Camera, frame.FocusX, frame.FocusZ, ExtraStressZombies);
+                TickOneShotActionProtection(dt);
+                _vehicles.SyncCars(frame.Cars, terrain, _walkableSurface);
+            }
+            finally
+            {
+                if (filterLos) { frame.Zombies = origZombies; frame.Pedestrians = origPeds; frame.Cars = origCars; }
+            }
+        }
+
+        private void FilterFrameByTacticalVision(GameSimFrame frame, Zombera.GodotSpike.AtlasUiParity.GodotTacticalLineOfSightSystem los)
+        {
+            _visZombiesScratch.Clear();
+            if (frame.Zombies != null)
+                for (var i = 0; i < frame.Zombies.Count; i++)
+                    if (los.IsPointVisible(frame.Zombies[i].X, frame.Zombies[i].Z, 1.35f)) _visZombiesScratch.Add(frame.Zombies[i]);
+
+            _visPedsScratch.Clear();
+            if (frame.Pedestrians != null)
+                for (var i = 0; i < frame.Pedestrians.Count; i++)
+                    if (los.IsPointVisible(frame.Pedestrians[i].X, frame.Pedestrians[i].Z, 1.35f)) _visPedsScratch.Add(frame.Pedestrians[i]);
+
+            _visCarsScratch.Clear();
+            if (frame.Cars != null)
+                for (var i = 0; i < frame.Cars.Count; i++)
+                    if (los.IsPointVisible(frame.Cars[i].X, frame.Cars[i].Z, 2.40f)) _visCarsScratch.Add(frame.Cars[i]);
+
+            frame.Zombies = _visZombiesScratch;
+            frame.Pedestrians = _visPedsScratch;
+            frame.Cars = _visCarsScratch;
         }
 
         private void PushFrameActorsOutsideObstacles(GameSimFrame frame)

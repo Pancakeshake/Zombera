@@ -191,13 +191,10 @@ namespace Zombera.GodotSpike
             }
         }
 
-        // ---- W11-A1: Human-scale residential cutaway walls (<= 1.65 m), NPC wall-clip guard, idle GLB warmup & O(1) material polish ----
-        private const float ResidentialCutawayWallMaxM = 1.65f;
-        private const float ResidentialCutawayStripAboveM = 1.78f;
+        // ---- W11-A1: NPC wall-clip guard, idle GLB warmup & O(1) material polish ----
         private static readonly Color WorktableWarmOak = new(0.62f, 0.54f, 0.44f);
         private static readonly Color WorktableEspressoRim = new(0.24f, 0.21f, 0.18f);
 
-        private readonly HashSet<ulong> _loweredCutawayMeshIds = new();
         private readonly HashSet<ulong> _contrastTunedPropBatches = new();
         private readonly HashSet<ulong> _workSurfaceTunedIds = new();
         private int _lastContrastChildCount, _lastWorkSurfaceChildCount;
@@ -217,76 +214,6 @@ namespace Zombera.GodotSpike
             _indoorNpcs.StepFrame();
             if (ActiveCutawayBuildingIndex >= 0 || !_indoorNpcs.IsWarmupComplete || Engine.GetProcessFrames() < 10) return;
             _propLibrary.WarmupOneBatch();
-        }
-
-        private void LowerResidentialCutawayWalls(MeshInstance3D cut, Vector3 groundOrigin, float floorRelY)
-        {
-            if (!_activeBuildingIsResidential || _forcedMaxFloor > 0 || cut == null || cut.IsQueuedForDeletion()) return;
-            if (cut.Mesh is not ArrayMesh srcMesh || !_loweredCutawayMeshIds.Add(srcMesh.GetInstanceId())) return;
-            var xf = cut.GlobalTransform;
-            var isId = xf == Transform3D.Identity;
-            var invXf = isId ? Transform3D.Identity : xf.AffineInverse();
-            float floorWorldY = groundOrigin.Y + floorRelY, cutWorldY = floorWorldY + ResidentialCutawayWallMaxM, stripAboveY = floorWorldY + ResidentialCutawayStripAboveM;
-            if (!NeedsCutawayWallClamp(srcMesh, xf, isId, cutWorldY)) return;
-
-            var lowered = new ArrayMesh();
-            for (var s = 0; s < srcMesh.GetSurfaceCount(); s++)
-            {
-                if (srcMesh.SurfaceGetPrimitiveType(s) != Mesh.PrimitiveType.Triangles) continue;
-                var arr = srcMesh.SurfaceGetArrays(s);
-                if (!TryClampCutawaySurface(arr, xf, invXf, isId, cutWorldY, stripAboveY)) continue;
-                lowered.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arr);
-                var mat = srcMesh.SurfaceGetMaterial(s);
-                if (mat != null) lowered.SurfaceSetMaterial(lowered.GetSurfaceCount() - 1, mat);
-            }
-            if (lowered.GetSurfaceCount() > 0) { cut.Mesh = lowered; _loweredCutawayMeshIds.Add(lowered.GetInstanceId()); }
-        }
-
-        private static bool NeedsCutawayWallClamp(ArrayMesh mesh, Transform3D xf, bool isId, float cutWorldY)
-        {
-            for (var s = 0; s < mesh.GetSurfaceCount(); s++)
-            {
-                if (mesh.SurfaceGetPrimitiveType(s) != Mesh.PrimitiveType.Triangles) continue;
-                var arr = mesh.SurfaceGetArrays(s);
-                if (arr == null || arr.Count <= (int)Mesh.ArrayType.Vertex) continue;
-                var verts = arr[(int)Mesh.ArrayType.Vertex].AsVector3Array();
-                if (verts == null) continue;
-                for (var v = 0; v < verts.Length; v++)
-                    if ((isId ? verts[v].Y : (xf * verts[v]).Y) > cutWorldY + 0.03f) return true;
-            }
-            return false;
-        }
-
-        private static bool TryClampCutawaySurface(
-            Godot.Collections.Array arr, Transform3D xf, Transform3D invXf, bool isId, float cutWorldY, float stripAboveY)
-        {
-            if (arr == null || arr.Count <= (int)Mesh.ArrayType.Vertex) return false;
-            var verts = arr[(int)Mesh.ArrayType.Vertex].AsVector3Array();
-            if (verts == null || verts.Length < 3) return false;
-            var origY = new float[verts.Length];
-            for (var v = 0; v < verts.Length; v++)
-            {
-                var wp = isId ? verts[v] : xf * verts[v];
-                origY[v] = wp.Y;
-                if (wp.Y > cutWorldY) { wp.Y = cutWorldY; verts[v] = isId ? wp : invXf * wp; }
-            }
-            arr[(int)Mesh.ArrayType.Vertex] = verts;
-
-            var idx = arr.Count > (int)Mesh.ArrayType.Index ? arr[(int)Mesh.ArrayType.Index].AsInt32Array() : null;
-            var hasIdx = idx != null && idx.Length >= 3;
-            var triCount = hasIdx ? idx.Length / 3 : verts.Length / 3;
-            var kept = new List<int>(triCount * 3);
-            var dropped = 0;
-            for (var t = 0; t < triCount; t++)
-            {
-                int i0 = hasIdx ? idx[t * 3] : t * 3, i1 = hasIdx ? idx[t * 3 + 1] : t * 3 + 1, i2 = hasIdx ? idx[t * 3 + 2] : t * 3 + 2;
-                if ((uint)i0 >= (uint)verts.Length || (uint)i1 >= (uint)verts.Length || (uint)i2 >= (uint)verts.Length) continue;
-                if (MathF.Min(origY[i0], MathF.Min(origY[i1], origY[i2])) > stripAboveY) { dropped++; continue; }
-                kept.Add(i0); kept.Add(i1); kept.Add(i2);
-            }
-            if (kept.Count < 3) return false;
-            if (dropped > 0) arr[(int)Mesh.ArrayType.Index] = kept.ToArray();
-            return true;
         }
 
         private void ClampActiveSocketsInsideFloor(Vector3 groundOrigin, Basis invRot, Basis bRot, float w, float d)
@@ -392,27 +319,6 @@ namespace Zombera.GodotSpike
                 }
                 sm.Roughness = Math.Clamp(sm.Roughness, 0.52f, 0.86f);
             }
-        }
-
-        private bool VerifyCutawayWallClampSelfTest()
-        {
-            var mesh = new ArrayMesh();
-            var verts = new Vector3[]
-            {
-                new(0, 0, 0), new(2, 0, 0), new(2, 2.4f, 0),       // tall wall -> must clamp to 1.65m
-                new(0, 2.1f, 0), new(1, 2.1f, 0), new(1, 2.3f, 1)  // stray lintel > 1.78m -> must strip
-            };
-            var arrays = new Godot.Collections.Array();
-            arrays.Resize((int)Mesh.ArrayType.Max);
-            arrays[(int)Mesh.ArrayType.Vertex] = verts;
-            mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
-            var arr = mesh.SurfaceGetArrays(0);
-            if (!TryClampCutawaySurface(arr, Transform3D.Identity, Transform3D.Identity, true, ResidentialCutawayWallMaxM, ResidentialCutawayStripAboveM)) return false;
-            var outVerts = arr[(int)Mesh.ArrayType.Vertex].AsVector3Array();
-            var outIdx = arr[(int)Mesh.ArrayType.Index].AsInt32Array();
-            if (outIdx == null || outIdx.Length != 3) return false;
-            var maxY = MathF.Max(outVerts[outIdx[0]].Y, MathF.Max(outVerts[outIdx[1]].Y, outVerts[outIdx[2]].Y));
-            return maxY <= ResidentialCutawayWallMaxM + 0.005f;
         }
 
         private void HideBaselineShellForCutaway(int idx)

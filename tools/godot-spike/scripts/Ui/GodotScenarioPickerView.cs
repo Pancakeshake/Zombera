@@ -1,6 +1,6 @@
 // GodotScenarioPickerView.cs — Step 01 / START SCENARIO view (Crimson Containment Style 05).
 // Strictly matches docs/agents/ui-toolkit-crimson.md §1.4: 6 family scenarios with full-bleed
-// artwork swap, Starting Wealth & Ownership, Living Location, and household draft generation.
+// artwork swap, Starting Wealth & Ownership, Property Budget & Wealth Gate card, and household draft.
 
 using System;
 using Godot;
@@ -43,16 +43,28 @@ namespace Zombera.GodotSpike
             "a gated estate and two vehicles on hand"
         };
 
-        private static readonly string[] HousedLocations =
+        private static readonly string[] WealthGateBadges =
         {
-            "settled on a quiet suburban cul-de-sac", "tucked into a downtown apartment block",
-            "out on a remote rural farmstead", "on the industrial fringe of town"
+            "TIER 0 · NO OWNED HOME (TOWN SELECTION ONLY)",
+            "TIER 1 · UP TO $220,000 (STARTER HOMES UNLOCKED)",
+            "TIER 2 · UP TO $480,000 (STARTER & FAMILY HOMES)",
+            "TIER 3 · UNLIMITED ($1.2M+ ESTATES & ALL HOMES)"
         };
 
-        private static readonly string[] DestituteLocations =
+        private static readonly string[] WealthPerks =
         {
-            "drifting between the quiet suburban streets", "bedding down in the downtown core",
-            "squatting on the edge of abandoned farmland", "scavenging the industrial fringe's empty lots"
+            "Starting Kit: $25 cash · No vehicle · Spawn on foot in your chosen town on Step 02.",
+            "Starting Kit: $650 cash · Sedan (50% fuel) · Starter homes unlocked on Step 02.",
+            "Starting Kit: $1,800 cash · SUV (75% fuel) · Starter & two-storey family homes unlocked.",
+            "Starting Kit: $4,500 cash · Estate 4x4 + Sedan (90% fuel) · Every property unlocked."
+        };
+
+        private static readonly string[] WealthHeroTags =
+        {
+            "DESTITUTE · TOWN ONLY",
+            "WORKING CLASS · UP TO $220K",
+            "MIDDLE CLASS · UP TO $480K",
+            "AFFLUENT ESTATE · UNLIMITED"
         };
 
         private static readonly string[] WealthTiers =
@@ -77,14 +89,18 @@ namespace Zombera.GodotSpike
         public event Action BackRequested;
         public event Action<GodotNewWorldConfig> NextSeedRequested;
 
+        public int LivingLocationIndex => _selectedLocation;
+        public int WealthTierIndex => _selectedWealth;
+
         private readonly Button[] _scenarioBtns = new Button[Scenarios.Length];
         private readonly Button[] _wealthBtns = new Button[WealthTiers.Length];
-        private readonly Button[] _locationBtns = new Button[LivingLocations.Length];
 
         private string _repoRoot = "";
         private GodotNewWorldConfig _config;
         private TextureRect _backdrop;
         private Label _heroTitle, _heroDesc, _heroMeta;
+        private PanelContainer _budgetCard;
+        private Label _budgetBadge, _budgetSummary, _budgetPerks;
         private int _selectedScenario, _selectedWealth = 1, _selectedLocation;
         private bool _artLoaded;
 
@@ -190,21 +206,31 @@ namespace Zombera.GodotSpike
             }
 
             col.AddChild(GodotCrimsonTheme.MakeHairline());
-            col.AddChild(GodotCrimsonTheme.MakeLabel("LIVING LOCATION", 11, GodotCrimsonTheme.Muted));
-            var locGrid = new GridContainer { Columns = 2 };
-            locGrid.AddThemeConstantOverride("h_separation", 6);
-            locGrid.AddThemeConstantOverride("v_separation", 6);
-            for (var i = 0; i < LivingLocations.Length; i++)
-            {
-                var idx = i;
-                var btn = GodotCrimsonTheme.MakeCompactButton(LivingLocations[i], false, 11, 29);
-                btn.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-                btn.Pressed += () => SelectLocation(idx);
-                _locationBtns[i] = btn;
-                locGrid.AddChild(btn);
-            }
-            col.AddChild(locGrid);
+            col.AddChild(GodotCrimsonTheme.MakeLabel("PROPERTY BUDGET & WEALTH GATE", 11, GodotCrimsonTheme.Muted));
+            col.AddChild(BuildWealthBudgetCard());
             return panel;
+        }
+
+        private Control BuildWealthBudgetCard()
+        {
+            _budgetCard = new PanelContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
+            _budgetCard.AddThemeStyleboxOverride("panel", GodotCrimsonTheme.MakeBox(
+                GodotCrimsonTheme.PanelCard, GodotCrimsonTheme.Hairline, 1, 2, 12, 10, 3));
+
+            var box = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
+            box.AddThemeConstantOverride("separation", 5);
+
+            _budgetBadge = GodotCrimsonTheme.MakeLabel("", 11, GodotCrimsonTheme.CrimsonBright);
+            _budgetSummary = GodotCrimsonTheme.MakeLabel("", 12, GodotCrimsonTheme.Bone);
+            _budgetSummary.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+            _budgetPerks = GodotCrimsonTheme.MakeLabel("", 11, GodotCrimsonTheme.Muted);
+            _budgetPerks.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+
+            box.AddChild(_budgetBadge);
+            box.AddChild(_budgetSummary);
+            box.AddChild(_budgetPerks);
+            _budgetCard.AddChild(box);
+            return _budgetCard;
         }
 
         private Control BuildRightHeroOverlay()
@@ -261,8 +287,9 @@ namespace Zombera.GodotSpike
             var scenIdx = Array.FindIndex(Scenarios, s => s.Id.Equals(_config.ScenarioId, StringComparison.OrdinalIgnoreCase));
             var wealthIdx = Array.IndexOf(WealthTiers, _config.WealthTier);
             var locIdx = Array.IndexOf(LivingLocations, _config.LivingLocation);
+            _selectedLocation = locIdx >= 0 ? locIdx : 0;
+            if (string.IsNullOrWhiteSpace(_config.LivingLocation)) _config.LivingLocation = LivingLocations[_selectedLocation];
             SelectWealth(wealthIdx >= 0 ? wealthIdx : 1);
-            SelectLocation(locIdx >= 0 ? locIdx : 0);
             SelectScenario(scenIdx >= 0 ? scenIdx : 0);
         }
 
@@ -293,16 +320,26 @@ namespace Zombera.GodotSpike
             _config.WealthTier = WealthTiers[_selectedWealth];
             for (var i = 0; i < _wealthBtns.Length; i++)
                 GodotCrimsonTheme.ApplyButtonTheme(_wealthBtns[i], i == _selectedWealth, 12, 10, 4);
+            RefreshWealthBudgetCard();
             RefreshHeroCopy();
         }
 
-        private void SelectLocation(int idx)
+        private void RefreshWealthBudgetCard()
         {
-            _selectedLocation = Math.Clamp(idx, 0, LivingLocations.Length - 1);
-            _config.LivingLocation = LivingLocations[_selectedLocation];
-            for (var i = 0; i < _locationBtns.Length; i++)
-                GodotCrimsonTheme.ApplyButtonTheme(_locationBtns[i], i == _selectedLocation, 11, 8, 4);
-            RefreshHeroCopy();
+            if (_budgetSummary == null) return;
+            var accent = _selectedWealth switch
+            {
+                0 => GodotCrimsonTheme.Muted,
+                1 => GodotCrimsonTheme.HpGood,
+                2 => GodotCrimsonTheme.AmberWarn,
+                _ => GodotCrimsonTheme.CrimsonBright
+            };
+            _budgetCard?.AddThemeStyleboxOverride("panel", GodotCrimsonTheme.MakeBox(
+                GodotCrimsonTheme.PanelCard, accent, 1, 2, 12, 10, 3));
+            _budgetBadge.Text = WealthGateBadges[_selectedWealth];
+            _budgetBadge.AddThemeColorOverride("font_color", accent);
+            _budgetSummary.Text = GodotGameStartContract.WealthBudgetSummaries[_selectedWealth];
+            _budgetPerks.Text = WealthPerks[_selectedWealth];
         }
 
         private void RebuildHouseholdForScenario(ScenarioSpec spec)
@@ -326,11 +363,13 @@ namespace Zombera.GodotSpike
             if (_heroTitle == null) return;
             var s = Scenarios[_selectedScenario];
             _heroTitle.Text = s.Title.ToUpperInvariant();
-            _heroMeta.Text = $"{s.Subtitle.ToUpperInvariant()}  ·  {LivingLocations[_selectedLocation].ToUpperInvariant()}";
+            _heroMeta.Text = $"{s.Subtitle.ToUpperInvariant()}  ·  {WealthHeroTags[_selectedWealth]}";
             var subject = ScenarioSubjects[_selectedScenario];
             var wealthClause = WealthClauses[_selectedWealth];
-            var locClause = (_selectedWealth == 0 ? DestituteLocations : HousedLocations)[_selectedLocation];
-            _heroDesc.Text = $"{subject}: {wealthClause}, {locClause}.\n\n{s.Description}";
+            var nextStep = _selectedWealth == 0
+                ? "choosing their starting town on Step 02"
+                : "choosing their town and physical home on Step 02";
+            _heroDesc.Text = $"{subject}: {wealthClause}, {nextStep}.\n\n{s.Description}";
         }
     }
 }

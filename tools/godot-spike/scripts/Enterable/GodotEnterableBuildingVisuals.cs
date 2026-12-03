@@ -14,7 +14,7 @@ namespace Zombera.GodotSpike
         private const int MaxFrameInstances = 384;
         private const int MaxDoorInstances = 96;
         private const int MaxDetailInstances = 448;
-        private const float WallCutHeightM = 1.25f;
+        private const float ForegroundCutawaySillM = 0.55f;
         private const float DoorLeafWidthM = 0.95f;
         private const float DoorLeafHeightM = 2.08f;
         private const float DoorLeafThickM = 0.08f;
@@ -95,7 +95,9 @@ namespace Zombera.GodotSpike
 
         public void ResetEffects() => _glassBurst.Reset();
 
-        public void SyncProxies(IReadOnlyList<EnterableBuildingProxy> proxies, bool hasKitWorld = false)
+        public void SyncProxies(
+            IReadOnlyList<EnterableBuildingProxy> proxies, bool hasKitWorld = false,
+            Vector3? cameraWorldPos = null, bool isFirstPerson = false)
         {
             if (_root == null || _frameMesh == null) return;
             if (_emitCache == null || _emitCache.Length != proxies.Count) _emitCache = new ProxyEmitCache[proxies.Count];
@@ -106,7 +108,11 @@ namespace Zombera.GodotSpike
                 var p = proxies[i];
                 var cutBlend = p.CutawayBlend > 0.01f ? p.CutawayBlend : (p.RoofCutawayActive ? 1f : 0f);
                 if (cutBlend > 0.01f) anyCutaway = true;
-                var sig = ComputeProxyEmitSig(p, cutBlend, hasKitWorld);
+                var toCamXZ = ResolveToCameraDirXZ(p.Origin, cameraWorldPos, out var hasCam);
+                var camSector = cutBlend > 0.35f && hasCam && !isFirstPerson
+                    ? (int)MathF.Floor((MathF.Atan2(toCamXZ.X, toCamXZ.Y) + Mathf.Pi) / (Mathf.Tau / 24f))
+                    : (isFirstPerson ? -2 : -1);
+                var sig = ComputeProxyEmitSig(p, cutBlend, hasKitWorld, camSector);
                 ref var c = ref _emitCache[i];
                 // Unchanged proxy at the same cursor range: its pooled instances are already correct, skip the re-marshal.
                 if (sig == c.Sig && fCur == c.Bf && dCur == c.Bd && rdCur == c.Brd && detCur == c.Bdet && plankDet == c.Bpl)
@@ -117,7 +123,7 @@ namespace Zombera.GodotSpike
                 c.Sig = sig; c.Bf = fCur; c.Bd = dCur; c.Brd = rdCur; c.Bdet = detCur; c.Bpl = plankDet;
                 var bRot = Basis.FromEuler(new Vector3(0f, p.YawRad, 0f));
                 // Never emit a duplicate white perimeter box over the real kit building or GodotInteriorDresser shell (R2 #09).
-                EmitDoors(p, bRot, cutBlend, hasKitWorld, ref fCur, ref dCur, ref rdCur, ref detCur, ref plankDet);
+                EmitDoors(p, bRot, cutBlend, hasKitWorld, hasCam && !isFirstPerson, toCamXZ, ref fCur, ref dCur, ref rdCur, ref detCur, ref plankDet);
                 EmitWindows(p, bRot, cutBlend, hasKitWorld, ref fCur, ref detCur, ref plankDet);
                 c.Af = fCur; c.Ad = dCur; c.Ard = rdCur; c.Adet = detCur; c.Apl = plankDet;
             }
@@ -161,12 +167,13 @@ namespace Zombera.GodotSpike
         }
 
         // Hash of every input EmitDoors/EmitWindows read for this proxy. Cutaway affects emit ONLY via the
-        // cutBlend > 0.35f boolean, so a blend animates to a single re-emit at the crossing, not every frame.
-        private static int ComputeProxyEmitSig(EnterableBuildingProxy p, float cutBlend, bool hasKitWorld)
+        // cutBlend > 0.35f boolean and quantized 15-deg camera sector, avoiding per-frame re-marshals.
+        private static int ComputeProxyEmitSig(EnterableBuildingProxy p, float cutBlend, bool hasKitWorld, int camSector)
         {
             var h = new HashCode();
             h.Add(hasKitWorld);
             h.Add(cutBlend > 0.35f);
+            h.Add(camSector);
             h.Add(MathF.Round(p.YawRad * 128f));
             for (var i = 0; i < p.Doors.Count; i++)
             {
@@ -186,8 +193,22 @@ namespace Zombera.GodotSpike
             return h.ToHashCode();
         }
 
+        private static Vector2 ResolveToCameraDirXZ(Vector3 origin, Vector3? camWorldPos, out bool hasCam)
+        {
+            hasCam = false;
+            if (!camWorldPos.HasValue) return Vector2.Zero;
+            var dx = camWorldPos.Value.X - origin.X;
+            var dz = camWorldPos.Value.Z - origin.Z;
+            var d2 = dx * dx + dz * dz;
+            if (d2 < 0.04f) return Vector2.Zero;
+            hasCam = true;
+            var inv = 1f / MathF.Sqrt(d2);
+            return new Vector2(dx * inv, dz * inv);
+        }
+
         private void EmitDoors(
             EnterableBuildingProxy p, Basis bRot, float cutBlend, bool hasKitWorld,
+            bool directionalCut, Vector2 toCamXZ,
             ref int fCur, ref int dCur, ref int rdCur, ref int detCur, ref int plankDet)
         {
             var cutaway = cutBlend > 0.35f;
@@ -198,14 +219,16 @@ namespace Zombera.GodotSpike
                 if (hasKitWorld && !cutaway && !interacted) continue;
 
                 var dRot = bRot * Basis.FromEuler(new Vector3(0f, d.LocalYawRad, 0f));
-                var frameH = cutaway ? MathF.Min(DoorLeafHeightM, WallCutHeightM + 0.15f) : DoorLeafHeightM;
+                var outDir = dRot * Vector3.Forward;
+                var lowerForCam = cutaway && directionalCut && (outDir.X * toCamXZ.X + outDir.Z * toCamXZ.Y) > 0.12f;
+                var frameH = lowerForCam ? ForegroundCutawaySillM : DoorLeafHeightM;
                 var leafW = MathF.Min(DoorLeafWidthM, MathF.Max(0.82f, d.WidthM - 0.04f));
                 var hw = leafW * 0.5f;
                 if (!hasKitWorld || cutaway)
                 {
                     EmitBox(_frameMesh, MaxFrameInstances, ref fCur, dRot, d.WorldPos, new Vector3(-hw - 0.05f, frameH * 0.5f, 0f), new Vector3(0.10f, frameH, 0.24f), ColFrame);
                     EmitBox(_frameMesh, MaxFrameInstances, ref fCur, dRot, d.WorldPos, new Vector3(hw + 0.05f, frameH * 0.5f, 0f), new Vector3(0.10f, frameH, 0.24f), ColFrame);
-                    if (!cutaway)
+                    if (!lowerForCam)
                         EmitBox(_frameMesh, MaxFrameInstances, ref fCur, dRot, d.WorldPos, new Vector3(0f, frameH + 0.06f, 0f), new Vector3(leafW + 0.20f, 0.12f, 0.24f), ColFrame);
                 }
 

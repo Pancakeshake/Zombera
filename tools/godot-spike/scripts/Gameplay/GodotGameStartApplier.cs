@@ -1,6 +1,7 @@
 // GodotGameStartApplier.cs — Applies a ResolvedGameStart into live gameplay (player/squad
-// grounded spawn, starting cash & supplies, owned-home minimap & 3D beacon, parked owned
-// vehicle visuals, K9 companion visual, and WorldSaveArchive restoration).
+// grounded spawn, starting cash & supplies, owned-home minimap marker, brief top-right
+// spawn toast banner, grounded front driveway concrete pad, parked owned vehicle visuals,
+// K9 companion visual, and WorldSaveArchive restoration).
 
 using System;
 using System.Collections.Generic;
@@ -13,9 +14,8 @@ namespace Zombera.GodotSpike
 {
     public sealed class GodotGameStartApplier
     {
-        private static readonly Color HomeBeaconColor = new(0.20f, 0.94f, 0.58f, 0.92f);
-
         private Node3D _visualRoot;
+        private GodotSpawnBannerToast _spawnBanner;
         private ResolvedGameStart _activeStart;
 
         public ResolvedGameStart ActiveGameStart => _activeStart;
@@ -26,12 +26,20 @@ namespace Zombera.GodotSpike
             _visualRoot = new Node3D { Name = "ActiveGameStartVisuals" };
             _visualRoot.TreeExiting += ClearVisuals;
             parent.AddChild(_visualRoot);
+
+            if (parent is ZomberaMain host)
+            {
+                GodotGameStartWorldResolver.ConfigureSceneJsonPath(host.AssetPaths?.SceneJsonPath);
+                _spawnBanner = new GodotSpawnBannerToast();
+                _spawnBanner.Initialize(host);
+            }
         }
 
         public void SetVisualsHidden(bool hidden)
         {
             if (_visualRoot != null && GodotObject.IsInstanceValid(_visualRoot))
                 _visualRoot.Visible = !hidden;
+            if (hidden) _spawnBanner?.HideNow();
         }
 
         public void ClearVisuals()
@@ -53,9 +61,10 @@ namespace Zombera.GodotSpike
         {
             if (start == null) return null;
             _activeStart = start;
+            GodotGameStartWorldResolver.ConfigureSceneJsonPath(host?.AssetPaths?.SceneJsonPath);
 
             if (start.OwnsHome && start.OwnedBuildingIndex >= 0)
-                ResolveOwnedHomeInteriorSpawn(start, host, playtestCtrl);
+                ResolveOwnedHomeInteriorSpawn(start, host);
 
             var simHost = host?.SimHost;
             if (simHost != null)
@@ -83,6 +92,7 @@ namespace Zombera.GodotSpike
                 start.OwnsHome ? new Vector2(start.OwnedBuildingX, start.OwnedBuildingZ) : null);
 
             RebuildStartVisuals(start, host, playtestCtrl);
+            ShowSpawnBannerToast(start, host, playtestCtrl);
             playtestCtrl?.SyncWorldRendererNow();
             return start;
         }
@@ -91,10 +101,34 @@ namespace Zombera.GodotSpike
         {
             if (savedStart == null) return;
             _activeStart = savedStart;
+            GodotGameStartWorldResolver.ConfigureSceneJsonPath(host?.AssetPaths?.SceneJsonPath);
             host?.TacticalMinimap?.SetOwnedHomeMarker(
                 savedStart.OwnsHome ? new Vector2(savedStart.OwnedBuildingX, savedStart.OwnedBuildingZ) : null);
             RebuildStartVisuals(savedStart, host, playtestCtrl);
+            ShowSpawnBannerToast(savedStart, host, playtestCtrl);
             playtestCtrl?.SyncWorldRendererNow();
+        }
+
+        private void ShowSpawnBannerToast(ResolvedGameStart start, ZomberaMain host, GodotPlaytestController playtestCtrl)
+        {
+            if (_spawnBanner == null) return;
+            var seedId = playtestCtrl?.WorldConfig?.SeedId ?? host?.SimHost?.GetPlaytestState()?.SeedId ?? "seed-1";
+            var town = GodotTownNameResolver.ResolveDisplayName(seedId, start.TownName, 0);
+            var title = start.OwnsHome
+                ? $"OWNED HOME · {town.ToUpperInvariant()}"
+                : $"ARRIVAL · {town.ToUpperInvariant()}";
+
+            string subtitle;
+            if (!start.OwnsHome)
+                subtitle = "Survive & scavenge";
+            else if (start.OwnedVehicles is { Count: > 1 })
+                subtitle = $"{start.OwnedVehicles.Count} vehicles parked out front · {start.OwnedVehicles[0].FuelPct}% Fuel";
+            else if (start.OwnedVehicles is { Count: 1 })
+                subtitle = $"{start.OwnedVehicles[0].VehicleClass} parked in front driveway · {start.OwnedVehicles[0].FuelPct}% Fuel";
+            else
+                subtitle = "Survive & scavenge";
+
+            _spawnBanner.ShowToast(title, subtitle, start.OwnsHome);
         }
 
         private static void ApplyStartingCashAndSupplies(GameSimWorldHost simHost, ResolvedGameStart start)
@@ -102,18 +136,17 @@ namespace Zombera.GodotSpike
             var snap = simHost.GetPlaytestState();
             var currentCash = snap?.Inventory?.Cash ?? 0;
             var delta = start.StartingCash - currentCash;
-            if (delta > 0)
+            if (delta <= 0) return;
+
+            simHost.ExecutePlaytestAction(new PlaytestActionRequest
             {
-                simHost.ExecutePlaytestAction(new PlaytestActionRequest
+                Action = "inventory.give",
+                Args = new Dictionary<string, JsonElement>
                 {
-                    Action = "inventory.give",
-                    Args = new Dictionary<string, JsonElement>
-                    {
-                        ["itemId"] = JsonSerializer.SerializeToElement("currency_cash"),
-                        ["qty"] = JsonSerializer.SerializeToElement(delta)
-                    }
-                });
-            }
+                    ["itemId"] = JsonSerializer.SerializeToElement("currency_cash"),
+                    ["qty"] = JsonSerializer.SerializeToElement(delta)
+                }
+            });
         }
 
         private void RebuildStartVisuals(ResolvedGameStart start, ZomberaMain host, GodotPlaytestController playtestCtrl)
@@ -125,10 +158,6 @@ namespace Zombera.GodotSpike
 
             var terrain = host?.WorldScene?.Terrain;
             var sampler = (host?.Subsystems?.ActorSystem as GodotRealActorSystem)?.WalkableSurface;
-            var seedId = playtestCtrl?.WorldConfig?.SeedId ?? host?.SimHost?.GetPlaytestState()?.SeedId ?? "seed-1";
-
-            if (start.OwnsHome && start.OwnedBuildingIndex >= 0)
-                SpawnHomeMarker(start, seedId, SampleY(terrain, sampler, start.SpawnX, start.SpawnZ, start.SpawnY));
 
             if (start.OwnedVehicles != null)
             {
@@ -138,6 +167,8 @@ namespace Zombera.GodotSpike
                     var vy = SampleY(terrain, sampler, v.X, v.Z, v.Y);
                     if (playtestCtrl?.WorldRenderer != null)
                     {
+                        if (TryComputeFrontDrivewayPad(host?.WorldScene, start, v, out var pad))
+                            playtestCtrl.WorldRenderer.AddStarterDrivewayPad(in pad);
                         if (i == 0) playtestCtrl.WorldRenderer.RegisterStarterVehicle(v, vy, playtestCtrl.DriveController);
                         else playtestCtrl.WorldRenderer.AddExtraParkedVehicle(v, vy);
                     }
@@ -153,32 +184,131 @@ namespace Zombera.GodotSpike
             }
         }
 
-        private void SpawnHomeMarker(ResolvedGameStart start, string seedId, float groundY)
+        private static bool TryComputeFrontDrivewayPad(
+            LoadedWorldSimScene scene, ResolvedGameStart start, ResolvedOwnedVehicle vehicle, out ResolvedDrivewayPad pad)
         {
-            var resolvedTown = GodotTownNameResolver.ResolveDisplayName(seedId, start.TownName, 0);
-            var homeRoot = new Node3D { Name = "OwnedHomeBeacon", Position = new Vector3(start.SpawnX, groundY + 0.08f, start.SpawnZ) };
-            var mat = new StandardMaterial3D
+            pad = default;
+            if (start == null || vehicle == null) return false;
+
+            var home = start.OwnsHome && GodotGameStartWorldResolver.TryFindSelectedBuilding(scene?.Buildings, start.OwnedBuildingIndex, out var bIdx)
+                ? scene.Buildings[bIdx]
+                : new WorldSimBuildingMeta
+                {
+                    X = start.OwnedBuildingX, Y = start.OwnedBuildingY, Z = start.OwnedBuildingZ,
+                    Width = MathF.Max(4f, start.OwnedBuildingWidth), Depth = MathF.Max(4f, start.OwnedBuildingDepth)
+                };
+
+            var fw = GodotGameStartWorldResolver.ResolveFrontWallAndRoad(scene, home);
+            float vfx = MathF.Sin(vehicle.YawRad), vfz = MathF.Cos(vehicle.YawRad);
+            float relX = vehicle.X - fw.WallMidX, relZ = vehicle.Z - fw.WallMidZ;
+            float alongN = relX * fw.Nx + relZ * fw.Nz, alongT = relX * fw.Tx + relZ * fw.Tz;
+            var alignedWithDriveway = fw.HasRoad && MathF.Abs(vfx * fw.Nx + vfz * fw.Nz) >= 0.65f
+                && alongN >= 1.5f && alongN <= fw.WallToRoadEdge + 4.2f && MathF.Abs(alongT) <= fw.HalfSpan + 6.5f;
+
+            if (!alignedWithDriveway)
             {
-                AlbedoColor = HomeBeaconColor, ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
-                Transparency = BaseMaterial3D.TransparencyEnum.Alpha, CullMode = BaseMaterial3D.CullModeEnum.Disabled
+                if (!fw.HasRoad || alongN < fw.WallToRoadEdge - 0.25f)
+                { pad = new ResolvedDrivewayPad(true, vehicle.X, vehicle.Z, vfx, vfz, 3.3f, 5.8f, IsCurbParallel: true); return true; }
+                if (fw.WallToRoadEdge < 1.8f) return false;
+                float apronLen = Math.Clamp(fw.WallToRoadEdge + 0.35f, 1.8f, 5.4f), midA = apronLen * 0.5f + 0.35f;
+                float clampedT = Math.Clamp(alongT, -fw.HalfSpan, fw.HalfSpan);
+                pad = new ResolvedDrivewayPad(true, fw.WallMidX + fw.Tx * clampedT + fw.Nx * midA, fw.WallMidZ + fw.Tz * clampedT + fw.Nz * midA, fw.Nx, fw.Nz, 2.8f, apronLen, IsCurbParallel: true);
+                return true;
+            }
+
+            float sStart = MathF.Max(0.45f, MathF.Min(alongN - 2.65f, 0.95f));
+            float sEnd = MathF.Max(alongN + 2.65f, fw.WallToRoadEdge + 0.55f);
+            TrimDrivewaySpanAgainstFences(in fw, alongT, alongN, MathF.Atan2(fw.Nx, fw.Nz), ref sStart, ref sEnd);
+            var midS = (sStart + sEnd) * 0.5f;
+            pad = new ResolvedDrivewayPad(
+                true,
+                fw.WallMidX + fw.Tx * alongT + fw.Nx * midS,
+                fw.WallMidZ + fw.Tz * alongT + fw.Nz * midS,
+                fw.Nx, fw.Nz, 3.45f, Math.Clamp(sEnd - sStart, 5.1f, 20.0f), IsCurbParallel: false);
+            return true;
+        }
+
+        private static void TrimDrivewaySpanAgainstFences(
+            in FrontWallInfo fw, float alongT, float carN, float driveYaw, ref float sStart, ref float sEnd)
+        {
+            while (sStart < carN - 2.55f)
+            {
+                float mid = (sStart + sEnd) * 0.5f, halfL = (sEnd - sStart) * 0.5f;
+                if (!GodotGameStartWorldResolver.DoesObbHitAnyFence(fw.WallMidX + fw.Tx * alongT + fw.Nx * mid, fw.WallMidZ + fw.Tz * alongT + fw.Nz * mid, driveYaw, 1.72f, halfL, 0.15f)) break;
+                sStart += 0.6f;
+            }
+            while (sEnd > carN + 2.55f)
+            {
+                float mid = (sStart + sEnd) * 0.5f, halfL = (sEnd - sStart) * 0.5f;
+                if (!GodotGameStartWorldResolver.DoesObbHitAnyFence(fw.WallMidX + fw.Tx * alongT + fw.Nx * mid, fw.WallMidZ + fw.Tz * alongT + fw.Nz * mid, driveYaw, 1.72f, halfL, 0.15f)) break;
+                sEnd -= 0.6f;
+            }
+        }
+
+        internal static ArrayMesh BuildDrivewaySlabMesh(
+            in ResolvedDrivewayPad pad, WorldTerrainSampler terrain, GodotWalkableSurfaceSampler sampler)
+        {
+            const int slices = 8;
+            float halfW = pad.WidthM * 0.5f, halfL = pad.LengthM * 0.5f, rx = pad.DirZ, rz = -pad.DirX;
+            var st = new SurfaceTool();
+            st.Begin(Mesh.PrimitiveType.Triangles);
+            Span<Vector3> topL = stackalloc Vector3[slices + 1], topR = stackalloc Vector3[slices + 1];
+            Span<Vector3> botL = stackalloc Vector3[slices + 1], botR = stackalloc Vector3[slices + 1];
+            for (var i = 0; i <= slices; i++)
+            {
+                float s = -halfL + (pad.LengthM * i) / slices;
+                float cx = pad.OriginX + pad.DirX * s, cz = pad.OriginZ + pad.DirZ * s;
+                float lx = cx - rx * halfW, lz = cz - rz * halfW, rrx = cx + rx * halfW, rrz = cz + rz * halfW;
+                float yL = SampleDrivewaySurfaceY(terrain, sampler, lx, lz), yR = SampleDrivewaySurfaceY(terrain, sampler, rrx, rrz);
+                topL[i] = new Vector3(lx, yL, lz); topR[i] = new Vector3(rrx, yR, rrz);
+                botL[i] = new Vector3(lx, yL - 0.24f, lz); botR[i] = new Vector3(rrx, yR - 0.24f, rrz);
+            }
+            for (var i = 0; i < slices; i++)
+            {
+                float v0 = (pad.LengthM * i) / (slices * 2.6f), v1 = (pad.LengthM * (i + 1)) / (slices * 2.6f);
+                EmitDrivewayQuad(st, topL[i], topR[i], topR[i + 1], topL[i + 1], new Vector2(0f, v0), new Vector2(1f, v0), new Vector2(1f, v1), new Vector2(0f, v1), forceUp: true);
+                EmitDrivewayQuad(st, botL[i], topL[i], topL[i + 1], botL[i + 1], Vector2.Zero, Vector2.Right, Vector2.One, Vector2.Down, forceUp: false);
+                EmitDrivewayQuad(st, topR[i], botR[i], botR[i + 1], topR[i + 1], Vector2.Zero, Vector2.Right, Vector2.One, Vector2.Down, forceUp: false);
+            }
+            EmitDrivewayQuad(st, botL[0], botR[0], topR[0], topL[0], Vector2.Zero, Vector2.Right, Vector2.One, Vector2.Down, forceUp: false);
+            EmitDrivewayQuad(st, topL[slices], topR[slices], botR[slices], botL[slices], Vector2.Zero, Vector2.Right, Vector2.One, Vector2.Down, forceUp: false);
+            return st.Commit();
+        }
+
+        internal static StandardMaterial3D BuildDrivewayConcreteMat()
+        {
+            const int s = 64;
+            var img = Image.CreateEmpty(s, s, false, Image.Format.Rgb8);
+            for (var y = 0; y < s; y++)
+                for (var x = 0; x < s; x++)
+                {
+                    var seam = y <= 1 || x <= 2 || x >= s - 3;
+                    var grit = (((x * 73 ^ y * 139) & 15) - 7) * 0.0045f;
+                    var v = seam ? 0.44f : Math.Clamp(0.62f + grit, 0.54f, 0.70f);
+                    img.SetPixel(x, y, new Color(v, v * 0.99f, v * 0.95f));
+                }
+            return new StandardMaterial3D
+            {
+                AlbedoColor = Colors.White, AlbedoTexture = ImageTexture.CreateFromImage(img),
+                Roughness = 0.90f, Metallic = 0.0f, CullMode = BaseMaterial3D.CullModeEnum.Disabled
             };
-            homeRoot.AddChild(new MeshInstance3D
-            {
-                Name = "HomeThresholdRing",
-                Mesh = new TorusMesh { InnerRadius = 0.72f, OuterRadius = 0.92f, Rings = 20, RingSegments = 8 },
-                MaterialOverride = mat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off
-            });
-            var labelOffX = (start.OwnedBuildingX - start.SpawnX) * 0.35f;
-            var labelOffZ = (start.OwnedBuildingZ - start.SpawnZ) * 0.35f;
-            homeRoot.AddChild(new Label3D
-            {
-                Name = "HomeLabel", Text = $"OWNED HOME · {resolvedTown.ToUpperInvariant()}",
-                Position = new Vector3(labelOffX, 3.85f, labelOffZ), Billboard = BaseMaterial3D.BillboardModeEnum.Enabled,
-                FixedSize = true, PixelSize = 0.00062f, FontSize = 30, OutlineSize = 9,
-                Modulate = new Color(0.24f, 0.96f, 0.62f, 1f), OutlineModulate = new Color(0.04f, 0.04f, 0.06f, 1f),
-                NoDepthTest = true, Shaded = false
-            });
-            _visualRoot.AddChild(homeRoot);
+        }
+
+        private static float SampleDrivewaySurfaceY(WorldTerrainSampler terrain, GodotWalkableSurfaceSampler sampler, float x, float z)
+        {
+            var rawY = terrain != null ? terrain.Sample(x, z) : SampleY(terrain, sampler, x, z, 0f);
+            var walkY = SampleY(terrain, sampler, x, z, rawY);
+            return MathF.Max(rawY + 0.068f, MathF.Min(walkY + 0.025f, rawY + 0.16f));
+        }
+
+        private static void EmitDrivewayQuad(
+            SurfaceTool st, Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector2 ua, Vector2 ub, Vector2 uc, Vector2 ud, bool forceUp)
+        {
+            var n = (c - a).Cross(b - a);
+            n = n.LengthSquared() > 1e-6f ? n.Normalized() : Vector3.Up;
+            if (forceUp && n.Y < 0f) n = -n;
+            st.SetNormal(n); st.SetUV(ua); st.AddVertex(a); st.SetNormal(n); st.SetUV(ub); st.AddVertex(b); st.SetNormal(n); st.SetUV(uc); st.AddVertex(c);
+            st.SetNormal(n); st.SetUV(ua); st.AddVertex(a); st.SetNormal(n); st.SetUV(uc); st.AddVertex(c); st.SetNormal(n); st.SetUV(ud); st.AddVertex(d);
         }
 
         private void SpawnFallbackGlbVehicle(ZomberaMain host, ResolvedOwnedVehicle v, float groundY)
@@ -207,16 +337,16 @@ namespace Zombera.GodotSpike
             dog.AddChild(new Label3D
             {
                 Text = "K9 COMPANION", Position = new Vector3(0f, 1.25f, 0f),
-                Billboard = BaseMaterial3D.BillboardModeEnum.Enabled, FixedSize = true, PixelSize = 0.00060f,
-                FontSize = 26, OutlineSize = 8, Modulate = new Color(0.98f, 0.78f, 0.36f, 1f),
-                OutlineModulate = new Color(0.04f, 0.04f, 0.06f, 1f), NoDepthTest = true, Shaded = false
+                Billboard = BaseMaterial3D.BillboardModeEnum.Enabled, FixedSize = true, PixelSize = 0.00052f,
+                FontSize = 22, OutlineSize = 6, Modulate = new Color(0.98f, 0.78f, 0.36f, 1f),
+                OutlineModulate = new Color(0.04f, 0.04f, 0.06f, 1f), NoDepthTest = false, Shaded = false, VisibilityRangeEnd = 10f
             });
             _visualRoot.AddChild(dog);
         }
 
         // W11-C2: start the player INSIDE their owned-home bedroom (clear of exterior walls, grounded on the
         // interior floor) with the roof already cut away, instead of outside in the yard.
-        private static void ResolveOwnedHomeInteriorSpawn(ResolvedGameStart start, ZomberaMain host, GodotPlaytestController playtestCtrl)
+        private static void ResolveOwnedHomeInteriorSpawn(ResolvedGameStart start, ZomberaMain host)
         {
             var eb = host?.EnterableBuildings;
             var center = new Vector3(start.OwnedBuildingX, start.SpawnY, start.OwnedBuildingZ);
@@ -226,7 +356,6 @@ namespace Zombera.GodotSpike
             else spawn = new Vector3(start.OwnedBuildingX, host?.WorldScene?.Terrain?.Sample(start.OwnedBuildingX, start.OwnedBuildingZ) ?? start.SpawnY, start.OwnedBuildingZ);
             start.SpawnX = spawn.X; start.SpawnY = spawn.Y; start.SpawnZ = spawn.Z;
             eb?.RefreshProximity(spawn); // key the roof cutaway on the interior spawn point
-            playtestCtrl?.CombatFeedback?.SpawnLootOrCraft(spawn + new Vector3(0f, 1.8f, 0f), "Waking up at home");
         }
 
         private static float SampleY(WorldTerrainSampler terrain, GodotWalkableSurfaceSampler sampler, float x, float z, float fallback) =>

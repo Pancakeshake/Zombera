@@ -14,7 +14,7 @@ namespace Zombera.GodotSpike
     public sealed partial class GodotInteriorDresser : IGodotInteriorSystem
     {
         private const float CutawayTriggerDistanceM = 55f, CutawayMinPitchDeg = 35f, FloorTopY = 0.14f;
-        private const float GradedSlabHeight = 0.32f, MaxSlopeSkirtHeight = 0.36f, MaxCornerLiftM = 0.45f, WallCutHeight = 1.30f;
+        private const float GradedSlabHeight = 0.32f, MaxSlopeSkirtHeight = 0.36f, MaxCornerLiftM = 0.45f;
         private const int MaxRenderedProps = 1536, MaxRenderedRoomSlabs = 256, MaxRenderedSockets = 32, MaxRenderedOccupants = 16;
         private static readonly Aabb WorldBoundsAabb = new(new Vector3(-20000f, -500f, -20000f), new Vector3(40000f, 3000f, 40000f));
 
@@ -29,7 +29,7 @@ namespace Zombera.GodotSpike
             public float RelY, W, D, StoreyH, MinX, MaxX, MinZ, MaxZ;
             public bool HasBounds, HasDoors;
             public Vector3 GroundOrigin, FloorOrigin; public Vector2 CenterXZ;
-            public Transform3D LoweredXform; public ArrayMesh LoweredMesh;
+            public Transform3D LoweredXform; public ArrayMesh LoweredMesh, SourceFullMesh;
             public List<(Vector2 A, Vector2 B, Vector2 C)> FloorTris;
             public List<DetectedDoor> Doors;
             public List<GodotResolvedInteriorProp> Props; public List<GodotResolvedNpcSocket> Sockets;
@@ -140,7 +140,7 @@ namespace Zombera.GodotSpike
             if (_scene?.Buildings == null || _scene.Buildings.Count == 0 || _world == null) return;
             if (_restoreHoldSec > 0f) _restoreHoldSec = MathF.Max(0f, _restoreHoldSec - Math.Clamp(dt, 0f, 0.1f));
             StepIdleCutawayWarmup();
-            if (UpdatePinnedExternalCutaway()) return;
+            if (UpdatePinnedExternalCutaway()) { StepActiveCutawayVisibilityAndCamera(frame); return; }
             var enterable = _host?.EnterableBuildings;
             var closestIdx = _forceCutaway
                 ? FindBuildingContainingFocus(focusXZ)
@@ -173,7 +173,9 @@ namespace Zombera.GodotSpike
             else
             {
                 if (_forceCutaway) SendWorldRoofCutaway(closestIdx, _forcedMaxFloor);
-                _indoorNpcs.RefreshScheduleIfChanged(_activeSockets, ActiveCutawayBuildingIndex, ResolveActiveBuildingUse(), GodotIndoorNpcController.ResolveSimHours(_host), GodotIndoorNpcController.ResolveOutbreakLevel(_host), _forcedMaxFloor);
+                StepActiveCutawayVisibilityAndCamera(frame);
+                _indoorNpcs.RefreshScheduleIfChanged(FilterVisibleSockets(), ActiveCutawayBuildingIndex, ResolveActiveBuildingUse(), GodotIndoorNpcController.ResolveSimHours(_host), GodotIndoorNpcController.ResolveOutbreakLevel(_host), _forcedMaxFloor);
+                SyncIndoorNpcRoomVisibility();
             }
         }
 
@@ -191,7 +193,7 @@ namespace Zombera.GodotSpike
             _slabMesh = CreateMultiMeshPool(_interiorsRoot, "InteriorRoomFloorsAndWalls", MaxRenderedRoomSlabs, new BoxMesh { Size = Vector3.One }, 0.90f, 0.0f, false, false);
             _socketRingMesh = CreateMultiMeshPool(_interiorsRoot, "InteriorNpcSockets", MaxRenderedSockets, new CylinderMesh { TopRadius = 0.34f, BottomRadius = 0.34f, Height = 0.04f }, 0.85f, 0.0f, false, false);
             _occupantMesh = CreateMultiMeshPool(_interiorsRoot, "InteriorNpcOccupants", MaxRenderedOccupants, new CapsuleMesh { Radius = 0.24f, Height = 1.48f }, 0.82f, 0.0f, false, false);
-            BuildCutawayLightingNodes(); InitializeRealPropLibrary();
+            BuildRoomShroudPool(); BuildCutawayLightingNodes(); InitializeRealPropLibrary();
         }
 
         private void ValidateCanonicalCatalog()
@@ -264,23 +266,16 @@ namespace Zombera.GodotSpike
             }
 
             _activeBuildingIsResidential = IsResidentialBuilding(bp.BuildingId, b.Use ?? b.Kind.ToString());
+            BuildActiveRoomGraph(buildingIdx, groundOrigin, yaw, w, d, storeyH, rects, centerXZ, bp.BuildingId, cut);
             BuildCutawayArchitecture(groundOrigin, yaw, w, d, rects, centerXZ, bp.BuildingId);
             UploadActivePropsSocketsAndOccupants(groundOrigin, yaw, w, d, rects, centerXZ, bp.BuildingId, cut);
             if (cut != null && !cache.HasDoors && _cachedDoorScanCutId == cut.GetInstanceId())
             { cache.Doors = new List<DetectedDoor>(_cachedKitDoors); cache.HasDoors = true; }
-            ApplyOrCacheLoweredResidentialMesh(cache, cut, groundOrigin);
+            ApplyDirectionalKitCutawayMesh(cache, cut, groundOrigin, yaw, w, d, storeyH);
+            _lastCutawayCamYawRad = _host?.CameraController?.YawRad ?? 0f;
+            _lastCutawayFirstPerson = IsFirstPersonCameraActive();
+            _host?.EnterableBuildings?.InvalidateSightBlockers();
             SyncCutawayLighting(groundOrigin, yaw, w, d);
-        }
-
-        private void ApplyOrCacheLoweredResidentialMesh(BuildingCutCache cache, MeshInstance3D cut, Vector3 groundOrigin)
-        {
-            if (!_activeBuildingIsResidential || _forcedMaxFloor > 0 || cut == null || cut.IsQueuedForDeletion()) return;
-            var xf = cut.GlobalTransform;
-            if (cache.LoweredMesh != null && GodotObject.IsInstanceValid(cache.LoweredMesh)
-                && cache.LoweredXform.Origin.DistanceSquaredTo(xf.Origin) <= 0.01f && cache.LoweredXform.Basis.IsEqualApprox(xf.Basis))
-            { if (!ReferenceEquals(cut.Mesh, cache.LoweredMesh)) cut.Mesh = cache.LoweredMesh; return; }
-            LowerResidentialCutawayWalls(cut, groundOrigin, _activeFloorDeckRelY);
-            if (cut.Mesh is ArrayMesh am) { cache.LoweredMesh = am; cache.LoweredXform = xf; }
         }
 
         private float ResolveActiveFloorDeckRelY(int buildingIdx, Vector3 groundOrigin, float yawRad, MeshInstance3D knownCut = null)
@@ -364,20 +359,7 @@ namespace Zombera.GodotSpike
             var slabCol = archetype == "clinic" ? new Color(0.54f, 0.53f, 0.50f) : new Color(0.48f, 0.44f, 0.39f);
             EmitSlab(ref cursor, bRot, groundOrigin, new Vector3(0f, FloorTopY - MaxSlopeSkirtHeight * 0.5f, 0f), new Vector3(MathF.Max(1f, w - 0.24f), MaxSlopeSkirtHeight, MathF.Max(1f, d - 0.24f)), slabCol);
             EmitFunctionalRoomFloors(ref cursor, bRot, groundOrigin, w, d, rects, centerXZ, archetype);
-
-            var wallCol = archetype == "clinic" ? new Color(0.74f, 0.76f, 0.75f) : (archetype == "corner-shop" ? new Color(0.71f, 0.65f, 0.58f) : new Color(0.73f, 0.69f, 0.63f));
-            var trimCol = new Color(0.30f, 0.31f, 0.34f); var hw = w * 0.5f; var hd = d * 0.5f; const float wt = 0.24f;
-            float extH = _activeBuildingIsResidential ? ResidentialCutawayWallMaxM : WallCutHeight, intH = _activeBuildingIsResidential ? ResidentialCutawayDoorHeightM : 1.12f;
-            EmitWallRunWithCap(ref cursor, bRot, groundOrigin, -hw + wt * 0.5f, -hd, -hw + wt * 0.5f, hd, wt, extH, wallCol, trimCol, 0f);
-            EmitWallRunWithCap(ref cursor, bRot, groundOrigin, hw - wt * 0.5f, -hd, hw - wt * 0.5f, hd, wt, extH, wallCol, trimCol, 0f);
-            EmitWallRunWithCap(ref cursor, bRot, groundOrigin, -hw, -hd + wt * 0.5f, hw, -hd + wt * 0.5f, wt, extH, wallCol, trimCol, BuildingWallSegmentBuilder.ExteriorDoorwayWidthM);
-            EmitWallRunWithCap(ref cursor, bRot, groundOrigin, -hw, hd - wt * 0.5f, hw, hd - wt * 0.5f, wt, extH, wallCol, trimCol, d >= 7.5f ? BuildingWallSegmentBuilder.ExteriorDoorwayWidthM : 0f);
-
-            _partRoomBuf.Clear();
-            foreach (var kv in rects) if (!IsUpperFloorRoom(kv.Key) && kv.Value.Length > 0) _partRoomBuf.Add(kv.Value[0]);
-            BuildingWallSegmentBuilder.ExtractSharedInteriorPartitions(_partRoomBuf, centerXZ, w, d, _partLineBuf);
-            var intDoorW = GodotResidentialLayoutScaler.ResolveInteriorDoorwayWidth(_activeBuildingIsResidential);
-            for (var i = 0; i < _partLineBuf.Count; i++) EmitWallRunWithCap(ref cursor, bRot, groundOrigin, _partLineBuf[i].Ax, _partLineBuf[i].Az, _partLineBuf[i].Bx, _partLineBuf[i].Bz, 0.16f, intH, wallCol.Darkened(0.06f), trimCol, intDoorW);
+            EmitDirectionalProceduralWalls(ref cursor, bRot, groundOrigin, w, d, _activeStoreyH, archetype);
             _slabMesh.VisibleInstanceCount = Math.Min(cursor, MaxRenderedRoomSlabs);
         }
 
@@ -421,7 +403,8 @@ namespace Zombera.GodotSpike
                         _activeSockets.RemoveAt(i);
             ClampActiveSocketsInsideFloor(groundOrigin, invRot, bRot, w, d);
             _socketRingMesh.VisibleInstanceCount = 0; _occupantMesh.VisibleInstanceCount = 0;
-            _indoorNpcs.SyncSockets(_activeSockets, ActiveCutawayBuildingIndex, ResolveActiveBuildingUse(), GodotIndoorNpcController.ResolveSimHours(_host), GodotIndoorNpcController.ResolveOutbreakLevel(_host), _forcedMaxFloor);
+            _indoorNpcs.SyncSockets(FilterVisibleSockets(), ActiveCutawayBuildingIndex, ResolveActiveBuildingUse(), GodotIndoorNpcController.ResolveSimHours(_host), GodotIndoorNpcController.ResolveOutbreakLevel(_host), _forcedMaxFloor);
+            SyncIndoorNpcRoomVisibility();
         }
 
         public void AppendInteriorPartitionWalls(WorldSimBuildingMeta b, List<WallCollisionSegment> outWalls, ResolvedKitBounds? kitBounds = null)
@@ -471,6 +454,8 @@ namespace Zombera.GodotSpike
             if (!_externalCutawayActive) SendWorldRoofCutaway(ActiveCutawayBuildingIndex, int.MaxValue);
             _lastSentCutIdx = -1; _lastSentCutFloor = int.MaxValue; _externalCutawayActive = false; _lastExternalCutId = 0; _cachedFloorScanCutId = 0; _cachedDoorScanCutId = 0;
             RestoreBaselineShellIfHidden(); ActiveCutawayBuildingIndex = -1;
+            ClearRoomVisibilityState();
+            _host?.EnterableBuildings?.InvalidateSightBlockers();
             if (_propMesh != null) _propMesh.VisibleInstanceCount = 0; ClearRealPropsVisible();
             if (_slabMesh != null) _slabMesh.VisibleInstanceCount = 0;
             if (_socketRingMesh != null) _socketRingMesh.VisibleInstanceCount = 0;
