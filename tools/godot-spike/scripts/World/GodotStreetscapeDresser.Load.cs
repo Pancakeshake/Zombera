@@ -13,7 +13,7 @@ namespace Zombera.GodotSpike
     public sealed partial class GodotStreetscapeDresser
     {
         private const float Deg = MathF.PI / 180f;
-        private const float TreeRoadPadM = 2.95f;
+        private const float TreeRoadPadM = 2.95f, TreeBuildingClearM = 2.45f, ShrubBuildingClearM = 1.05f;
         private const float OpenZoneMaxH = 13.5f;
         private const float HouseSearchM = 30f;
         private const float HouseMaxH = 12.2f;
@@ -73,7 +73,7 @@ namespace Zombera.GodotSpike
             {
                 tx = cx + ox; tz = cz + oz;
                 float d = _fields.RoadEdgeDist(tx, tz);
-                if (d >= lo && d < hi && !_fields.InsideBuilding(tx, tz, 14f)) return true;
+                if (d >= lo && d < hi && !_fields.InsideScaledBuilding(tx, tz, 14f)) return true;
             }
             tx = tz = 0f;
             return false;
@@ -156,10 +156,11 @@ namespace Zombera.GodotSpike
                     var szAabb = p.Mesh.GetAabb().Size;
                     float vegPad = 1.85f + MathF.Min(1.20f, MathF.Max(szAabb.X * it.Sx, szAabb.Z * it.Sz) * 0.5f);
                     if (IsOnRoadOrSidewalk(it.X, it.Z, vegPad)) { Skip(residential ? "plant-road-city" : "plant-road-wild"); continue; }
-                    if (InDriveway(it.X, it.Z) || _carparkRect.HasPoint(new Vector2(it.X, it.Z)) || _fields.InsideBuilding(it.X, it.Z, 0.35f)) { Skip("plant-blocked"); continue; }
+                    if (InDriveway(it.X, it.Z) || _carparkRect.HasPoint(new Vector2(it.X, it.Z)) || _fields.InsideScaledBuilding(it.X, it.Z, ShrubBuildingClearM)) { Skip("plant-blocked"); continue; }
                 }
                 if (p.IsTree && IsOnRoadOrSidewalk(it.X, it.Z, TreeRoadPadM)) { Skip(residential ? "tree-road-pad-city" : "tree-road-pad-wild"); continue; }
                 if (p.IsTree && _carparkRect.HasPoint(new Vector2(it.X, it.Z))) { Skip("tree-carpark"); continue; }
+                if (p.IsTree && _fields.InsideScaledBuilding(it.X, it.Z, TreeBuildingClearM)) { Skip("tree-building"); continue; }
                 float sx = it.Sx, sy = it.Sy, sz = it.Sz;
                 if (p.IsTree && residential) ResidentialTreeScale(it.X, it.Z, p.BaseH, ref sx, ref sy, ref sz);
                 if (p.IsTree)
@@ -282,7 +283,7 @@ namespace Zombera.GodotSpike
         }
 
         private bool Clear(float x, float z) =>
-            !IsOnRoadOrSidewalk(x, z, TreeRoadPadM) && !_carparkRect.HasPoint(new Vector2(x, z)) && !_fields.InsideBuilding(x, z, 0.5f);
+            !IsOnRoadOrSidewalk(x, z, TreeRoadPadM) && !_carparkRect.HasPoint(new Vector2(x, z)) && !_fields.InsideScaledBuilding(x, z, TreeBuildingClearM);
 
         private bool IsSegmentClearOfRoads(float x0, float z0, float x1, float z1, float padM = 1.90f) =>
             !IsOnRoadOrSidewalk(x0, z0, padM) && !IsOnRoadOrSidewalk(x1, z1, padM) && !IsOnRoadOrSidewalk((x0 + x1) * 0.5f, (z0 + z1) * 0.5f, padM);
@@ -318,7 +319,7 @@ namespace Zombera.GodotSpike
 
         private static readonly (float End, float Lat)[] YardTreeSpots =
             { (-1f, -0.85f), (-1f, 0f), (-1f, 0.85f), (1f, -0.85f), (1f, 0f), (1f, 0.85f) };
-        private static readonly float[] YardTreeDepths = { 1.6f, 2.8f, 4.0f, 5.2f };
+        private static readonly float[] YardTreeDepths = { 2.8f, 4.0f, 5.2f, 6.4f };
         private static readonly float[] YardDeepDepths = { 2.8f, 5.6f, 8.8f, 12.2f };
 
         // R46-A2 (01 #2 eastern bend + 07 foreground): Lush varied 2-3 tree backyard clusters alternating wide asymmetric
@@ -353,7 +354,7 @@ namespace Zombera.GodotSpike
             for (int end = -1; end <= 1; end += 2)
             {
                 float px = bx + c * (end * d), pz = bz + s * (end * d);
-                if (_fields.RoadEdgeDist(px, pz) >= 4.2f && !_fields.InsideBuilding(px, pz, 2.5f)) return true;
+                if (_fields.RoadEdgeDist(px, pz) >= 4.2f && !_fields.InsideScaledBuilding(px, pz, TreeBuildingClearM)) return true;
             }
             return false;
         }
@@ -375,7 +376,7 @@ namespace Zombera.GodotSpike
                     float x = bx + c * outD - s * latW + (Hash2(bx + si, bz + depth) - 0.5f) * 2.2f;
                     float z = bz + s * outD + c * latW + (Hash2(bz - si, bx - depth) - 0.5f) * 2.2f;
                     if ((x - lastX) * (x - lastX) + (z - lastZ) * (z - lastZ) < minSep2) continue;
-                    if (_fields.InsideBuilding(x, z, 1.5f) || IsOnRoadOrSidewalk(x, z, 2.35f) || _carparkRect.HasPoint(new Vector2(x, z))) continue;
+                    if (_fields.InsideScaledBuilding(x, z, TreeBuildingClearM) || IsOnRoadOrSidewalk(x, z, 2.35f) || _carparkRect.HasPoint(new Vector2(x, z))) continue;
                     EmitYardTree(x, z, mature, oak: ((lotSeed + placed) & 1) == 0 || placed == 2);
                     lastX = x; lastZ = z; placed++;
                 }
