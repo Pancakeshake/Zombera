@@ -232,8 +232,8 @@ namespace Zombera.GodotSpike
             else if (TryFindPeeredEntryRoom(obsWorld, proxy, out var entryRoom)) MarkRoomVisible(entryRoom, ref tail);
             else if (_pinnedExternalBuildingIdx >= 0 || _forceCutaway || _externalCutawayActive)
             {
-                var qaEntry = FindNearestRoomLocalXZ(obsLocXZ.X, obsLocXZ.Y);
-                if (qaEntry < 0) qaEntry = FindNearestRoomLocalXZ(0f, -_activeD * 0.35f);
+                var qaEntry = FindLargestEntryRoomIndex();
+                if (qaEntry < 0) qaEntry = FindNearestRoomLocalXZ(obsLocXZ.X, obsLocXZ.Y);
                 if (qaEntry >= 0) MarkRoomVisible(qaEntry, ref tail);
             }
 
@@ -315,6 +315,19 @@ namespace Zombera.GodotSpike
             return best;
         }
 
+        private int FindLargestEntryRoomIndex()
+        {
+            var best = -1; var bestArea = -1f;
+            for (var i = 0; i < _activeRooms.Count; i++)
+            {
+                var r = _activeRooms[i];
+                var area = r.Width * r.Depth;
+                var bonus = r.Role != null && (r.Role.Contains("living", StringComparison.OrdinalIgnoreCase) || r.Role.Contains("entry", StringComparison.OrdinalIgnoreCase) || r.Role.Contains("shop", StringComparison.OrdinalIgnoreCase)) ? 12f : 0f;
+                if (area + bonus > bestArea) { bestArea = area + bonus; best = i; }
+            }
+            return best;
+        }
+
         private bool IsLocalPointInVisibleRoom(float lx, float lz)
         {
             if (_ignoreRoomVisibilityForAudit || _activeRooms.Count == 0) return true;
@@ -337,21 +350,20 @@ namespace Zombera.GodotSpike
             if (_ignoreRoomVisibilityForAudit || _activeRooms.Count == 0) { _roomShroudMesh.VisibleInstanceCount = 0; return; }
             var bRot = Basis.FromEuler(new Vector3(0f, _activeYawRad, 0f));
             var floorY = GetRoomFloorSurfaceY();
-            var shroudH = ResolveFullWallHeightM(_activeStoreyH);
+            const float veilH = 0.24f;
             var cur = 0;
             for (var i = 0; i < _activeRooms.Count && cur < MaxShroudBoxes - 2; i++)
             {
                 var r = _activeRooms[i];
                 if (r.IsVisible) continue;
-                var sx = MathF.Max(0.35f, r.Width - 0.34f);
-                var sz = MathF.Max(0.35f, r.Depth - 0.34f);
-                var capH = MathF.Max(0.6f, shroudH - 0.16f);
-                var corePos = _activeGroundOrigin + bRot * new Vector3(r.CenterX, floorY + capH * 0.5f + 0.02f, r.CenterZ);
-                _roomShroudMesh.SetInstanceTransform(cur, new Transform3D(bRot * Basis.FromScale(new Vector3(sx, capH, sz)), corePos));
+                var sx = MathF.Max(0.35f, r.Width - 0.16f);
+                var sz = MathF.Max(0.35f, r.Depth - 0.16f);
+                var corePos = _activeGroundOrigin + bRot * new Vector3(r.CenterX, floorY + veilH * 0.5f + 0.02f, r.CenterZ);
+                _roomShroudMesh.SetInstanceTransform(cur, new Transform3D(bRot * Basis.FromScale(new Vector3(sx, veilH, sz)), corePos));
                 _roomShroudMesh.SetInstanceColor(cur++, ShroudCoreCol.SrgbToLinear());
 
-                var rimPos = _activeGroundOrigin + bRot * new Vector3(r.CenterX, floorY + capH + 0.03f, r.CenterZ);
-                _roomShroudMesh.SetInstanceTransform(cur, new Transform3D(bRot * Basis.FromScale(new Vector3(sx + 0.02f, 0.03f, sz + 0.02f)), rimPos));
+                var rimPos = _activeGroundOrigin + bRot * new Vector3(r.CenterX, floorY + veilH + 0.03f, r.CenterZ);
+                _roomShroudMesh.SetInstanceTransform(cur, new Transform3D(bRot * Basis.FromScale(new Vector3(sx, 0.02f, sz)), rimPos));
                 _roomShroudMesh.SetInstanceColor(cur++, ShroudRimCol.SrgbToLinear());
             }
             _roomShroudMesh.VisibleInstanceCount = cur;
