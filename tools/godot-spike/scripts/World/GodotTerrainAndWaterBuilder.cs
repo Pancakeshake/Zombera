@@ -32,6 +32,7 @@ namespace Zombera.GodotSpike
             _scene = scene;
             _data = data;
             _grader = new GodotLotGrader(scene, data.Buildings);
+            ActiveGrader = _grader;
             _root = new Node3D { Name = "TerrainAndWater" };
             parent.AddChild(_root);
             var worldX = data.GridW > 0 ? data.OriginX + data.GridW * data.Cell : 12000f;
@@ -67,6 +68,8 @@ namespace Zombera.GodotSpike
 
         public bool Busy => _streamer.Busy;
         public int TileCount => _streamer.LiveCount;
+        internal GodotLotGrader Grader => _grader;
+        internal static GodotLotGrader ActiveGrader { get; private set; }
 
         public void Update(Vector2 focus, bool buildAll = false)
         {

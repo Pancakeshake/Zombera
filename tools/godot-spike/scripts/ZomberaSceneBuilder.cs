@@ -214,6 +214,7 @@ namespace Zombera.GodotSpike
                 _roadFocusXZ = focusXZ;
             }
             if (_kits == null) return;
+            _kits.SetPlayerWorldPos(focusXZ, _scene?.Terrain);
             _kits.Update(focusXZ);
             if (_kits.LoadedKitCount > _savedKitMeshCount && _kitLib != null) { SaveKitExteriorDiskCache(_kitLib, _kitIndexPath, _kitMeshCacheDir, _kitLibSrcSig); _savedKitMeshCount = _kits.LoadedKitCount; }
             RenderedBuildingCount = _kits.RenderedCount;
@@ -255,6 +256,7 @@ namespace Zombera.GodotSpike
         // rewrites environment/material state, so only apply after ~1 game-minute of change or a weather switch.
         public void ApplyAtmosphere(float simHours, WeatherPreset weather, Vector3? focusPos = null)
         {
+            if (focusPos.HasValue) _kits?.SetPlayerWorldPos(focusPos.Value + new Vector3(0f, 1.1f, 0f));
             if (weather == _lastWeather && Mathf.Abs(simHours - _lastSimHours) < AtmosphereStepH) return;
             ApplyAtmosphereNow(simHours, weather);
         }
@@ -367,10 +369,12 @@ namespace Zombera.GodotSpike
                 }
             }
 
+            RoadHairpinFilletPass.BlendRoadMeshWithTerrain(scene, _terrain?.Grader, focus, radius, ref verts, ref norms, ref cols, ref tris);
             if (GodotRoadMeshDiskCache.Save(rdCacheDir, rdFp, tris, juncs, verts, norms, cols, out var rdSaveMs, out var rdBytes))
                 GD.Print($"[RoadMeshCache] MISS ({rdFpSum}) SAVED road-{rdFp.Substring(0, 16)}.zrd1 ({rdBytes / 1048576.0:F2} MB) in {rdSaveMs} ms");
             }
 
+            RoadTriangleCount = tris;
             var rdDataMs = rdSw.ElapsedMilliseconds; rdSw.Restart();
             var arrays = new Godot.Collections.Array();
             arrays.Resize((int)Mesh.ArrayType.Max);

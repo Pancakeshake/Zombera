@@ -55,6 +55,9 @@ namespace Zombera.GodotSpike
             if (((h >> 6) % 3u) != 0u)
                 EmitResidentialChimney(floorOrigin, rot, effW, effD, totalH, sideSign);
 
+            // Varied architectural entry stair kits (timber porch / brick stoop / cast stone + wrought iron) at real exterior doors.
+            var hasEntryStairs = EmitResidentialEntryStairs(i, floorOrigin, rot, sx, sy, sz, effW, effD, h);
+
             // Complex authored multi-wing/veranda/two-storey/terrace kits already carry full architecture: keep them crisp!
             if (IsComplexMultiWingKit(e.Name) || totalH > 7.4f) return;
 
@@ -65,7 +68,7 @@ namespace Zombera.GodotSpike
                 TryEmitTimberPergola(i, floorOrigin, rot, yaw, rawW, effW, effD, sideSign);
             else if (slot == 2 && rawW >= 11.5f)
                 TryEmitSideGarage(i, floorOrigin, rot, yaw, rawW, effW, effD, sideSign, wallColor, roofColor);
-            else if (slot == 3 && !HasBuiltInPorchKit(e.Name))
+            else if (slot == 3 && !HasBuiltInPorchKit(e.Name) && !hasEntryStairs)
                 TryEmitCompactFrontPorch(i, floorOrigin, rot, yaw, rawD, effW, effD, sideSign, roofColor);
         }
 

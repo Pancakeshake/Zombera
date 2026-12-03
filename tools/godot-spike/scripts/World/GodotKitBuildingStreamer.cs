@@ -17,6 +17,7 @@ namespace Zombera.GodotSpike
         private const int Stride = 16; // Transform3D (12) + custom data (4)
 
         private readonly GodotKitLibrary _lib;
+        private readonly LoadedWorldSimScene _scene;
         private readonly SceneBuildingRec[] _recs;
         private readonly KitAssignment[] _assign;
         private readonly Node3D _root;
@@ -28,6 +29,7 @@ namespace Zombera.GodotSpike
         private readonly bool[] _suppressed;
         private readonly Dictionary<long, List<int>> _bldgGrid = new(4096);
         private Vector2 _lastFocus = new(float.MaxValue, float.MaxValue);
+        private Vector3 _lastPlayerPos = new(0f, -10000f, 0f);
         private int _cutIndex = -1;
         private readonly HashSet<int> _proxyExcluded = new(); // G24: kit buildings hidden because a destructible proxy owns them
         private MeshInstance3D _cutNode;
@@ -38,6 +40,7 @@ namespace Zombera.GodotSpike
         public GodotKitBuildingStreamer(Node3D parent, GodotKitLibrary lib, GodotWorldSceneData data, LoadedWorldSimScene scene)
         {
             _lib = lib;
+            _scene = scene;
             _recs = data.Buildings;
             var t0 = Time.GetTicksMsec();
             _assign = BuildingKitAssigner.Assign(_recs, lib.Entries, scene);
@@ -62,6 +65,19 @@ namespace Zombera.GodotSpike
         }
 
         public void SetWetness(float wetness) => _mat.SetShaderParameter("rain_wetness", wetness);
+
+        public void SetPlayerWorldPos(Vector3 worldPos)
+        {
+            if (worldPos.DistanceSquaredTo(_lastPlayerPos) < 0.0025f) return;
+            _lastPlayerPos = worldPos;
+            _mat.SetShaderParameter("player_world_pos", worldPos);
+        }
+
+        public void SetPlayerWorldPos(Vector2 focusXZ, WorldTerrainSampler terrain)
+        {
+            float y = terrain != null ? terrain.Sample(focusXZ.X, focusXZ.Y) + 1.1f : 0f;
+            SetPlayerWorldPos(new Vector3(focusXZ.X, y, focusXZ.Y));
+        }
 
         public void Update(Vector2 focus, bool force = false)
         {
