@@ -9,6 +9,7 @@ namespace Zombera.GodotSpike
     {
         public GodotShaderVfxSuite ShadersVfx { get; private set; }
         public GodotFrameBudgetGovernor FrameGovernor { get; private set; }
+        public GodotTerrainGrassSystem TerrainGrass { get; private set; }
 
         internal GodotFrameBudgetGovernor EnsureFrameGovernor()
         {
@@ -32,12 +33,17 @@ namespace Zombera.GodotSpike
             WeatherWater?.BindShaderVfxSuite(ShadersVfx);
             FireSystem?.VfxPool?.BindShaderVfxSuite(ShadersVfx);
             Ballistics?.Vfx?.BindShaderVfxSuite(ShadersVfx);
+
+            TerrainGrass = new GodotTerrainGrassSystem();
+            TerrainGrass.Initialize(this, WorldScene);
         }
 
         partial void TickParityG48(float dt)
         {
-            if (ShadersVfx == null) return;
-            ShadersVfx.UpdateFromWorld(dt, CurrentWeather, WeatherWater, ResolveActiveSimHour());
+            if (ShadersVfx != null)
+                ShadersVfx.UpdateFromWorld(dt, CurrentWeather, WeatherWater, ResolveActiveSimHour());
+            var wetness = CurrentWeather == WeatherPreset.Storm ? 0.92f : CurrentWeather == WeatherPreset.Overcast ? 0.28f : 0f;
+            TerrainGrass?.Update(dt, CurrentWeather, wetness);
         }
 
         partial void InputParityG48(InputEvent @event, bool isPlaying, ref bool handled)
@@ -50,6 +56,13 @@ namespace Zombera.GodotSpike
             var govResult = GodotFrameBudgetGovernor.RunHeadlessSelfTest();
             allOk &= govResult.Pass;
             GD.Print(govResult.FormatSmokeLine());
+
+            if (TerrainGrass != null)
+            {
+                var grassResult = TerrainGrass.RunHeadlessSelfTest();
+                allOk &= grassResult.Pass;
+                GD.Print(grassResult.FormatSmokeLine());
+            }
 
             if (ShadersVfx == null)
             {
@@ -64,6 +77,8 @@ namespace Zombera.GodotSpike
 
         partial void DisposeParityG48()
         {
+            TerrainGrass?.Dispose();
+            TerrainGrass = null;
             ShadersVfx?.Dispose();
             ShadersVfx = null;
             if (FrameGovernor != null && GodotObject.IsInstanceValid(FrameGovernor))
